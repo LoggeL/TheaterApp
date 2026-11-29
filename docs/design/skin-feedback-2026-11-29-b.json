@@ -5,6 +5,24 @@
   "imageTool": "Codex CLI (codex exec) mit dem imagegen-Skill im eingebauten image_gen-Modus; danach nur mechanische Schritte: Zuschnitt, proportionale Skalierung, Montage geschützter Gesichtspartien aus der Identitätsreferenz (Ähnlichkeitstransformation, Hautmaske), verlustfreier Master vor dem WebP-Export.",
   "items": [
     {
+      "item": "character.logge--creepshow",
+      "role": "Logge (Diener 3)",
+      "play": "Creepshow",
+      "feedback": "Gesicht ist nicht einheitlich in allen Sprites. Bitte vereinheitlichen und an bestehenden Logge-Skins von Creepshow orientieren.",
+      "identityReference": "character.logge (Bote, Creepshow); Porträt bereits deckungsgleich mit dem Bote-Porträt und unverändert",
+      "changedImages": [
+        "character-logge--creepshow.webp"
+      ],
+      "changedHarness": {},
+      "edit": "Jubel-, Hänge-, Flug- und Sturzpose per Codex so bearbeitet, dass der Kopf dieselbe Ansicht wie die jeweilige Bote-Pose hat (Kostüm, Zylinder vollständig, schwarze Handschuhe, Körperhaltung unverändert). Danach in allen acht Posen die gezeichneten Gesichtszüge des Boten pixelgenau übernommen (Ähnlichkeitstransformation per Template-Matching, Hautmaske; in Laufposen samt Profilkontur, in Flug/Sturz nur Augen, Nase und Mund innerhalb der vorhandenen Kontur). Zylinder, Kragen und Kostüm bleiben Pixel des Diener-Skins. Die vier Codex-Posen erhielten die dunkle Außenkontur der Laufposen. Laufposen mit natürlicher Armbewegung unverändert. Seilpunkte geprüft, sie sitzen weiter am Rückenhaken.",
+      "generations": [
+        "diener-cheer",
+        "diener-dangle",
+        "diener-fly",
+        "diener-crash"
+      ]
+    },
+    {
       "item": "character.nela--gauklerin",
       "role": "Nela (Gauklerin)",
       "play": "Anno 1146",
@@ -26,6 +44,50 @@
     }
   ],
   "prompts": [
+    {
+      "id": "diener-cheer",
+      "mode": "edit",
+      "prompt": "Use case: precise-object-edit. Production 2D game sprite, ONE full-body cheering figure on a real transparent background. Image 1 is the EDIT TARGET: the adult man Logge as a butler/servant in Creepshow, standing, both black-gloved fists raised over his head, tall black top hat, black tailcoat with brass buttons, white shirt, black bow tie, brown harness straps. Keep the costume, the complete top hat (fully visible, not cropped), the black gloves, the raised arms, legs, shoes and the whole body silhouette exactly as in image 1. Change ONLY the head and face: turn the head to the same three-quarter view facing RIGHT as in image 2, and give him exactly the face of image 2 (the same man as a delivery boy): his narrow youthful face, light eyes looking right, straight nose, open friendly grin showing upper teeth, ear position, and ginger-blond hair visible below the hat brim at temple and neck. Image 3 shows the same butler costume in other poses with that same face; the faces in all images must look like one person. Ignore the cap, box and yellow shirt of image 2. Same painterly storybook-game rendering and thin warm brown contour as image 1. No floor, shadow, text or extra objects.",
+      "references": [
+        "refs/diener-cheer.png",
+        "refs/bote-cheer.png",
+        "refs/diener-strip.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "diener-dangle",
+      "mode": "edit",
+      "prompt": "Use case: precise-object-edit. Production 2D game sprite, ONE full-body figure on a real transparent background. Image 1 is the EDIT TARGET: the adult man Logge as a butler/servant in Creepshow, hanging in the air in a seated dangling pose, frightened, mouth open in surprise, black-gloved hands in front of his knees; tall black top hat, black tailcoat, white shirt, black bow tie, brown harness straps, black gloves. Keep the costume, the complete top hat (fully visible), the black gloves, the body pose, limbs, shoes, silhouette, position and size exactly as in image 1. Change ONLY the face and head angle: give him exactly the face of image 2 (the SAME man in the SAME pose as a delivery boy) with the same head angle and view as image 2, the same frightened open-mouthed expression and eye as image 2, his narrow youthful face, straight nose, ear position, and ginger-blond hair visible below the hat brim. Image 3 shows the same face in running poses; the face must look like the same person. Ignore the cap, parcel and yellow shirt of image 2 and 3. Same painterly storybook-game rendering and thin warm brown contour as image 1. No floor, shadow, text or extra objects.",
+      "references": [
+        "refs/diener-dangle.png",
+        "refs/bote-dangle.png",
+        "refs/bote-strip.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "diener-fly",
+      "mode": "edit",
+      "prompt": "Use case: precise-object-edit. Production 2D game sprite, ONE full-body figure on a real transparent background. Image 1 is the EDIT TARGET: the adult man Logge as a butler/servant in Creepshow, flying horizontally to the right, one black-gloved arm stretched forward; tall black top hat, black tailcoat, white shirt, black bow tie, brown harness straps, black gloves. Keep the costume, the complete top hat (fully visible), the black gloves, the body pose, limbs, shoes, silhouette, position and size exactly as in image 1. Change ONLY the face and head angle: give him exactly the face of image 2 (the SAME man in the SAME pose as a delivery boy) with the same head angle and view as image 2, the same confident closed-mouth smile as image 2, his narrow youthful face, straight nose, ear position, and ginger-blond hair visible below the hat brim. Image 3 shows the same face in running poses; the face must look like the same person. Ignore the cap, parcel and yellow shirt of image 2 and 3. Same painterly storybook-game rendering and thin warm brown contour as image 1. No floor, shadow, text or extra objects.",
+      "references": [
+        "refs/diener-fly.png",
+        "refs/bote-fly.png",
+        "refs/bote-strip.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "diener-crash",
+      "mode": "edit",
+      "prompt": "Use case: precise-object-edit. Production 2D game sprite, ONE full-body figure on a real transparent background. Image 1 is the EDIT TARGET: the adult man Logge as a butler/servant in Creepshow, lying flat face-down after a crash, head resting at the right end, two small yellow dizzy stars above the hat; tall black top hat, black tailcoat, white shirt, black bow tie, brown harness straps, black gloves. Keep the costume, the complete top hat (fully visible), the black gloves, the body pose, limbs, shoes, silhouette, position and size exactly as in image 1. Change ONLY the face and head angle: give him exactly the face of image 2 (the SAME man in the SAME pose as a delivery boy) with the same head angle and view as image 2, the same dazed half-smile as image 2, head in the same profile angle as image 2, his narrow youthful face, straight nose, ear position, and ginger-blond hair visible below the hat brim. Image 3 shows the same face in running poses; the face must look like the same person. Ignore the cap, parcel and yellow shirt of image 2 and 3. Same painterly storybook-game rendering and thin warm brown contour as image 1. No floor, shadow, text or extra objects.",
+      "references": [
+        "refs/diener-crash.png",
+        "refs/bote-crash.png",
+        "refs/bote-strip.png"
+      ],
+      "transparent_background": true
+    },
     {
       "id": "nela-cheer",
       "mode": "edit",
