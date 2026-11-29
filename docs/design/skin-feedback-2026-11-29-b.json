@@ -1,0 +1,40 @@
+{
+  "date": "2026-11-29",
+  "baseline": "035c311",
+  "feedback": "Spielleitung 29.11.: Logge (Diener 3), Nela (Gauklerin, Jubelpose), Motte (Partyoutfit), Logge (Dorfbewohner/Ensemble Anno).",
+  "imageTool": "Codex CLI (codex exec) mit dem imagegen-Skill im eingebauten image_gen-Modus; danach nur mechanische Schritte: Zuschnitt, proportionale Skalierung, Montage geschützter Gesichtspartien aus der Identitätsreferenz (Ähnlichkeitstransformation, Hautmaske), verlustfreier Master vor dem WebP-Export.",
+  "items": [
+    {
+      "item": "character.nela--gauklerin",
+      "role": "Nela (Gauklerin)",
+      "play": "Anno 1146",
+      "feedback": "Cheer – Gesicht und Statur passt nicht zum Rest. Bitte Cheer anpassen.",
+      "identityReference": "character.nela--anno (gleiche Darstellerin, gleiches Stück; die übrigen Gauklerin-Posen sind aus dieser Figur abgeleitet)",
+      "changedImages": [
+        "character-advent-11.webp"
+      ],
+      "changedHarness": {
+        "cheer": [
+          53,
+          87
+        ]
+      },
+      "edit": "Nur die Jubelpose neu: Codex-Bearbeitung der schlanken Jubelpose von Nela (Anno) mit dem Gauklerinnen-Kostüm der übrigen Posen. Gesichtspartie pixelgenau aus Nelas Anno-Jubelpose übernommen, dann proportional auf die bisherige Jubelhöhe skaliert und mit derselben dunklen Außenkontur wie die übrigen sieben Posen versehen. Die anderen sieben Posen und das Porträt sind unverändert.",
+      "generations": [
+        "nela-cheer"
+      ]
+    }
+  ],
+  "prompts": [
+    {
+      "id": "nela-cheer",
+      "mode": "edit",
+      "prompt": "Use case: precise-object-edit. Production 2D game sprite, ONE full-body cheering figure on a real transparent background. Image 1 is the EDIT TARGET: Nela as a young girl in Anno 1146, standing, both fists raised high over her head, cheering. Keep EXACTLY her body, height, slim build, head size, face, smile, eyes, skin tone, both arms and fists, legs and stance, the black stage-harness straps on her shoulders and the painterly storybook rendering with thin warm brown contour. Image 2 is the SAME girl in her juggler (Gauklerin) costume in four other animation poses: costume reference only, never copy its pose. Change only her clothes and hair colour/texture to match image 2: short puffed burnt-orange sleeves, orange blouse, dark brown laced bodice vest, orange and dark-brown vertically striped knee-length bloomers gathered just below the knee (slim, not balloon-wide, same width as in image 2), light stockings, short brown leather boots instead of sandals; golden-blond wavy long hair with the braided crown and top bun exactly as in image 2. The silhouette must stay as slim and the head as small as in image 1; do not enlarge the head, do not widen hips or trousers. No floor, no shadow, no text, no frame, no extra objects.",
+      "references": [
+        "refs/nela-anno-cheer.png",
+        "refs/gauklerin-strip.png"
+      ],
+      "transparent_background": true
+    }
+  ]
+}
