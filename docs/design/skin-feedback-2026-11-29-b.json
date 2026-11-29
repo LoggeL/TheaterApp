@@ -68,6 +68,34 @@
         "motte-fly",
         "motte-crash"
       ]
+    },
+    {
+      "item": "character.logge--anno",
+      "role": "Logge (Ensemble / Dorfbewohner)",
+      "play": "Anno 1146",
+      "feedback": "Bitte vom Stil her am Artstyle des Lena (Ensemble) Skins orientieren.",
+      "styleReference": "character.lena--anno",
+      "identityReference": "character.logge (Bote, Creepshow) für das Gesicht; Kostüm und Locken wie bisher",
+      "changedImages": [
+        "character-logge--anno.webp",
+        "character-logge--anno-portrait.webp",
+        "character-logge--anno-thumb.webp"
+      ],
+      "changedHarness": {
+        "all": "Seilpunkte von Lena (Anno) übernommen, da die Figuren in deren Zellrahmen und Posen stehen"
+      },
+      "edit": "Acht Codex-Einzelbearbeitungen von Lenas Anno-Posen: Zeichenstil, Kontur, Schattierung, Kopf-Körper-Proportion, Pose und Rahmen von Lena; Gesicht nach der jeweiligen Bote-Pose; rote Tunika mit Borte, schwarzer Gürtel, dunkle Hose, barfuß, kurze dunkelblonde Locken. Porträt: Codex-Bearbeitung von Lenas Karte (Rahmen, Haltung, Stil) mit Logges Gesicht. Kein Pixel-Gesichtsübertrag, damit die Gesichter im Lena-Stil bleiben. Ein erster Versuch als Gesamtraster (anno-grid) übernahm zu viel vom alten Logge-Stil und wurde verworfen.",
+      "generations": [
+        "anno-portrait",
+        "anno-runA",
+        "anno-passA",
+        "anno-runB",
+        "anno-passB",
+        "anno-cheer",
+        "anno-dangle",
+        "anno-fly",
+        "anno-crash"
+      ]
     }
   ],
   "prompts": [
@@ -222,6 +250,120 @@
         "refs/motte-portrait-new.png"
       ],
       "transparent_background": true
+    },
+    {
+      "id": "anno-portrait",
+      "mode": "edit",
+      "prompt": "Use case: style-transfer edit. Square wardrobe card, single waist-up figure on a real transparent background. Image 1 is the EDIT TARGET and the binding STYLE: an Anno 1146 ensemble villager card. Keep image 1's exact framing, head size and position, pose with hands at the hips, drawing style (painterly storybook illustration, thin warm brown contour, soft warm shading), lighting and the black stage-harness straps. Replace the woman with the adult man Logge, another villager of the same play: his face is the face of image 3 (narrow youthful face, light eyes, straight nose, broad friendly grin with upper teeth, small cheek creases, clean-shaven); his hair and costume come from image 2: short wavy dark-blond hair, red long-sleeved simple woven tunic with a modest V-neck and narrow patterned edging, black belt. Ignore the cap and yellow shirt of image 3 and the glasses, long hair, necklace and dress of image 1. No text, frame, shadow or background.",
+      "references": [
+        "refs/lena-anno-portrait.png",
+        "refs/logge-anno-portrait.png",
+        "refs/bote-portrait.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "anno-runA",
+      "mode": "edit",
+      "prompt": "Use case: style-preserving character replacement. Production 2D game sprite, ONE full-body figure on a real transparent background. Image 1 is the EDIT TARGET and the binding ART STYLE: Lena, a villager in the medieval play Anno 1146, running to the right in a wide stride. Keep EXACTLY image 1's drawing style: bold dark-brown outer contour, painterly storybook shading, warm saturated colours, the same large head-to-body proportion (big head, sturdy compact body and limbs), the same figure height, the same pose, limb angles, facing direction and position in the frame, the black stage-harness straps and the small dark round harness fitting at the upper back. Replace the woman with the adult man Logge, another villager of the same play, in exactly this pose: his face is the face of image 2 (the same man in the same pose in another play): narrow youthful clean-shaven face, light eyes, straight nose, friendly grin, small cheek creases, same head angle and expression as image 2; short curly dark-blond hair, no cap, no glasses. Costume: red long-sleeved simple woven tunic reaching mid-thigh with a modest V-neck and narrow ochre woven trim at neck and cuffs, black belt with a small buckle, loose dark charcoal-brown trousers to the ankle, bare feet. Ignore the cap, parcel, yellow shirt and trousers of image 2 and the dress, necklace, glasses and long hair of image 1. No props, floor, shadow, text or extra objects.",
+      "references": [
+        "refs/lena-runA.png",
+        "refs/bote-runA.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "anno-passA",
+      "mode": "edit",
+      "prompt": "Use case: style-preserving character replacement. Production 2D game sprite, ONE full-body figure on a real transparent background. Image 1 is the EDIT TARGET and the binding ART STYLE: Lena, a villager in the medieval play Anno 1146, running to the right, passing pose. Keep EXACTLY image 1's drawing style: bold dark-brown outer contour, painterly storybook shading, warm saturated colours, the same large head-to-body proportion (big head, sturdy compact body and limbs), the same figure height, the same pose, limb angles, facing direction and position in the frame, the black stage-harness straps and the small dark round harness fitting at the upper back. Replace the woman with the adult man Logge, another villager of the same play, in exactly this pose: his face is the face of image 2 (the same man in the same pose in another play): narrow youthful clean-shaven face, light eyes, straight nose, friendly grin, small cheek creases, same head angle and expression as image 2; short curly dark-blond hair, no cap, no glasses. Costume: red long-sleeved simple woven tunic reaching mid-thigh with a modest V-neck and narrow ochre woven trim at neck and cuffs, black belt with a small buckle, loose dark charcoal-brown trousers to the ankle, bare feet. Ignore the cap, parcel, yellow shirt and trousers of image 2 and the dress, necklace, glasses and long hair of image 1. No props, floor, shadow, text or extra objects.",
+      "references": [
+        "refs/lena-passA.png",
+        "refs/bote-passA.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "anno-runB",
+      "mode": "edit",
+      "prompt": "Use case: style-preserving character replacement. Production 2D game sprite, ONE full-body figure on a real transparent background. Image 1 is the EDIT TARGET and the binding ART STYLE: Lena, a villager in the medieval play Anno 1146, running to the right in the opposite wide stride. Keep EXACTLY image 1's drawing style: bold dark-brown outer contour, painterly storybook shading, warm saturated colours, the same large head-to-body proportion (big head, sturdy compact body and limbs), the same figure height, the same pose, limb angles, facing direction and position in the frame, the black stage-harness straps and the small dark round harness fitting at the upper back. Replace the woman with the adult man Logge, another villager of the same play, in exactly this pose: his face is the face of image 2 (the same man in the same pose in another play): narrow youthful clean-shaven face, light eyes, straight nose, friendly grin, small cheek creases, same head angle and expression as image 2; short curly dark-blond hair, no cap, no glasses. Costume: red long-sleeved simple woven tunic reaching mid-thigh with a modest V-neck and narrow ochre woven trim at neck and cuffs, black belt with a small buckle, loose dark charcoal-brown trousers to the ankle, bare feet. Ignore the cap, parcel, yellow shirt and trousers of image 2 and the dress, necklace, glasses and long hair of image 1. No props, floor, shadow, text or extra objects.",
+      "references": [
+        "refs/lena-runB.png",
+        "refs/bote-runB.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "anno-passB",
+      "mode": "edit",
+      "prompt": "Use case: style-preserving character replacement. Production 2D game sprite, ONE full-body figure on a real transparent background. Image 1 is the EDIT TARGET and the binding ART STYLE: Lena, a villager in the medieval play Anno 1146, running to the right, opposite passing pose with one knee raised. Keep EXACTLY image 1's drawing style: bold dark-brown outer contour, painterly storybook shading, warm saturated colours, the same large head-to-body proportion (big head, sturdy compact body and limbs), the same figure height, the same pose, limb angles, facing direction and position in the frame, the black stage-harness straps and the small dark round harness fitting at the upper back. Replace the woman with the adult man Logge, another villager of the same play, in exactly this pose: his face is the face of image 2 (the same man in the same pose in another play): narrow youthful clean-shaven face, light eyes, straight nose, friendly grin, small cheek creases, same head angle and expression as image 2; short curly dark-blond hair, no cap, no glasses. Costume: red long-sleeved simple woven tunic reaching mid-thigh with a modest V-neck and narrow ochre woven trim at neck and cuffs, black belt with a small buckle, loose dark charcoal-brown trousers to the ankle, bare feet. Ignore the cap, parcel, yellow shirt and trousers of image 2 and the dress, necklace, glasses and long hair of image 1. No props, floor, shadow, text or extra objects.",
+      "references": [
+        "refs/lena-passB.png",
+        "refs/bote-passB.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "anno-cheer",
+      "mode": "edit",
+      "prompt": "Use case: style-preserving character replacement. Production 2D game sprite, ONE full-body figure on a real transparent background. Image 1 is the EDIT TARGET and the binding ART STYLE: Lena, a villager in the medieval play Anno 1146, standing and cheering with both fists raised high. Keep EXACTLY image 1's drawing style: bold dark-brown outer contour, painterly storybook shading, warm saturated colours, the same large head-to-body proportion (big head, sturdy compact body and limbs), the same figure height, the same pose, limb angles, facing direction and position in the frame, the black stage-harness straps and the small dark round harness fitting at the upper back. Replace the woman with the adult man Logge, another villager of the same play, in exactly this pose: his face is the face of image 2 (the same man in the same pose in another play): narrow youthful clean-shaven face, light eyes, straight nose, friendly grin, small cheek creases, same head angle and expression as image 2; short curly dark-blond hair, no cap, no glasses. Costume: red long-sleeved simple woven tunic reaching mid-thigh with a modest V-neck and narrow ochre woven trim at neck and cuffs, black belt with a small buckle, loose dark charcoal-brown trousers to the ankle, bare feet. Ignore the cap, parcel, yellow shirt and trousers of image 2 and the dress, necklace, glasses and long hair of image 1. No props, floor, shadow, text or extra objects.",
+      "references": [
+        "refs/lena-cheer.png",
+        "refs/bote-cheer.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "anno-dangle",
+      "mode": "edit",
+      "prompt": "Use case: style-preserving character replacement. Production 2D game sprite, ONE full-body figure on a real transparent background. Image 1 is the EDIT TARGET and the binding ART STYLE: Lena, a villager in the medieval play Anno 1146, hanging in the air in a seated dangling pose, frightened, open mouth. Keep EXACTLY image 1's drawing style: bold dark-brown outer contour, painterly storybook shading, warm saturated colours, the same large head-to-body proportion (big head, sturdy compact body and limbs), the same figure height, the same pose, limb angles, facing direction and position in the frame, the black stage-harness straps and the small dark round harness fitting at the upper back. Replace the woman with the adult man Logge, another villager of the same play, in exactly this pose: his face is the face of image 2 (the same man in the same pose in another play): narrow youthful clean-shaven face, light eyes, straight nose, friendly grin, small cheek creases, same head angle and expression as image 2; short curly dark-blond hair, no cap, no glasses. Costume: red long-sleeved simple woven tunic reaching mid-thigh with a modest V-neck and narrow ochre woven trim at neck and cuffs, black belt with a small buckle, loose dark charcoal-brown trousers to the ankle, bare feet. Ignore the cap, parcel, yellow shirt and trousers of image 2 and the dress, necklace, glasses and long hair of image 1. No props, floor, shadow, text or extra objects.",
+      "references": [
+        "refs/lena-dangle.png",
+        "refs/bote-dangle.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "anno-fly",
+      "mode": "edit",
+      "prompt": "Use case: style-preserving character replacement. Production 2D game sprite, ONE full-body figure on a real transparent background. Image 1 is the EDIT TARGET and the binding ART STYLE: Lena, a villager in the medieval play Anno 1146, flying horizontally to the right with one fist stretched forward. Keep EXACTLY image 1's drawing style: bold dark-brown outer contour, painterly storybook shading, warm saturated colours, the same large head-to-body proportion (big head, sturdy compact body and limbs), the same figure height, the same pose, limb angles, facing direction and position in the frame, the black stage-harness straps and the small dark round harness fitting at the upper back. Replace the woman with the adult man Logge, another villager of the same play, in exactly this pose: his face is the face of image 2 (the same man in the same pose in another play): narrow youthful clean-shaven face, light eyes, straight nose, friendly grin, small cheek creases, same head angle and expression as image 2; short curly dark-blond hair, no cap, no glasses. Costume: red long-sleeved simple woven tunic reaching mid-thigh with a modest V-neck and narrow ochre woven trim at neck and cuffs, black belt with a small buckle, loose dark charcoal-brown trousers to the ankle, bare feet. Ignore the cap, parcel, yellow shirt and trousers of image 2 and the dress, necklace, glasses and long hair of image 1. No props, floor, shadow, text or extra objects.",
+      "references": [
+        "refs/lena-fly.png",
+        "refs/bote-fly.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "anno-crash",
+      "mode": "edit",
+      "prompt": "Use case: style-preserving character replacement. Production 2D game sprite, ONE full-body figure on a real transparent background. Image 1 is the EDIT TARGET and the binding ART STYLE: Lena, a villager in the medieval play Anno 1146, lying flat face-down after a crash, dazed, eyes closed, with small yellow dizzy stars above the head. Keep EXACTLY image 1's drawing style: bold dark-brown outer contour, painterly storybook shading, warm saturated colours, the same large head-to-body proportion (big head, sturdy compact body and limbs), the same figure height, the same pose, limb angles, facing direction and position in the frame, the black stage-harness straps and the small dark round harness fitting at the upper back. Replace the woman with the adult man Logge, another villager of the same play, in exactly this pose: his face is the face of image 2 (the same man in the same pose in another play): narrow youthful clean-shaven face, light eyes, straight nose, friendly grin, small cheek creases, same head angle and expression as image 2; short curly dark-blond hair, no cap, no glasses. Costume: red long-sleeved simple woven tunic reaching mid-thigh with a modest V-neck and narrow ochre woven trim at neck and cuffs, black belt with a small buckle, loose dark charcoal-brown trousers to the ankle, bare feet. Ignore the cap, parcel, yellow shirt and trousers of image 2 and the dress, necklace, glasses and long hair of image 1. No props, floor, shadow, text or extra objects.",
+      "references": [
+        "refs/lena-crash.png",
+        "refs/bote-crash.png"
+      ],
+      "transparent_background": true
+    }
+  ],
+  "discardedPrompts": [
+    {
+      "id": "motte-grid",
+      "prompt": "Use case: precise-object-edit (costume change only). Production 2D TheaterApp sprite sheet with exactly eight isolated full bodies in 4 columns x 2 rows on a real transparent background. Image 1 is the EDIT TARGET: Motte from Creepshow in her established game look. Keep from image 1, in every one of the eight poses: her exact body build and height, head size, round friendly face, eyes, nose, mouth and expressions, skin tone, her long voluminous dark-chestnut curly hair with the high messy top bun, the arm, hand, leg and foot positions, the black boots, the poses and their placement in the grid, and the painterly storybook rendering with thin warm brown contour. Change ONLY her clothes, using image 2 (her party outfit in the same eight poses) and image 3 (party outfit card) as costume reference: replace the black overalls by (a) a full-length dusty-lilac blouse with fine vertical pinstripes, collar, long sleeves with buttoned cuffs, (b) a long black skirt reaching to mid-calf with a multicoloured patchwork underlayer (ochre, burgundy, teal, floral) peeking out below, (c) a broad black waistband into which the blouse is tucked; the waistband ALWAYS overlaps the blouse, so no skin, midriff or lower back is ever visible, also in the horizontal fly and crash poses and while dangling; (d) black narrow harness straps over both shoulders; (e) a black lace masquerade party mask over her eyes and the bridge of her nose, with one small dark feather tucked into her hair beside the bun. The mask sits on her own face; the eyes stay visible through the eye holes and keep the expression of image 1 (cheering smile, frightened open mouth when dangling, dizzy closed eyes when crashed). Do not shrink her head, do not make her taller or slimmer, do not change her hairstyle into loose hair without the bun. Crash pose keeps the small yellow dizzy stars. Generous transparent gaps between the figures, no floor, shadows, frames, dividers or text.",
+      "references": [
+        "refs/jule-grid.png",
+        "refs/partygast-grid.png",
+        "refs/partygast-portrait.png"
+      ],
+      "reason": "Gesamtraster-Bearbeitung der regulären Motte: Dutt verloren, Kopf kleiner, Figuren neu angeordnet; ersetzt durch Einzelposen."
+    },
+    {
+      "id": "anno-grid",
+      "prompt": "Use case: style-transfer edit. Production 2D TheaterApp sprite sheet with exactly eight isolated full bodies in 4 columns x 2 rows on a real transparent background. Image 1 is the EDIT TARGET and the binding STYLE: Lena, an ensemble villager in Anno 1146. Keep image 1's drawing style exactly: painterly storybook-game rendering, thin warm brown contour lines of varying weight, soft warm shading in cloth folds, the same head-to-body proportions and head size, the same figure height, the same eight poses, limb angles and placement in the grid. Replace the woman with the adult man Logge, another villager of the same play, in the same eight poses: his face is the face of images 3 and 4 (narrow youthful face, light eyes, straight nose, friendly grin with upper teeth, small cheek creases, clean-shaven), but with short wavy dark-blond hair and no cap; ignore the yellow shirt, cap and parcel of images 3 and 4. His costume comes from image 2: red long-sleeved simple woven tunic reaching mid-thigh with a modest V-neck and narrow patterned edging, black belt, dark charcoal ankle-length trousers, bare feet; black stage-harness straps over the shoulders with a small dark round fitting behind the shoulder, as Lena wears them. Arms swing naturally while running, with open relaxed fists like in image 1. Order: top row right-facing run, passing, opposite run, opposite passing; bottom row cheer with both fists high, dangling with legs hanging and frightened open mouth, horizontal flight to the right with one arm stretched forward, face-down crash to the right with two small yellow dizzy stars. All facing right. No props, weapons, floor, shadows, frames, dividers or text; generous transparent gaps between figures.",
+      "references": [
+        "refs/lena-anno-grid.png",
+        "refs/logge-anno-grid.png",
+        "refs/bote-grid.png",
+        "refs/bote-portrait.png"
+      ],
+      "reason": "Gesamtraster-Bearbeitung von Lenas Raster: übernahm Proportionen und Stil des alten Logge-Skins; ersetzt durch Einzelposen."
     }
   ]
 }
