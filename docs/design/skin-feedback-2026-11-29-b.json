@@ -41,6 +41,33 @@
       "generations": [
         "nela-cheer"
       ]
+    },
+    {
+      "item": "character.jule--partygast",
+      "role": "Motte (Partyoutfit)",
+      "play": "Creepshow",
+      "feedback": "Statur, Gesicht und Frisur bitte an bereits bestehenden Skin von Motte anpassen.",
+      "identityReference": "character.jule (Motte, Creepshow); Jule ist die Darstellerin",
+      "changedImages": [
+        "character-jule--partygast.webp",
+        "character-jule--partygast-portrait.webp",
+        "character-jule--partygast-thumb.webp"
+      ],
+      "changedHarness": {
+        "all": "Seilpunkte der regulären Motte übernommen, da Körper und Kopf in deren Zellgeometrie sitzen"
+      },
+      "edit": "Acht Codex-Einzelbearbeitungen der regulären Motte-Posen (Latzhose ersetzt durch lange, fein gestreifte lavendelfarbene Bluse, breiten schwarzen Bund, langen schwarzen Rock mit Patchwork-Unterrock, schmale Gurte, Partymaske). Weil Codex dabei Kopfgröße und Dutt verlor, wurden in sieben Posen Kopf und Haare (Gesicht, Locken, Dutt) pixelgenau von der regulären Motte übernommen und am Mund auf den Hals der Bearbeitung gesetzt; das Maskenband über den Augen stammt aus der Codex-Bearbeitung. Sturzpose: Kopf aus der Codex-Bearbeitung (liegendes Profil mit Maske und kleiner Feder), weil eine Montage dort eine sichtbare Naht ergab. Porträt: Codex-Bearbeitung der regulären Motte-Karte (Bluse, Rock, Gurte, Maske, Feder; Doppeldutt bleibt), Mund- und Kinnpartie pixelgenau von der regulären Karte. Bund deckt die Bluse in allen Posen.",
+      "generations": [
+        "motte-portrait",
+        "motte-runA",
+        "motte-passA",
+        "motte-runB",
+        "motte-passB",
+        "motte-cheer",
+        "motte-dangle",
+        "motte-fly",
+        "motte-crash"
+      ]
     }
   ],
   "prompts": [
@@ -95,6 +122,104 @@
       "references": [
         "refs/nela-anno-cheer.png",
         "refs/gauklerin-strip.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "motte-portrait",
+      "mode": "edit",
+      "prompt": "Use case: precise-object-edit (costume change only). Square wardrobe card, single waist-up figure on a real transparent background. Image 1 is the EDIT TARGET: Motte from Creepshow in her established card. Keep exactly her framing, head size and position, her face, smile, nose, mouth, skin tone, body build, hand positions, and her long voluminous dark-chestnut curly hair with the high messy top buns; same painterly storybook rendering and thin warm brown contour. Change ONLY the costume, using image 2 (her party outfit card) as reference: replace the black overalls with a dusty-lilac blouse with fine vertical pinstripes (collar, long sleeves), tucked into a broad black waistband of a long black skirt with a colourful patchwork underlayer; black narrow harness straps over both shoulders with small buckles as in image 2; and a black lace masquerade party mask over her eyes and nose bridge, with one small dark feather tucked into her hair beside a bun. Her eyes stay visible through the mask holes with the same cheerful look as image 1. No text, frame, shadow or background.",
+      "references": [
+        "refs/jule-portrait.png",
+        "refs/partygast-portrait.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "motte-runA",
+      "mode": "edit",
+      "prompt": "Use case: precise-object-edit (costume change only). Production 2D game sprite, ONE full-body figure on a real transparent background. Image 1 is the EDIT TARGET: Motte from Creepshow, running to the right in a wide stride. Keep EXACTLY from image 1: her body, height, build, head size and head position, her face below the eyes (nose, mouth, smile or open mouth, cheeks, chin), skin tone, her long voluminous dark-chestnut curly hair WITH the high messy curly top bun, the hair silhouette, the pose of arms, hands, legs and boots, and the painterly storybook rendering with thin dark contour. Change ONLY the clothes, following image 2 (the same pose in her party outfit) and image 3 (party outfit card): replace the black overalls with a dusty-lilac blouse with fine vertical pinstripes, collar and long sleeves, tucked into a broad black waistband of a long black skirt with a colourful patchwork underlayer (ochre, burgundy, teal, floral) peeking out below; the waistband always covers the blouse hem, no skin at the waist or back; narrow black harness straps over both shoulders. Add a black lace masquerade party mask over her eyes and the bridge of the nose (eyes visible through the eye holes) and one small dark feather tucked into the hair at the side of the bun. Do not remove or flatten the top bun, do not change the hair into loose hair, do not change head size, face shape or body size. No floor, shadow, text or extra objects.",
+      "references": [
+        "refs/jule-runA.png",
+        "refs/partygast-runA.png",
+        "refs/motte-portrait-new.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "motte-passA",
+      "mode": "edit",
+      "prompt": "Use case: precise-object-edit (costume change only). Production 2D game sprite, ONE full-body figure on a real transparent background. Image 1 is the EDIT TARGET: Motte from Creepshow, running to the right, passing pose. Keep EXACTLY from image 1: her body, height, build, head size and head position, her face below the eyes (nose, mouth, smile or open mouth, cheeks, chin), skin tone, her long voluminous dark-chestnut curly hair WITH the high messy curly top bun, the hair silhouette, the pose of arms, hands, legs and boots, and the painterly storybook rendering with thin dark contour. Change ONLY the clothes, following image 2 (the same pose in her party outfit) and image 3 (party outfit card): replace the black overalls with a dusty-lilac blouse with fine vertical pinstripes, collar and long sleeves, tucked into a broad black waistband of a long black skirt with a colourful patchwork underlayer (ochre, burgundy, teal, floral) peeking out below; the waistband always covers the blouse hem, no skin at the waist or back; narrow black harness straps over both shoulders. Add a black lace masquerade party mask over her eyes and the bridge of the nose (eyes visible through the eye holes) and one small dark feather tucked into the hair at the side of the bun. Do not remove or flatten the top bun, do not change the hair into loose hair, do not change head size, face shape or body size. No floor, shadow, text or extra objects.",
+      "references": [
+        "refs/jule-passA.png",
+        "refs/partygast-passA.png",
+        "refs/motte-portrait-new.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "motte-runB",
+      "mode": "edit",
+      "prompt": "Use case: precise-object-edit (costume change only). Production 2D game sprite, ONE full-body figure on a real transparent background. Image 1 is the EDIT TARGET: Motte from Creepshow, running to the right in the opposite wide stride. Keep EXACTLY from image 1: her body, height, build, head size and head position, her face below the eyes (nose, mouth, smile or open mouth, cheeks, chin), skin tone, her long voluminous dark-chestnut curly hair WITH the high messy curly top bun, the hair silhouette, the pose of arms, hands, legs and boots, and the painterly storybook rendering with thin dark contour. Change ONLY the clothes, following image 2 (the same pose in her party outfit) and image 3 (party outfit card): replace the black overalls with a dusty-lilac blouse with fine vertical pinstripes, collar and long sleeves, tucked into a broad black waistband of a long black skirt with a colourful patchwork underlayer (ochre, burgundy, teal, floral) peeking out below; the waistband always covers the blouse hem, no skin at the waist or back; narrow black harness straps over both shoulders. Add a black lace masquerade party mask over her eyes and the bridge of the nose (eyes visible through the eye holes) and one small dark feather tucked into the hair at the side of the bun. Do not remove or flatten the top bun, do not change the hair into loose hair, do not change head size, face shape or body size. No floor, shadow, text or extra objects.",
+      "references": [
+        "refs/jule-runB.png",
+        "refs/partygast-runB.png",
+        "refs/motte-portrait-new.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "motte-passB",
+      "mode": "edit",
+      "prompt": "Use case: precise-object-edit (costume change only). Production 2D game sprite, ONE full-body figure on a real transparent background. Image 1 is the EDIT TARGET: Motte from Creepshow, running to the right, opposite passing pose with one knee raised. Keep EXACTLY from image 1: her body, height, build, head size and head position, her face below the eyes (nose, mouth, smile or open mouth, cheeks, chin), skin tone, her long voluminous dark-chestnut curly hair WITH the high messy curly top bun, the hair silhouette, the pose of arms, hands, legs and boots, and the painterly storybook rendering with thin dark contour. Change ONLY the clothes, following image 2 (the same pose in her party outfit) and image 3 (party outfit card): replace the black overalls with a dusty-lilac blouse with fine vertical pinstripes, collar and long sleeves, tucked into a broad black waistband of a long black skirt with a colourful patchwork underlayer (ochre, burgundy, teal, floral) peeking out below; the waistband always covers the blouse hem, no skin at the waist or back; narrow black harness straps over both shoulders. Add a black lace masquerade party mask over her eyes and the bridge of the nose (eyes visible through the eye holes) and one small dark feather tucked into the hair at the side of the bun. Do not remove or flatten the top bun, do not change the hair into loose hair, do not change head size, face shape or body size. No floor, shadow, text or extra objects.",
+      "references": [
+        "refs/jule-passB.png",
+        "refs/partygast-passB.png",
+        "refs/motte-portrait-new.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "motte-cheer",
+      "mode": "edit",
+      "prompt": "Use case: precise-object-edit (costume change only). Production 2D game sprite, ONE full-body figure on a real transparent background. Image 1 is the EDIT TARGET: Motte from Creepshow, standing and cheering with both fists raised high. Keep EXACTLY from image 1: her body, height, build, head size and head position, her face below the eyes (nose, mouth, smile or open mouth, cheeks, chin), skin tone, her long voluminous dark-chestnut curly hair WITH the high messy curly top bun, the hair silhouette, the pose of arms, hands, legs and boots, and the painterly storybook rendering with thin dark contour. Change ONLY the clothes, following image 2 (the same pose in her party outfit) and image 3 (party outfit card): replace the black overalls with a dusty-lilac blouse with fine vertical pinstripes, collar and long sleeves, tucked into a broad black waistband of a long black skirt with a colourful patchwork underlayer (ochre, burgundy, teal, floral) peeking out below; the waistband always covers the blouse hem, no skin at the waist or back; narrow black harness straps over both shoulders. Add a black lace masquerade party mask over her eyes and the bridge of the nose (eyes visible through the eye holes) and one small dark feather tucked into the hair at the side of the bun. Do not remove or flatten the top bun, do not change the hair into loose hair, do not change head size, face shape or body size. No floor, shadow, text or extra objects.",
+      "references": [
+        "refs/jule-cheer.png",
+        "refs/partygast-cheer.png",
+        "refs/motte-portrait-new.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "motte-dangle",
+      "mode": "edit",
+      "prompt": "Use case: precise-object-edit (costume change only). Production 2D game sprite, ONE full-body figure on a real transparent background. Image 1 is the EDIT TARGET: Motte from Creepshow, hanging in the air, frightened, open mouth, hands in front of her. Keep EXACTLY from image 1: her body, height, build, head size and head position, her face below the eyes (nose, mouth, smile or open mouth, cheeks, chin), skin tone, her long voluminous dark-chestnut curly hair WITH the high messy curly top bun, the hair silhouette, the pose of arms, hands, legs and boots, and the painterly storybook rendering with thin dark contour. Change ONLY the clothes, following image 2 (the same pose in her party outfit) and image 3 (party outfit card): replace the black overalls with a dusty-lilac blouse with fine vertical pinstripes, collar and long sleeves, tucked into a broad black waistband of a long black skirt with a colourful patchwork underlayer (ochre, burgundy, teal, floral) peeking out below; the waistband always covers the blouse hem, no skin at the waist or back; narrow black harness straps over both shoulders. Add a black lace masquerade party mask over her eyes and the bridge of the nose (eyes visible through the eye holes) and one small dark feather tucked into the hair at the side of the bun. Do not remove or flatten the top bun, do not change the hair into loose hair, do not change head size, face shape or body size. No floor, shadow, text or extra objects.",
+      "references": [
+        "refs/jule-dangle.png",
+        "refs/partygast-dangle.png",
+        "refs/motte-portrait-new.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "motte-fly",
+      "mode": "edit",
+      "prompt": "Use case: precise-object-edit (costume change only). Production 2D game sprite, ONE full-body figure on a real transparent background. Image 1 is the EDIT TARGET: Motte from Creepshow, flying horizontally to the right with one fist stretched forward. Keep EXACTLY from image 1: her body, height, build, head size and head position, her face below the eyes (nose, mouth, smile or open mouth, cheeks, chin), skin tone, her long voluminous dark-chestnut curly hair WITH the high messy curly top bun, the hair silhouette, the pose of arms, hands, legs and boots, and the painterly storybook rendering with thin dark contour. Change ONLY the clothes, following image 2 (the same pose in her party outfit) and image 3 (party outfit card): replace the black overalls with a dusty-lilac blouse with fine vertical pinstripes, collar and long sleeves, tucked into a broad black waistband of a long black skirt with a colourful patchwork underlayer (ochre, burgundy, teal, floral) peeking out below; the waistband always covers the blouse hem, no skin at the waist or back; narrow black harness straps over both shoulders. Add a black lace masquerade party mask over her eyes and the bridge of the nose (eyes visible through the eye holes) and one small dark feather tucked into the hair at the side of the bun. Do not remove or flatten the top bun, do not change the hair into loose hair, do not change head size, face shape or body size. No floor, shadow, text or extra objects.",
+      "references": [
+        "refs/jule-fly.png",
+        "refs/partygast-fly.png",
+        "refs/motte-portrait-new.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "motte-crash",
+      "mode": "edit",
+      "prompt": "Use case: precise-object-edit (costume change only). Production 2D game sprite, ONE full-body figure on a real transparent background. Image 1 is the EDIT TARGET: Motte from Creepshow, lying flat face-down after a crash, dazed, with small yellow dizzy stars above her head. Keep EXACTLY from image 1: her body, height, build, head size and head position, her face below the eyes (nose, mouth, smile or open mouth, cheeks, chin), skin tone, her long voluminous dark-chestnut curly hair WITH the high messy curly top bun, the hair silhouette, the pose of arms, hands, legs and boots, and the painterly storybook rendering with thin dark contour. Change ONLY the clothes, following image 2 (the same pose in her party outfit) and image 3 (party outfit card): replace the black overalls with a dusty-lilac blouse with fine vertical pinstripes, collar and long sleeves, tucked into a broad black waistband of a long black skirt with a colourful patchwork underlayer (ochre, burgundy, teal, floral) peeking out below; the waistband always covers the blouse hem, no skin at the waist or back; narrow black harness straps over both shoulders. Add a black lace masquerade party mask over her eyes and the bridge of the nose (eyes visible through the eye holes) and one small dark feather tucked into the hair at the side of the bun. Do not remove or flatten the top bun, do not change the hair into loose hair, do not change head size, face shape or body size. No floor, shadow, text or extra objects.",
+      "references": [
+        "refs/jule-crash.png",
+        "refs/partygast-crash.png",
+        "refs/motte-portrait-new.png"
       ],
       "transparent_background": true
     }
