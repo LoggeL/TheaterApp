@@ -16,6 +16,9 @@ import { berlinDay, fromBerlin } from './event-series.mjs';
 //   (`random` + mission/ensemble/event/gala/weekly/gage-random) and the standard Gage economy
 //   (direct buy for buyable rarities, Tauschvertrag & random crate for Gold), while staying
 //   excluded from play-specific crates (`play:*`), play-unique requirements, and starter gifts.
+// - The rules popup (`adventNotice`: `{ id, title, points, button? }`, the one place of its text):
+//   handed out as a server notice (notices.mjs) from day 1 00:00 Berlin until generalDate,
+//   once per person; never before day 1, so neither its text nor its id reaches anyone earlier.
 
 const list = value => Array.isArray(value) ? value : [];
 const two = n => String(n).padStart(2, '0');
@@ -54,6 +57,7 @@ export function parseAdventCalendar(data, rawIds, bad) {
     return { day, date, startsAt, item: id, title: typeof entry.title === 'string' && entry.title.trim() ? entry.title.trim() : null };
   });
   const general = berlinMidnightIso(year, month, entries.length + 1);
+  const notice = parseAdventNotice(data?.adventNotice, bad);
   return {
     year, month, heading: `${monthNames[month]} ${year}`,
     entries,
@@ -64,7 +68,38 @@ export function parseAdventCalendar(data, rawIds, bad) {
     byItem: new Map(entries.map(e => [e.item, e])),
     byDate: new Map(entries.map(e => [e.date, e])),
     itemIds: seen,
+    firstStartsAt: entries[0].startsAt,
+    notice,
   };
+}
+
+const noticeText = (v, max) => typeof v === 'string' && v.trim() !== '' && v.trim().length <= max;
+
+/** The optional rules popup `adventNotice`; null without one. */
+function parseAdventNotice(raw, bad) {
+  if (raw === undefined || raw === null) return null;
+  if (typeof raw !== 'object' || Array.isArray(raw)) bad('adventNotice');
+  if (typeof raw.id !== 'string' || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(raw.id)) bad('adventNotice.id');
+  if (!noticeText(raw.title, 120)) bad('adventNotice.title');
+  if (!Array.isArray(raw.points) || !raw.points.length || raw.points.length > 8 || raw.points.some(p => !noticeText(p, 400))) bad('adventNotice.points');
+  if (raw.button !== undefined && !noticeText(raw.button, 40)) bad('adventNotice.button');
+  return Object.freeze({
+    id: raw.id, title: raw.title.trim(), points: Object.freeze(raw.points.map(p => p.trim())),
+    ...(raw.button !== undefined ? { button: raw.button.trim() } : {}),
+  });
+}
+
+/**
+ * The rules popup of [calendar] as a server notice (`{ id, title, points, button?, startsAt,
+ * endsAt }`) while it is due at instant [at]: from day 1 00:00 Berlin until the general release
+ * (Dec 25 00:00 Berlin); null otherwise or without `adventNotice`.
+ */
+export function adventNotice(calendar, at) {
+  const notice = calendar?.notice;
+  if (!notice) return null;
+  const now = +new Date(at);
+  if (now < Date.parse(calendar.firstStartsAt) || now >= Date.parse(calendar.generalStartsAt)) return null;
+  return { ...notice, points: [...notice.points], startsAt: calendar.firstStartsAt, endsAt: calendar.generalStartsAt };
 }
 
 /**

@@ -11,6 +11,7 @@ import { autoCheckins, eventCrateNotice, forgetEventCrates, settleCheckinCrate }
 import { buyItem, bundledCatalog, collectionBoard, ensembleSeen, galaSeen, openCrate, recordRun, runMeters, runPoints, secureRandom, selectOutfit, skinFile, tradeGage, uniqueSeen, wardrobe } from './runner-wardrobe.mjs';
 import { bundledContentReleases, parseContentReleases, releasedCatalog, releaseIsActive } from './runner-content-releases.mjs';
 import { adventPhase } from './runner-advent.mjs';
+import { forgetNotices, noticeSeen, notices } from './notices.mjs';
 import { packGoalsView } from './runner-pack-goals.mjs';
 import { adminRunnerCatalog, adminRunnerSkin } from './runner-admin-catalog.mjs';
 import { adminReleaseSchedule, rescheduleRelease, withReleaseOverrides } from './runner-release-schedule.mjs';
@@ -71,7 +72,7 @@ export const plannedReminderMinLeadMs = 2 * 60 * 60 * 1000;
 // An optional reason when an event is called off (`event.cancel`); shown in the app and in the push.
 export const cancelReasonMaxLength = 300;
 // Additive API features this server supports; clients only offer what is listed here.
-export const apiFeatures = Object.freeze(['addressedToMe', 'absenceOutcome', 'eventDetailsV2', 'pollPush', 'pollRemind', 'pollDelete', 'pollMultiSelect', 'nudges', 'errorCodes', 'slotNotices', 'lateDeclines', 'seriesEdit', 'feedback', 'feedbackTickets', 'productionScopeEvents', 'stageRunner', 'ensembleProfiles', 'pushSettings', 'accountRole', 'calendarFeed', 'autoAccept', 'accountPermissions', 'seriesManage', 'runnerUnlocks', 'perfTelemetry', 'runnerDupes', 'runnerEnsemble', 'runnerDailyBonus', 'runnerMissions', 'runnerEventCrates', 'runnerRoleFigures', 'runnerUniqueFigures', 'runnerCratePoints', 'runnerCrateTargets', 'runnerPackGoals', 'runnerContentReleases', 'forms', 'runnerGiftFigure', 'runnerCollection', 'runnerMonthlyLeaderboard', 'runnerAdminCatalog', 'accountPasswordResetLink', 'runnerMonthlyGala', 'runnerGageCrates', 'eventCancel', 'runnerWeekly', 'runnerWeeklyRewards', 'runnerWeeklyResults', 'runnerReleaseSchedule']);
+export const apiFeatures = Object.freeze(['addressedToMe', 'absenceOutcome', 'eventDetailsV2', 'pollPush', 'pollRemind', 'pollDelete', 'pollMultiSelect', 'nudges', 'errorCodes', 'slotNotices', 'lateDeclines', 'seriesEdit', 'feedback', 'feedbackTickets', 'productionScopeEvents', 'stageRunner', 'ensembleProfiles', 'pushSettings', 'accountRole', 'calendarFeed', 'autoAccept', 'accountPermissions', 'seriesManage', 'runnerUnlocks', 'perfTelemetry', 'runnerDupes', 'runnerEnsemble', 'runnerDailyBonus', 'runnerMissions', 'runnerEventCrates', 'runnerRoleFigures', 'runnerUniqueFigures', 'runnerCratePoints', 'runnerCrateTargets', 'runnerPackGoals', 'runnerContentReleases', 'forms', 'runnerGiftFigure', 'runnerCollection', 'runnerMonthlyLeaderboard', 'runnerAdminCatalog', 'accountPasswordResetLink', 'runnerMonthlyGala', 'runnerGageCrates', 'eventCancel', 'runnerWeekly', 'runnerWeeklyRewards', 'runnerWeeklyResults', 'runnerReleaseSchedule', 'serverNotices']);
 // Rights an admin can give single member accounts on top of their role; admins have all of them.
 // `events` ("Termine verwalten") covers planning and running all events, series and Terminfinder.
 export const accountPermissions = Object.freeze(['events']);
@@ -598,6 +599,9 @@ export class Theater {
   runnerWeeklyResults(uid) { return weeklyResults(this, uid); }
   runnerWeekly(uid) { return weeklyView(this, uid); }
   runnerWeeklySeen(uid, b) { return weeklySeen(this, uid, b); }
+  // Server notices (app-wide popups whose text comes from the server) live in notices.mjs.
+  notices(uid) { return notices(this, uid); }
+  noticeSeen(uid, b) { return noticeSeen(this, uid, b); }
   // Tagesmissionen live in runner-missions.mjs.
   runnerMissions(uid) { return missions(this, uid); }
   runnerMissionReroll(uid, requestId, b) { return rerollMission(this, uid, requestId, b); }
@@ -1638,6 +1642,7 @@ export class Theater {
     forgetMonthScores(s, personId);
     forgetGala(s, personId);
     forgetWeekly(s, personId);
+    forgetNotices(s, personId);
     // Keep anonymous shared progress, remove the deleted member's personal set-goal records.
     for (const x of s.all('runnerPackContributions').filter(x => x.personId === personId)) s.delete('runnerPackContributions', `${x.releaseId}:${personId}`);
     forgetEventCrates(s, personId);

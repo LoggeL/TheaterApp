@@ -20,6 +20,7 @@ import '../brand.dart';
 import '../platform/push_prompt.dart';
 import 'app_navigation.dart';
 import 'app_section.dart';
+import 'server_notices.dart';
 import 'status_banners.dart';
 
 /// The Mitteilungen tab's selected segment (`true`: polls), shared per
@@ -135,9 +136,13 @@ class _AppShellState extends State<AppShell> {
   Widget build(BuildContext context) => WeeklyResultHost(
     controller: widget.controller,
     beforeCheck: () => _startupDialogs.future,
-    child: VisibleListenableBuilder(
-      listenable: widget.controller,
-      builder: (context, _) => _build(context),
+    child: ServerNoticeHost(
+      controller: widget.controller,
+      beforeCheck: () => _startupDialogs.future,
+      child: VisibleListenableBuilder(
+        listenable: widget.controller,
+        builder: (context, _) => _build(context),
+      ),
     ),
   );
 
@@ -319,7 +324,8 @@ class _TabSlotState extends State<_TabSlot> {
     // Inactive tabs do not even allocate their child widget tree; passing the
     // cached widget instance makes Flutter skip the hidden subtree, and
     // revisiting an unchanged tab skips rebuilding it completely.
-    if (widget.active && (_shown == null || _builtRevision != widget.revision)) {
+    if (widget.active &&
+        (_shown == null || _builtRevision != widget.revision)) {
       _shown = widget.builder(context);
       _builtRevision = widget.revision;
     }

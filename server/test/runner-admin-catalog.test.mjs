@@ -217,7 +217,7 @@ test('the 24 Advent doors preview their own figures and pictures before their sc
     'yunus--explosion', 'nele--mumie', 'sophie--waisenhaus', 'elena--ritterin', 'marcella--dienerin',
     'carina--anno-mathilde', 'logge--creepshow', 'nele--ballkleid', 'hendrik--partygast', 'maren--creepshow',
     'nela--gauklerin', 'lina--gauklerin', 'theresa--falkenstein', 'jakob--partygast', 'julian--partygast',
-    'elena--strohkleid', 'theo--dorfbewohner', 'theresa--isets-ballkleid', 'till--creepshow',
+    'jule--partygast', 'theo--dorfbewohner', 'theresa--isets-ballkleid', 'till--creepshow',
     'logge--partygast', 'niko--butlerpraktikant', 'elena--bademantel', 'lena--anno', 'kuschel--weihnachten',
   ].map(id => `character.${id}`);
   assert.deepEqual(view.adventCalendar.map(d => d.item), ids);
