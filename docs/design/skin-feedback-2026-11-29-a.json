@@ -1,0 +1,104 @@
+{
+ "date": "2026-11-29",
+ "baseline": "035c311",
+ "feedback": {
+  "character.yunus--explosion": "Modell von Gesicht und Statur an bereits bestehenden Skin (Dr. Düsterwald) anpassen.",
+  "character.sophie--waisenhaus": "Gesicht bei fly passt nicht zum Rest des Skins. Bitte fly anpassen."
+ },
+ "imageTool": "Codex CLI, imagegen-Skill im eingebauten image_gen-Modus (Bearbeitung). Danach lokale Montage: Kopf-/Gesichtspartien pixelgleich aus dem Basis-Skin, verlustfreier PNG-Master vor dem WebP-Export, tool/optimize-sprites.py.",
+ "items": [
+  {
+   "item": "character.yunus--explosion",
+   "role": "Dr. Adrian von Düsterwald (Explosion)",
+   "play": "Creepshow",
+   "identityReference": "character.yunus",
+   "changedImages": [
+    "character-advent-01.webp",
+    "character-advent-01-portrait.webp",
+    "character-advent-01-thumb.webp"
+   ],
+   "edit": "Neu auf dem regulären Düsterwald aufgebaut statt auf der bisherigen, zu breiten Explosionsfigur. Image_gen hat auf dem Basis-Sheet nur die Kleidung getauscht (Umhang, Jacke und Handschuhe weg; versengtes Hemd mit kurzen Fetzenärmeln, zerrissene Weste und Hose, nackte Hände). Danach wurde der Kopf (Gesicht, Brille, Haare, Ohren, Hals bis zum Kragen) in allen acht Posen und im Porträt pixelgleich aus character-yunus(-portrait).webp eingesetzt. Die Generierung wurde je Pose am Kopf ausgerichtet (Verschiebung 0 bis 4 px, Porträt 16 px). Überstehende Reste des generierten Kopfes wurden entfernt. Ruß wurde als weiche Abdunklung der Haut aus der Generierung übertragen, die Sahne als weiße Partie in den Haaren. Seilpunkte sitzen auf dem Ring des Gurtzeugs; beim Jubeln ist der Ring verdeckt, dort gilt der Basispunkt.",
+   "harness": {
+    "runA": [
+     86,
+     48
+    ],
+    "passA": [
+     89,
+     45
+    ],
+    "runB": [
+     89,
+     47
+    ],
+    "passB": [
+     90,
+     46
+    ],
+    "cheer": [
+     38,
+     60
+    ],
+    "dangle": [
+     45,
+     32
+    ],
+    "fly": [
+     107,
+     42
+    ]
+   },
+   "generations": [
+    "duesterwald-sheet",
+    "duesterwald-portrait"
+   ],
+   "notes": "Von zwei Sheet-Generierungen (a, b) wurde b verwendet: mehr sichtbarer Ruß auf Wangen und Händen. Beim Hängen ragt die Sahne 1 px über den oberen Zellrand und wird dort abgeschnitten. Die Füße stehen wie beim Basis-Skin auf der Zellunterkante."
+  },
+  {
+   "item": "character.sophie--waisenhaus",
+   "role": "Mia im Waisenhauskleid",
+   "play": "Creepshow",
+   "identityReference": "character.sophie",
+   "changedImages": [
+    "character-advent-03.webp"
+   ],
+   "edit": "Nur das Gesicht der Flugpose neu: Seitenprofil in Flugrichtung mit einem sichtbaren Auge, Stupsnase, geschlossenem Lächeln und roter Wange wie die übrigen sieben Posen und die Flugpose der Basis-Mia. Image_gen bearbeitete die vergrößerte Flugzelle. Übernommen wurden nur die geänderten Pixel im Kopfbereich (1505 px, weicher Rand); Haare, Schleife, Kerze, Kleid, Hände, Füße und Gurt sind die bisherigen Pixel. Die anderen sieben Posen sind sichtbar unverändert (vormultipliziert pixelgleich zu 035c311). Seilpunkte unverändert.",
+   "generations": [
+    "mia-fly-face"
+   ],
+   "notes": "Von zwei Generierungen (a, b) wurde b verwendet; a zeichnete Nase und Stirn weniger passend. Porträt und Kartenbild unverändert."
+  }
+ ],
+ "prompts": [
+  {
+   "id": "duesterwald-sheet",
+   "prompt": "Use case: identity-preserve (clothing-only edit, precise-object-edit).\nAsset type: production 2D cartoon game sprite grid, 8 poses of one character on a 1536x1024 transparent canvas, 4 columns x 2 rows (top row: four running frames; bottom row: cheering with raised fists, dangling from a rope, flying horizontally, lying flat after a crash with dizzy stars).\nInput images:\n- Image 1 = EDIT TARGET and the ONLY model for the person: Yunus as Dr. Adrian von Duesterwald, a slim young man with short curly brown hair and round glasses. Keep this exact drawing: every figure stays at exactly the same position and size on the canvas, same pose, same limb positions and angles, same head size and head position, same face, eyes, glasses, nose, smile, jaw, ears, hair shape, same slim body build, same narrow shoulders, same slim arms and legs, same leg length, same shoes. Do not move, rescale, re-pose or restyle anything.\n- Image 2 = COSTUME REFERENCE ONLY. Take only the garments from it (cut, colours, materials, rips). Ignore its face, head size, hair, body proportions and stockier build completely; its figures are drawn too wide and with too big heads.\nPrimary request: change ONLY what the character wears, fitted tightly to the slim body of Image 1: a singed off-white shirt with ragged short sleeves torn above the elbow, frayed edges and a few brown scorch spots; a ragged, torn dark blue-grey waistcoat with jagged lower edge; dark grey trousers torn and frayed at the shins; the same brown shoes. Bare forearms and bare hands with the same small hand size, fist shapes and finger positions as the gloved hands in Image 1 (skin coloured, a little grey soot on the knuckles).\nRemove completely: the grey cape, the blue-grey jacket, the white gloves, the old shirt collar and tie area as drawn in Image 1 where they conflict with the new costume. Where the cape was behind the body, show only transparent background.\nHead (small additions only, painted on top, the face drawing itself stays identical): a few soft semi-transparent grey-black soot smudges on one cheek, the forehead and the nose bridge; a little white whipped cream smeared in the curly hair on top of the head, flat in the hair, not a tall swirl. Glasses, eyes, mouth and the outline of the head unchanged.\nKeep the black harness straps and the small metal ring at the upper back exactly where Image 1 has them. Keep the yellow dizzy stars in the crash pose.\nStyle: same crisp cartoon painting as Image 1 with bold, clean dark espresso ink outlines (about 4 px) around the silhouette and every garment edge; no blur, no soft halos.\nConstraints: everything that is not clothing must stay pixel-identical in place. Same canvas, same 4x2 arrangement, same figure scale, generous transparent margin, nothing clipped. Transparent background, no shadow, no labels, no frames, no grid lines.\nAvoid: bigger head, rounder or wider face, bigger eyes, broader shoulders, thicker arms, bigger hands, shorter legs, stockier body, changed hairstyle, changed poses, additional props.",
+   "references": [
+    "Image 1: character-yunus.webp, acht Posen regelmäßig 4x2 auf 1536x1024 gepackt (Faktor 1,75)",
+    "Image 2: bisherige character-advent-01.webp, gleich gepackt, nur Kostümreferenz"
+   ],
+   "transparent_background": true,
+   "used": true
+  },
+  {
+   "id": "duesterwald-portrait",
+   "prompt": "Use case: identity-preserve (clothing-only edit, precise-object-edit).\nAsset type: production character portrait, 1024x1024, transparent background.\nInput images:\n- Image 1 = EDIT TARGET and the ONLY model for the person: Yunus as Dr. Adrian von Duesterwald, a slim young man with short dark brown hair and round glasses, looking to the side and smiling, both hands holding the harness straps at chest height. Keep this exact drawing: same framing, crop, position and size, same pose, same head size, face, eyes, glasses, eyebrows, nose, smile, jaw, ears, neck, hair, same slim shoulders and torso width, same hand positions. Do not move, rescale, re-pose or restyle.\n- Image 2 = COSTUME REFERENCE ONLY. Take only the garments from it (cut, colours, materials, rips, scorch marks). Ignore its face, head size, hair and body proportions completely.\nPrimary request: change ONLY what the character wears, fitted to the slim body of Image 1: a singed off-white shirt with ragged short sleeves torn above the elbow, frayed edges and brown-grey scorch marks; a ragged, torn dark blue-grey waistcoat with a small watch chain and jagged lower edge; dark trousers. Bare forearms and bare hands gripping the straps in the same place and size as the gloved hands in Image 1, with a little grey soot on the knuckles.\nRemove completely: the grey cape, the blue-grey jacket and the white gloves. Where the cape was, show only transparent background.\nHead (small additions only, painted on top, the face drawing itself stays identical): a few soft semi-transparent grey-black soot smudges on one cheek, the forehead and near the nose; a little white whipped cream smeared in the hair on top of the head, flat in the hair, not a tall swirl. Glasses, eyes, mouth and the outline of the head unchanged.\nKeep the black harness straps and buckles exactly where Image 1 has them.\nStyle: same painterly cartoon illustration as Image 1, clean dark outlines, no blur.\nConstraints: everything that is not clothing must stay identical in place. Same canvas and crop. Transparent background, no shadow, no labels, no frames.\nAvoid: bigger head, rounder or wider face, bigger eyes, broader shoulders, thicker arms, bigger hands, changed hairstyle, changed pose, additional props.",
+   "references": [
+    "Image 1: character-yunus-portrait.webp auf 1024x1024",
+    "Image 2: bisherige character-advent-01-portrait.webp, nur Kostümreferenz"
+   ],
+   "transparent_background": true,
+   "used": true
+  },
+  {
+   "id": "mia-fly-face",
+   "prompt": "Use case: identity-preserve (precise-object-edit, face only).\nAsset type: one production 2D cartoon game sprite, a girl flying horizontally to the right like a superhero, on a 1536x1024 transparent canvas.\nInput images:\n- Image 1 = EDIT TARGET: Sophie as Mia in a long patched cream orphanage dress, barefoot, holding a lit candle on a brass holder in her outstretched hand, black harness on her back, long brown hair with a black bow streaming behind. Keep everything of this drawing exactly: position, size, pose, dress, patches, arms, hands, candle, flame, bare feet, harness, the long hair streaming back and the black bow.\n- Image 2 = FACE REFERENCE: the same girl in the same flying pose in another costume. Take ONLY her face from it.\nPrimary request: redraw ONLY the face of Image 1 so it is the face of Image 2: a side profile looking straight ahead to the right in flight direction, only ONE eye visible (the near eye), small turned-up nose in profile pointing right, small closed smile, rosy cheek, the near ear partly visible, the same youthful rounded chin and jaw line, the same proportions and size of the face as in Image 2. The far eye and far side of the face must not be visible.\nThe head keeps its position, size and tilt from Image 1; the hairline and the hair around the face stay as in Image 1.\nStyle: same crisp cartoon painting with bold dark outlines as Image 1, no blur, no soft halo.\nConstraints: change nothing except the face. Transparent background, no shadow, no labels, no frames.\nAvoid: frontal or three-quarter face, two visible eyes, bigger eyes, older look, changed hair, changed dress, changed candle, changed pose, changed size.",
+   "references": [
+    "Image 1: Flugzelle aus character-advent-03.webp, 7-fach auf 1536x1024",
+    "Image 2: Flugzelle aus character-sophie.webp, 7-fach, nur Gesichtsreferenz"
+   ],
+   "transparent_background": true,
+   "used": true
+  }
+ ]
+}
