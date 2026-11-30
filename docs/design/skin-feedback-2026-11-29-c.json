@@ -1,0 +1,264 @@
+{
+  "date": "2026-11-30",
+  "baseline": "05c8f0d",
+  "feedback": "Motte (Partyoutfit), Nachbesserung zu skin-feedback-2026-11-29-b: Partymaske im Sprite nur ein dunkles Band (runB fast wie eine Brille), Feder nur im Porträt und im Sturz sichtbar, Sturzpose noch mit dem Kopf der Codex-Bearbeitung statt der regulären Motte. Gesamtidentität (Kopf, Locken, Dutt pixelgenau von der regulären Motte) bleibt.",
+  "imageTool": "Codex CLI (codex exec) mit dem imagegen-Skill im eingebauten image_gen-Modus für die Bauteile (Maske frontal, Maske im Beinahe-Profil, Feder). Danach nur mechanische Schritte: Abbildung der Bauteile auf das Gesicht (Augenloch auf das Auge der regulären Motte, stückweise lineare Verkürzung, Kopfneigung), 8-fach überabgetastet und herunterskaliert, Montage, verlustfreier Master vor dem WebP-Export.",
+  "items": [
+    {
+      "item": "character.jule--partygast",
+      "role": "Motte (Partyoutfit)",
+      "play": "Creepshow",
+      "feedback": "Maske im Sprite klar als Partymaske lesbar (Form und Farbe wie im Porträt, gleiche Größe und Lage zum Gesicht in allen Posen); Feder in allen acht Posen sichtbar, gleich in Farbe, Größe und Seite, innerhalb der Zelle; Sturzpose mit dem Kopf der regulären Motte.",
+      "identityReference": "character.jule (Motte, Creepshow); Köpfe der sieben übrigen Posen unverändert aus Runde b",
+      "changedImages": [
+        "character-jule--partygast.webp"
+      ],
+      "changedHarness": {},
+      "edit": "Altes dunkles Maskenband in sieben Posen entfernt (dort wieder die Pixel der regulären Motte bei derselben Kopfverschiebung wie in Runde b). Darüber ein einheitliches Overlay aus dem Codex-Teilebogen: schwarze venezianische Augenmaske mit goldener Randlinie, Lilien-Krone über der Nasenwurzel und hochgezogenen Spitzen, durchsichtige Augenlöcher über den Augen der regulären Motte; in Lauf-, Jubel- und Flugposen im Beinahe-Profil (hintere Spitze ragt über das Profil), in Hänge- und Sturzpose frontal bzw. dreiviertel mit beiden Augenlöchern. Gleicher Maßstab in allen Profilposen. Feder (dunkel flaschengrün mit petrolfarbenem Schimmer, für Sprite-Größe etwas aufgehellt) an der hinteren oberen Maskenspitze, 20 px lang (Hängepose mit dem größeren Frontalgesicht 25 px), 22 Grad nach hinten geneigt, auf der Bildseite links wie im Porträt, hinter der Maske, in allen Posen innerhalb der Zelle. Sturzpose: Körper der Runde-b-Bearbeitung um 10 px auf die Bodenlinie der regulären Motte gesenkt (Unterkante Zeile 87 statt 77), Kopf, Haare, Unterarme, Hände und Sterne rechts einer Naht durch Haar und Ärmelaufschlag pixelgenau aus der Sturzpose der regulären Motte. Porträt und Seilpunkte unverändert.",
+      "overlay": {
+        "sheet": "mask-sprite",
+        "parts": {
+          "front": [
+            0,
+            900
+          ],
+          "34": [
+            900,
+            1640
+          ],
+          "feather": [
+            1640,
+            2172
+          ]
+        },
+        "views": {
+          "front": {
+            "hole": [
+              305.2,
+              446.2
+            ],
+            "hole2": [
+              600.1,
+              446.3
+            ],
+            "foot": [
+              95,
+              225
+            ],
+            "featherScale": 1.25
+          },
+          "34": {
+            "hole": [
+              1325.6,
+              452.0
+            ],
+            "foot": [
+              1048,
+              222
+            ],
+            "knots": [
+              [
+                1017,
+                -7.5
+              ],
+              [
+                1239,
+                -2.7
+              ],
+              [
+                1325.6,
+                0
+              ],
+              [
+                1403,
+                2.6
+              ],
+              [
+                1565,
+                10.5
+              ]
+            ],
+            "yknots": [
+              [
+                182,
+                -7.4
+              ],
+              [
+                418,
+                -1.6
+              ],
+              [
+                452,
+                0
+              ],
+              [
+                489,
+                1.6
+              ],
+              [
+                599,
+                4.8
+              ]
+            ]
+          }
+        },
+        "feather": {
+          "quill": [
+            1942,
+            686
+          ],
+          "top": [
+            1840,
+            36
+          ],
+          "length": 20,
+          "lean": 22,
+          "lift": 1.45
+        },
+        "poses": {
+          "runA": {
+            "view": "34",
+            "eye": [
+              110.5,
+              45.2
+            ]
+          },
+          "passA": {
+            "view": "34",
+            "eye": [
+              119.2,
+              45.2
+            ]
+          },
+          "runB": {
+            "view": "34",
+            "eye": [
+              123.2,
+              45.2
+            ]
+          },
+          "passB": {
+            "view": "34",
+            "eye": [
+              119.8,
+              45.6
+            ]
+          },
+          "cheer": {
+            "view": "34",
+            "eye": [
+              69.6,
+              40.2
+            ]
+          },
+          "dangle": {
+            "view": "front",
+            "eye": [
+              83.6,
+              36.6
+            ],
+            "eye2": [
+              94.3,
+              37.2
+            ]
+          },
+          "fly": {
+            "view": "34",
+            "eye": [
+              152.6,
+              36.7
+            ]
+          },
+          "crash": {
+            "view": "front",
+            "eye": [
+              171.3,
+              60.4
+            ],
+            "rot": 2.5,
+            "knots": [
+              [
+                71,
+                -7.6
+              ],
+              [
+                214,
+                -2.9
+              ],
+              [
+                305.2,
+                0
+              ],
+              [
+                391,
+                2.8
+              ],
+              [
+                516,
+                6.6
+              ],
+              [
+                600.1,
+                9.1
+              ],
+              [
+                691,
+                11.0
+              ],
+              [
+                833,
+                13.6
+              ]
+            ],
+            "yknots": [
+              [
+                154,
+                -9.0
+              ],
+              [
+                446.2,
+                0
+              ],
+              [
+                595,
+                4.6
+              ]
+            ]
+          }
+        }
+      },
+      "generations": [
+        "mask-sprite"
+      ]
+    }
+  ],
+  "prompts": [
+    {
+      "id": "mask-sprite",
+      "mode": "generate",
+      "prompt": "Use case: game asset parts sheet, sprite-readable simplification of an existing accessory. Real transparent background, nothing else on the sheet. These parts will be shrunk to about 16 pixels wide and laid over the tiny painted head of a game sprite, so they must stay readable at that size: big clear silhouette, strong contrast, very little inner detail.\nDraw exactly THREE separate, non-overlapping objects side by side in one row with generous empty space between them, each large and fully visible, all in the same painterly storybook style with a thin dark outer contour:\n(A) LEFT: the venetian party eye mask from images 1 and 2, seen from straight FRONT, symmetric and level, SIMPLIFIED: solid glossy jet-black body (only a soft grey gloss highlight), a single clean bright antique-gold edge line along the whole outer contour, a thin gold line around each eye hole, upswept pointed wing tips at both outer corners that clearly rise above the brow line, and ONE compact bright gold fleur-de-lis crest on top above the nose bridge. NO gold swirls or ornaments inside the black body. Eye holes almond-shaped and fully transparent.\n(B) MIDDLE: the SAME simplified mask in a NEAR-PROFILE view, as worn by a small head turned strongly to the RIGHT like the head in image 3 (we see the face mostly from the side: one eye, the nose pointing right): the near half is wide with its fully transparent almond eye hole and its pointed wing tip sweeping up and back to the LEFT; the gold crest sits over the nose bridge on the right; beyond the crest only the far wing TIP pokes out to the right as a small sharp black point rising slightly upward, with no second eye hole visible. Same black body, same single gold edge line, no inner ornaments.\n(C) RIGHT: the same feather as in image 1 (dark green-black plume with iridescent bottle-green / teal sheen, thin light grey-green quill), upright, gently curving to the left at the top, the sheen a bit stronger and broader so it stays visible against dark brown hair, a slim clean silhouette.\nImages 3 and 4 only show the size and angle of the small head (near-profile and front); do not draw heads, faces or hair. No text, labels, shadows, floor or background colour.",
+      "references": [
+        "refs/mask-parts-1.png",
+        "refs/portrait-mask-feather.png",
+        "refs/jule-head-34.png",
+        "refs/jule-head-front.png"
+      ],
+      "transparent_background": true,
+      "note": "Verwendet: vereinfachte, sprite-lesbare Fassung (schwarzer Grund, eine goldene Randlinie, Lilien-Krone, Spitzen) frontal und im Beinahe-Profil, dazu die Feder."
+    }
+  ],
+  "discardedPrompts": [
+    {
+      "id": "mask-parts",
+      "mode": "generate",
+      "prompt": "Use case: game asset parts sheet (costume accessory cut-outs). Painterly storybook 2D game art with thin dark contour, matching image 1. Real transparent background, nothing else on the sheet. Draw exactly THREE separate, non-overlapping objects side by side in one row with generous empty space between them, each large and fully visible:\n(A) LEFT: the venetian party eye mask from image 1, as an empty accessory (no face, no head, no hair), seen from straight FRONT, perfectly symmetric and level: a swooping eye mask covering both eyes and the bridge of the nose, upswept pointed wing tips at both outer corners, a small gold filigree crest at the top centre above the nose bridge, two almond-shaped EMPTY eye holes (fully transparent, you can see through them). Colours as in image 1: glossy black lacquer body with a bold, clearly visible antique-gold rim along the whole outer edge and around both eye holes, a few bold gold swirl ornaments on each side. Keep the design bold and simple enough to stay readable when shrunk to a tiny sprite: thick gold rim, few large ornaments, strong silhouette with distinct pointed tips.\n(B) MIDDLE: the SAME mask, same colours and design, as it sits on a head turned three-quarters to the RIGHT like the head in image 2: the near (left) half large and wide with its empty eye hole and its pointed wing tip sweeping up and back to the left, the nose bridge part slightly right of centre, and the far (right) half strongly foreshortened, narrow, with its pointed tip just peeking out. Empty, transparent eye holes. No face, no head, no hair, no strap.\n(C) RIGHT: the single feather from image 1 alone, standing upright and curving gently to the left at the top: a slim plume about twice as long as the mask is wide, very dark green-black with a clearly visible iridescent bottle-green / teal sheen along its vanes, a thin light grey-green quill, soft fringed edges. No mask, no hair.\nImages 2 and 3 are only angle references for how a mask would sit on her small head (three-quarter right and front); do not draw these heads. No text, labels, shadows, floor or background colour.",
+      "references": [
+        "refs/portrait-mask-feather.png",
+        "refs/jule-head-34.png",
+        "refs/jule-head-front.png"
+      ],
+      "transparent_background": true,
+      "note": "Erster Teilebogen (Maske frontal, Dreiviertel, Feder) nach dem Porträt. Verworfen fürs Sprite: die Goldornamente im schwarzen Grund vermischen sich bei ~16 px zu Oliv, die Maske wirkte wie eine Brille. Diente als Designreferenz für den zweiten Bogen."
+    }
+  ]
+}
