@@ -8,10 +8,13 @@
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
+import { isDayMission } from '../src/runner-mission-effort.mjs';
 
 const dayMs = 24 * 3600000;
 const slots = ['easy', 'medium', 'hard'];
 const slotNames = { easy: 'leicht', medium: 'mittel', hard: 'schwer' };
+// Whether one run must make a mission or the day's runs add up (rows before policy 3 by their type).
+const scopeOf = r => (r.details.derivation?.scope ?? (isDayMission(r.type) ? 'day' : 'run')) === 'day' ? 'heute gesamt' : 'ein Lauf';
 // Below these a flag gets a small-sample warning.
 export const reportLimits = Object.freeze({ minPlayed: 10, minPlayers: 3, easyCompletion: 0.9, easyRuns: 1, hardCompletion: 0.25 });
 
@@ -74,6 +77,10 @@ export function missionReport(db, { days = 14, now = new Date(), today = false }
   out.push('', '„gespielt“: Missionen mit mindestens einem Lauf, solange sie offen waren; „geschafft“ ist der Anteil davon. „weggewürfelt“: Anteil der angebotenen, die neu gewürfelt wurden. „Läufe bis geschafft“: Läufe des Tages mit der offenen Mission bis einschließlich des Laufs, der sie schafft. „Min. bis geschafft“: vom Ende des ersten Laufs des Tages bis zu diesem Lauf (0 = im ersten Lauf). „offen: Fortschritt“: Fortschritt / Ziel der gespielten, nicht geschafften. „Ziel/Bestwert“: Ziel (bei „runs“ die Mindestmeter) durch den gespeicherten Lebenszeit-Bestwert pro Lauf (bei adaptiven Zielen nur Vergleich, nicht Erzeugungsbasis). „Startwert“: Anteil ohne gemessene Basis; konservative Start-Caps und adaptive Quantile werden separat im Verlauf gekennzeichnet.',
     `Hinweise: „zu leicht?“ bei mehr als ${reportLimits.easyCompletion * 100} % geschafft mit höchstens ${reportLimits.easyRuns} Lauf (Median), „zu schwer?“ unter ${reportLimits.hardCompletion * 100} % geschafft; „kleine Stichprobe“ unter ${reportLimits.minPlayed} gespielten Missionen oder ${reportLimits.minPlayers} Spielern.`);
   out.push('', '## Nach Stufe', table(['Stufe', ...head], [...grouped(rows, r => r.slot)].sort(([a], [b]) => slotOrder(a, b)).map(([slot, g]) => [slotNames[slot] ?? slot, ...cells(missionStats(g))])));
+  out.push('', '## Nach Umfang (ein Lauf oder heute gesamt) und Stufe', 'heute gesamt: Tagessummen (`daily*`, Ziel/Bestwert dort ein Vielfaches des Bestwerts pro Lauf) und die Serie (`runs`).',
+    table(['Umfang', 'Stufe', ...head], [...grouped(rows, r => `${scopeOf(r)}\u0000${r.slot}`)]
+      .sort(([a], [b]) => { const [ca, sa] = a.split('\u0000'), [cb, sb] = b.split('\u0000'); return cb.localeCompare(ca) || slotOrder(sa, sb); })
+      .map(([k, g]) => { const [scope, slot] = k.split('\u0000'); return [scope, slotNames[slot] ?? slot, ...cells(missionStats(g))]; })));
   const types = [...grouped(rows, r => `${r.type}\u0000${r.slot}`)].sort(([a], [b]) => { const [ta, sa] = a.split('\u0000'), [tb, sb] = b.split('\u0000'); return ta.localeCompare(tb) || slotOrder(sa, sb); });
   out.push('', '## Nach Typ und Stufe', table(['Typ', 'Stufe', ...head], types.map(([k, g]) => { const [type, slot] = k.split('\u0000'); return [type, slotNames[slot] ?? slot, ...cells(missionStats(g))]; })));
   const kinds = [...grouped(rows.filter(r => r.kind), r => `${r.type}:${r.kind}\u0000${r.slot}`)].sort(([a], [b]) => { const [ta, sa] = a.split('\u0000'), [tb, sb] = b.split('\u0000'); return ta.localeCompare(tb) || slotOrder(sa, sb); });
@@ -93,9 +100,12 @@ export function missionReport(db, { days = 14, now = new Date(), today = false }
       crateMedian: quantile(crateRuns, 0.5), measured: crateRuns.length, withinTen: crateRuns.filter(n => n <= 10).length };
   });
   const sum = k => dayRows.reduce((a, d) => a + d[k], 0);
+  const allCrateRuns = rows.filter(r => r.crate && Number.isInteger(r.details.crateRuns) && r.details.crateRuns > 0)
+    .reduce((m, r) => m.set(`${r.day}:${r.person_id}`, r.details.crateRuns), new Map());
+  const crateAll = [...allCrateRuns.values()];
   out.push('', '## Missionskiste je Tag', 'Spieler: Personen mit Missionen an dem Tag; gespielt: davon mit mindestens einem Lauf; Kiste: alle drei geschafft (Anteil der gespielt habenden); Läufe: Median aller gespielten Läufe, NICHT Aufwand bis zur Kiste. Kiste: Läufe p50 zählt nur gemessene Abschlüsse (n). Ziel: die komplette Missionskiste im Median in höchstens 10 Läufen. Kiste bis Lauf 10 ist eine Anzahl, kein Erfolgsanteil nur unter Gewinnern; mit „gespielt“ und fehlenden Messungen zusammen lesen. Alte Kisten ohne Abschlusszähler bleiben unbekannt; bei kleinen Stichproben oder offenen/abgebrochenen Tagen ist kein Zielnachweis möglich.',
-    table(['Tag', 'Spieler', 'gespielt', 'Kiste', 'Kistenquote', 'Läufe p50', 'Kiste: Läufe p50', 'Kiste: gemessen n', 'Kiste bis Lauf 10'], [...dayRows.map(d => [d.day, d.people, d.played, d.crates, pct(d.crates, d.played), fmt(d.runs), fmt(d.crateMedian), d.measured, d.withinTen]),
-      ['gesamt', sum('people'), sum('played'), sum('crates'), pct(sum('crates'), sum('played')), '', '', sum('measured'), sum('withinTen')]]));
+    table(['Tag', 'Spieler', 'gespielt', 'Kiste', 'Kistenquote', 'Läufe p50', 'Kiste: Läufe p50 (gesamt: p25–p75)', 'Kiste: gemessen n', 'Kiste bis Lauf 10'], [...dayRows.map(d => [d.day, d.people, d.played, d.crates, pct(d.crates, d.played), fmt(d.runs), fmt(d.crateMedian), d.measured, d.withinTen]),
+      ['gesamt', sum('people'), sum('played'), sum('crates'), pct(sum('crates'), sum('played')), '', crateAll.length ? `${fmt(quantile(crateAll, 0.5))} (${fmt(quantile(crateAll, 0.25))}–${fmt(quantile(crateAll, 0.75))})` : '', sum('measured'), sum('withinTen')]]));
   return out.join('\n');
 }
 

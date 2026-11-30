@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { missionEffort, recentMissionOptions } from './runner-mission-effort.mjs';
+import { dayMissionTypes, isDayMission, missionEffort, recentMissionOptions, seriesCount } from './runner-mission-effort.mjs';
 import { AppError } from './theater.mjs';
 import { berlinDay } from './event-series.mjs';
 import { logMissionRebalance, logMissionReroll, logMissionRun, logMissionsMade } from './runner-mission-log.mjs';
@@ -15,6 +15,9 @@ import { grantMissionRewards } from './runner-wardrobe.mjs';
 //   start goals cap record-derived targets. No high-score/admin or timestamp-less retry bootstrap.
 // - The whole crate targets median completion <= ten runs (not merely a ten-run sample window).
 //   See runner-mission-effort.mjs and docs/daily-mission-effort.md for assumptions and validation.
+// - Day totals (`daily*`, policy 3): the day's runs add up a dimension to the median run times the
+//   slot's factor; medium and hard get mostly these or the series, easy mostly single runs. The
+//   day's sums so far (`todayTotals`) let a day total rerolled in count today's earlier runs.
 // - The basis freezes for the Berlin day, including its reroll. Legacy open goals are lowered once,
 //   with progress/rewards and explicit admin overrides preserved; completed missions stay intact.
 // - Which missions: deterministic from person and day (and yesterday's types, which are avoided),
@@ -60,7 +63,13 @@ export const missionObstacles = Object.freeze(['crate', 'flat', 'lamp', 'border'
  * All numbers of the missions. `start`: targets per slot (easy, medium, hard) without enough runs;
  * `min`/`max`: limits of a target (for counts and metres of a kind of play, a share below `min` means
  * the type is not offered in that slot, rather than made harder than intended); `weight`: how often
- * a type is chosen; `basic`: checkable without the run's statistics (older apps).
+ * a type is chosen, by slot; `basic`: checkable without the run's statistics (older apps);
+ * `quantile`: a single-run type that asks more than the slot's quantile (`missionEffort.quantile`).
+ *
+ * Policy 3 (30.11.2026, docs/daily-mission-effort.md): medium and hard mostly get day totals
+ * (`daily*`, the median run times `missionEffort.dayFactor`) or the series; easy keeps mostly
+ * single-run missions. `noPickup` and `ceiling`, which the report showed done in the first run
+ * almost always, ask a higher quantile and come up less often.
  */
 export const missionRules = Object.freeze({
   // Legacy record context; comparable recent samples have their own minimum in missionEffort.
@@ -74,25 +83,38 @@ export const missionRules = Object.freeze({
   // `share`: conservative cold-start record fractions, capped by start. Once sampled, the effort
   // policy uses the 40th/60th/80th per-dimension percentile instead of lifetime fractions.
   types: {
-    distance: { weight: 3, basic: true, slots: missionSlots, share: { easy: 0.3, medium: 0.42, hard: 0.57 }, min: 20, max: 6000, start: [100, 150, 200] },
-    points: { weight: 2, basic: true, slots: missionSlots, share: { easy: 0.3, medium: 0.44, hard: 0.58 }, min: 20, max: 9000, start: [120, 200, 300] },
-    collect: { weight: 2, slots: missionSlots, share: { easy: 0.3, medium: 0.45, hard: 0.6 }, kinds: { rose: { min: 3, start: [5, 9, 14] }, mask: { min: 2, start: [2, 4, 6] }, star: { min: 1, start: [1, 2, 3] } }, max: 400 },
-    ground: { weight: 1.5, slots: missionSlots, share: { easy: 0.25, medium: 0.38, hard: 0.55 }, min: 20, max: 4000, start: [20, 35, 55] },
-    ceiling: { weight: 1.5, slots: missionSlots, share: { easy: 0.25, medium: 0.38, hard: 0.55 }, min: 10, max: 3000, start: [10, 20, 35] },
+    distance: { weight: { easy: 3, medium: 0.6, hard: 0.5 }, basic: true, slots: missionSlots, share: { easy: 0.3, medium: 0.42, hard: 0.57 }, min: 20, max: 6000, start: [100, 150, 200] },
+    points: { weight: { easy: 2, medium: 0.5, hard: 0.5 }, basic: true, slots: missionSlots, share: { easy: 0.3, medium: 0.44, hard: 0.58 }, min: 20, max: 9000, start: [120, 200, 300] },
+    collect: { weight: { easy: 2, medium: 0.5, hard: 0.5 }, slots: missionSlots, share: { easy: 0.3, medium: 0.45, hard: 0.6 }, kinds: { rose: { min: 3, start: [5, 9, 14] }, mask: { min: 2, start: [2, 4, 6] }, star: { min: 1, start: [1, 2, 3] } }, max: 400 },
+    ground: { weight: { easy: 1.5, medium: 0.3, hard: 0.3 }, slots: missionSlots, share: { easy: 0.25, medium: 0.38, hard: 0.55 }, min: 20, max: 4000, start: [20, 35, 55] },
+    // Almost always done in the first run at p40/p60 (report 16.–29.11.): asks p60/p75 now.
+    ceiling: { weight: { easy: 0.75, medium: 0.2, hard: 0.3 }, quantile: { easy: 0.6, medium: 0.75 }, slots: missionSlots, share: { easy: 0.25, medium: 0.38, hard: 0.55 }, min: 10, max: 3000, start: [10, 20, 35] },
     // Obstacles of a debut only for those whose runs at this slot reach its metres; `min` is 1 for them.
-    pass: { weight: 2, slots: missionSlots, share: { easy: 0.3, medium: 0.45, hard: 0.65 }, min: 2, debutMin: 1, max: 400, start: { crate: [4, 7, 10], flat: [3, 5, 8], lamp: [4, 7, 10], border: [3, 6, 9], sandbag: [2, 4, 6] } },
-    // Distance before the first pickup: its OWN measured dimension, never normal distance.
-    noPickup: { weight: 1, slots: missionSlots, share: { easy: 0.22, medium: 0.32, hard: 0.45 }, min: 5, max: 4000, start: [10, 15, 20] },
-    // Metres today: three recent median runs, or a capped cold-start goal. Only easy.
-    dailyDistance: { weight: 1.5, basic: true, slots: ['easy'], ofBest: 1, min: 60, max: 30000, start: [300] },
+    pass: { weight: { easy: 2, medium: 0.5, hard: 0.5 }, slots: missionSlots, share: { easy: 0.3, medium: 0.45, hard: 0.65 }, min: 2, debutMin: 1, max: 400, start: { crate: [4, 7, 10], flat: [3, 5, 8], lamp: [4, 7, 10], border: [3, 6, 9], sandbag: [2, 4, 6] } },
+    // Distance before the first pickup: its OWN measured dimension, never normal distance. Almost
+    // always done in the first run in every slot (report 16.–29.11.): asks p60/p80/p90 now.
+    noPickup: { weight: { easy: 0.5, medium: 0.2, hard: 0.2 }, quantile: { easy: 0.6, medium: 0.8, hard: 0.9 }, slots: missionSlots, share: { easy: 0.22, medium: 0.32, hard: 0.45 }, min: 5, max: 4000, start: [10, 15, 20] },
     // Reach an obstacle's metres in a run, if they lie near this slot's distance target: within
     // `band` times it (the highest such obstacle). A type of its own: apps up to 0.14 count the
     // missions of type `debut` (made before, by points) live with the score, and this one not at all.
-    reach: { weight: 1.5, basic: true, slots: ['medium', 'hard'], band: [0.95, 1.25] },
-    // Two qualifying runs at the recent median, not three rare record-fraction successes.
-    runs: { weight: 1, basic: true, slots: ['easy', 'medium'], count: 2, share: { easy: 0.22, medium: 0.33 }, min: 20, max: 4000, start: [60, 80] },
+    reach: { weight: { easy: 0, medium: 0.5, hard: 0.5 }, basic: true, slots: ['medium', 'hard'], band: [0.95, 1.25] },
+    // Qualifying runs at the recent median, two in every slot (not three rare record-fraction successes).
+    runs: { weight: { easy: 1, medium: 1.5, hard: 1 }, basic: true, slots: missionSlots, count: { easy: 2, medium: 2, hard: 2 }, share: { easy: 0.22, medium: 0.33, hard: 0.4 }, min: 20, max: 4000, start: [60, 80, 100] },
+    // "Today in total": the day's runs add up, the median run times `missionEffort.dayFactor` of the
+    // slot (halved on request, 30.11.2026). Cold start: `ofBest` of the record per run, capped by
+    // `start`; `min` is the single-run type's minimum or a little above it. Statistics types only for
+    // apps that send them; a dimension whose median run is 0 is not offered.
+    dailyDistance: { weight: { easy: 1.5, medium: 2, hard: 2 }, basic: true, slots: missionSlots, ofBest: { easy: 0.5, medium: 0.75, hard: 1.25 }, min: 30, max: 30000, start: [150, 250, 400] },
+    dailyPoints: { weight: { easy: 1, medium: 1.5, hard: 1.5 }, basic: true, slots: missionSlots, ofBest: { easy: 0.5, medium: 0.75, hard: 1.25 }, min: 30, max: 45000, start: [180, 300, 500] },
+    dailyCollect: { weight: { easy: 1, medium: 2, hard: 2 }, slots: missionSlots, ofBest: { easy: 0.5, medium: 0.75, hard: 1.25 }, kinds: { rose: { min: 3, start: [5, 9, 15] }, mask: { min: 2, start: [2, 4, 6] }, star: { min: 1, start: [1, 2, 3] } }, max: 2000 },
+    dailyPass: { weight: { easy: 0.5, medium: 1.5, hard: 1.5 }, slots: missionSlots, ofBest: { easy: 0.5, medium: 0.75, hard: 1.25 }, min: 2, max: 2000, start: { crate: [4, 7, 11], flat: [3, 5, 8], lamp: [4, 7, 11], border: [3, 6, 9], sandbag: [2, 4, 6] } },
+    dailyGround: { weight: { easy: 0.5, medium: 1, hard: 1 }, slots: missionSlots, ofBest: { easy: 0.5, medium: 0.75, hard: 1.25 }, min: 20, max: 20000, start: [20, 40, 70] },
+    dailyCeiling: { weight: { easy: 0.25, medium: 0.5, hard: 0.5 }, slots: missionSlots, ofBest: { easy: 0.5, medium: 0.75, hard: 1.25 }, min: 10, max: 15000, start: [10, 20, 35] },
   },
 });
+
+/** How often a type [d] is chosen in [slot]: its `weight` (a number, or by slot). */
+export const weightOf = (d, slot) => typeof d.weight === 'number' ? d.weight : d.weight?.[slot] ?? 0;
 
 /** The rules a server uses: `missionRules`, other ones in tests, or none (null: no missions). */
 const rulesOf = t => t.missionRules === undefined ? missionRules : t.missionRules;
@@ -210,8 +232,17 @@ export function missionOptions(type, slot, ctx) {
       const base = best.noPickup;
       return base > 0 ? target(base, share, d.start[i], d.min, d.max, true).map(t => ({ target: t })) : [];
     }
-    case 'dailyDistance': return target(best.m, d.ofBest, d.start[0], d.min, d.max).map(t => ({ target: t }));
-    case 'runs': return target(best.m, share, d.start[i], d.min, d.max).map(min => ({ target: d.count, min }));
+    case 'runs': return target(best.m, share, d.start[i], d.min, d.max).map(min => ({ target: seriesCount(d, slot), min }));
+    // Day totals without enough samples: a share of the record per run, capped by `start`; the
+    // specialties only with a measured record (or none yet), never forced up to their minimum.
+    case 'dailyDistance': case 'dailyPoints':
+      return target(best[type === 'dailyDistance' ? 'm' : 's'], d.ofBest?.[slot], d.start[i], d.min, d.max).map(t => ({ target: t }));
+    case 'dailyGround': case 'dailyCeiling':
+      return target(best[type === 'dailyGround' ? 'ground' : 'ceiling'], d.ofBest?.[slot], d.start[i], d.min, d.max, true).map(t => ({ target: t }));
+    case 'dailyCollect':
+      return Object.entries(d.kinds).flatMap(([kind, k]) => target(best[kind], d.ofBest?.[slot], k.start[i], k.min, d.max, true).map(t => ({ kind, target: t })));
+    case 'dailyPass':
+      return Object.entries(d.start).flatMap(([kind, start]) => target(best.passed ? best.passed[kind] ?? 0 : undefined, d.ofBest?.[slot], start[i], d.min, d.max, true).map(t => ({ kind, target: t })));
     case 'reach': {
       if (!(best.m > 0) || few || !d.slots.includes(slot)) return [];
       const [low, high] = d.band.map(f => reach(slot) * f);
@@ -262,10 +293,10 @@ const pick = (entries, random, weight = () => 1) => {
 /** One mission for [slot]: a type not in [exclude], yesterday's types ([previous]) rarely. */
 export function chooseMission(slot, ctx, exclude, previous, random) {
   const r = ctx.rules ?? missionRules;
-  const types = Object.entries(r.types).filter(([type, d]) => d.slots.includes(slot) && (ctx.stats || d.basic) && !exclude.has(type))
+  const types = Object.entries(r.types).filter(([type, d]) => d.slots.includes(slot) && weightOf(d, slot) > 0 && (ctx.stats || d.basic) && !exclude.has(type))
     .map(([type, d]) => ({ type, d, options: missionOptions(type, slot, ctx) })).filter(x => x.options.length);
   if (!types.length) return null;
-  const chosen = pick(types, random, x => x.d.weight * (previous.has(x.type) ? r.repeatWeight : 1));
+  const chosen = pick(types, random, x => weightOf(x.d, slot) * (previous.has(x.type) ? r.repeatWeight : 1));
   const option = chosen.options[Math.min(chosen.options.length - 1, Math.floor(random() * chosen.options.length))];
   return { slot, type: chosen.type, ...option, reward: r.slots[slot].reward, unit: 'points', progress: 0, done: false };
 }
@@ -330,9 +361,9 @@ function rebalanceToday(t, rec, at) {
     // Keep its meaning and use its conservative starting cap, without claiming measured support.
     if (!option) {
       const d = basis.rules.types[m.type], i = missionSlots.indexOf(m.slot);
-      const start = m.type === 'collect' ? d?.kinds?.[m.kind]?.start?.[i]
-        : m.type === 'pass' ? d?.start?.[m.kind]?.[i]
-        : ['ground', 'ceiling', 'noPickup'].includes(m.type) ? d?.start?.[i] : undefined;
+      const start = m.type === 'collect' || m.type === 'dailyCollect' ? d?.kinds?.[m.kind]?.start?.[i]
+        : m.type === 'pass' || m.type === 'dailyPass' ? d?.start?.[m.kind]?.[i]
+        : ['ground', 'ceiling', 'noPickup', 'dailyGround', 'dailyCeiling'].includes(m.type) ? d?.start?.[i] : undefined;
       if (Number.isFinite(start) && start > 0) option = { target: start, fallback: true };
     }
     if (!option) { changes.push({ slot: m.slot, type: m.type, reason: 'unsupported-or-ineligible' }); return m; }
@@ -364,7 +395,7 @@ export function missionsToday(t, personId, at, stats) {
   const missions = dayMissions(personId, day, basis, new Set(previous));
   const { best, runs, recent } = basis;
   const { rewardItem: _prevReward, ...baseRec } = rec;
-  const made = t.store.put('runnerMissions', personId, { ...baseRec, day, stats, missions, effortBasis: { best, runs, recent }, effortVersion: missionEffort.version, rerolled: false, crate: false, todayMeters: 0, previousTypes: previous });
+  const made = t.store.put('runnerMissions', personId, { ...baseRec, day, stats, missions, effortBasis: { best, runs, recent }, effortVersion: missionEffort.version, rerolled: false, crate: false, todayMeters: 0, todayTotals: {}, previousTypes: previous });
   // History for balancing (runner-mission-log.mjs), using the exact frozen generation basis.
   return logMissionsMade(t, made, basis);
 }
@@ -385,6 +416,48 @@ function runValue(m, run) {
 }
 
 /**
+ * What a run adds to a day-total mission (`dayMissionTypes`); 0 if it cannot tell (no statistics).
+ * Runs whose statistics are implausible add their metres and points, nothing of the rest.
+ */
+function dayValue(m, run) {
+  const { meters, score, stats } = run;
+  switch (m.type) {
+    case 'dailyDistance': return meters;
+    case 'dailyPoints': return score;
+    case 'dailyCollect': return stats?.[m.kind] ?? 0;
+    case 'dailyPass': return stats?.passed?.[m.kind] ?? 0;
+    case 'dailyGround': return stats?.ground ?? 0;
+    case 'dailyCeiling': return stats?.ceiling ?? 0;
+    default: return 0;
+  }
+}
+
+/** The day's sums so far ([totals], `todayTotals` of the record) with [run] added. */
+function addTotals(totals = {}, run) {
+  const next = { ...totals, s: (totals.s ?? 0) + run.score };
+  const st = run.stats;
+  if (!st) return next;
+  for (const k of ['rose', 'mask', 'star', 'ground', 'ceiling']) next[k] = (totals[k] ?? 0) + (st[k] ?? 0);
+  next.passed = { ...totals.passed };
+  for (const [kind, n] of Object.entries(st.passed ?? {})) next.passed[kind] = (next.passed[kind] ?? 0) + n;
+  return next;
+}
+
+/** What today's runs so far ([rec]) bring a day-total mission [m] rerolled in now. */
+function todaySoFar(rec, m) {
+  const totals = rec.todayTotals ?? {};
+  switch (m.type) {
+    case 'dailyDistance': return rec.todayMeters ?? 0;
+    case 'dailyPoints': return totals.s ?? 0;
+    case 'dailyCollect': return totals[m.kind] ?? 0;
+    case 'dailyPass': return totals.passed?.[m.kind] ?? 0;
+    case 'dailyGround': return totals.ground ?? 0;
+    case 'dailyCeiling': return totals.ceiling ?? 0;
+    default: return 0;
+  }
+}
+
+/**
  * Counts a finished run (inside runnerScore's transaction): the day's missions, rewards for those
  * it completes (once each) and the Missionskiste for all three; then the bests rise with the run.
  * [run]: `{ meters, score, stats (checked or null), statsSent, at }`.
@@ -396,7 +469,7 @@ export function recordMissionRun(t, personId, run) {
   const candidates = list(rec.missions).map(m => {
     if (m.done) return m;
     let progress = m.progress;
-    if (m.type === 'dailyDistance') progress += run.meters;
+    if (dayMissionTypes.includes(m.type)) progress += dayValue(m, run);
     else if (m.type === 'runs') progress += run.meters >= m.min ? 1 : 0;
     else { const v = runValue(m, run); if (v !== null) progress = Math.max(progress, v); }
     return { ...m, progress };
@@ -413,7 +486,7 @@ export function recordMissionRun(t, personId, run) {
     recent: (counted && !run.weekly ? [...recentOf(rec, run.at), {
       at: run.at.toISOString(), m: run.meters, s: run.score, ...(run.stats ? { st: run.stats } : {}),
     }] : recentOf(rec, run.at)).slice(-missionEffort.window),
-    todayMeters: (rec.todayMeters ?? 0) + run.meters, crate: rec.crate || !!crate,
+    todayMeters: (rec.todayMeters ?? 0) + run.meters, todayTotals: addTotals(rec.todayTotals, run), crate: rec.crate || !!crate,
     ...(bonus.rewardItem ? { rewardItem: bonus.rewardItem } : {}),
   });
   logMissionRun(t, rec, next, run);
@@ -448,6 +521,15 @@ export function missionText(m) {
     case 'pass': { const [one, many, unit] = obstacleNames[m.kind]; return { text: `${plural(m.target, one, many).replace('%n', n)} in einem Lauf`, unit }; }
     case 'noPickup': return { text: `Lauf ${n} m, ohne etwas einzusammeln`, unit: 'm' };
     case 'dailyDistance': return { text: `Lauf heute insgesamt ${n} m`, unit: 'm' };
+    case 'dailyPoints': return { text: `Hol heute insgesamt ${n} Punkte`, unit: 'Punkte' };
+    case 'dailyCollect': return { text: `Sammle heute insgesamt ${n} ${plural(m.target, ...pickupNames[m.kind])}`, unit: pickupNames[m.kind][1] };
+    case 'dailyPass': {
+      // "Spring heute insgesamt über 30 Requisitenkisten": the words of `pass`, today after the verb.
+      const [one, many, unit] = obstacleNames[m.kind], [verb, ...rest] = plural(m.target, one, many).replace('%n', n).split(' ');
+      return { text: [verb, 'heute insgesamt', ...rest].join(' '), unit };
+    }
+    case 'dailyGround': return { text: `Bleib heute insgesamt ${n} m am Boden`, unit: 'm' };
+    case 'dailyCeiling': return { text: `Flieg heute insgesamt ${n} m unter der Decke`, unit: 'm' };
     case 'runs': return { text: `Schaff heute ${n} Läufe mit je mindestens ${number.format(m.min)} m`, unit: 'Läufe' };
     case 'reach': return { text: `Erreiche ${debutNames[m.kind]}: ${n} m in einem Lauf`, unit: 'm' };
     // Made before the debuts went by metres.
@@ -470,7 +552,7 @@ export function missionsView(t, rec, completed = []) {
     // `reward` in crate points (`rewardUnit`, from `runnerCratePoints`; older apps say "m").
     progress: Math.min(m.progress, m.target), done: m.done, reward: rewardPoints(m), rewardUnit: 'points', ...missionText(m),
     // Whether a single run must make it (`run`) or the day adds up (`day`).
-    scope: m.type === 'dailyDistance' || m.type === 'runs' ? 'day' : 'run',
+    scope: isDayMission(m.type) ? 'day' : 'run',
     ...(completed.includes(m.slot) ? { justDone: true } : {}),
     ...(m.rerolled ? { rerolled: true } : {}),
   }));
@@ -525,10 +607,10 @@ export function rerollMission(t, uid, requestId, b) {
     if (old.done) fail(409, 'Diese Mission ist schon geschafft.', 'mission_done');
     const fresh = chooseMission(b.slot, context(t, rec, rec.stats !== false), new Set(rec.missions.map(m => m.type)), new Set(list(rec.previousTypes)), seeded(a.personId, rec.day, b.slot, 'reroll'));
     if (!fresh) fail(409, 'Für diese Mission gibt es gerade keine andere.', 'nothing_to_reroll');
-    // A new mission starts at zero; the day's distance counts all of today and completes at once
-    // when today's runs have already reached the target.
+    // A new mission starts at zero; a day total counts all of today (as far as the day's sums go
+    // back) and completes at once when today's runs have already reached the target.
     const at = t.clock();
-    const mission = { ...fresh, rerolled: true, progress: fresh.type === 'dailyDistance' ? rec.todayMeters ?? 0 : 0 };
+    const mission = { ...fresh, rerolled: true, progress: dayMissionTypes.includes(fresh.type) ? todaySoFar(rec, fresh) : 0 };
     const candidates = rec.missions.map(m => m.slot === b.slot ? mission : m);
     const settled = completeMissions(rec, candidates, at, 'reroll');
     const bonus = resolveDailyBonus(t, rec.day, settled.crate);

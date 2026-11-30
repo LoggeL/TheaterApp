@@ -135,8 +135,9 @@ test('a new day keeps the old day\'s rows as they ended and logs targets against
   // Six counted runs with a best of 1000 m and points: the targets are the shares of it (0.3, 0.33,
   // 0.44), rounded to even figures; the ratio is the one of the rounded target.
   assert.deepEqual(Object.values(next).map(r => [r.slot, r.target, r.best, r.data.derivation.share, r.data.derivation.source, r.data.derivation.ratio, r.runs]), [
-    ['easy', 1000, 1000, null, 'recentQuantile', 1, 0], ['hard', 2, 1000, null, 'recentQuantile', 1, 0], ['medium', 1000, 1000, null, 'recentQuantile', 1, 0],
+    ['easy', 1000, 1000, null, 'recentQuantile', 1, 0], ['hard', 3, 1000, null, 'recentQuantile', 1, 0], ['medium', 1000, 1000, null, 'recentQuantile', 1, 0],
   ]);
+  // The series keeps the rules' `count` (three here) also once measured.
   assert.equal(next.hard.data.min, 1000);
   // A day nobody plays on stays complete: unfinished means not done.
   clock.now = new Date('2026-10-27T07:00:00Z');
@@ -152,8 +153,15 @@ test('the derivation names conservative caps and specialty-only records', () => 
   const clean = missionDerivation({ slot: 'hard', type: 'noPickup', target: 20 }, ctx({ m: 9000, noPickup: 80 }));
   assert.equal(clean.best, 80);
   assert.equal(clean.source, 'coldCap');
-  assert.deepEqual(clean.effort, { version: 2, completionRuns: 10, samples: 0 });
+  assert.deepEqual(clean.effort, { version: 3, completionRuns: 10, samples: 0 });
   assert.deepEqual(missionDerivation({ slot: 'easy', type: 'unknown', target: 1 }, ctx({})), {});
+  // Day totals: the record per run of their dimension, the cold-start share and `scope: 'day'`.
+  const total = missionDerivation({ slot: 'hard', type: 'dailyCollect', kind: 'rose', target: 15 }, ctx({ m: 900, rose: 40 }));
+  assert.deepEqual([total.best, total.share, total.raw, total.start, total.source, total.scope], [40, 1.25, 50, 15, 'coldCap', 'day']);
+  assert.equal(missionDerivation({ slot: 'hard', type: 'pass', kind: 'crate', target: 5 }, ctx({ passed: { crate: 9 } })).scope, 'run');
+  const recent = Array.from({ length: 5 }, () => ({ m: 300, s: 300 }));
+  assert.deepEqual(missionDerivation({ slot: 'medium', type: 'dailyDistance', target: 600 }, { ...ctx({ m: 400 }), recent }).effort,
+    { version: 3, completionRuns: 10, samples: 5, quantile: 0.5, dayFactor: 2 });
 });
 
 test('adaptive derivation records the effort policy, not a fictitious lifetime share', t => {
@@ -221,6 +229,7 @@ test('the report aggregates by type and slot and flags missions that look too ea
   fixture(store, { type: 'ceiling', slot: 'hard', n: 20, done: 3, runs: 4, rerolled: 5, ratio: 0.55 });
   fixture(store, { type: 'points', slot: 'medium', n: 4, players: 2, done: 4, runs: 1 });
   fixture(store, { type: 'distance', slot: 'medium', n: 10, done: 5, runs: 2, played: 8 });
+  fixture(store, { type: 'dailyCollect', slot: 'hard', n: 6, done: 4, runs: 6 });
   const report = missionReport(store.db, { days: 14, now: new Date('2026-10-24T10:00:00Z') });
   const line = start => report.split('\n').find(l => l.startsWith(start));
   assert.match(report, /^# Tagesmissionen: 2026-10-10 bis 2026-10-23 \(14 Tage, nur abgeschlossene Tage\)/);
@@ -230,6 +239,11 @@ test('the report aggregates by type and slot and flags missions that look too ea
   // 8 of 10 played: completion counts only those.
   assert.match(line('| distance | mittel |'), /\| 10 \| 10 \| 8 \| 63 % \(5\) \|.*\| 40 % \|.*\|  \|$/);
   assert.match(report, /## Nach Stufe/);
+  // Day totals (policy 3) by their type, and single-run against day-total missions per slot.
+  assert.match(line('| dailyCollect | schwer |'), /\| 6 \| 6 \| 6 \| 67 % \(4\) \| 0 % \| 6 \(6–6\) \|/);
+  assert.match(report, /## Nach Umfang \(ein Lauf oder heute gesamt\) und Stufe/);
+  assert.match(line('| heute gesamt | schwer |'), /\| 6 \| 6 \| 6 \| 67 % \(4\) \|/);
+  assert.match(line('| ein Lauf | schwer |'), /\| 20 \| 20 \| 20 \| 15 % \(3\) \|/);
   assert.match(report, /\| ceiling → points \| 5 \|/);
   assert.match(report, /\| 2026-10-20 \| \d+ \| \d+ \| 0 \| 0 % \| 3 \|/);
   // Aggregates only: no person ids.

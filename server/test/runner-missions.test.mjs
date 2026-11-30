@@ -80,11 +80,16 @@ test('three missions a day, easy to hard, never two of a type, the same for the 
   assert.deepEqual(dayMissions(7, '2026-10-24', ctx), dayMissions(7, '2026-10-24', ctx));
   const days = Array.from({ length: 20 }, (_, i) => JSON.stringify(dayMissions(7, `2026-11-${String(i + 1).padStart(2, '0')}`, ctx).map(m => [m.type, m.kind])));
   assert.ok(new Set(days).size >= 10, 'days vary');
-  for (let d = 1; d <= 28; d++) {
-    const types = dayMissions(d, '2026-12-01', ctx).map(m => m.type);
-    assert.equal(new Set(types).size, 3);
-    assert.ok(!types.slice(1).includes('dailyDistance'), 'the day distance is only an easy one');
+  const scopes = { easy: [], medium: [], hard: [] };
+  for (let d = 1; d <= 200; d++) {
+    const made = dayMissions(d, '2026-12-01', ctx);
+    assert.equal(new Set(made.map(m => m.type)).size, 3);
+    for (const m of made) scopes[m.slot].push(m.type === 'runs' || m.type.startsWith('daily'));
   }
+  // Policy 3: medium and hard mostly add up over the day (day totals or the series), easy mostly not.
+  const share = slot => scopes[slot].filter(Boolean).length / scopes[slot].length;
+  assert.ok(share('medium') > 0.6 && share('hard') > 0.6, JSON.stringify({ medium: share('medium'), hard: share('hard') }));
+  assert.ok(share('easy') < 0.5, `easy ${share('easy')}`);
 });
 
 test('yesterday’s types are avoided where possible', () => {
@@ -197,6 +202,56 @@ test('texts name the target in German', () => {
   // Made before the debuts went by metres.
   assert.equal(missionText({ type: 'debut', kind: 'truss', target: 750 }).text, 'Erreiche die Traverse: 750 Punkte in einem Lauf');
   assert.equal(missionText({ type: 'runs', target: 3, min: 200 }).text, 'Schaff heute 3 Läufe mit je mindestens 200 m');
+  // Day totals (policy 3).
+  assert.equal(missionText({ type: 'dailyDistance', target: 2000 }).text, 'Lauf heute insgesamt 2.000 m');
+  assert.deepEqual(missionText({ type: 'dailyPoints', target: 3000 }), { text: 'Hol heute insgesamt 3.000 Punkte', unit: 'Punkte' });
+  assert.deepEqual(missionText({ type: 'dailyCollect', kind: 'rose', target: 40 }), { text: 'Sammle heute insgesamt 40 Rosen', unit: 'Rosen' });
+  assert.equal(missionText({ type: 'dailyCollect', kind: 'star', target: 1 }).text, 'Sammle heute insgesamt 1 Stern');
+  assert.deepEqual(missionText({ type: 'dailyPass', kind: 'crate', target: 30 }), { text: 'Spring heute insgesamt über 30 Requisitenkisten', unit: 'Requisitenkisten' });
+  assert.equal(missionText({ type: 'dailyPass', kind: 'lamp', target: 20 }).text, 'Flieg heute insgesamt unter 20 Scheinwerfern hindurch');
+  assert.equal(missionText({ type: 'dailyPass', kind: 'sandbag', target: 12 }).text, 'Lass heute insgesamt 12 Sandsäcke hinter dir');
+  assert.equal(missionText({ type: 'dailyPass', kind: 'drum', target: 5 }).text, 'Komm heute insgesamt an 5 Kabeltrommeln vorbei');
+  assert.equal(missionText({ type: 'dailyPass', kind: 'truss', target: 1 }).text, 'Unterquere heute insgesamt 1 Traverse');
+  assert.deepEqual(missionText({ type: 'dailyGround', target: 1200 }), { text: 'Bleib heute insgesamt 1.200 m am Boden', unit: 'm' });
+  assert.deepEqual(missionText({ type: 'dailyCeiling', target: 250 }), { text: 'Flieg heute insgesamt 250 m unter der Decke', unit: 'm' });
+});
+
+test('day totals add up over the day\'s runs; statistics dimensions only from plausible statistics', t => {
+  const { app, store, sam, play, give } = setup(t);
+  give(sam, [{ type: 'dailyCollect', kind: 'rose', target: 10 }, { type: 'dailyPoints', target: 700 }, { type: 'dailyPass', kind: 'crate', target: 6 }]);
+  const view = app.runnerMissions('sam');
+  assert.deepEqual(view.missions.map(m => m.scope), ['day', 'day', 'day']);
+  assert.equal(view.missions[0].text, 'Sammle heute insgesamt 10 Rosen');
+  const first = play(200, { stats: { rose: 4, ground: 50, ceiling: 0, passed: { crate: 3 } } });
+  assert.deepEqual(first.missions.missions.map(m => m.progress), [4, 220, 3]);
+  assert.deepEqual(first.missions.completed ?? [], []);
+  // Without statistics (or implausible ones) a run adds its metres and points, nothing else.
+  const plain = play(150);
+  assert.deepEqual(plain.missions.missions.map(m => m.progress), [4, 370, 3]);
+  const implausible = play(100, { stats: { rose: 2, ground: 500, ceiling: 0, passed: { crate: 2 } } });
+  assert.deepEqual(implausible.missions.missions.map(m => m.progress), [4, 480, 3]);
+  // Not a single run of these makes any of them; together they do.
+  const last = play(300, { stats: { rose: 6, ground: 50, ceiling: 0, passed: { crate: 3 } } });
+  assert.deepEqual(last.missions.completed, ['easy', 'medium', 'hard']);
+  assert.deepEqual(last.missions.missions.map(m => m.progress), [10, 700, 6], 'progress shows at most the target');
+  assert.equal(last.missions.crate.earned, true);
+  assert.deepEqual(store.get('runnerMissions', sam).todayTotals, { s: 810, rose: 10, mask: 0, star: 0, ground: 100, ceiling: 0, passed: { crate: 6 } });
+  assert.equal(store.get('runnerMissions', sam).todayMeters, 750);
+});
+
+test('a day total rerolled in counts today\'s runs so far; a new day starts the sums at zero', t => {
+  const { app, store, clock, sam, play, give } = setup(t);
+  play(200, { stats: { rose: 3, ground: 20, ceiling: 0, passed: { crate: 2 } } });
+  play(100, { stats: { rose: 1, ground: 20, ceiling: 0 } });
+  // Only a day total of roses is left to roll in (the day's frozen cold-start basis: 5 roses).
+  app.missionRules = { ...missionRules, types: { dailyCollect: { ...missionRules.types.dailyCollect, kinds: { rose: missionRules.types.dailyCollect.kinds.rose } } } };
+  give(sam, [{ type: 'collect', kind: 'rose', target: 50 }]);
+  const view = app.runnerMissionReroll('sam', 'r-daily', { slot: 'easy' });
+  assert.deepEqual([view.missions[0].type, view.missions[0].target, view.missions[0].progress, view.missions[0].done], ['dailyCollect', 5, 4, false]);
+  assert.deepEqual(play(50, { stats: { rose: 1, ground: 0, ceiling: 0 } }).missions.completed, ['easy']);
+  clock.now = new Date('2026-10-25T09:00:00Z');
+  app.runnerMissions('sam');
+  assert.deepEqual(store.get('runnerMissions', sam).todayTotals, {});
 });
 
 test('the run statistics are checked for plausibility', () => {
@@ -451,8 +506,9 @@ test('one free reroll a day, once per key, never onto a done mission or a type o
 
 test('rerolling into an already-met dailyDistance completes immediately and credits points and crate once', t => {
   const { app, store, sam, play, give } = setup(t);
-  // Play enough today so todayMeters >= cold-start dailyDistance target (300 m).
-  play(400);
+  // Play enough today so todayMeters >= cold-start dailyDistance target (150 m), short of the first crate.
+  play(160);
+  assert.equal(store.get('runnerMissions', sam).crate ?? false, false);
   // With stats: false only basic types apply; excluding distance/runs/points leaves only dailyDistance for easy.
   give(
     sam,

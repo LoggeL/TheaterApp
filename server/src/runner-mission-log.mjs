@@ -11,7 +11,7 @@
 // - Reroll (`logMissionReroll`): the old row gets `rerolled_to`, the new one `rerolled_from`.
 // - A failure here never breaks the game: it is logged and the run or request goes on.
 
-import { missionEffort } from './runner-mission-effort.mjs';
+import { dayMissionTypes, isDayMission, missionEffort } from './runner-mission-effort.mjs';
 
 export const missionLog = Object.freeze({ retentionDays: 180 });
 
@@ -40,7 +40,14 @@ export function missionDerivation(m, ctx) {
     case 'collect': basis = best[m.kind]; start = d.kinds?.[m.kind]?.start?.[i]; min = d.kinds?.[m.kind]?.min; break;
     case 'pass': basis = best.passed?.[m.kind]; start = d.start?.[m.kind]?.[i]; break;
     case 'noPickup': basis = best.noPickup; break;
-    case 'dailyDistance': basis = best.m; share = d.ofBest; start = d.start?.[0]; break;
+    // Day totals (`dayMissionTypes`): the record per run of the dimension and the cold-start
+    // `ofBest`; adaptive ones are the median run times `effort.dayFactor`.
+    case 'dailyDistance': basis = best.m; share = d.ofBest?.[m.slot] ?? d.ofBest; break;
+    case 'dailyPoints': basis = best.s; share = d.ofBest?.[m.slot]; break;
+    case 'dailyGround': basis = best.ground; share = d.ofBest?.[m.slot]; break;
+    case 'dailyCeiling': basis = best.ceiling; share = d.ofBest?.[m.slot]; break;
+    case 'dailyCollect': basis = best[m.kind]; share = d.ofBest?.[m.slot]; start = d.kinds?.[m.kind]?.start?.[i]; min = d.kinds?.[m.kind]?.min; break;
+    case 'dailyPass': basis = best.passed?.[m.kind]; share = d.ofBest?.[m.slot]; start = d.start?.[m.kind]?.[i]; break;
     case 'runs': basis = best.m; break;
     // `reach` (runner-missions.mjs): the obstacle's metres against the distance share of the slot.
     case 'reach': basis = best.m; share = r.types.distance?.share?.[m.slot]; break;
@@ -54,10 +61,14 @@ export function missionDerivation(m, ctx) {
     best: num(basis), share: adaptive ? null : num(share), raw: raw === null ? null : Math.round(raw * 10) / 10, value: num(value),
     ratio: basis > 0 && num(value) !== null ? Math.round(value / basis * 1000) / 1000 : null,
     source, few, countedRuns: ctx.runs ?? 0, ...(start !== undefined ? { start } : {}),
+    // `day`: progress adds up over the day's runs (day totals and the series), else one run must do.
+    scope: isDayMission(m.type) ? 'day' : 'run',
     // The two bests every type relates to, for comparisons the report does not make yet.
     bests: { m: num(best.m), s: num(best.s) },
     effort: { version: missionEffort.version, completionRuns: missionEffort.completionRuns,
-      samples: ctx.recent?.length ?? 0, ...(adaptive ? { quantile: missionEffort.quantile[m.type === 'runs' || m.type === 'dailyDistance' ? 'easy' : m.slot] } : {}) },
+      samples: ctx.recent?.length ?? 0,
+      ...(adaptive ? { quantile: isDayMission(m.type) ? missionEffort.median : d.quantile?.[m.slot] ?? missionEffort.quantile[m.slot] } : {}),
+      ...(adaptive && dayMissionTypes.includes(m.type) ? { dayFactor: (d.dayFactor ?? missionEffort.dayFactor)[m.slot] } : {}) },
   };
 }
 

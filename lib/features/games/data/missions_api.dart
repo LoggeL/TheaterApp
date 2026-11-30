@@ -54,8 +54,7 @@ const _accusatives = {
 String collectibleAccusative(String name) =>
     _accusatives[name.trim()] ?? name.trim();
 
-final _pluralKeys = _plurals.keys.toList()
-  ..sort((a, b) => b.length - a.length);
+final _pluralKeys = _plurals.keys.toList()..sort((a, b) => b.length - a.length);
 final _pluralKeysLower = [for (final k in _pluralKeys) k.toLowerCase()];
 final _pluralValuesLower = [
   for (final k in _pluralKeys) _plurals[k]!.toLowerCase(),
@@ -121,12 +120,15 @@ class DailyMission {
   final String slot;
 
   /// `distance`, `points`, `collect`, `ground`, `ceiling`, `pass`,
-  /// `noPickup`, `dailyDistance`, `debut` (by points, made before the
-  /// obstacles joined by metres), `reach` (an obstacle's metres) or `runs`;
-  /// unknown ones (from a newer server) are shown but not checked live.
+  /// `noPickup`, `debut` (by points, made before the obstacles joined by
+  /// metres), `reach` (an obstacle's metres), `runs`, or a day total that
+  /// adds up over the day's runs: `dailyDistance`, `dailyPoints`,
+  /// `dailyCollect`, `dailyPass`, `dailyGround` or `dailyCeiling`; unknown
+  /// ones (from a newer server) are shown but not checked live.
   final String type;
 
-  /// A pickup or obstacle kind, for `collect`, `pass`, `debut` and `reach`.
+  /// A pickup or obstacle kind, for `collect`, `pass`, `debut`, `reach`,
+  /// `dailyCollect` and `dailyPass`.
   final String? kind;
   final String text, unit;
   final int target, progress, reward;
@@ -156,17 +158,22 @@ class DailyMission {
   /// `collectibleNames`, e.g. `{rose: Bonbon}`); else the server's text.
   String textFor(Map<String, String> names) {
     final name = names[kind];
-    if (type != 'collect' || name == null || name.trim().isEmpty) return text;
+    if (!_collects || name == null || name.trim().isEmpty) return text;
     final noun = target == 1
         ? collectibleAccusative(name)
         : collectiblePlural(name);
-    return 'Sammle ${_number.format(target)} $noun in einem Lauf';
+    final n = _number.format(target);
+    return type == 'dailyCollect'
+        ? 'Sammle heute insgesamt $n $noun'
+        : 'Sammle $n $noun in einem Lauf';
   }
+
+  bool get _collects => type == 'collect' || type == 'dailyCollect';
 
   /// [unit], themed like [textFor].
   String unitFor(Map<String, String> names) {
     final name = names[kind];
-    if (type != 'collect' || name == null || name.trim().isEmpty) return unit;
+    if (!_collects || name == null || name.trim().isEmpty) return unit;
     return collectiblePlural(name);
   }
 
@@ -190,6 +197,17 @@ class DailyMission {
     },
     'noPickup' => game.metersBeforePickup,
     'dailyDistance' => progress + game.meters,
+    'dailyPoints' => progress + game.score,
+    'dailyCollect' => switch (pickup) {
+      final k? => progress + game.collectedOf(k),
+      null => null,
+    },
+    'dailyPass' => switch (obstacle) {
+      final k? => progress + game.passedOf(k),
+      null => null,
+    },
+    'dailyGround' => progress + game.groundMeters,
+    'dailyCeiling' => progress + game.ceilingMeters,
     'runs' => progress + (game.meters >= min ? 1 : 0),
     _ => null,
   };

@@ -378,6 +378,44 @@ void main() {
       expect(debut.live(game), game.score);
     });
 
+    test('a day total adds the run going on to the day so far', () {
+      final game = StageRunner(random: Random(3))..invincible = true;
+      for (var i = 0; i < 60 * 20; i++) {
+        _collectStep(game);
+      }
+      expect(game.collectedOf(PickupKind.rose), greaterThan(0));
+      DailyMission day(String type, {String? kind, int progress = 40}) =>
+          DailyMission.fromJson({
+            ..._mission('hard', type, 'heute insgesamt', 100000, kind: kind),
+            'progress': progress,
+            'scope': 'day',
+          });
+      expect(day('dailyDistance').live(game), 40 + game.meters);
+      expect(day('dailyPoints').live(game), 40 + game.score);
+      expect(
+        day('dailyCollect', kind: 'rose').live(game),
+        40 + game.collectedOf(PickupKind.rose),
+      );
+      expect(
+        day('dailyPass', kind: 'crate').live(game),
+        40 + game.passedOf(ObstacleKind.crate),
+      );
+      expect(day('dailyGround').live(game), 40 + game.groundMeters);
+      expect(day('dailyCeiling').live(game), 40 + game.ceilingMeters);
+      expect(day('dailyDistance').perRun, isFalse);
+      // A kind this app does not know, or a type of a newer server: shown,
+      // not checked live.
+      expect(day('dailyCollect', kind: 'dragonEgg').live(game), isNull);
+      expect(day('dailyJumps').live(game), isNull);
+      // Made once the day so far and this run reach the target together.
+      final almost = DailyMission.fromJson({
+        ..._mission('medium', 'dailyDistance', 'Lauf heute', game.meters + 10),
+        'progress': 10,
+        'scope': 'day',
+      });
+      expect(almost.reachedBy(game), isTrue);
+    });
+
     test('collecting after the target of a noPickup mission keeps it made: '
         'the app tells it and the numbers it sends say the same', () {
       for (var seed = 1; seed <= 12; seed++) {
@@ -548,6 +586,20 @@ void main() {
         'Sammle 2 Rosen in einem Lauf',
       );
       expect(collect('mask', 3).unitFor(names), 'Rosen');
+      // A day total of pickups says it the same way.
+      final total = DailyMission.fromJson(
+        _mission(
+          'hard',
+          'dailyCollect',
+          'Sammle heute insgesamt 40 Rosen',
+          40,
+          kind: 'rose',
+          unit: 'Rosen',
+        ),
+      );
+      expect(total.textFor(names), 'Sammle heute insgesamt 40 Kürbisse');
+      expect(total.unitFor(names), 'Kürbisse');
+      expect(total.textFor(const {}), 'Sammle heute insgesamt 40 Rosen');
       // Other types keep their text.
       final distance = DailyMission.fromJson(
         _mission('easy', 'distance', 'Lauf 300 m in einem Durchgang', 300),

@@ -34,14 +34,15 @@ test('an explicit per-mission admin override survives balancing, without changin
 test('current legacy missions lower in place and award already-earned progress exactly once on fetch', t => {
   const { app, store, personId } = setup(t, [
     { type: 'distance', target: 575, progress: 120 },
-    { type: 'runs', target: 3, min: 625, progress: 2 },
+    { type: 'runs', target: 4, min: 625, progress: 3 },
     { type: 'noPickup', target: 210, progress: 25 },
   ]);
   const view = app.runnerMissions('admin');
+  // Policy 3: a series is two qualifying runs in every slot; four are lowered to two, never raised.
   assert.deepEqual(view.missions.map(m => m.target), [100, 2, 20]);
   assert.ok(view.allDone && view.crate.earned);
   const rec = store.get('runnerMissions', personId);
-  assert.deepEqual(rec.missions.map(m => m.progress), [120, 2, 25]);
+  assert.deepEqual(rec.missions.map(m => m.progress), [120, 3, 25]);
   assert.deepEqual(rec.missions.map(m => m.id), ['keep-0', 'keep-1', 'keep-2']);
   assert.equal(rec.missions[1].min, 80);
   assert.equal(rec.rerolled, true);
@@ -111,15 +112,17 @@ test('a legacy reroll uses the newly frozen recent basis and preserves used-rero
   const rec = store.get('runnerMissions', personId);
   assert.deepEqual(rec.effortBasis.recent, recent);
   assert.equal(rec.effortBasis.best.m, 2000);
-  assert.equal(rec.missions[2].type, 'points');
-  assert.equal(rec.missions[2].target, 80);
+  // Hard is mostly a day total now: three and a half median runs of the frozen recent basis (80 m).
+  assert.equal(rec.missions[2].type, 'dailyDistance');
+  assert.equal(rec.missions[2].target, 280);
+  assert.equal(rec.missions[2].progress, 500, 'a day total rerolled in counts today\'s metres');
   assert.deepEqual(app.runnerMissionReroll('admin', 'rebalance-reroll', { slot: 'hard' }), rerolled);
 });
 
 test('balancing on a score submission preserves its award and retries cannot duplicate it', t => {
   const { app, store, personId } = setup(t, [
     { type: 'distance', target: 575, progress: 120 },
-    { type: 'runs', target: 3, min: 625, progress: 2 },
+    { type: 'runs', target: 4, min: 625, progress: 3 },
     { type: 'noPickup', target: 210, progress: 25 },
   ]);
   const { roundId } = app.runnerStart('admin');
@@ -130,4 +133,23 @@ test('balancing on a score submission preserves its award and retries cannot dup
   assert.equal(p.missionCrates, 1);
   app.runnerScore('admin', body);
   assert.deepEqual(store.get('runnerProgress', personId), p);
+});
+
+test('policy 3 only lowers today\'s missions made before it, never raises them', t => {
+  const recent = Array.from({ length: 5 }, () => ({ at: '2026-11-10T08:00:00Z', m: 200, s: 200, st: { rose: 0, mask: 0, star: 0, ground: 50, ceiling: 0, beforePickup: 50, passed: {} } }));
+  const { app, store, personId } = setup(t, [
+    { type: 'dailyDistance', target: 900, progress: 100 },
+    // A policy-2 series of two runs stays two (the count in every slot now) with its minimum.
+    { type: 'runs', target: 2, min: 50, progress: 1 },
+    // Below the new p90 for no pickup: stays as it is.
+    { type: 'noPickup', target: 5, progress: 0 },
+  ], { recent, effortVersion: 2, stats: true });
+  const view = app.runnerMissions('admin');
+  // Day distance: one median run at easy (200 m) instead of three (600 m) or the 900 m before.
+  assert.deepEqual(view.missions.map(m => m.target), [200, 2, 5]);
+  assert.equal(view.missions[1].min, 50);
+  assert.deepEqual(view.missions.map(m => m.progress), [100, 1, 0]);
+  const rec = store.get('runnerMissions', personId);
+  assert.equal(rec.effortVersion, 3);
+  assert.deepEqual(rec.effortRebalance.changes.map(c => [c.before?.target, c.after?.target]), [[900, 200], [2, 2], [5, 5]]);
 });

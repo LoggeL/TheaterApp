@@ -224,7 +224,8 @@ void main() {
                   'passkeys': {'enabled': true},
                 });
               }
-              if (path.endsWith('/auth/session') || path.endsWith('/snapshot')) {
+              if (path.endsWith('/auth/session') ||
+                  path.endsWith('/snapshot')) {
                 return jsonResponse({
                   'apiVersion': 1,
                   'user': {
@@ -345,7 +346,8 @@ void main() {
                   'passkeys': {'enabled': true},
                 });
               }
-              if (path.endsWith('/auth/session') || path.endsWith('/snapshot')) {
+              if (path.endsWith('/auth/session') ||
+                  path.endsWith('/snapshot')) {
                 return jsonResponse({
                   'apiVersion': 1,
                   'user': {
@@ -477,10 +479,7 @@ void main() {
         await controller.refresh();
         await tester.pumpAndSettle();
 
-        expect(
-          tester.widget<ButtonStyleButton>(testPush).onPressed,
-          isNull,
-        );
+        expect(tester.widget<ButtonStyleButton>(testPush).onPressed, isNull);
         await tester.tap(find.widgetWithText(SwitchListTile, 'Am Vortag'));
         await tester.pumpAndSettle();
         expect(
@@ -488,10 +487,7 @@ void main() {
           findsOneWidget,
         );
 
-        expect(
-          await controller.saveCustomReminder(60),
-          ActionOutcome.queued,
-        );
+        expect(await controller.saveCustomReminder(60), ActionOutcome.queued);
 
         await tester.pumpWidget(const SizedBox());
       },
@@ -540,7 +536,10 @@ void main() {
           }
           if (request.method == 'GET' && path.endsWith('/feedback')) {
             return Future.value(
-              jsonResponse({'tickets': [createdTicket], 'unread': 0}),
+              jsonResponse({
+                'tickets': [createdTicket],
+                'unread': 0,
+              }),
             );
           }
           return null;
@@ -580,100 +579,100 @@ void main() {
       },
     );
 
-    testWidgets(
-      'FeedbackAdminScreen filters tickets by text and author name',
-      (tester) async {
-        _size(tester);
-        final server = TestServer();
-        server.data['capabilities'] = {
-          'features': ['feedback', 'feedbackTickets'],
-        };
-        final entries = [
-          {
-            'id': '1',
-            'message': 'Der Spielplan ist super.',
-            'category': 'idea',
-            'status': 'open',
-            'createdAt': fixedNow.toUtc().toIso8601String(),
-            'updatedAt': fixedNow.toUtc().toIso8601String(),
-            'version': 1,
-            'appVersion': '0.16.2',
-            'platform': 'android',
-            'author': {'uid': 'u1', 'personId': 2, 'name': 'Mara Muster'},
-            'messages': [
-              {
-                'id': '1-0',
-                'from': 'member',
-                'text': 'Der Spielplan ist super.',
-                'at': fixedNow.toUtc().toIso8601String(),
-                'author': {'personId': 2, 'name': 'Mara Muster'},
-              },
-            ],
-            'lastActivityAt': fixedNow.toUtc().toIso8601String(),
-            'unread': 0,
-          },
-          {
-            'id': '2',
-            'message': 'Login hängt im Keller.',
-            'category': 'bug',
-            'status': 'open',
-            'createdAt': fixedNow.toUtc().toIso8601String(),
-            'updatedAt': fixedNow.toUtc().toIso8601String(),
-            'version': 1,
-            'appVersion': '0.16.1',
-            'platform': 'ios',
-            'author': {'uid': 'u2', 'personId': 3, 'name': 'Jonas Bühne'},
-            'messages': [
-              {
-                'id': '2-0',
-                'from': 'member',
-                'text': 'Login hängt im Keller.',
-                'at': fixedNow.toUtc().toIso8601String(),
-                'author': {'personId': 3, 'name': 'Jonas Bühne'},
-              },
-            ],
-            'lastActivityAt': fixedNow.toUtc().toIso8601String(),
-            'unread': 0,
-          },
-        ];
-        server.override = (request) =>
-            request.method == 'GET' && _normPath(request).endsWith('/admin/feedback')
-            ? Future.value(jsonResponse({'feedback': entries}))
-            : null;
-        final controller = server.controller();
-        addTearDown(controller.dispose);
-        await signIn(controller);
+    testWidgets('FeedbackAdminScreen filters tickets by text and author name', (
+      tester,
+    ) async {
+      _size(tester);
+      final server = TestServer();
+      server.data['capabilities'] = {
+        'features': ['feedback', 'feedbackTickets'],
+      };
+      final entries = [
+        {
+          'id': '1',
+          'message': 'Der Spielplan ist super.',
+          'category': 'idea',
+          'status': 'open',
+          'createdAt': fixedNow.toUtc().toIso8601String(),
+          'updatedAt': fixedNow.toUtc().toIso8601String(),
+          'version': 1,
+          'appVersion': '0.16.2',
+          'platform': 'android',
+          'author': {'uid': 'u1', 'personId': 2, 'name': 'Mara Muster'},
+          'messages': [
+            {
+              'id': '1-0',
+              'from': 'member',
+              'text': 'Der Spielplan ist super.',
+              'at': fixedNow.toUtc().toIso8601String(),
+              'author': {'personId': 2, 'name': 'Mara Muster'},
+            },
+          ],
+          'lastActivityAt': fixedNow.toUtc().toIso8601String(),
+          'unread': 0,
+        },
+        {
+          'id': '2',
+          'message': 'Login hängt im Keller.',
+          'category': 'bug',
+          'status': 'open',
+          'createdAt': fixedNow.toUtc().toIso8601String(),
+          'updatedAt': fixedNow.toUtc().toIso8601String(),
+          'version': 1,
+          'appVersion': '0.16.1',
+          'platform': 'ios',
+          'author': {'uid': 'u2', 'personId': 3, 'name': 'Jonas Bühne'},
+          'messages': [
+            {
+              'id': '2-0',
+              'from': 'member',
+              'text': 'Login hängt im Keller.',
+              'at': fixedNow.toUtc().toIso8601String(),
+              'author': {'personId': 3, 'name': 'Jonas Bühne'},
+            },
+          ],
+          'lastActivityAt': fixedNow.toUtc().toIso8601String(),
+          'unread': 0,
+        },
+      ];
+      server.override = (request) =>
+          request.method == 'GET' &&
+              _normPath(request).endsWith('/admin/feedback')
+          ? Future.value(jsonResponse({'feedback': entries}))
+          : null;
+      final controller = server.controller();
+      addTearDown(controller.dispose);
+      await signIn(controller);
 
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: StageTheme.build(Brightness.light),
-            home: FeedbackAdminScreen(controller: controller),
-          ),
-        );
-        await tester.pumpAndSettle();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: StageTheme.build(Brightness.light),
+          home: FeedbackAdminScreen(controller: controller),
+        ),
+      );
+      await tester.pumpAndSettle();
 
-        final search = find.byKey(const ValueKey('feedback-admin-search'));
-        expect(search, findsOneWidget);
+      final search = find.byKey(const ValueKey('feedback-admin-search'));
+      expect(search, findsOneWidget);
 
-        // Search by author name.
-        await tester.enterText(search, 'jonas');
-        await tester.pumpAndSettle();
-        expect(find.text('Login hängt im Keller.'), findsOneWidget);
-        expect(find.text('Der Spielplan ist super.'), findsNothing);
-        expect(find.text('Offen (1)'), findsOneWidget);
+      // Search by author name.
+      await tester.enterText(search, 'jonas');
+      await tester.pumpAndSettle();
+      expect(find.text('Login hängt im Keller.'), findsOneWidget);
+      expect(find.text('Der Spielplan ist super.'), findsNothing);
+      expect(find.text('Offen (1)'), findsOneWidget);
 
-        // Search with zero hits shows reset action.
-        await tester.enterText(search, 'unbekannter-begriff');
-        await tester.pumpAndSettle();
-        expect(find.text('Keine Treffer'), findsOneWidget);
-        await tester.tap(find.text('Suche zurücksetzen'));
-        await tester.pumpAndSettle();
-        expect(find.text('Der Spielplan ist super.'), findsOneWidget);
-        expect(find.text('Login hängt im Keller.'), findsOneWidget);
+      // Search with zero hits shows reset action.
+      await tester.enterText(search, 'unbekannter-begriff');
+      await tester.pumpAndSettle();
+      expect(find.text('Keine Treffer'), findsOneWidget);
+      await tester.tap(find.text('Suche zurücksetzen'));
+      await tester.pumpAndSettle();
+      expect(find.text('Der Spielplan ist super.'), findsOneWidget);
+      expect(find.text('Login hängt im Keller.'), findsOneWidget);
 
-        await tester.pumpWidget(const SizedBox());
-      },
-    );
+      await tester.pumpWidget(const SizedBox());
+    });
 
     testWidgets(
       'MyAreaScreen shows Neu badge for unseen changelog and member view hides admin items',
@@ -718,14 +717,24 @@ void main() {
         );
         await tester.tap(find.byKey(const ValueKey('changelog-show-all')));
         await tester.pumpAndSettle();
+        // The newest leadership item may sit below the first screen of entries.
+        // The newest leadership item may be in an older version, behind
+        // "show older" at the end of the list.
+        final older = find.byKey(const ValueKey('changelog-show-older'));
+        if (find.textContaining('Für die Theaterleitung:').evaluate().isEmpty) {
+          await tester.scrollUntilVisible(
+            older,
+            300,
+            scrollable: find.byType(Scrollable).last,
+          );
+          await tester.tap(older);
+          await tester.pumpAndSettle();
+        }
         expect(find.textContaining('Für die Theaterleitung:'), findsWidgets);
 
         await tester.pageBack();
         await tester.pumpAndSettle();
-        expect(
-          find.byKey(const ValueKey('changelog-new-badge')),
-          findsNothing,
-        );
+        expect(find.byKey(const ValueKey('changelog-new-badge')), findsNothing);
         expect(controller.preferences[seenChangelogVersionKey], appVersion);
 
         await tester.pumpWidget(const SizedBox());
