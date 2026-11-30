@@ -240,6 +240,9 @@ export function createHttpServer({ theater: defaultTheater, verifyToken, deleteI
       if (route === '/games/runner/weekly/results' && req.method === 'GET') return json(res, 200, theater.runnerWeeklyResults(identity.uid));
       if (route === '/games/runner/weekly' && req.method === 'GET') return json(res, 200, theater.runnerWeekly(identity.uid));
       if (route === '/games/runner/weekly/seen' && req.method === 'PUT') return json(res, 200, theater.runnerWeeklySeen(identity.uid, body));
+      // Server notices: app-wide popups, once per person (notices.mjs).
+      if (route === '/notices' && req.method === 'GET') return json(res, 200, theater.notices(identity.uid));
+      if (route === '/notices/seen' && req.method === 'PUT') return json(res, 200, theater.noticeSeen(identity.uid, body));
       if (route === '/games/runner/outfit' && req.method === 'PUT') return json(res, 200, theater.runnerOutfit(identity.uid, body));
       const skin = route.match(/^\/games\/runner\/skins\/([^/]+)$/);
       if (skin && req.method === 'GET') {

@@ -34,7 +34,7 @@ const bundledOrder = [
   'character.theresa--falkenstein',
   'character.jakob--partygast',
   'character.julian--partygast',
-  'character.elena--strohkleid',
+  'character.jule--partygast',
   'character.theo--dorfbewohner',
   'character.theresa--isets-ballkleid',
   'character.till--creepshow',
@@ -424,4 +424,47 @@ test('over HTTP: Advent assets and daily missions switch cleanly across Berlin m
   assert.equal(missions.dailyReward.kind, 'item');
   assert.equal(missions.dailyReward.itemId, 'character.yunus--explosion');
   assert.equal(missions.dailyReward.earned, false);
+});
+
+test('Day 16 is Motte im Partyoutfit; Johanna im Strohkleid is disabled and reaches no member', t => {
+  const { app, clock, sam, giveMissions, play } = setupBundled(t, { start: '2026-12-15T23:30:00+01:00' });
+  const base = bundledCatalog();
+  assert.equal(base.adventCalendar.byDate.get('2026-12-16').item, 'character.jule--partygast');
+  assert.equal(base.byId.get('character.jule--partygast').rarity, 'blau');
+  assert.equal(base.byId.has('character.elena--strohkleid'), false, 'disabled: not in the catalog at all');
+  assert.equal(base.adventCalendar.byItem.has('character.elena--strohkleid'), false);
+  const strawFiles = ['character-advent-16.webp', 'character-advent-16-portrait.webp', 'character-advent-16-thumb.webp'];
+  const shown = () => JSON.stringify(app.runnerWardrobe('sam', { roles: true, unique: true }));
+
+  // Dec 15, 23:30 Berlin: Motte still hidden.
+  assert.ok(!shown().includes('character.jule--partygast'));
+  // Dec 16, 00:00 Berlin: Motte appears and is today's reward of the three missions.
+  clock.at = new Date('2026-12-16T00:00:00+01:00');
+  const day16 = app.runnerWardrobe('sam', { roles: true, unique: true }).catalog.items.find(x => x.id === 'character.jule--partygast');
+  assert.equal(day16?.lockHint, 'Heute über Tagesmissionen');
+  clock.at = new Date('2026-12-16T10:00:00+01:00');
+  giveMissions(sam, [
+    { type: 'distance', target: 50 },
+    { type: 'points', target: 50 },
+    { type: 'dailyDistance', target: 50 },
+  ]);
+  const done = play(100);
+  assert.equal(done.missionCrates, 0);
+  assert.equal(done.missions.dailyReward.itemId, 'character.jule--partygast');
+  assert.match(done.missions.dailyReward.runNote, /Jule als Motte \(Partyoutfit\)/);
+  assert.ok(app.runnerWardrobe('sam', { roles: true, unique: true }).owned.includes('character.jule--partygast'));
+
+  // The Strohkleid never shows, on its former day or after the calendar, and its pictures stay 404.
+  for (const at of ['2026-12-16T10:00:00+01:00', '2026-12-25T10:00:00+01:00', '2027-06-01T10:00:00+02:00']) {
+    clock.at = new Date(at);
+    assert.ok(!shown().includes('elena--strohkleid'), at);
+    for (const file of strawFiles) assert.throws(() => app.runnerSkin('sam', file), { status: 404 }, `${at} ${file}`);
+  }
+  // From Dec 25 Motte joins the general random crate like the other calendar skins.
+  clock.at = new Date('2026-12-25T10:00:00+01:00');
+  assert.ok(app.runnerCatalog.collectible.some(x => x.id === 'character.jule--partygast'));
+  // The admins' Skin-Viewer still lists the Strohkleid as a disabled entry without a calendar date.
+  const strawAdmin = app.runnerAdminCatalog('admin').items.find(x => x.id === 'character.elena--strohkleid');
+  assert.equal(strawAdmin?.admin.disabled, true);
+  assert.equal(strawAdmin.admin.release, null);
 });

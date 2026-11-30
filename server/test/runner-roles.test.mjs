@@ -58,8 +58,8 @@ test('every actor figure of the bundled catalog has role, play and year; technic
   // Figures with a picture take part; the others wait for it (Romeo und Julia, earlier plays).
   // Nexus (2024) came in with 24 figures: 10 light blue, 2 blue, 3 pink, 6 legacy, 2 red, 1 gold.
   const count = id => c.collectible.filter(x => x.kind === 'character' && x.rarity === id).length;
-  // Includes the 24 Advent calendar skins (9 hellblau, 1 legacy, 5 blau, 2 pink, 1 rot, 6 gold).
-  assert.deepEqual(['hellblau', 'legacy', 'blau', 'technik', 'pink', 'rot', 'gold'].map(count), [46, 18, 25, 9, 23, 15, 15]);
+  // Includes the 24 Advent calendar skins (9 hellblau, 1 legacy, 6 blau, 2 pink, 1 rot, 5 gold).
+  assert.deepEqual(['hellblau', 'legacy', 'blau', 'technik', 'pink', 'rot', 'gold'].map(count), [46, 18, 26, 9, 23, 15, 14]);
   assert.ok(raw.filter(x => x.id.endsWith('--romeo-julia')).every(x => x.disabled === true));
   const nexus = raw.filter(x => x.id.endsWith('--nexus'));
   // Logge's role "KI" is gone: the AI is a unique figure (character.unique-ki-nexus).
