@@ -1,0 +1,369 @@
+{
+  "date": "2026-11-29",
+  "baseline": "035c311",
+  "feedback": "Spielleitung 29.11.: Logge (Diener 3), Nela (Gauklerin, Jubelpose), Motte (Partyoutfit), Logge (Dorfbewohner/Ensemble Anno).",
+  "imageTool": "Codex CLI (codex exec) mit dem imagegen-Skill im eingebauten image_gen-Modus; danach nur mechanische Schritte: Zuschnitt, proportionale Skalierung, Montage geschützter Gesichtspartien aus der Identitätsreferenz (Ähnlichkeitstransformation, Hautmaske), verlustfreier Master vor dem WebP-Export.",
+  "items": [
+    {
+      "item": "character.logge--creepshow",
+      "role": "Logge (Diener 3)",
+      "play": "Creepshow",
+      "feedback": "Gesicht ist nicht einheitlich in allen Sprites. Bitte vereinheitlichen und an bestehenden Logge-Skins von Creepshow orientieren.",
+      "identityReference": "character.logge (Bote, Creepshow); Porträt bereits deckungsgleich mit dem Bote-Porträt und unverändert",
+      "changedImages": [
+        "character-logge--creepshow.webp"
+      ],
+      "changedHarness": {},
+      "edit": "Jubel-, Hänge-, Flug- und Sturzpose per Codex so bearbeitet, dass der Kopf dieselbe Ansicht wie die jeweilige Bote-Pose hat (Kostüm, Zylinder vollständig, schwarze Handschuhe, Körperhaltung unverändert). Danach in allen acht Posen die gezeichneten Gesichtszüge des Boten pixelgenau übernommen (Ähnlichkeitstransformation per Template-Matching, Hautmaske; in Laufposen samt Profilkontur, in Flug/Sturz nur Augen, Nase und Mund innerhalb der vorhandenen Kontur). Zylinder, Kragen und Kostüm bleiben Pixel des Diener-Skins. Die vier Codex-Posen erhielten die dunkle Außenkontur der Laufposen. Laufposen mit natürlicher Armbewegung unverändert. Seilpunkte geprüft, sie sitzen weiter am Rückenhaken.",
+      "generations": [
+        "diener-cheer",
+        "diener-dangle",
+        "diener-fly",
+        "diener-crash"
+      ]
+    },
+    {
+      "item": "character.nela--gauklerin",
+      "role": "Nela (Gauklerin)",
+      "play": "Anno 1146",
+      "feedback": "Cheer – Gesicht und Statur passt nicht zum Rest. Bitte Cheer anpassen.",
+      "identityReference": "character.nela--anno (gleiche Darstellerin, gleiches Stück; die übrigen Gauklerin-Posen sind aus dieser Figur abgeleitet)",
+      "changedImages": [
+        "character-advent-11.webp"
+      ],
+      "changedHarness": {
+        "cheer": [
+          53,
+          87
+        ]
+      },
+      "edit": "Nur die Jubelpose neu: Codex-Bearbeitung der schlanken Jubelpose von Nela (Anno) mit dem Gauklerinnen-Kostüm der übrigen Posen. Gesichtspartie pixelgenau aus Nelas Anno-Jubelpose übernommen, dann proportional auf die bisherige Jubelhöhe skaliert und mit derselben dunklen Außenkontur wie die übrigen sieben Posen versehen. Die anderen sieben Posen und das Porträt sind unverändert.",
+      "generations": [
+        "nela-cheer"
+      ]
+    },
+    {
+      "item": "character.jule--partygast",
+      "role": "Motte (Partyoutfit)",
+      "play": "Creepshow",
+      "feedback": "Statur, Gesicht und Frisur bitte an bereits bestehenden Skin von Motte anpassen.",
+      "identityReference": "character.jule (Motte, Creepshow); Jule ist die Darstellerin",
+      "changedImages": [
+        "character-jule--partygast.webp",
+        "character-jule--partygast-portrait.webp",
+        "character-jule--partygast-thumb.webp"
+      ],
+      "changedHarness": {
+        "all": "Seilpunkte der regulären Motte übernommen, da Körper und Kopf in deren Zellgeometrie sitzen"
+      },
+      "edit": "Acht Codex-Einzelbearbeitungen der regulären Motte-Posen (Latzhose ersetzt durch lange, fein gestreifte lavendelfarbene Bluse, breiten schwarzen Bund, langen schwarzen Rock mit Patchwork-Unterrock, schmale Gurte, Partymaske). Weil Codex dabei Kopfgröße und Dutt verlor, wurden in sieben Posen Kopf und Haare (Gesicht, Locken, Dutt) pixelgenau von der regulären Motte übernommen und am Mund auf den Hals der Bearbeitung gesetzt; das Maskenband über den Augen stammt aus der Codex-Bearbeitung. Sturzpose: Kopf aus der Codex-Bearbeitung (liegendes Profil mit Maske und kleiner Feder), weil eine Montage dort eine sichtbare Naht ergab. Porträt: Codex-Bearbeitung der regulären Motte-Karte (Bluse, Rock, Gurte, Maske, Feder; Doppeldutt bleibt), Mund- und Kinnpartie pixelgenau von der regulären Karte. Bund deckt die Bluse in allen Posen.",
+      "generations": [
+        "motte-portrait",
+        "motte-runA",
+        "motte-passA",
+        "motte-runB",
+        "motte-passB",
+        "motte-cheer",
+        "motte-dangle",
+        "motte-fly",
+        "motte-crash"
+      ]
+    },
+    {
+      "item": "character.logge--anno",
+      "role": "Logge (Ensemble / Dorfbewohner)",
+      "play": "Anno 1146",
+      "feedback": "Bitte vom Stil her am Artstyle des Lena (Ensemble) Skins orientieren.",
+      "styleReference": "character.lena--anno",
+      "identityReference": "character.logge (Bote, Creepshow) für das Gesicht; Kostüm und Locken wie bisher",
+      "changedImages": [
+        "character-logge--anno.webp",
+        "character-logge--anno-portrait.webp",
+        "character-logge--anno-thumb.webp"
+      ],
+      "changedHarness": {
+        "all": "Seilpunkte von Lena (Anno) übernommen, da die Figuren in deren Zellrahmen und Posen stehen"
+      },
+      "edit": "Acht Codex-Einzelbearbeitungen von Lenas Anno-Posen: Zeichenstil, Kontur, Schattierung, Kopf-Körper-Proportion, Pose und Rahmen von Lena; Gesicht nach der jeweiligen Bote-Pose; rote Tunika mit Borte, schwarzer Gürtel, dunkle Hose, barfuß, kurze dunkelblonde Locken. Porträt: Codex-Bearbeitung von Lenas Karte (Rahmen, Haltung, Stil) mit Logges Gesicht. Kein Pixel-Gesichtsübertrag, damit die Gesichter im Lena-Stil bleiben. Ein erster Versuch als Gesamtraster (anno-grid) übernahm zu viel vom alten Logge-Stil und wurde verworfen.",
+      "generations": [
+        "anno-portrait",
+        "anno-runA",
+        "anno-passA",
+        "anno-runB",
+        "anno-passB",
+        "anno-cheer",
+        "anno-dangle",
+        "anno-fly",
+        "anno-crash"
+      ]
+    }
+  ],
+  "prompts": [
+    {
+      "id": "diener-cheer",
+      "mode": "edit",
+      "prompt": "Use case: precise-object-edit. Production 2D game sprite, ONE full-body cheering figure on a real transparent background. Image 1 is the EDIT TARGET: the adult man Logge as a butler/servant in Creepshow, standing, both black-gloved fists raised over his head, tall black top hat, black tailcoat with brass buttons, white shirt, black bow tie, brown harness straps. Keep the costume, the complete top hat (fully visible, not cropped), the black gloves, the raised arms, legs, shoes and the whole body silhouette exactly as in image 1. Change ONLY the head and face: turn the head to the same three-quarter view facing RIGHT as in image 2, and give him exactly the face of image 2 (the same man as a delivery boy): his narrow youthful face, light eyes looking right, straight nose, open friendly grin showing upper teeth, ear position, and ginger-blond hair visible below the hat brim at temple and neck. Image 3 shows the same butler costume in other poses with that same face; the faces in all images must look like one person. Ignore the cap, box and yellow shirt of image 2. Same painterly storybook-game rendering and thin warm brown contour as image 1. No floor, shadow, text or extra objects.",
+      "references": [
+        "refs/diener-cheer.png",
+        "refs/bote-cheer.png",
+        "refs/diener-strip.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "diener-dangle",
+      "mode": "edit",
+      "prompt": "Use case: precise-object-edit. Production 2D game sprite, ONE full-body figure on a real transparent background. Image 1 is the EDIT TARGET: the adult man Logge as a butler/servant in Creepshow, hanging in the air in a seated dangling pose, frightened, mouth open in surprise, black-gloved hands in front of his knees; tall black top hat, black tailcoat, white shirt, black bow tie, brown harness straps, black gloves. Keep the costume, the complete top hat (fully visible), the black gloves, the body pose, limbs, shoes, silhouette, position and size exactly as in image 1. Change ONLY the face and head angle: give him exactly the face of image 2 (the SAME man in the SAME pose as a delivery boy) with the same head angle and view as image 2, the same frightened open-mouthed expression and eye as image 2, his narrow youthful face, straight nose, ear position, and ginger-blond hair visible below the hat brim. Image 3 shows the same face in running poses; the face must look like the same person. Ignore the cap, parcel and yellow shirt of image 2 and 3. Same painterly storybook-game rendering and thin warm brown contour as image 1. No floor, shadow, text or extra objects.",
+      "references": [
+        "refs/diener-dangle.png",
+        "refs/bote-dangle.png",
+        "refs/bote-strip.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "diener-fly",
+      "mode": "edit",
+      "prompt": "Use case: precise-object-edit. Production 2D game sprite, ONE full-body figure on a real transparent background. Image 1 is the EDIT TARGET: the adult man Logge as a butler/servant in Creepshow, flying horizontally to the right, one black-gloved arm stretched forward; tall black top hat, black tailcoat, white shirt, black bow tie, brown harness straps, black gloves. Keep the costume, the complete top hat (fully visible), the black gloves, the body pose, limbs, shoes, silhouette, position and size exactly as in image 1. Change ONLY the face and head angle: give him exactly the face of image 2 (the SAME man in the SAME pose as a delivery boy) with the same head angle and view as image 2, the same confident closed-mouth smile as image 2, his narrow youthful face, straight nose, ear position, and ginger-blond hair visible below the hat brim. Image 3 shows the same face in running poses; the face must look like the same person. Ignore the cap, parcel and yellow shirt of image 2 and 3. Same painterly storybook-game rendering and thin warm brown contour as image 1. No floor, shadow, text or extra objects.",
+      "references": [
+        "refs/diener-fly.png",
+        "refs/bote-fly.png",
+        "refs/bote-strip.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "diener-crash",
+      "mode": "edit",
+      "prompt": "Use case: precise-object-edit. Production 2D game sprite, ONE full-body figure on a real transparent background. Image 1 is the EDIT TARGET: the adult man Logge as a butler/servant in Creepshow, lying flat face-down after a crash, head resting at the right end, two small yellow dizzy stars above the hat; tall black top hat, black tailcoat, white shirt, black bow tie, brown harness straps, black gloves. Keep the costume, the complete top hat (fully visible), the black gloves, the body pose, limbs, shoes, silhouette, position and size exactly as in image 1. Change ONLY the face and head angle: give him exactly the face of image 2 (the SAME man in the SAME pose as a delivery boy) with the same head angle and view as image 2, the same dazed half-smile as image 2, head in the same profile angle as image 2, his narrow youthful face, straight nose, ear position, and ginger-blond hair visible below the hat brim. Image 3 shows the same face in running poses; the face must look like the same person. Ignore the cap, parcel and yellow shirt of image 2 and 3. Same painterly storybook-game rendering and thin warm brown contour as image 1. No floor, shadow, text or extra objects.",
+      "references": [
+        "refs/diener-crash.png",
+        "refs/bote-crash.png",
+        "refs/bote-strip.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "nela-cheer",
+      "mode": "edit",
+      "prompt": "Use case: precise-object-edit. Production 2D game sprite, ONE full-body cheering figure on a real transparent background. Image 1 is the EDIT TARGET: Nela as a young girl in Anno 1146, standing, both fists raised high over her head, cheering. Keep EXACTLY her body, height, slim build, head size, face, smile, eyes, skin tone, both arms and fists, legs and stance, the black stage-harness straps on her shoulders and the painterly storybook rendering with thin warm brown contour. Image 2 is the SAME girl in her juggler (Gauklerin) costume in four other animation poses: costume reference only, never copy its pose. Change only her clothes and hair colour/texture to match image 2: short puffed burnt-orange sleeves, orange blouse, dark brown laced bodice vest, orange and dark-brown vertically striped knee-length bloomers gathered just below the knee (slim, not balloon-wide, same width as in image 2), light stockings, short brown leather boots instead of sandals; golden-blond wavy long hair with the braided crown and top bun exactly as in image 2. The silhouette must stay as slim and the head as small as in image 1; do not enlarge the head, do not widen hips or trousers. No floor, no shadow, no text, no frame, no extra objects.",
+      "references": [
+        "refs/nela-anno-cheer.png",
+        "refs/gauklerin-strip.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "motte-portrait",
+      "mode": "edit",
+      "prompt": "Use case: precise-object-edit (costume change only). Square wardrobe card, single waist-up figure on a real transparent background. Image 1 is the EDIT TARGET: Motte from Creepshow in her established card. Keep exactly her framing, head size and position, her face, smile, nose, mouth, skin tone, body build, hand positions, and her long voluminous dark-chestnut curly hair with the high messy top buns; same painterly storybook rendering and thin warm brown contour. Change ONLY the costume, using image 2 (her party outfit card) as reference: replace the black overalls with a dusty-lilac blouse with fine vertical pinstripes (collar, long sleeves), tucked into a broad black waistband of a long black skirt with a colourful patchwork underlayer; black narrow harness straps over both shoulders with small buckles as in image 2; and a black lace masquerade party mask over her eyes and nose bridge, with one small dark feather tucked into her hair beside a bun. Her eyes stay visible through the mask holes with the same cheerful look as image 1. No text, frame, shadow or background.",
+      "references": [
+        "refs/jule-portrait.png",
+        "refs/partygast-portrait.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "motte-runA",
+      "mode": "edit",
+      "prompt": "Use case: precise-object-edit (costume change only). Production 2D game sprite, ONE full-body figure on a real transparent background. Image 1 is the EDIT TARGET: Motte from Creepshow, running to the right in a wide stride. Keep EXACTLY from image 1: her body, height, build, head size and head position, her face below the eyes (nose, mouth, smile or open mouth, cheeks, chin), skin tone, her long voluminous dark-chestnut curly hair WITH the high messy curly top bun, the hair silhouette, the pose of arms, hands, legs and boots, and the painterly storybook rendering with thin dark contour. Change ONLY the clothes, following image 2 (the same pose in her party outfit) and image 3 (party outfit card): replace the black overalls with a dusty-lilac blouse with fine vertical pinstripes, collar and long sleeves, tucked into a broad black waistband of a long black skirt with a colourful patchwork underlayer (ochre, burgundy, teal, floral) peeking out below; the waistband always covers the blouse hem, no skin at the waist or back; narrow black harness straps over both shoulders. Add a black lace masquerade party mask over her eyes and the bridge of the nose (eyes visible through the eye holes) and one small dark feather tucked into the hair at the side of the bun. Do not remove or flatten the top bun, do not change the hair into loose hair, do not change head size, face shape or body size. No floor, shadow, text or extra objects.",
+      "references": [
+        "refs/jule-runA.png",
+        "refs/partygast-runA.png",
+        "refs/motte-portrait-new.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "motte-passA",
+      "mode": "edit",
+      "prompt": "Use case: precise-object-edit (costume change only). Production 2D game sprite, ONE full-body figure on a real transparent background. Image 1 is the EDIT TARGET: Motte from Creepshow, running to the right, passing pose. Keep EXACTLY from image 1: her body, height, build, head size and head position, her face below the eyes (nose, mouth, smile or open mouth, cheeks, chin), skin tone, her long voluminous dark-chestnut curly hair WITH the high messy curly top bun, the hair silhouette, the pose of arms, hands, legs and boots, and the painterly storybook rendering with thin dark contour. Change ONLY the clothes, following image 2 (the same pose in her party outfit) and image 3 (party outfit card): replace the black overalls with a dusty-lilac blouse with fine vertical pinstripes, collar and long sleeves, tucked into a broad black waistband of a long black skirt with a colourful patchwork underlayer (ochre, burgundy, teal, floral) peeking out below; the waistband always covers the blouse hem, no skin at the waist or back; narrow black harness straps over both shoulders. Add a black lace masquerade party mask over her eyes and the bridge of the nose (eyes visible through the eye holes) and one small dark feather tucked into the hair at the side of the bun. Do not remove or flatten the top bun, do not change the hair into loose hair, do not change head size, face shape or body size. No floor, shadow, text or extra objects.",
+      "references": [
+        "refs/jule-passA.png",
+        "refs/partygast-passA.png",
+        "refs/motte-portrait-new.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "motte-runB",
+      "mode": "edit",
+      "prompt": "Use case: precise-object-edit (costume change only). Production 2D game sprite, ONE full-body figure on a real transparent background. Image 1 is the EDIT TARGET: Motte from Creepshow, running to the right in the opposite wide stride. Keep EXACTLY from image 1: her body, height, build, head size and head position, her face below the eyes (nose, mouth, smile or open mouth, cheeks, chin), skin tone, her long voluminous dark-chestnut curly hair WITH the high messy curly top bun, the hair silhouette, the pose of arms, hands, legs and boots, and the painterly storybook rendering with thin dark contour. Change ONLY the clothes, following image 2 (the same pose in her party outfit) and image 3 (party outfit card): replace the black overalls with a dusty-lilac blouse with fine vertical pinstripes, collar and long sleeves, tucked into a broad black waistband of a long black skirt with a colourful patchwork underlayer (ochre, burgundy, teal, floral) peeking out below; the waistband always covers the blouse hem, no skin at the waist or back; narrow black harness straps over both shoulders. Add a black lace masquerade party mask over her eyes and the bridge of the nose (eyes visible through the eye holes) and one small dark feather tucked into the hair at the side of the bun. Do not remove or flatten the top bun, do not change the hair into loose hair, do not change head size, face shape or body size. No floor, shadow, text or extra objects.",
+      "references": [
+        "refs/jule-runB.png",
+        "refs/partygast-runB.png",
+        "refs/motte-portrait-new.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "motte-passB",
+      "mode": "edit",
+      "prompt": "Use case: precise-object-edit (costume change only). Production 2D game sprite, ONE full-body figure on a real transparent background. Image 1 is the EDIT TARGET: Motte from Creepshow, running to the right, opposite passing pose with one knee raised. Keep EXACTLY from image 1: her body, height, build, head size and head position, her face below the eyes (nose, mouth, smile or open mouth, cheeks, chin), skin tone, her long voluminous dark-chestnut curly hair WITH the high messy curly top bun, the hair silhouette, the pose of arms, hands, legs and boots, and the painterly storybook rendering with thin dark contour. Change ONLY the clothes, following image 2 (the same pose in her party outfit) and image 3 (party outfit card): replace the black overalls with a dusty-lilac blouse with fine vertical pinstripes, collar and long sleeves, tucked into a broad black waistband of a long black skirt with a colourful patchwork underlayer (ochre, burgundy, teal, floral) peeking out below; the waistband always covers the blouse hem, no skin at the waist or back; narrow black harness straps over both shoulders. Add a black lace masquerade party mask over her eyes and the bridge of the nose (eyes visible through the eye holes) and one small dark feather tucked into the hair at the side of the bun. Do not remove or flatten the top bun, do not change the hair into loose hair, do not change head size, face shape or body size. No floor, shadow, text or extra objects.",
+      "references": [
+        "refs/jule-passB.png",
+        "refs/partygast-passB.png",
+        "refs/motte-portrait-new.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "motte-cheer",
+      "mode": "edit",
+      "prompt": "Use case: precise-object-edit (costume change only). Production 2D game sprite, ONE full-body figure on a real transparent background. Image 1 is the EDIT TARGET: Motte from Creepshow, standing and cheering with both fists raised high. Keep EXACTLY from image 1: her body, height, build, head size and head position, her face below the eyes (nose, mouth, smile or open mouth, cheeks, chin), skin tone, her long voluminous dark-chestnut curly hair WITH the high messy curly top bun, the hair silhouette, the pose of arms, hands, legs and boots, and the painterly storybook rendering with thin dark contour. Change ONLY the clothes, following image 2 (the same pose in her party outfit) and image 3 (party outfit card): replace the black overalls with a dusty-lilac blouse with fine vertical pinstripes, collar and long sleeves, tucked into a broad black waistband of a long black skirt with a colourful patchwork underlayer (ochre, burgundy, teal, floral) peeking out below; the waistband always covers the blouse hem, no skin at the waist or back; narrow black harness straps over both shoulders. Add a black lace masquerade party mask over her eyes and the bridge of the nose (eyes visible through the eye holes) and one small dark feather tucked into the hair at the side of the bun. Do not remove or flatten the top bun, do not change the hair into loose hair, do not change head size, face shape or body size. No floor, shadow, text or extra objects.",
+      "references": [
+        "refs/jule-cheer.png",
+        "refs/partygast-cheer.png",
+        "refs/motte-portrait-new.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "motte-dangle",
+      "mode": "edit",
+      "prompt": "Use case: precise-object-edit (costume change only). Production 2D game sprite, ONE full-body figure on a real transparent background. Image 1 is the EDIT TARGET: Motte from Creepshow, hanging in the air, frightened, open mouth, hands in front of her. Keep EXACTLY from image 1: her body, height, build, head size and head position, her face below the eyes (nose, mouth, smile or open mouth, cheeks, chin), skin tone, her long voluminous dark-chestnut curly hair WITH the high messy curly top bun, the hair silhouette, the pose of arms, hands, legs and boots, and the painterly storybook rendering with thin dark contour. Change ONLY the clothes, following image 2 (the same pose in her party outfit) and image 3 (party outfit card): replace the black overalls with a dusty-lilac blouse with fine vertical pinstripes, collar and long sleeves, tucked into a broad black waistband of a long black skirt with a colourful patchwork underlayer (ochre, burgundy, teal, floral) peeking out below; the waistband always covers the blouse hem, no skin at the waist or back; narrow black harness straps over both shoulders. Add a black lace masquerade party mask over her eyes and the bridge of the nose (eyes visible through the eye holes) and one small dark feather tucked into the hair at the side of the bun. Do not remove or flatten the top bun, do not change the hair into loose hair, do not change head size, face shape or body size. No floor, shadow, text or extra objects.",
+      "references": [
+        "refs/jule-dangle.png",
+        "refs/partygast-dangle.png",
+        "refs/motte-portrait-new.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "motte-fly",
+      "mode": "edit",
+      "prompt": "Use case: precise-object-edit (costume change only). Production 2D game sprite, ONE full-body figure on a real transparent background. Image 1 is the EDIT TARGET: Motte from Creepshow, flying horizontally to the right with one fist stretched forward. Keep EXACTLY from image 1: her body, height, build, head size and head position, her face below the eyes (nose, mouth, smile or open mouth, cheeks, chin), skin tone, her long voluminous dark-chestnut curly hair WITH the high messy curly top bun, the hair silhouette, the pose of arms, hands, legs and boots, and the painterly storybook rendering with thin dark contour. Change ONLY the clothes, following image 2 (the same pose in her party outfit) and image 3 (party outfit card): replace the black overalls with a dusty-lilac blouse with fine vertical pinstripes, collar and long sleeves, tucked into a broad black waistband of a long black skirt with a colourful patchwork underlayer (ochre, burgundy, teal, floral) peeking out below; the waistband always covers the blouse hem, no skin at the waist or back; narrow black harness straps over both shoulders. Add a black lace masquerade party mask over her eyes and the bridge of the nose (eyes visible through the eye holes) and one small dark feather tucked into the hair at the side of the bun. Do not remove or flatten the top bun, do not change the hair into loose hair, do not change head size, face shape or body size. No floor, shadow, text or extra objects.",
+      "references": [
+        "refs/jule-fly.png",
+        "refs/partygast-fly.png",
+        "refs/motte-portrait-new.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "motte-crash",
+      "mode": "edit",
+      "prompt": "Use case: precise-object-edit (costume change only). Production 2D game sprite, ONE full-body figure on a real transparent background. Image 1 is the EDIT TARGET: Motte from Creepshow, lying flat face-down after a crash, dazed, with small yellow dizzy stars above her head. Keep EXACTLY from image 1: her body, height, build, head size and head position, her face below the eyes (nose, mouth, smile or open mouth, cheeks, chin), skin tone, her long voluminous dark-chestnut curly hair WITH the high messy curly top bun, the hair silhouette, the pose of arms, hands, legs and boots, and the painterly storybook rendering with thin dark contour. Change ONLY the clothes, following image 2 (the same pose in her party outfit) and image 3 (party outfit card): replace the black overalls with a dusty-lilac blouse with fine vertical pinstripes, collar and long sleeves, tucked into a broad black waistband of a long black skirt with a colourful patchwork underlayer (ochre, burgundy, teal, floral) peeking out below; the waistband always covers the blouse hem, no skin at the waist or back; narrow black harness straps over both shoulders. Add a black lace masquerade party mask over her eyes and the bridge of the nose (eyes visible through the eye holes) and one small dark feather tucked into the hair at the side of the bun. Do not remove or flatten the top bun, do not change the hair into loose hair, do not change head size, face shape or body size. No floor, shadow, text or extra objects.",
+      "references": [
+        "refs/jule-crash.png",
+        "refs/partygast-crash.png",
+        "refs/motte-portrait-new.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "anno-portrait",
+      "mode": "edit",
+      "prompt": "Use case: style-transfer edit. Square wardrobe card, single waist-up figure on a real transparent background. Image 1 is the EDIT TARGET and the binding STYLE: an Anno 1146 ensemble villager card. Keep image 1's exact framing, head size and position, pose with hands at the hips, drawing style (painterly storybook illustration, thin warm brown contour, soft warm shading), lighting and the black stage-harness straps. Replace the woman with the adult man Logge, another villager of the same play: his face is the face of image 3 (narrow youthful face, light eyes, straight nose, broad friendly grin with upper teeth, small cheek creases, clean-shaven); his hair and costume come from image 2: short wavy dark-blond hair, red long-sleeved simple woven tunic with a modest V-neck and narrow patterned edging, black belt. Ignore the cap and yellow shirt of image 3 and the glasses, long hair, necklace and dress of image 1. No text, frame, shadow or background.",
+      "references": [
+        "refs/lena-anno-portrait.png",
+        "refs/logge-anno-portrait.png",
+        "refs/bote-portrait.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "anno-runA",
+      "mode": "edit",
+      "prompt": "Use case: style-preserving character replacement. Production 2D game sprite, ONE full-body figure on a real transparent background. Image 1 is the EDIT TARGET and the binding ART STYLE: Lena, a villager in the medieval play Anno 1146, running to the right in a wide stride. Keep EXACTLY image 1's drawing style: bold dark-brown outer contour, painterly storybook shading, warm saturated colours, the same large head-to-body proportion (big head, sturdy compact body and limbs), the same figure height, the same pose, limb angles, facing direction and position in the frame, the black stage-harness straps and the small dark round harness fitting at the upper back. Replace the woman with the adult man Logge, another villager of the same play, in exactly this pose: his face is the face of image 2 (the same man in the same pose in another play): narrow youthful clean-shaven face, light eyes, straight nose, friendly grin, small cheek creases, same head angle and expression as image 2; short curly dark-blond hair, no cap, no glasses. Costume: red long-sleeved simple woven tunic reaching mid-thigh with a modest V-neck and narrow ochre woven trim at neck and cuffs, black belt with a small buckle, loose dark charcoal-brown trousers to the ankle, bare feet. Ignore the cap, parcel, yellow shirt and trousers of image 2 and the dress, necklace, glasses and long hair of image 1. No props, floor, shadow, text or extra objects.",
+      "references": [
+        "refs/lena-runA.png",
+        "refs/bote-runA.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "anno-passA",
+      "mode": "edit",
+      "prompt": "Use case: style-preserving character replacement. Production 2D game sprite, ONE full-body figure on a real transparent background. Image 1 is the EDIT TARGET and the binding ART STYLE: Lena, a villager in the medieval play Anno 1146, running to the right, passing pose. Keep EXACTLY image 1's drawing style: bold dark-brown outer contour, painterly storybook shading, warm saturated colours, the same large head-to-body proportion (big head, sturdy compact body and limbs), the same figure height, the same pose, limb angles, facing direction and position in the frame, the black stage-harness straps and the small dark round harness fitting at the upper back. Replace the woman with the adult man Logge, another villager of the same play, in exactly this pose: his face is the face of image 2 (the same man in the same pose in another play): narrow youthful clean-shaven face, light eyes, straight nose, friendly grin, small cheek creases, same head angle and expression as image 2; short curly dark-blond hair, no cap, no glasses. Costume: red long-sleeved simple woven tunic reaching mid-thigh with a modest V-neck and narrow ochre woven trim at neck and cuffs, black belt with a small buckle, loose dark charcoal-brown trousers to the ankle, bare feet. Ignore the cap, parcel, yellow shirt and trousers of image 2 and the dress, necklace, glasses and long hair of image 1. No props, floor, shadow, text or extra objects.",
+      "references": [
+        "refs/lena-passA.png",
+        "refs/bote-passA.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "anno-runB",
+      "mode": "edit",
+      "prompt": "Use case: style-preserving character replacement. Production 2D game sprite, ONE full-body figure on a real transparent background. Image 1 is the EDIT TARGET and the binding ART STYLE: Lena, a villager in the medieval play Anno 1146, running to the right in the opposite wide stride. Keep EXACTLY image 1's drawing style: bold dark-brown outer contour, painterly storybook shading, warm saturated colours, the same large head-to-body proportion (big head, sturdy compact body and limbs), the same figure height, the same pose, limb angles, facing direction and position in the frame, the black stage-harness straps and the small dark round harness fitting at the upper back. Replace the woman with the adult man Logge, another villager of the same play, in exactly this pose: his face is the face of image 2 (the same man in the same pose in another play): narrow youthful clean-shaven face, light eyes, straight nose, friendly grin, small cheek creases, same head angle and expression as image 2; short curly dark-blond hair, no cap, no glasses. Costume: red long-sleeved simple woven tunic reaching mid-thigh with a modest V-neck and narrow ochre woven trim at neck and cuffs, black belt with a small buckle, loose dark charcoal-brown trousers to the ankle, bare feet. Ignore the cap, parcel, yellow shirt and trousers of image 2 and the dress, necklace, glasses and long hair of image 1. No props, floor, shadow, text or extra objects.",
+      "references": [
+        "refs/lena-runB.png",
+        "refs/bote-runB.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "anno-passB",
+      "mode": "edit",
+      "prompt": "Use case: style-preserving character replacement. Production 2D game sprite, ONE full-body figure on a real transparent background. Image 1 is the EDIT TARGET and the binding ART STYLE: Lena, a villager in the medieval play Anno 1146, running to the right, opposite passing pose with one knee raised. Keep EXACTLY image 1's drawing style: bold dark-brown outer contour, painterly storybook shading, warm saturated colours, the same large head-to-body proportion (big head, sturdy compact body and limbs), the same figure height, the same pose, limb angles, facing direction and position in the frame, the black stage-harness straps and the small dark round harness fitting at the upper back. Replace the woman with the adult man Logge, another villager of the same play, in exactly this pose: his face is the face of image 2 (the same man in the same pose in another play): narrow youthful clean-shaven face, light eyes, straight nose, friendly grin, small cheek creases, same head angle and expression as image 2; short curly dark-blond hair, no cap, no glasses. Costume: red long-sleeved simple woven tunic reaching mid-thigh with a modest V-neck and narrow ochre woven trim at neck and cuffs, black belt with a small buckle, loose dark charcoal-brown trousers to the ankle, bare feet. Ignore the cap, parcel, yellow shirt and trousers of image 2 and the dress, necklace, glasses and long hair of image 1. No props, floor, shadow, text or extra objects.",
+      "references": [
+        "refs/lena-passB.png",
+        "refs/bote-passB.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "anno-cheer",
+      "mode": "edit",
+      "prompt": "Use case: style-preserving character replacement. Production 2D game sprite, ONE full-body figure on a real transparent background. Image 1 is the EDIT TARGET and the binding ART STYLE: Lena, a villager in the medieval play Anno 1146, standing and cheering with both fists raised high. Keep EXACTLY image 1's drawing style: bold dark-brown outer contour, painterly storybook shading, warm saturated colours, the same large head-to-body proportion (big head, sturdy compact body and limbs), the same figure height, the same pose, limb angles, facing direction and position in the frame, the black stage-harness straps and the small dark round harness fitting at the upper back. Replace the woman with the adult man Logge, another villager of the same play, in exactly this pose: his face is the face of image 2 (the same man in the same pose in another play): narrow youthful clean-shaven face, light eyes, straight nose, friendly grin, small cheek creases, same head angle and expression as image 2; short curly dark-blond hair, no cap, no glasses. Costume: red long-sleeved simple woven tunic reaching mid-thigh with a modest V-neck and narrow ochre woven trim at neck and cuffs, black belt with a small buckle, loose dark charcoal-brown trousers to the ankle, bare feet. Ignore the cap, parcel, yellow shirt and trousers of image 2 and the dress, necklace, glasses and long hair of image 1. No props, floor, shadow, text or extra objects.",
+      "references": [
+        "refs/lena-cheer.png",
+        "refs/bote-cheer.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "anno-dangle",
+      "mode": "edit",
+      "prompt": "Use case: style-preserving character replacement. Production 2D game sprite, ONE full-body figure on a real transparent background. Image 1 is the EDIT TARGET and the binding ART STYLE: Lena, a villager in the medieval play Anno 1146, hanging in the air in a seated dangling pose, frightened, open mouth. Keep EXACTLY image 1's drawing style: bold dark-brown outer contour, painterly storybook shading, warm saturated colours, the same large head-to-body proportion (big head, sturdy compact body and limbs), the same figure height, the same pose, limb angles, facing direction and position in the frame, the black stage-harness straps and the small dark round harness fitting at the upper back. Replace the woman with the adult man Logge, another villager of the same play, in exactly this pose: his face is the face of image 2 (the same man in the same pose in another play): narrow youthful clean-shaven face, light eyes, straight nose, friendly grin, small cheek creases, same head angle and expression as image 2; short curly dark-blond hair, no cap, no glasses. Costume: red long-sleeved simple woven tunic reaching mid-thigh with a modest V-neck and narrow ochre woven trim at neck and cuffs, black belt with a small buckle, loose dark charcoal-brown trousers to the ankle, bare feet. Ignore the cap, parcel, yellow shirt and trousers of image 2 and the dress, necklace, glasses and long hair of image 1. No props, floor, shadow, text or extra objects.",
+      "references": [
+        "refs/lena-dangle.png",
+        "refs/bote-dangle.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "anno-fly",
+      "mode": "edit",
+      "prompt": "Use case: style-preserving character replacement. Production 2D game sprite, ONE full-body figure on a real transparent background. Image 1 is the EDIT TARGET and the binding ART STYLE: Lena, a villager in the medieval play Anno 1146, flying horizontally to the right with one fist stretched forward. Keep EXACTLY image 1's drawing style: bold dark-brown outer contour, painterly storybook shading, warm saturated colours, the same large head-to-body proportion (big head, sturdy compact body and limbs), the same figure height, the same pose, limb angles, facing direction and position in the frame, the black stage-harness straps and the small dark round harness fitting at the upper back. Replace the woman with the adult man Logge, another villager of the same play, in exactly this pose: his face is the face of image 2 (the same man in the same pose in another play): narrow youthful clean-shaven face, light eyes, straight nose, friendly grin, small cheek creases, same head angle and expression as image 2; short curly dark-blond hair, no cap, no glasses. Costume: red long-sleeved simple woven tunic reaching mid-thigh with a modest V-neck and narrow ochre woven trim at neck and cuffs, black belt with a small buckle, loose dark charcoal-brown trousers to the ankle, bare feet. Ignore the cap, parcel, yellow shirt and trousers of image 2 and the dress, necklace, glasses and long hair of image 1. No props, floor, shadow, text or extra objects.",
+      "references": [
+        "refs/lena-fly.png",
+        "refs/bote-fly.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "anno-crash",
+      "mode": "edit",
+      "prompt": "Use case: style-preserving character replacement. Production 2D game sprite, ONE full-body figure on a real transparent background. Image 1 is the EDIT TARGET and the binding ART STYLE: Lena, a villager in the medieval play Anno 1146, lying flat face-down after a crash, dazed, eyes closed, with small yellow dizzy stars above the head. Keep EXACTLY image 1's drawing style: bold dark-brown outer contour, painterly storybook shading, warm saturated colours, the same large head-to-body proportion (big head, sturdy compact body and limbs), the same figure height, the same pose, limb angles, facing direction and position in the frame, the black stage-harness straps and the small dark round harness fitting at the upper back. Replace the woman with the adult man Logge, another villager of the same play, in exactly this pose: his face is the face of image 2 (the same man in the same pose in another play): narrow youthful clean-shaven face, light eyes, straight nose, friendly grin, small cheek creases, same head angle and expression as image 2; short curly dark-blond hair, no cap, no glasses. Costume: red long-sleeved simple woven tunic reaching mid-thigh with a modest V-neck and narrow ochre woven trim at neck and cuffs, black belt with a small buckle, loose dark charcoal-brown trousers to the ankle, bare feet. Ignore the cap, parcel, yellow shirt and trousers of image 2 and the dress, necklace, glasses and long hair of image 1. No props, floor, shadow, text or extra objects.",
+      "references": [
+        "refs/lena-crash.png",
+        "refs/bote-crash.png"
+      ],
+      "transparent_background": true
+    }
+  ],
+  "discardedPrompts": [
+    {
+      "id": "motte-grid",
+      "prompt": "Use case: precise-object-edit (costume change only). Production 2D TheaterApp sprite sheet with exactly eight isolated full bodies in 4 columns x 2 rows on a real transparent background. Image 1 is the EDIT TARGET: Motte from Creepshow in her established game look. Keep from image 1, in every one of the eight poses: her exact body build and height, head size, round friendly face, eyes, nose, mouth and expressions, skin tone, her long voluminous dark-chestnut curly hair with the high messy top bun, the arm, hand, leg and foot positions, the black boots, the poses and their placement in the grid, and the painterly storybook rendering with thin warm brown contour. Change ONLY her clothes, using image 2 (her party outfit in the same eight poses) and image 3 (party outfit card) as costume reference: replace the black overalls by (a) a full-length dusty-lilac blouse with fine vertical pinstripes, collar, long sleeves with buttoned cuffs, (b) a long black skirt reaching to mid-calf with a multicoloured patchwork underlayer (ochre, burgundy, teal, floral) peeking out below, (c) a broad black waistband into which the blouse is tucked; the waistband ALWAYS overlaps the blouse, so no skin, midriff or lower back is ever visible, also in the horizontal fly and crash poses and while dangling; (d) black narrow harness straps over both shoulders; (e) a black lace masquerade party mask over her eyes and the bridge of her nose, with one small dark feather tucked into her hair beside the bun. The mask sits on her own face; the eyes stay visible through the eye holes and keep the expression of image 1 (cheering smile, frightened open mouth when dangling, dizzy closed eyes when crashed). Do not shrink her head, do not make her taller or slimmer, do not change her hairstyle into loose hair without the bun. Crash pose keeps the small yellow dizzy stars. Generous transparent gaps between the figures, no floor, shadows, frames, dividers or text.",
+      "references": [
+        "refs/jule-grid.png",
+        "refs/partygast-grid.png",
+        "refs/partygast-portrait.png"
+      ],
+      "reason": "Gesamtraster-Bearbeitung der regulären Motte: Dutt verloren, Kopf kleiner, Figuren neu angeordnet; ersetzt durch Einzelposen."
+    },
+    {
+      "id": "anno-grid",
+      "prompt": "Use case: style-transfer edit. Production 2D TheaterApp sprite sheet with exactly eight isolated full bodies in 4 columns x 2 rows on a real transparent background. Image 1 is the EDIT TARGET and the binding STYLE: Lena, an ensemble villager in Anno 1146. Keep image 1's drawing style exactly: painterly storybook-game rendering, thin warm brown contour lines of varying weight, soft warm shading in cloth folds, the same head-to-body proportions and head size, the same figure height, the same eight poses, limb angles and placement in the grid. Replace the woman with the adult man Logge, another villager of the same play, in the same eight poses: his face is the face of images 3 and 4 (narrow youthful face, light eyes, straight nose, friendly grin with upper teeth, small cheek creases, clean-shaven), but with short wavy dark-blond hair and no cap; ignore the yellow shirt, cap and parcel of images 3 and 4. His costume comes from image 2: red long-sleeved simple woven tunic reaching mid-thigh with a modest V-neck and narrow patterned edging, black belt, dark charcoal ankle-length trousers, bare feet; black stage-harness straps over the shoulders with a small dark round fitting behind the shoulder, as Lena wears them. Arms swing naturally while running, with open relaxed fists like in image 1. Order: top row right-facing run, passing, opposite run, opposite passing; bottom row cheer with both fists high, dangling with legs hanging and frightened open mouth, horizontal flight to the right with one arm stretched forward, face-down crash to the right with two small yellow dizzy stars. All facing right. No props, weapons, floor, shadows, frames, dividers or text; generous transparent gaps between figures.",
+      "references": [
+        "refs/lena-anno-grid.png",
+        "refs/logge-anno-grid.png",
+        "refs/bote-grid.png",
+        "refs/bote-portrait.png"
+      ],
+      "reason": "Gesamtraster-Bearbeitung von Lenas Raster: übernahm Proportionen und Stil des alten Logge-Skins; ersetzt durch Einzelposen."
+    }
+  ]
+}
