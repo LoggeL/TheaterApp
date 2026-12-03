@@ -31,6 +31,9 @@
     },
     "@google-cloud/firestore-api": {
       "google-gax": "^6.0.1"
+    },
+    "engine.io-client": {
+      "ws": "^8.23.1"
     }
   }
 }
