@@ -11,7 +11,7 @@ Die Freischaltung erfolgt im Server anhand seiner Uhr. Der Mac muss dafür nicht
 | 29.11.2026 | Weihnachtsbühne für alle | Bühne, Hindernisse, Sammelobjekte und eigene Musik fertig |
 | 06.12.2026 | Goldfieber | Historische Aufnahmen vorhanden |
 | 20.12.2026 | Malleus Maleficarum | Historische Aufnahmen vorhanden |
-| 30.12.2026 | Romeo und Julia, Bühne nach der Aufführungsserie und neues Skinpack | Neun Figuren nach den Kostümfotos fertig (3.12.2026), Gesicht und Statur aus den Creepshow-Figuren; dazu eine Stückkiste mit Rosenmotiv. Noch nicht bereitgestellt |
+| 30.12.2026 | Romeo und Julia, Bühne nach der Aufführungsserie und neues Skinpack | Zwölf Figuren nach den Kostümfotos fertig (3.12.2026), Gesicht und Statur aus den Creepshow-Figuren, bei Emilia, Elea und Lucia (ohne frühere Figur) aus dem eigenen Foto; dazu eine Stückkiste mit Rosenmotiv. Noch nicht bereitgestellt |
 | 17.01.2027 | Traum von Freiheit | Historische Aufnahmen vorhanden |
 | 31.01.2027 | Der Kristall der Träume | Historische Aufnahmen vorhanden |
 | 14.02.2027 | Dystopia | Historische Aufnahmen vorhanden |

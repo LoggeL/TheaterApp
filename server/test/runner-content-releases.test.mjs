@@ -252,7 +252,7 @@ test('bundled manifest pins the approved Berlin dates and known role pools', () 
   assert.deepEqual(releases.find(x => x.id === 'anno-2027').itemIds, ['character.logge--anno']);
   assert.ok(!releases.some(x => x.startsAt.startsWith('2026-11-22')), 'nothing releases on 22 November 2026');
   assert.equal(releases.find(x => x.id === 'hell-2026').itemIds.length, 11);
-  assert.equal(releases.find(x => x.id === 'romeo-julia-2026').itemIds.length, 9);
+  assert.equal(releases.find(x => x.id === 'romeo-julia-2026').itemIds.length, 12);
   assert.ok(c.byId.has('backdrop.creepshow'));
   assert.throws(() => parseContentReleases([{ id: 'bad', name: 'Bad', startsAt: '2026-11-08' }]), /Invalid/);
   assert.throws(() => parseContentReleases([releases[1], { ...releases[1], id: 'duplicate-pool' }]), /scheduled twice/);

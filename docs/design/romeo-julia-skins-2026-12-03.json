@@ -2,7 +2,7 @@
  "date": "2026-12-03",
  "baseline": "af0d558",
  "request": "Sebastian Sattler, 2.12.2026: Romeo-und-Julia-Skins auf Basis des Albums, Artstyle wie Creepshow; wer bei Creepshow mitgespielt hat, mit gleicher Statur und gleichem Gesicht.",
- "source": "Immich-Album „Bühnenlauf Skins Romeo und Julia“ (72c860b2-33af-4af5-a641-e23a46b1fcef), Zuordnung über die dort vorhandenen Namensbeschriftungen. Drei der zwölf Aufnahmen (DSC06391, DSC06452, DSC06503) sind unbeschriftet und wurden nicht verwendet.",
+ "source": "Immich-Album „Bühnenlauf Skins Romeo und Julia“ (72c860b2-33af-4af5-a641-e23a46b1fcef), Zuordnung über die dort vorhandenen Namensbeschriftungen. Die drei unbeschrifteten Aufnahmen (DSC06391, DSC06452, DSC06503) hat der Nutzer am 3.12.2026 Emilia, Elea und Lucia zugeordnet.",
  "imageTool": "Codex CLI (codex exec) mit dem imagegen-Skill im eingebauten image_gen-Modus (Bearbeitung). Bild 1: acht Posen bzw. Porträt der Creepshow-Figur, Bild 2: Kostümfoto (Freigabe des Nutzers am 3.12.2026). Danach nur mechanisch: Zuschnitt in den Spielatlas, verlustfreier Master, WebP-Export, tool/optimize-sprites.py.",
  "items": [
   {
@@ -436,6 +436,155 @@
     "portrait": "Use case: identity-preserve (costume change on an existing character portrait).\nAsset type: square character portrait for a game card, 1024x1024, real transparent alpha background.\nInput images:\n- Image 1 = EDIT TARGET and the ONLY model for the person and the drawing style: a young woman with dark brown hair. Preserve the face exactly (eyes, eyebrows, nose, mouth, jaw, ears, skin tone), apparent age, head size, head position, body build and framing.\n- Image 2 = STAGE PHOTO, COSTUME REFERENCE ONLY (garments, colours, hairstyle). Never copy its face, body proportions, lighting, background or photographic look. The photo was taken under purple stage light; draw the fabric in its true colour as described below.\nPrimary request: dress the character of Image 1 in the costume of Image 2, role \"Paris\" in Romeo and Juliet.\nCostume: all white: loose long-sleeved shirt with a V neck and two thin hanging ties; short open quilted vest with small squared stiff shoulder extensions; wide straight white trousers with a broad hem band, ending at the ankle; pale pink ballet slippers. Use soft cool-grey shading so the white keeps its folds.\nHair: dark brown hair with a centre parting pulled back into a low tied bun, as in Image 2; no loose lengths, no bow.\nRemove from Image 1: the yellow dress, the white apron, the brown boots and the long loose hair.\nPose: same head angle, gaze and expression as Image 1; hands natural and empty.\nKeep: the black stage flying harness straps over the shoulders and across the chest, on top of the new costume.\nStyle: exactly the drawing style of Image 1 (coloured hand-drawn 2D theatre illustration, clean dark outline, soft painterly shading, warm light). Not photorealistic.\nConstraints: one person only, no props, no text, no frame, transparent background.\nFraming (critical): keep EXACTLY the crop and scale of Image 1. This is a half-length portrait: head, torso and hands only, the figure fills the canvas as large as in Image 1 and the skirt/hips are cut off by the bottom edge of the canvas. Head top, eyes, chin, shoulders and both hands stay at the same pixel positions as in Image 1. Never show legs or feet. Use the stage photo only for the garments above the waist; ignore that the photo is full length.\n"
    },
    "notes": "Porträt einmal neu erzeugt: Die erste Fassung zeigte die ganze Figur statt des Brustbilds."
+  },
+  {
+   "item": "character.emilia--romeo-julia",
+   "role": "Schwester Laurentia",
+   "play": "Romeo und Julia",
+   "identityReference": "DSC06391.JPG",
+   "styleReference": "character.vanessa--romeo-julia",
+   "costumePhoto": "DSC06391.JPG",
+   "costumeAsset": "9271e861-c5b0-4fd0-8ed4-acad65728458",
+   "images": [
+    "character-emilia--romeo-julia.webp",
+    "character-emilia--romeo-julia-portrait.webp",
+    "character-emilia--romeo-julia-thumb.webp"
+   ],
+   "harness": {
+    "runA": [
+     80,
+     54
+    ],
+    "passA": [
+     84,
+     53
+    ],
+    "runB": [
+     84,
+     53
+    ],
+    "passB": [
+     86,
+     53
+    ],
+    "cheer": [
+     42,
+     88
+    ],
+    "dangle": [
+     44,
+     58
+    ],
+    "fly": [
+     111,
+     47
+    ]
+   },
+   "prompts": {
+    "sheet": "Use case: identity-preserve (a new game character drawn into an existing pose sheet).\nAsset type: production 2D cartoon game sprite grid, 8 poses of one character on a 1536x1024 canvas with a real transparent alpha background, 4 columns x 2 rows (top row: four running frames; bottom row: cheering with raised fists, dangling from a wire, flying horizontally, lying flat after a crash with dizzy stars).\nInput images:\n- Image 1 = POSE, LAYOUT and DRAWING STYLE reference ONLY. Keep every figure at the same position and size on the canvas, same pose, same limb angles, same head size and head position, same line work and shading, same black flying harness. The person and clothes in Image 1 are DIFFERENT: replace face, hair, skin tone, body build and clothes completely.\n- Image 2 = CHARACTER MODEL: the finished portrait of the character to draw. Use exactly this face, hair, skin tone, apparent age and costume top in all eight poses.\n- Image 3 = stage photo of the same person in the full costume: reference for body build, the lower part of the costume and the footwear. Do not copy its lighting, pose, background or photographic look. The photo was taken under purple stage light.\nPrimary request: all eight poses of Image 1, performed by the character of Image 2, role \"Sister Laurentia (a nun who marries the lovers)\" in Romeo and Juliet.\nPerson: [Beschreibung aus dem Foto, nicht im Repo abgelegt]\nCostume: a religious habit: white long-sleeved ankle-length robe with wide straight bell sleeves; over the shoulders a short white cape collar (capelet) with a softly gathered round neckline that covers the shoulders and upper chest and ends above the waist; below it a long plain medium-grey scapular panel hanging straight down the front to mid shin; pale peach flat slippers. No belt, no cross, no veil.\nHair movement: [Beschreibung aus dem Foto, nicht im Repo abgelegt]\nKeep the apparent age exactly; a modest, age-appropriate depiction. The profile and three-quarter faces must clearly be the same person as Image 2.\nKeep: the black stage flying harness as in Image 1 (shoulder straps, chest strap and the small metal ring on the upper back), worn on top of the costume and visible in every pose.\nStyle: exactly the drawing style of Image 1 (coloured hand-drawn 2D theatre game figure, clean dark outline, soft painterly shading, warm light). Not photorealistic, not anime, not chibi, not 3D.\nConstraints: exactly eight figures, one per cell, nothing crossing into a neighbouring cell, no props, no weapons, no text, no labels, no frames, no floor, no shadows, transparent background.",
+    "portrait": "Use case: new character portrait for an existing hand-drawn theatre game.\nAsset type: square character portrait for a game card, 1024x1024, real transparent alpha background.\nInput images:\n- Image 1 = DRAWING STYLE and FRAMING reference ONLY (line work, shading, warm colouring, crop, head size on the canvas, head-and-torso framing, black flying harness). The person in Image 1 is a DIFFERENT person: do not copy their face, hair, eyes, skin tone, body or clothes.\n- Image 2 = stage photo of the person to draw, a young amateur actor in a theatre costume. This is the ONLY model for the person (face, hair, build, apparent age) and for the costume. The photo was taken under purple stage light; draw skin, hair and fabric in their true neutral colours.\nPrimary request: draw the person of Image 2 as a friendly cartoon character in the style of Image 1, role \"Sister Laurentia (a nun who marries the lovers)\" in Romeo and Juliet.\nPerson: [Beschreibung aus dem Foto, nicht im Repo abgelegt]\nCostume: a religious habit: white long-sleeved ankle-length robe with wide straight bell sleeves; over the shoulders a short white cape collar (capelet) with a softly gathered round neckline that covers the shoulders and upper chest and ends above the waist; below it a long plain medium-grey scapular panel hanging straight down the front to mid shin; pale peach flat slippers. No belt, no cross, no veil.\nKeep the apparent age of Image 2 exactly; a modest, age-appropriate depiction. Do not beautify, do not make the person older or add make-up.\nExpression and pose: relaxed, facing the viewer in a slight three-quarter turn as in Image 1, a cheerful closed-mouth smile; hands not needed, empty if visible.\nAdd: the black stage flying harness straps over the shoulders and across the chest, drawn like in Image 1, on top of the costume.\nStyle: exactly the drawing style of Image 1 (coloured hand-drawn 2D theatre illustration, clean dark outline, soft painterly shading, warm light). Not photorealistic, not anime, not chibi, not 3D.\nConstraints: one person only, no props, no text, no frame, no background, transparent background.",
+    "sheetFix": "Use case: precise-object-edit.\nAsset type: production 2D cartoon game sprite grid, 8 poses of one character on a 1536x1024 canvas with a real transparent alpha background.\nInput images:\n- Image 1 = EDIT TARGET: the sprite grid. Keep every figure exactly where and how it is: same positions, sizes, poses, faces, hair, hands, feet, black flying harness, dizzy stars, line work and colours.\n- Image 2 = costume reference: the portrait of the same character, showing how the cape collar and the grey panel are meant to look.\nChange ONLY two costume details, in all eight figures:\n1. The short white cape collar (capelet) must be clearly visible in every pose, including the cheering pose with raised arms, the flying pose and the lying pose: a short white cape with a visible lower edge covering shoulders and upper chest, worn under the harness straps.\n2. The grey panel is a long religious scapular, not an apron: it starts directly under the lower edge of the cape collar at chest height (visible between and below the harness straps), runs without a waistband or ties straight down the front and ends at mid shin.\nConstraints: change nothing else; exactly eight figures; nothing crossing into a neighbouring cell; no text, no labels, no floor, no shadows; keep the transparent background.\n"
+   },
+   "notes": "Keine frühere Figur; Malweise und Posen nach Lady Capulet. Sheet einmal gezielt nachbearbeitet: Das graue Skapulier wirkte zuerst wie eine Schürze und der Schulterkragen fehlte in der Jubelpose; dort bleibt er wegen der erhobenen Arme nur angedeutet. Sturzpose auf etwa 87 % verkleinert."
+  },
+  {
+   "item": "character.elea--romeo-julia",
+   "role": "Gloria",
+   "play": "Romeo und Julia",
+   "identityReference": "DSC06452.JPG",
+   "styleReference": "character.jule--romeo-julia",
+   "costumePhoto": "DSC06452.JPG",
+   "costumeAsset": "035f75c1-5972-46a9-8918-61afed6c5894",
+   "images": [
+    "character-elea--romeo-julia.webp",
+    "character-elea--romeo-julia-portrait.webp",
+    "character-elea--romeo-julia-thumb.webp"
+   ],
+   "harness": {
+    "runA": [
+     79,
+     65
+    ],
+    "passA": [
+     94,
+     66
+    ],
+    "runB": [
+     91,
+     63
+    ],
+    "passB": [
+     94,
+     64
+    ],
+    "cheer": [
+     45,
+     88
+    ],
+    "dangle": [
+     55,
+     37
+    ],
+    "fly": [
+     117,
+     43
+    ]
+   },
+   "prompts": {
+    "sheet": "Use case: identity-preserve (a new game character drawn into an existing pose sheet).\nAsset type: production 2D cartoon game sprite grid, 8 poses of one character on a 1536x1024 canvas with a real transparent alpha background, 4 columns x 2 rows (top row: four running frames; bottom row: cheering with raised fists, dangling from a wire, flying horizontally, lying flat after a crash with dizzy stars).\nInput images:\n- Image 1 = POSE, LAYOUT and DRAWING STYLE reference ONLY. Keep every figure at the same position and size on the canvas, same pose, same limb angles, same head size and head position, same line work and shading, same black flying harness. The person and clothes in Image 1 are DIFFERENT: replace face, hair, skin tone, body build and clothes completely.\n- Image 2 = CHARACTER MODEL: the finished portrait of the character to draw. Use exactly this face, hair, skin tone, apparent age and costume top in all eight poses.\n- Image 3 = stage photo of the same person in the full costume: reference for body build, the lower part of the costume and the footwear. Do not copy its lighting, pose, background or photographic look. The photo was taken under purple stage light.\nPrimary request: all eight poses of Image 1, performed by the character of Image 2, role \"Gloria (a messenger and narrator)\" in Romeo and Juliet.\nPerson: [Beschreibung aus dem Foto, nicht im Repo abgelegt]\nCostume: plain white linen dress: wide square-scoop neckline; short, wide, flaring butterfly sleeves ending above the elbow (bare forearms); smooth fitted bodice without a belt; simple A-line skirt to mid calf with a slightly longer back hem; pale beige-pink ballet slippers with thin laces.\nHair movement: [Beschreibung aus dem Foto, nicht im Repo abgelegt]\nKeep the apparent age exactly; a modest, age-appropriate depiction. The profile and three-quarter faces must clearly be the same person as Image 2.\nKeep: the black stage flying harness as in Image 1 (shoulder straps, chest strap and the small metal ring on the upper back), worn on top of the costume and visible in every pose.\nStyle: exactly the drawing style of Image 1 (coloured hand-drawn 2D theatre game figure, clean dark outline, soft painterly shading, warm light). Not photorealistic, not anime, not chibi, not 3D.\nConstraints: exactly eight figures, one per cell, nothing crossing into a neighbouring cell, no props, no weapons, no text, no labels, no frames, no floor, no shadows, transparent background.",
+    "portrait": "Use case: new character portrait for an existing hand-drawn theatre game.\nAsset type: square character portrait for a game card, 1024x1024, real transparent alpha background.\nInput images:\n- Image 1 = DRAWING STYLE and FRAMING reference ONLY (line work, shading, warm colouring, crop, head size on the canvas, head-and-torso framing, black flying harness). The person in Image 1 is a DIFFERENT person: do not copy their face, hair, eyes, skin tone, body or clothes.\n- Image 2 = stage photo of the person to draw, a young amateur actor in a theatre costume. This is the ONLY model for the person (face, hair, build, apparent age) and for the costume. The photo was taken under purple stage light; draw skin, hair and fabric in their true neutral colours.\nPrimary request: draw the person of Image 2 as a friendly cartoon character in the style of Image 1, role \"Gloria (a messenger and narrator)\" in Romeo and Juliet.\nPerson: [Beschreibung aus dem Foto, nicht im Repo abgelegt]\nCostume: plain white linen dress: wide square-scoop neckline; short, wide, flaring butterfly sleeves ending above the elbow (bare forearms); smooth fitted bodice without a belt; simple A-line skirt to mid calf with a slightly longer back hem; pale beige-pink ballet slippers with thin laces.\nKeep the apparent age of Image 2 exactly; a modest, age-appropriate depiction. Do not beautify, do not make the person older or add make-up.\nExpression and pose: relaxed, facing the viewer in a slight three-quarter turn as in Image 1, a gentle closed-mouth smile; hands not needed, empty if visible.\nAdd: the black stage flying harness straps over the shoulders and across the chest, drawn like in Image 1, on top of the costume.\nStyle: exactly the drawing style of Image 1 (coloured hand-drawn 2D theatre illustration, clean dark outline, soft painterly shading, warm light). Not photorealistic, not anime, not chibi, not 3D.\nConstraints: one person only, no props, no text, no frame, no background, transparent background."
+   },
+   "notes": "Keine frühere Figur; Malweise und Posen nach Julia. Porträt einmal neu erzeugt: Die erste Fassung traf die Frisur nicht."
+  },
+  {
+   "item": "character.lucia--romeo-julia",
+   "role": "Francesca",
+   "play": "Romeo und Julia",
+   "identityReference": "DSC06503.JPG",
+   "styleReference": "character.jule--romeo-julia",
+   "costumePhoto": "DSC06503.JPG",
+   "costumeAsset": "c965afa1-17c5-4c10-bf31-41e01c2df779",
+   "images": [
+    "character-lucia--romeo-julia.webp",
+    "character-lucia--romeo-julia-portrait.webp",
+    "character-lucia--romeo-julia-thumb.webp"
+   ],
+   "harness": {
+    "runA": [
+     80,
+     63
+    ],
+    "passA": [
+     94,
+     56
+    ],
+    "runB": [
+     92,
+     61
+    ],
+    "passB": [
+     95,
+     56
+    ],
+    "cheer": [
+     46,
+     91
+    ],
+    "dangle": [
+     53,
+     33
+    ],
+    "fly": [
+     118,
+     43
+    ]
+   },
+   "prompts": {
+    "sheet": "Use case: identity-preserve (a new game character drawn into an existing pose sheet).\nAsset type: production 2D cartoon game sprite grid, 8 poses of one character on a 1536x1024 canvas with a real transparent alpha background, 4 columns x 2 rows (top row: four running frames; bottom row: cheering with raised fists, dangling from a wire, flying horizontally, lying flat after a crash with dizzy stars).\nInput images:\n- Image 1 = POSE, LAYOUT and DRAWING STYLE reference ONLY. Keep every figure at the same position and size on the canvas, same pose, same limb angles, same head size and head position, same line work and shading, same black flying harness. The person and clothes in Image 1 are DIFFERENT: replace face, hair, skin tone, body build and clothes completely.\n- Image 2 = CHARACTER MODEL: the finished portrait of the character to draw. Use exactly this face, hair, skin tone, apparent age and costume top in all eight poses.\n- Image 3 = stage photo of the same person in the full costume: reference for body build, the lower part of the costume and the footwear. Do not copy its lighting, pose, background or photographic look. The photo was taken under purple stage light.\nPrimary request: all eight poses of Image 1, performed by the character of Image 2, role \"Francesca (a young maid)\" in Romeo and Juliet.\nPerson: [Beschreibung aus dem Foto, nicht im Repo abgelegt]\nCostume: plain white linen dress: round scoop neckline; long smooth trumpet sleeves that widen continuously from the elbow into very wide open ends (one piece of fabric: no gathered seam, no ruffle, no cuff); a thin white cord belt tied at the waist with a small bow in front and two long hanging ends; A-line skirt to mid calf with a slightly longer back hem; pale beige ballet slippers with laces over the instep.\nHair movement: [Beschreibung aus dem Foto, nicht im Repo abgelegt]\nKeep the apparent age exactly; a modest, age-appropriate depiction. The profile and three-quarter faces must clearly be the same person as Image 2.\nKeep: the black stage flying harness as in Image 1 (shoulder straps, chest strap and the small metal ring on the upper back), worn on top of the costume and visible in every pose.\nStyle: exactly the drawing style of Image 1 (coloured hand-drawn 2D theatre game figure, clean dark outline, soft painterly shading, warm light). Not photorealistic, not anime, not chibi, not 3D.\nConstraints: exactly eight figures, one per cell, nothing crossing into a neighbouring cell, no props, no weapons, no text, no labels, no frames, no floor, no shadows, transparent background.",
+    "portrait": "Use case: new character portrait for an existing hand-drawn theatre game.\nAsset type: square character portrait for a game card, 1024x1024, real transparent alpha background.\nInput images:\n- Image 1 = DRAWING STYLE and FRAMING reference ONLY (line work, shading, warm colouring, crop, head size on the canvas, head-and-torso framing, black flying harness). The person in Image 1 is a DIFFERENT person: do not copy their face, hair, eyes, skin tone, body or clothes.\n- Image 2 = stage photo of the person to draw, a young amateur actor in a theatre costume. This is the ONLY model for the person (face, hair, build, apparent age) and for the costume. The photo was taken under purple stage light; draw skin, hair and fabric in their true neutral colours.\nPrimary request: draw the person of Image 2 as a friendly cartoon character in the style of Image 1, role \"Francesca (a young maid)\" in Romeo and Juliet.\nPerson: [Beschreibung aus dem Foto, nicht im Repo abgelegt]\nCostume: plain white linen dress: round scoop neckline; long smooth trumpet sleeves that widen continuously from the elbow into very wide open ends (one piece of fabric: no gathered seam, no ruffle, no cuff); a thin white cord belt tied at the waist with a small bow in front and two long hanging ends; A-line skirt to mid calf with a slightly longer back hem; pale beige ballet slippers with laces over the instep.\nKeep the apparent age of Image 2 exactly; a modest, age-appropriate depiction. Do not beautify, do not make the person older or add make-up.\nExpression and pose: relaxed, facing the viewer in a slight three-quarter turn as in Image 1, a slight friendly closed-mouth smile; hands not needed, empty if visible.\nAdd: the black stage flying harness straps over the shoulders and across the chest, drawn like in Image 1, on top of the costume.\nStyle: exactly the drawing style of Image 1 (coloured hand-drawn 2D theatre illustration, clean dark outline, soft painterly shading, warm light). Not photorealistic, not anime, not chibi, not 3D.\nConstraints: one person only, no props, no text, no frame, no background, transparent background."
+   },
+   "notes": "Keine frühere Figur; Malweise und Posen nach Julia. Porträt einmal neu erzeugt: Die erste Fassung hatte Raffungen an den Ärmeln, die das Kostüm nicht hat. Jubel- und Hängepose auf etwa 95 % verkleinert."
   }
- ]
+ ],
+ "newcomers": "Sebastian Sattler, 3.12.2026: „da fehlen noch die neuen. Emilia, Elea und Lucia“. Sie haben keine frühere Figur: Bild 1 ist ein fertiges Romeo-und-Julia-Sheet bzw. -Porträt nur als Malweise- und Posenvorlage, Person und Kostüm kommen aus dem eigenen Foto (Einverständnis laut Nutzer vorhanden, 3.12.2026). Zuerst das Porträt (Vorlage, Foto), dann das Sheet (Vorlage, eigenes Porträt, Foto). Die aus den Fotos abgeleiteten Personenbeschreibungen der Prompts stehen bewusst nicht im Repo."
 }

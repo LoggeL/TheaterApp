@@ -113,7 +113,10 @@
       "character.hendrik--romeo-julia",
       "character.linak--romeo-julia",
       "character.marcella--romeo-julia",
-      "character.sophie--romeo-julia"
+      "character.sophie--romeo-julia",
+      "character.emilia--romeo-julia",
+      "character.elea--romeo-julia",
+      "character.lucia--romeo-julia"
     ],
     "gatedItemIds": [
       "backdrop.romeo-julia"

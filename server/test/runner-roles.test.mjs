@@ -33,13 +33,13 @@ test('every actor figure of the bundled catalog has role, play and year; technic
   // One figure per technician; Jonas plays and is a technician as well (his own `character.jonas--technik`).
   assert.equal(crew.length, 9, 'nine technicians');
   assert.equal(new Set(crew.map(x => x.personId)).size, crew.length, 'one figure per technician');
-  // A person without a single active figure (new members without a picture yet: Lucia and the
-  // technicians Daniel, Elea, Emilia and Julian) is not in the catalog at all, not even disabled;
+  // A person without a single active figure (new members without a picture yet: the technicians
+  // Daniel and Julian) is not in the catalog at all, not even disabled;
   // waiting roles of people who already have an active figure stay (in Nexus the KI of Logge and
   // Fynn's ensemble role, both without a costume photo).
   const active = new Set(people.filter(x => x.disabled !== true).map(x => x.personId));
   assert.deepEqual(people.filter(x => !active.has(x.personId)).map(x => x.id), [], 'people without an active figure');
-  for (const id of ['lucia', 'daniel', 'elea', 'emilia', 'julian-technik']) assert.ok(!raw.some(x => x.id === `character.${id}` || x.id.startsWith(`character.${id}--`)), id);
+  for (const id of ['daniel', 'julian-technik']) assert.ok(!raw.some(x => x.id === `character.${id}` || x.id.startsWith(`character.${id}--`)), id);
   // No person plays the same role twice; ids name person and play.
   assert.equal(new Set(cast.map(x => `${x.personId}|${x.play}|${x.year}|${x.role}`)).size, cast.length);
   assert.ok(cast.filter(x => x.id.includes('--')).every(x => /^character\.[a-z]+--[a-z-]+$/.test(x.id)));
@@ -59,9 +59,14 @@ test('every actor figure of the bundled catalog has role, play and year; technic
   // Nexus (2024) came in with 24 figures: 10 light blue, 2 blue, 3 pink, 6 legacy, 2 red, 1 gold.
   const count = id => c.collectible.filter(x => x.kind === 'character' && x.rarity === id).length;
   // Includes the 24 Advent calendar skins (9 hellblau, 1 legacy, 6 blau, 2 pink, 1 rot, 5 gold).
-  assert.deepEqual(['hellblau', 'legacy', 'blau', 'technik', 'pink', 'rot', 'gold'].map(count), [47, 18, 28, 9, 27, 15, 16]);
+  assert.deepEqual(['hellblau', 'legacy', 'blau', 'technik', 'pink', 'rot', 'gold'].map(count), [48, 18, 29, 9, 28, 15, 16]);
   const romeo = raw.filter(x => x.id.endsWith('--romeo-julia'));
-  assert.equal(romeo.length, 9);
+  assert.equal(romeo.length, 12);
+  // Emilia, Elea and Lucia are new: their Romeo und Julia figure is their first one, so it has no
+  // `variantOf`, and it is not filed under the retired ids (`character.emilia` …).
+  assert.deepEqual(romeo.filter(x => x.variantOf === undefined).map(x => [x.id, x.personId, x.rarity]), [
+    ['character.emilia--romeo-julia', 34, 'pink'], ['character.elea--romeo-julia', 33, 'blau'], ['character.lucia--romeo-julia', 49, 'hellblau'],
+  ]);
   assert.ok(romeo.every(x => !x.disabled && c.collectible.includes(at(x.id)) && at(x.id).harness && at(x.id).portrait), 'the Romeo und Julia figures can be drawn');
   const nexus = raw.filter(x => x.id.endsWith('--nexus'));
   // Logge's role "KI" is gone: the AI is a unique figure (character.unique-ki-nexus).

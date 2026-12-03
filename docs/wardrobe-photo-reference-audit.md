@@ -47,7 +47,7 @@ Die "Theaterfest"-Alben sind kuratierte Sammlungen alter Bühnenfotos, keine blo
 | Anno 1146 | 3 | 46 | 2 | 1 | Zusätzlich fehlt eine belegte Vorlage der Unique-Ritterpuppe |
 | Nexus | 1 | 36 | 1 | 0 | Fynns frühere Ensemblerolle benötigt Kostümprüfung |
 | Creepshow | 2 | 244 | 2 | 0 | Vorhandene Rollenfotos einzeln prüfen |
-| Romeo und Julia | 9 | 0 | 0 | 0 | Stand 27.10.: Album "Winterstück-2026" leer. Seit 3.12.2026 umgesetzt, siehe [Romeo und Julia](#romeo-und-julia) |
+| Romeo und Julia | 12 | 0 | 0 | 0 | Stand 27.10.: Album "Winterstück-2026" leer. Seit 3.12.2026 umgesetzt, siehe [Romeo und Julia](#romeo-und-julia) |
 
 Die zusätzlichen Unique-Figuren Kristall und Rabe haben in dieser Prüfung noch keine eindeutig bezeichneten Bildvorlagen. Fehlende Namen in der Auswahl beweisen nicht, dass kein Foto der Person existiert: Weitere Szenen können unbeschriftet sein, und größere Alben enthalten zusätzliche Bilder. Daraus darf keine unbestätigte Zuordnung abgeleitet werden.
 
@@ -77,7 +77,7 @@ Die vorhandenen Archivbeschriftungen lösen die Zuordnung der Schwesterkostüme 
 
 ## Romeo und Julia
 
-Sebastian Sattler hat am 2.12.2026 das Album „Bühnenlauf Skins Romeo und Julia“ (12 Aufnahmen vom 25.11. und 2.12.2026) als Vorlage geschickt. Neun Aufnahmen tragen vorhandene Namensbeschriftungen, je eine pro Katalogrolle. Die drei unbeschrifteten Aufnahmen (DSC06391, DSC06452, DSC06503) wurden keiner Person zugeordnet und nicht verwendet. Auf Vorgabe stammen Gesicht, Statur, Malweise und Posen aus der Creepshow-Figur derselben Person, Kleidung und Frisur aus dem Foto. Lina K. behält die runde Brille ihrer vorhandenen Figuren, obwohl sie auf dem Kostümfoto keine trägt.
+Sebastian Sattler hat am 2.12.2026 das Album „Bühnenlauf Skins Romeo und Julia“ (12 Aufnahmen vom 25.11. und 2.12.2026) als Vorlage geschickt. Neun Aufnahmen tragen vorhandene Namensbeschriftungen. Die drei unbeschrifteten (DSC06391, DSC06452, DSC06503) hat der Nutzer am 3.12.2026 Emilia, Elea und Lucia zugeordnet; im Album sind sie weiterhin unbeschriftet. Bei den ersten neun stammen Gesicht, Statur, Malweise und Posen auf Vorgabe aus der Creepshow-Figur derselben Person, Kleidung und Frisur aus dem Foto. Emilia, Elea und Lucia haben noch keine Figur: Gesicht, Statur und Kostüm kommen aus dem eigenen Foto (nach Angabe des Nutzers liegt ihr Einverständnis vor), Malweise und Posen aus einer fertigen Romeo-und-Julia-Figur. Lina K. behält die runde Brille ihrer vorhandenen Figuren, obwohl sie auf dem Kostümfoto keine trägt.
 
 | Figur im Spiel | Aufnahme | Kostüm der Produktion |
 | --- | --- | --- |
@@ -90,6 +90,9 @@ Sebastian Sattler hat am 2.12.2026 das Album „Bühnenlauf Skins Romeo und Juli
 | Lina K. als Amme | DSC06772 | Helles greiges Kleid mit Ballonärmeln und Kordeltaille, Haar zurückgebunden |
 | Marcella als Benvolia | DSC06101 | Dunkelgraue Tunika mit gerafften Ärmeln, weite graue Hose |
 | Sophie als Paris | DSC06768 | Weißes Hemd, kurze Steppweste, weite weiße Hose, Haar zurückgebunden |
+| Emilia als Schwester Laurentia | DSC06391 | Weißes langes Gewand mit weiten Ärmeln, weißer Schulterkragen, graues Skapulier, Haar zurückgebunden |
+| Elea als Gloria | DSC06452 | Weißes Leinenkleid mit kurzen Flügelärmeln, Ballerinas |
+| Lucia als Francesca | DSC06503 | Weißes Leinenkleid mit weiten Trompetenärmeln und Kordelgürtel, Ballerinas |
 
 Prompts, Bildwerkzeug und Seilpunkte stehen in [der Begleitdatei](design/romeo-julia-skins-2026-12-03.json).
 
