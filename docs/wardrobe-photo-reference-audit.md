@@ -47,7 +47,7 @@ Die "Theaterfest"-Alben sind kuratierte Sammlungen alter Bühnenfotos, keine blo
 | Anno 1146 | 3 | 46 | 2 | 1 | Zusätzlich fehlt eine belegte Vorlage der Unique-Ritterpuppe |
 | Nexus | 1 | 36 | 1 | 0 | Fynns frühere Ensemblerolle benötigt Kostümprüfung |
 | Creepshow | 2 | 244 | 2 | 0 | Vorhandene Rollenfotos einzeln prüfen |
-| Romeo und Julia | 9 | 0 | 0 | 0 | Album "Winterstück-2026" leer, echte Kostümfotos fehlen |
+| Romeo und Julia | 9 | 0 | 0 | 0 | Stand 27.10.: Album "Winterstück-2026" leer. Seit 3.12.2026 umgesetzt, siehe [Romeo und Julia](#romeo-und-julia) |
 
 Die zusätzlichen Unique-Figuren Kristall und Rabe haben in dieser Prüfung noch keine eindeutig bezeichneten Bildvorlagen. Fehlende Namen in der Auswahl beweisen nicht, dass kein Foto der Person existiert: Weitere Szenen können unbeschriftet sein, und größere Alben enthalten zusätzliche Bilder. Daraus darf keine unbestätigte Zuordnung abgeleitet werden.
 
@@ -75,9 +75,27 @@ Die vorhandenen Archivbeschriftungen lösen die Zuordnung der Schwesterkostüme 
 | Lina R. als junge Johanna | 7 | Helle Bluse und langer beiger Rock |
 | Nela als junge Marie | 7 | Dunkles Trägerkleid über weißer Bluse und dunkler Strumpfhose |
 
+## Romeo und Julia
+
+Sebastian Sattler hat am 2.12.2026 das Album „Bühnenlauf Skins Romeo und Julia“ (12 Aufnahmen vom 25.11. und 2.12.2026) als Vorlage geschickt. Neun Aufnahmen tragen vorhandene Namensbeschriftungen, je eine pro Katalogrolle. Die drei unbeschrifteten Aufnahmen (DSC06391, DSC06452, DSC06503) wurden keiner Person zugeordnet und nicht verwendet. Auf Vorgabe stammen Gesicht, Statur, Malweise und Posen aus der Creepshow-Figur derselben Person, Kleidung und Frisur aus dem Foto. Lina K. behält die runde Brille ihrer vorhandenen Figuren, obwohl sie auf dem Kostümfoto keine trägt.
+
+| Figur im Spiel | Aufnahme | Kostüm der Produktion |
+| --- | --- | --- |
+| Jule als Julia Capulet | DSC06764 | Puderbeiges Kleid mit spitz zulaufendem Mieder, durchsichtige Puffärmel, Ballerinas |
+| Niko als Romeo Montague | DSC06083 | Dunkelgraues besticktes Wams mit Schulterflügeln, Schnürhemd, graue Hose |
+| Nela als Prinzessin Escalus | DSC06547 | Weißes Kleid, durchsichtige weite Ärmel mit Manschetten, goldene Kette |
+| Vanessa als Lady Capulet | DSC06770 | Bodenlanges cremefarbenes Kleid mit Schulterflügeln und Bindegürtel |
+| Jakob als Tybalt | DSC06626 | Cremefarbene Steppweste mit spitzen Schulterflügeln, Schnürhemd, weite Hose |
+| Hendrik als Mercutio | DSC06267 | Dunkelgraues Wams mit Stehkragen und Schulterflügeln, graue Hose |
+| Lina K. als Amme | DSC06772 | Helles greiges Kleid mit Ballonärmeln und Kordeltaille, Haar zurückgebunden |
+| Marcella als Benvolia | DSC06101 | Dunkelgraue Tunika mit gerafften Ärmeln, weite graue Hose |
+| Sophie als Paris | DSC06768 | Weißes Hemd, kurze Steppweste, weite weiße Hose, Haar zurückgebunden |
+
+Prompts, Bildwerkzeug und Seilpunkte stehen in [der Begleitdatei](design/romeo-julia-skins-2026-12-03.json).
+
 ## Freigabe der Bilder
 
-Ein Skin wird erst aktiviert, wenn seine Rolle durch eine Textquelle zugeordnet, sein Kostüm anhand eines passenden Fotos umgesetzt und Atlas, Porträt sowie Seilpunkte im Spiel geprüft sind. Ein Referenztreffer allein ist noch kein fertiger Skin. Romeo und Julia bleibt bis zu echten Kostümfotos vorbereitet; der geplante Termin nach den Aufführungen ersetzt diese Voraussetzung nicht.
+Ein Skin wird erst aktiviert, wenn seine Rolle durch eine Textquelle zugeordnet, sein Kostüm anhand eines passenden Fotos umgesetzt und Atlas, Porträt sowie Seilpunkte im Spiel geprüft sind. Ein Referenztreffer allein ist noch kein fertiger Skin.
 
 Geprüft wurden die Hilfe des Werkzeugs und ein echter Metadatenabruf für die 16 Hölle-Fotos. Der API-Schlüssel wurde nicht ausgegeben. Die privaten Referenzdateien wurden nicht in den Katalog übernommen oder als Spielgrafiken aktiviert.
 

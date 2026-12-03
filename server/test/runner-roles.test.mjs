@@ -35,8 +35,8 @@ test('every actor figure of the bundled catalog has role, play and year; technic
   assert.equal(new Set(crew.map(x => x.personId)).size, crew.length, 'one figure per technician');
   // A person without a single active figure (new members without a picture yet: Lucia and the
   // technicians Daniel, Elea, Emilia and Julian) is not in the catalog at all, not even disabled;
-  // waiting roles of people who already have an active figure stay (Romeo und Julia; in Nexus the KI
-  // of Logge and Fynn's ensemble role, both without a costume photo).
+  // waiting roles of people who already have an active figure stay (in Nexus the KI of Logge and
+  // Fynn's ensemble role, both without a costume photo).
   const active = new Set(people.filter(x => x.disabled !== true).map(x => x.personId));
   assert.deepEqual(people.filter(x => !active.has(x.personId)).map(x => x.id), [], 'people without an active figure');
   for (const id of ['lucia', 'daniel', 'elea', 'emilia', 'julian-technik']) assert.ok(!raw.some(x => x.id === `character.${id}` || x.id.startsWith(`character.${id}--`)), id);
@@ -55,12 +55,14 @@ test('every actor figure of the bundled catalog has role, play and year; technic
   assert.deepEqual(['role', 'play', 'year', 'rarity', 'departments', 'personId'].map(k => at('character.jonas--technik')[k]), ['Lichttechnik und Pyrotechnik', undefined, undefined, 'technik', ['licht'], 3]);
   assert.equal(c.baseOf.get('character.jonas--technik'), 'character.jonas');
   assert.deepEqual(['role', 'play', 'year', 'name'].map(k => at('character.raphael--schicksal')[k]), ['Hades', 'Schicksalsfäden', 2025, 'Raphael']);
-  // Figures with a picture take part; the others wait for it (Romeo und Julia, earlier plays).
+  // Figures with a picture take part; the others wait for it (earlier plays).
   // Nexus (2024) came in with 24 figures: 10 light blue, 2 blue, 3 pink, 6 legacy, 2 red, 1 gold.
   const count = id => c.collectible.filter(x => x.kind === 'character' && x.rarity === id).length;
   // Includes the 24 Advent calendar skins (9 hellblau, 1 legacy, 6 blau, 2 pink, 1 rot, 5 gold).
-  assert.deepEqual(['hellblau', 'legacy', 'blau', 'technik', 'pink', 'rot', 'gold'].map(count), [46, 18, 26, 9, 23, 15, 14]);
-  assert.ok(raw.filter(x => x.id.endsWith('--romeo-julia')).every(x => x.disabled === true));
+  assert.deepEqual(['hellblau', 'legacy', 'blau', 'technik', 'pink', 'rot', 'gold'].map(count), [47, 18, 28, 9, 27, 15, 16]);
+  const romeo = raw.filter(x => x.id.endsWith('--romeo-julia'));
+  assert.equal(romeo.length, 9);
+  assert.ok(romeo.every(x => !x.disabled && c.collectible.includes(at(x.id)) && at(x.id).harness && at(x.id).portrait), 'the Romeo und Julia figures can be drawn');
   const nexus = raw.filter(x => x.id.endsWith('--nexus'));
   // Logge's role "KI" is gone: the AI is a unique figure (character.unique-ki-nexus).
   assert.equal(nexus.length, 25);
@@ -72,9 +74,9 @@ test('every actor figure of the bundled catalog has role, play and year; technic
   assert.deepEqual(['louis', 'sebastian', 'theresa', 'vanessa'].map(id => at(`character.${id}--nexus`).rarity), ['gold', 'rot', 'rot', 'hellblau']);
   // The 34 former role variants are figures of their own, still shown as variants to older apps,
   // like Raphael in Anno 1146 on his Hades, and so are the Nexus, ten linked Hölle, thirteen
-  // Sagenhaft and 23 actor Advent calendar roles.
+  // Sagenhaft, nine Romeo und Julia and 23 actor Advent calendar roles.
   // Hatice's historical role and Captain Kuschel (Weihnachtsedition) have no linked app account.
-  assert.equal(c.baseOf.size, 106);
+  assert.equal(c.baseOf.size, 115);
   assert.equal(c.baseOf.get('character.raphael--anno'), 'character.raphael--schicksal');
 });
 
