@@ -1,0 +1,31 @@
+{
+ "date": "2026-12-05",
+ "baseline": "0af9af8",
+ "feedback": "Spielleitung 5.12.: „Sophie läuft rückwärts.“",
+ "imageTool": "Codex CLI (codex exec) mit dem imagegen-Skill im eingebauten image_gen-Modus (Bearbeitung; Bild 1 runA, Bild 2 runB als Posenvorlage). Danach nur mechanisch: Ausrichtung am Kopf, Montage, verlustfreier Master vor dem WebP-Export, tool/optimize-sprites.py.",
+ "items": [
+  {
+   "item": "character.sophie--romeo-julia",
+   "role": "Paris",
+   "play": "Romeo und Julia",
+   "diagnosis": "runA war keine Schrittpose, sondern die geduckte Haltung aus der Creepshow-Mia: nahes Bein mit dem Knie vorn, Fuß nach hinten unten angezogen, fernes Bein steht unter dem Körper. Im Spiel (runA → passA → runB → passB) schwingt damit der nahe Fuß von passB (vorn) nach runA (hinten) rückwärts durch die Luft, und der Bodenkontakt bleibt über passB, runA und passA bei x 74 → 80 → 94 px stehen bzw. rutscht nach vorn, während der Boden je Pose 72 px nach links läuft. Das liest sich als Rückwärtslaufen. Bei korrekt laufenden Skins ist runA ein Schritt mit dem nahen Bein vorn (Bodenkontakt bei etwa x 125–150), und der Kontakt wandert von Schritt- zu Passpose nach hinten.",
+   "changedImages": [
+    "character-sophie--romeo-julia.webp"
+   ],
+   "changedHarness": {
+    "runA": [
+     95,
+     59
+    ]
+   },
+   "edit": "Nur runA neu: Beine als Schritt mit dem nahen Bein vorn (Fuß landet rechts vor dem Körper) und dem fernen Bein nach hinten, also runB mit vertauschten Beinen. Kopf, Gesicht, Haare, Arme, Gurtzeug und Jacke sind die bisherigen runA-Pixel, ganzzahlig um 18 px nach rechts verschoben (Körper an derselben Stelle wie in runB, Kopf x 90–140 statt 72–122); die Beine stammen aus der Codex-Bearbeitung (am Kopf registriert, 4-fach, Naht an der Taille über 6 px weich). Fußlinie unverändert (Zeile 186), linker Rand 2 px wie runB. Seilpunkt runA um dieselben 18 px verschoben. Die übrigen sieben Posen und das Porträt sind unverändert (nur WebP-Neukodierung aus dem verlustfreien Master, mittlere Abweichung unter 1/255).",
+   "generations": [
+    "paris-runA"
+   ],
+   "prompts": {
+    "runA": "Use case: precise-object-edit (correct the legs of one running frame of an existing 2D game sprite).\nAsset type: one production 2D cartoon game sprite on a 1024x1024 canvas with a real transparent alpha background. The character runs to the RIGHT.\nInput images:\n- Image 1 = EDIT TARGET: a young woman with dark brown hair in a low bun, cream-white linen jacket with a quilted beige vest panel and hanging laces, wide cream trousers with rolled cuffs, pale pink ballet slippers, a black stage flying harness with a small metal ring on her upper back. Keep the head, face, eyes, nose, mouth, ear, hair, bun, neck, torso, jacket, vest, laces, both arms, both fists and the harness exactly as they are, at exactly the same position and size on the canvas. Same drawing style, same outline, same colours.\n- Image 2 = POSE REFERENCE ONLY for a running stride of the same character in the same costume. In Image 2 the FAR leg (behind) is forward and the NEAR leg (closer to the viewer, drawn on top) is stretched back.\nPrimary request: redraw ONLY the legs and feet of Image 1 (from the hips down) as the opposite running stride of Image 2: the NEAR leg (closer to the viewer, drawn in front and on top, fully lit) reaches FORWARD to the right, knee slightly bent, its slipper landing flat on the floor in front of the body at the right; the FAR leg (behind it, partly covered by the near leg, a little darker in shade) stretches BACKWARD to the left, pushing off, its slipper lifted behind with the toes pointing down. A wide, open stride like Image 2, both feet clearly apart, nothing crossed, no knee raised to the chest, no crouch.\nThe front slipper rests on the same floor line as the lowest foot in Image 1. Same wide cream trousers with rolled cuffs and the same pale pink ballet slippers with an elastic strap.\nConstraints: change nothing above the hips. Exactly one figure, facing and running to the right. The whole figure stays inside the canvas. Transparent background, no floor, no shadow, no text, no labels, no frame.\nAvoid: changed face, turned head, mirrored figure, figure facing left, extra legs, legs crossing, different costume, different style.\n"
+   },
+   "notes": "Die Creepshow-Mia (character.sophie), aus der Paris abgeleitet ist, hat dieselbe geduckte runA-Pose; sie wurde hier nicht geändert."
+  }
+ ]
+}
