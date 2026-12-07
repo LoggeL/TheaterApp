@@ -26,7 +26,7 @@ const bundledOrder = [
   'character.marcella--dienerin',
   'character.carina--anno-mathilde',
   'character.logge--creepshow',
-  'character.nele--ballkleid',
+  'character.louis--schlafanzug',
   'character.hendrik--partygast',
   'character.maren--creepshow',
   'character.nela--gauklerin',
@@ -35,7 +35,7 @@ const bundledOrder = [
   'character.jakob--partygast',
   'character.julian--partygast',
   'character.jule--partygast',
-  'character.theo--dorfbewohner',
+  'character.nele--ballkleid',
   'character.theresa--isets-ballkleid',
   'character.till--creepshow',
   'character.logge--partygast',
@@ -192,18 +192,25 @@ test('completing all three daily missions on Dec 1..24 awards that day\'s skin i
   assert.equal(more.missionCrates, 0);
   assert.equal(app.runnerWardrobe('sam', { roles: true, unique: true }).owned.filter(id => id === 'character.yunus--explosion').length, 1);
 
-  // Day 17 (Theo Dorfbewohner, rarity: legacy) unlocks unconditionally even with 0 hellblau figures!
-  clock.at = new Date('2026-12-17T10:00:00+01:00');
-  assert.ok(app.runnerWardrobe('sam', { roles: true, unique: true }).lockedRarities.includes('legacy'));
-  giveMissions(sam, [
-    { type: 'distance', target: 50 },
-    { type: 'points', target: 50 },
-    { type: 'dailyDistance', target: 50 },
-  ]);
-  const day17 = play(100);
-  assert.equal(day17.missionCrates, 0);
-  assert.equal(day17.missions.dailyReward.itemId, 'character.theo--dorfbewohner');
-  assert.ok(app.runnerWardrobe('sam', { roles: true, unique: true }).owned.includes('character.theo--dorfbewohner'));
+  for (const [date, itemId] of [
+    ['2026-12-08', 'character.louis--schlafanzug'],
+    ['2026-12-17', 'character.nele--ballkleid'],
+  ]) {
+    const midnight = new Date(`${date}T00:00:00+01:00`);
+    clock.at = new Date(midnight.getTime() - 1);
+    assert.ok(!app.runnerWardrobe('sam', { roles: true }).catalog.items.some(item => item.id === itemId));
+    clock.at = midnight;
+    assert.equal(app.runnerMissions('sam').dailyReward.itemId, itemId);
+    giveMissions(sam, [
+      { type: 'distance', target: 50 },
+      { type: 'points', target: 50 },
+      { type: 'dailyDistance', target: 50 },
+    ]);
+    const reward = play(100);
+    assert.equal(reward.missionCrates, 0);
+    assert.equal(reward.missions.dailyReward.itemId, itemId);
+    assert.ok(app.runnerWardrobe('sam', { roles: true }).owned.includes(itemId));
+  }
 
   // Day 24 (Captain Kuschel Weihnachtsedition, rarity: gold) unlocks directly via Dec 24 missions!
   clock.at = new Date('2026-12-24T10:00:00+01:00');
@@ -230,6 +237,18 @@ test('completing all three daily missions on Dec 1..24 awards that day\'s skin i
   assert.equal(dec25.missionCrates, 1);
   assert.equal(dec25.missions.crate.earned, true);
   assert.equal(dec25.missions.dailyReward, undefined);
+});
+
+test('an already owned Louis costume is still owned and equipped when door 8 opens', t => {
+  const { app, clock, sam, patchProgress, play } = setupBundled(t, { start: '2026-12-07T22:00:00+01:00' });
+  const id = 'character.louis--schlafanzug';
+  patchProgress(sam, p => ({ owned: [...p.owned, id], selected: { ...p.selected, character: id } }));
+  play(300);
+  clock.at = new Date('2026-12-08T00:00:00+01:00');
+  const wardrobe = app.runnerWardrobe('sam', { roles: true });
+  assert.ok(wardrobe.owned.includes(id));
+  assert.equal(wardrobe.selected.character, id);
+  assert.equal(wardrobe.catalog.items.find(item => item.id === id).lockHint, undefined);
 });
 
 test('completing all three missions via reroll on an Advent day awards that day\'s skin once', t => {
@@ -301,6 +320,7 @@ test('during Dec 1..24 Advent skins cannot be drawn from crates, traded, or boug
 
   // Own every non-Advent collectible item so ANY crate or trade would be forced to pick an Advent skin if it were in the pool!
   const dec24Cat = app.runnerCatalog;
+  assert.equal(dec24Cat.byId.has('character.theo--dorfbewohner'), false);
   const nonAdventIds = dec24Cat.items.filter(x => !x.default && !x.reward && !x.unique && !bundledOrder.includes(x.id)).map(x => x.id);
   patchProgress(sam, () => ({ owned: nonAdventIds, points: crateMilestone(20), missionCrates: 2, gage: 5000, unlockedRarities: ['legacy'] }));
 
@@ -327,9 +347,11 @@ test('during Dec 1..24 Advent skins cannot be drawn from crates, traded, or boug
   const dec25View = app.runnerWardrobe('sam', { roles: true, unique: true });
   assert.ok(dec25View.trades.length > 0, 'Advent skins now open trades');
 
-  // 1. Direct Gage purchase works for Hellblau–Rot (e.g. pink = 10 * 40 = 400 Gage, hellblau = 100 Gage, legacy = 150 Gage).
+  // 1. Direct Gage purchase works for regular buyable Advent rarities.
   const boughtPink = app.runnerBuy('sam', 'buy-dec25-pink', { itemId: 'character.yunus--explosion', roles: true, unique: true });
   assert.deepEqual(boughtPink.outcome, { type: 'buy', rarity: 'pink', cost: 400 });
+  const boughtBlue = app.runnerBuy('sam', 'buy-dec25-blue', { itemId: 'character.nele--ballkleid', roles: true, unique: true });
+  assert.deepEqual(boughtBlue.outcome, { type: 'buy', rarity: 'blau', cost: 200 });
   const boughtLegacy = app.runnerBuy('sam', 'buy-dec25-legacy', { itemId: 'character.theo--dorfbewohner', roles: true, unique: true });
   assert.deepEqual(boughtLegacy.outcome, { type: 'buy', rarity: 'legacy', cost: 150 });
 
@@ -361,7 +383,7 @@ test('during Dec 1..24 Advent skins cannot be drawn from crates, traded, or boug
   }
 });
 
-test('Day 17 Legacy obeys normal Legacy requirement after Dec 24; play Uniques and starter gifts stay unaffected', t => {
+test('Theo follows regular Legacy rules outside the calendar; play Uniques and starter gifts exclude Advent skins', t => {
   const { app, clock, member } = setupBundled(t, { start: '2026-11-25T12:00:00+01:00' });
   const preUniques = app.runnerWardrobe('sam', { roles: true, unique: true }).uniqueFigures.plays.map(p => [p.play, p.total]);
 
@@ -370,7 +392,9 @@ test('Day 17 Legacy obeys normal Legacy requirement after Dec 24; play Uniques a
   const postUniques = app.runnerWardrobe('sam', { roles: true, unique: true }).uniqueFigures.plays.map(p => [p.play, p.total]);
   assert.deepEqual(postUniques, preUniques, 'Advent skins must not change play unique requirements');
 
-  // Fresh member on Dec 25 with 0 hellblau figures cannot buy Day 17 (Legacy) yet.
+  // Theo keeps his December 25 general availability and Legacy purchase requirement.
+  assert.ok(app.runnerCatalog.targetItems.get('random').some(item => item.id === 'character.theo--dorfbewohner'));
+  assert.ok(!app.runnerCatalog.targetItems.get('play:anno-1146').some(item => item.id === 'character.theo--dorfbewohner'));
   const kimId = member('kim', 'Kim Beispiel');
   app.runnerWardrobe('kim', { roles: true, unique: true });
   app.store.put('runnerProgress', kimId, { ...app.store.get('runnerProgress', kimId), gage: 1000 });

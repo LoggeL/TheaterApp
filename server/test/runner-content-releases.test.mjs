@@ -237,12 +237,13 @@ test('a new unique waits for its full scheduled pack instead of unlocking from h
 
 test('bundled manifest pins the approved Berlin dates and known role pools', () => {
   const releases = bundledContentReleases(), c = bundledCatalog();
-  // Chronological, 18:00 in Berlin; Traum von Freiheit moved from 22 November 2026 to 17 January 2027
+  // The play packs start at 18:00 Berlin; Traum von Freiheit moved from 22 November 2026 to 17 January 2027
   // and everything from that day on moved two weeks later (summer time from 28 March 2027).
   assert.deepEqual(releases.map(x => [x.id, x.startsAt]), [
     ['halloween-2026', '2026-10-30T17:00:00.000Z'], ['hell-2026', '2026-11-08T17:00:00.000Z'],
     ['advent-2026', '2026-11-29T17:00:00.000Z'], ['goldfieber-2026', '2026-12-06T17:00:00.000Z'],
-    ['malleus-2026', '2026-12-20T17:00:00.000Z'], ['romeo-julia-2026', '2026-12-30T17:00:00.000Z'],
+    ['malleus-2026', '2026-12-20T17:00:00.000Z'], ['theo-dorfbewohner-2026', '2026-12-24T23:00:00.000Z'],
+    ['romeo-julia-2026', '2026-12-30T17:00:00.000Z'],
     ['traum-2026', '2027-01-17T17:00:00.000Z'], ['kristall-2027', '2027-01-31T17:00:00.000Z'],
     ['dystopia-2027', '2027-02-14T17:00:00.000Z'], ['bluttribut-2027', '2027-02-28T17:00:00.000Z'],
     ['verrat-2027', '2027-03-14T17:00:00.000Z'], ['sagenhaft-2027', '2027-03-28T16:00:00.000Z'],

@@ -337,7 +337,7 @@ export function loadCatalog(data, imageDir = null, musicDir = imageDir) {
       ...(x.placeholder === true ? { placeholder: true } : {}),
       ...(reward ? { reward: true } : {}),
       ...(unique ? { unique: true, unlock } : {}),
-      ...(adventCalendar?.itemIds.has(x.id) ? { generalCrateOnly: true } : {}),
+      ...(x.generalCrateOnly === true || adventCalendar?.itemIds.has(x.id) ? { generalCrateOnly: true } : {}),
       ...(departmentIds.length ? { departments: [...departmentIds] } : {}),
       ...(typeof x.rarityReason === 'string' && x.rarityReason ? { rarityReason: x.rarityReason } : {}),
       // A free label instead of the department names, e.g. "Bühnentechnik · Ensemble".
