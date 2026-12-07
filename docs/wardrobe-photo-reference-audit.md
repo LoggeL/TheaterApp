@@ -53,6 +53,10 @@ Die zusätzlichen Unique-Figuren Kristall und Rabe haben in dieser Prüfung noch
 
 `source-coverage.json` im privaten Referenzverzeichnis enthält pro Rollen-ID die gefundenen Asset-Kandidaten. Für Hölle ist die ergänzte Datei `hell-2024/role-references.json` maßgeblich. `historical-samples/contact-sheet.jpg` dokumentiert die Sichtprüfung der alten Bühnenfotos.
 
+## Creepshow
+
+Louis trägt als Graf Thaddäus in der nächtlichen Küchenszene ein weißes Nachthemd, einen dunkel gestreiften Morgenmantel und eine petrolfarbene Zipfelmütze mit weißem Bommel. Das Treppenfoto DSC02356 zeigt die weißen Socken und dunklen Pantoffeln. Auf DSC02364 steht er in diesem Kostüm bei Koch Jacques. Beide Fotos sind auf Seite 74 des Fotobuchs (Vorschau v8) zu sehen. Porträt und Posen des Schlafanzug-Skins beruhen auf der vorhandenen Creepshow-Figur von Louis. [Fotovorlagen und Bildprompts](design/louis-schlafanzug-2026-12-07.json)
+
 ## Sagenhaft
 
 Das ergänzend bereitgestellte Google-Fotos-Album „Skins Sagenhaft Referenzmaterial“ umfasst 17 Aufnahmen vom 29.12.2023. Drei Aufnahmen sind bildgleich mit der beschrifteten Produktionsgalerie. Bei Zählung ab eins entspricht Albumfoto 2 dem Galeriebild 9 (Emma und Berthold bei der Hochzeit), Foto 7 dem Bild 1 (die jungen Schwestern) und Foto 14 dem Bild 10 (Logge als Bote). Weitere Aufnahmen zeigen unter anderem die Jagd mit dem Knappen, den Heiratsanwärter im blauen Kostüm, den Bären und den Waldgeist. Die Galeriebilder 4, 6, 7 und 15 benennen diese Rollen. [Produktionsgalerie Sagenhaft](https://kolpingtheater-ramsen.de/gallery/sagenhaft)

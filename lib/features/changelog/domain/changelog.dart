@@ -27,6 +27,13 @@ class ChangelogEntry {
 /// matches the app version.
 const changelog = [
   ChangelogEntry(
+    version: '0.17.8',
+    date: '7. Dezember 2026',
+    items: [
+      'Im Bühnenlauf kannst du Louis als Graf Thaddäus im Schlafanzug sammeln und spielen.',
+    ],
+  ),
+  ChangelogEntry(
     version: '0.17.7',
     date: '5. Dezember 2026',
     items: [

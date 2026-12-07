@@ -1,0 +1,118 @@
+{
+  "date": "2026-12-07",
+  "baseline": "0af9af8",
+  "item": "character.louis--schlafanzug",
+  "name": "Louis",
+  "role": "Graf Thaddäus im Schlafanzug",
+  "play": "Creepshow",
+  "year": 2026,
+  "personId": 16,
+  "variantOf": "character.louis",
+  "rarity": "gold",
+  "identity": {
+    "item": "character.louis",
+    "role": "Graf Thaddäus von Falkenstein",
+    "portrait": "character-louis-portrait.webp",
+    "sheet": "character-louis.webp"
+  },
+  "costume": {
+    "scene": "Szene 11, Nachts in der Küche",
+    "details": "Weißes knielanges Nachthemd mit kurzer Knopfleiste. Dunkler Morgenmantel mit feinen olivgoldenen Längsstreifen, dunklem Schalkragen und breiten Manschetten. Petrolfarbene Zipfelmütze mit weißem Bommel, weiße Socken und dunkle flache Pantoffeln.",
+    "references": [
+      {
+        "source": "Creepshow- Aufführungen",
+        "file": "DSC02356.jpeg",
+        "assetId": "ba34e7e8-65af-4903-882e-ddbf4a6e1d87",
+        "use": "Ganzkörperansicht auf der Treppe, mit offenem Mantel und sichtbaren Socken und Pantoffeln."
+      },
+      {
+        "source": "BTS Creepshow",
+        "file": "PXL_20260823_175647819.jpg",
+        "assetId": "186ccbfc-4da9-4802-abd0-37c31aad2e31",
+        "use": "Nahansicht von Stoff, Kragen, Brusttasche, Manschetten und Knopfleiste."
+      },
+      {
+        "source": "Creepshow- Aufführungen",
+        "file": "DSC02364.jpeg",
+        "assetId": "91dcc877-8793-4c97-b132-208fa357e970",
+        "use": "Szenenabgleich mit Koch Jacques. Diese Aufnahme und das Treppenfoto stehen auf Seite 74 der Fotobuchvorschau v8."
+      }
+    ]
+  },
+  "imageTool": "Eingebautes ImageGen (image_gen), zwei Bildbearbeitungen mit transparentem Hintergrund.",
+  "prompts": {
+    "portrait": "Use case: identity-preserve. Produce the new transparent square wardrobe card portrait for the existing 2D TheaterApp character Louis as Count Thaddäus von Falkenstein in the Creepshow night kitchen scene. \nImage 1 is the original painted portrait TO EDIT and the only identity, facial expression, proportions and rendering reference. Follow the shape and exact orientation of his head, face and features, friendly tooth-showing side smile, eyebrows, warm brown eyes, straight nose, dark short salt-and-pepper beard, lean adult face, exposed ear, and warm hand-painted outline/shading of Image 1. Keep the face looking screen-right in three-quarter view at the same angle. Retain the same recognizable face and drawing as if this were his same wardrobe card with a replacement costume.\nImage 2 is the real stage CLOTHING reference, including a close-up of the fabric. Dress him in the authentic costume. A rich muted petrol-teal soft nightcap drawn down to the hairline covers his swept hair, with a long floppy tail down beside his head and a small WHITE pompom on his shoulder. Soft nearly black deep navy open dressing gown with thin alternating muted olive/golden vertical woven stripes, broad plain dark navy shawl collar and cuffs, a small striped patch pocket with plain navy trim on his left chest. Modest plain white old-fashioned collarless cotton nightshirt with a short white button placket visible in the open front. No superhero flourishes. Bare hands, one holding the soft lapel or resting at his waist. Remove the daytime cane, gloves, harness, bow tie, suit, metal, chain and all daytime accessories. No microphone, glasses, spectacles, text or props. The source's small real-life details are clothing instructions only.\nSquare 1:1, waist-up game portrait, a hand-painted cutout with crisp ink-brown edge and warm subtle cel-painterly shading as in Image 1. All of cap, shoulder edges and arms within frame, lower part cropped at bottom like the base card. A comfortable margin above cap. Scale and frame like the base portrait. Actual transparent alpha background to the edges of the figure, without a pedestal, gradient, ground shadow, labels or border. Draw one figure only.",
+    "sheet": "Use case: identity-preserve. Make the production animation sprite sheet for Louis as Graf Thaddäus in his stage nightclothes, for the TheaterApp stage runner. Transparent wide 2:1 canvas. Exactly eight separate full-body cutouts, four columns by two rows of equal size with clear air between them. Every silhouette must fit inside its own cell, including hat tassels, sleeves, shoes and stars. No grid lines, labels, numbers, lettering, boxes or drawn background.\n\nImage 1, the existing eight-pose Louis artwork, is the actual model and POSE SHEET TO EDIT. Preserve each individual pose, limb foreshortening, foot positions and head angle in the exact same cell; match count, camera, gesture, character proportions and same warm ink-and-paint 2D game drawing. Same attractive lean adult, recognizable face of Image 1 in each position including the different expressions, prominent nose, brows over brown eyes, short salt-and-pepper beard, compact game head/body ratio. Do not use the actor photograph as your face model.\nImage 2 is stage COSTUME reference including the full legs and shoes. Image 3 is the matching new illustrated wardrobe portrait, for the cap, facial identity, chest and colors. Apply those nightclothes to each sprite, exactly as worn. Long plain WHITE collarless nightshirt coming to his knees, a few white buttons at top, imposing a visible CLEAR uninterrupted white center panel in every standing pose. Open DARK NAVY dressing gown longer than nightshirt, hem hits mid-calf, narrow fine muted antique olive/gold vertical woven stripes, wide solid dark navy shawl collar and cuff bands, striped patch pocket and soft belt ends. Keep the front open enough to read the nightshirt especially when running. Bare knees and lower calves, white crew socks just above the ankles, dark charcoal-olive flat low slippers. Solid petrol-teal floppy stocking nightcap fitted down over hair, long hanging tail and a SMALL WHITE POMPOM on every pose. Bare hands. For the wire attachment, a small inconspicuous dark loop on the upper back is OK. No cane, gloves, trousers, shoes with laces, daytime suit, pocket watch, large harness, chef or kitchen props.\n\nTop row, always travel/facing screen right: (1) running full stretch with lead foot low reaching forward and rear leg back, (2) first passing stride, near support leg straight down and trailing foot folded at the back, (3) opposite long stride, FRONT KNEE HIGH, bent 90 degrees, heel stretched ahead and rear foot out back, (4) second passing stride, planted leg down while the other knee is visibly HIGH in front and the foot under it. Clearly distinguish all four movements and alternate the arms, stable standing scale and footline. Keep adult proportions even in slim passing poses. Bottom row: (1) standing front three-quarter facing right celebrating with both bare fists raised above his head, (2) dangling seated in air from upper back, startled eyes wide, shoulders up, arms and hands dropped between two legs spread out in front of him, no rope, (3) flying completely HORIZONTAL to the right, leading fist extended right past face, bare legs and slippers trailing left, cap and robe tails back, (4) crashed FLAT and face down on his belly to the right, legs stretched left both slippers still on, arms out, head low against forearm, tiny gold dizzy stars just above his cap. Keep the two horizontal poses wide and low exactly like row two of the input. A single count per cell. Neutral clean anti-aliased alpha silhouettes, no drop shadows, sparks or extra items outside the 8 figures. Each pose matters."
+  },
+  "harness": {
+    "runA": [
+      82,
+      55
+    ],
+    "passA": [
+      91,
+      50
+    ],
+    "runB": [
+      86,
+      51
+    ],
+    "passB": [
+      95,
+      49
+    ],
+    "cheer": [
+      37,
+      51
+    ],
+    "dangle": [
+      44,
+      34
+    ],
+    "fly": [
+      126,
+      52
+    ]
+  },
+  "assets": {
+    "image": {
+      "fileName": "character-louis--schlafanzug.webp",
+      "bytes": 75018,
+      "sha256": "b7d454d386a2f47d71ad41cd18e34dabb5c00e4d646b0417d2fda8a335b869bc"
+    },
+    "portrait": {
+      "fileName": "character-louis--schlafanzug-portrait.webp",
+      "bytes": 55850,
+      "sha256": "659c93739b1ee675b67e096d8fec494cb5bd3a5c4b17aa38bb34a65d521cb1e6"
+    },
+    "thumb": {
+      "fileName": "character-louis--schlafanzug-thumb.webp",
+      "bytes": 19434,
+      "sha256": "1a5529dcdeb99ac170c0e7253326f02d1ba99d8a43e85e4ead77123cd69230c0"
+    }
+  },
+  "integration": {
+    "catalog": "server/src/wardrobe/catalog.json",
+    "images": [
+      "server/src/wardrobe/images/character-louis--schlafanzug.webp",
+      "server/src/wardrobe/images/character-louis--schlafanzug-portrait.webp",
+      "server/src/wardrobe/images/character-louis--schlafanzug-thumb.webp"
+    ],
+    "optimizationManifest": "tool/optimize-sprites.json",
+    "review": "docs/runner-review.html",
+    "references": "docs/wardrobe-photo-reference-audit.md",
+    "availability": "Regulärer Gold-Skin im lokalen Creepshow-Katalog und in der Creepshow-Kiste."
+  },
+  "verification": {
+    "spriteAtlas": "1124 × 577 Pixel. Acht Posen proportional zugeschnitten. Die vier Laufphasen enden jeweils eine Pixelzeile über dem unteren Zellenrand. Die Atlasprüfung meldet keine Streupixel und keine Hinweise für diese Figur.",
+    "wire": "Im Atlas und im Flutter-Renderer geprüft. Die Lauf- und Hängeposen haben den Seilpunkt am Rückenring, die Flugpose am oberen Rücken.",
+    "portrait": "512 × 512 Pixel, mit der bestehenden Louis-Karte vergrößert verglichen. Das 384 × 384 Pixel große Vorschaubild stammt vom optimierten Porträt.",
+    "game": "Alle acht Posen mit dem StageRunnerPainter vor der Creepshow-Kulisse gerendert und in Spielgröße gesichtet.",
+    "http": "Ein lokaler Testserver liefert die neue und die bestehende Figur. Atlas, Porträt und Kartenbild stimmen bytegenau mit den WebP-Dateien im Projekt überein. Ein Testkonto mit dieser Figur im Bestand konnte sie anlegen. Ein erneuter Abruf der Garderobe bestätigte die Auswahl.",
+    "tests": {
+      "optimizer": "tool/optimize-sprites.py --check",
+      "server": "82 bestandene Tests für Bilder, Thumbnails, Garderobe, Rollenfiguren, Admin-Katalog, Unique-Figuren und Freischaltplan.",
+      "flutter": "Sechs bestandene Tests einschließlich des lokalen Acht-Posen-Renderings und test/sprite_assets_test.dart."
+    }
+  }
+}
