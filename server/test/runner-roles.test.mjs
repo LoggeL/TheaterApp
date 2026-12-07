@@ -59,7 +59,9 @@ test('every actor figure of the bundled catalog has role, play and year; technic
   // Nexus (2024) came in with 24 figures: 10 light blue, 2 blue, 3 pink, 6 legacy, 2 red, 1 gold.
   const count = id => c.collectible.filter(x => x.kind === 'character' && x.rarity === id).length;
   // Includes the 24 Advent calendar skins (9 hellblau, 1 legacy, 6 blau, 2 pink, 1 rot, 5 gold).
-  assert.deepEqual(['hellblau', 'legacy', 'blau', 'technik', 'pink', 'rot', 'gold'].map(count), [48, 18, 29, 9, 28, 15, 16]);
+  assert.deepEqual(['hellblau', 'legacy', 'blau', 'technik', 'pink', 'rot', 'gold'].map(count), [48, 18, 29, 9, 28, 15, 17]);
+  assert.ok(c.collectible.includes(at('character.louis--schlafanzug')));
+  assert.equal(at('character.louis--schlafanzug').rarity, 'gold');
   const romeo = raw.filter(x => x.id.endsWith('--romeo-julia'));
   assert.equal(romeo.length, 12);
   // Emilia, Elea and Lucia are new: their Romeo und Julia figure is their first one, so it has no
@@ -79,9 +81,10 @@ test('every actor figure of the bundled catalog has role, play and year; technic
   assert.deepEqual(['louis', 'sebastian', 'theresa', 'vanessa'].map(id => at(`character.${id}--nexus`).rarity), ['gold', 'rot', 'rot', 'hellblau']);
   // The 34 former role variants are figures of their own, still shown as variants to older apps,
   // like Raphael in Anno 1146 on his Hades, and so are the Nexus, ten linked Hölle, thirteen
-  // Sagenhaft, nine Romeo und Julia and 23 actor Advent calendar roles.
+  // Sagenhaft, nine Romeo und Julia, 23 actor Advent calendar roles and Louis in his nightclothes.
   // Hatice's historical role and Captain Kuschel (Weihnachtsedition) have no linked app account.
-  assert.equal(c.baseOf.size, 115);
+  assert.equal(c.baseOf.size, 116);
+  assert.equal(c.baseOf.get('character.louis--schlafanzug'), 'character.louis');
   assert.equal(c.baseOf.get('character.raphael--anno'), 'character.raphael--schicksal');
 });
 
