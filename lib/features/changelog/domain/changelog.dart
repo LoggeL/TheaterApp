@@ -30,7 +30,7 @@ const changelog = [
     version: '0.17.8',
     date: '7. Dezember 2026',
     items: [
-      'Im Bühnenlauf kannst du Louis als Graf Thaddäus im Schlafanzug sammeln und spielen.',
+      'Louis trägt als Graf Thaddäus jetzt auch den Schlafanzug aus der Küchenszene.',
     ],
   ),
   ChangelogEntry(
