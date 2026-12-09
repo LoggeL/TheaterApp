@@ -27,6 +27,14 @@ class ChangelogEntry {
 /// matches the app version.
 const changelog = [
   ChangelogEntry(
+    version: '0.17.10',
+    date: '9. Dezember 2026',
+    items: [
+      'Auf dem Handy erreichst du die Schaltflächen im Querformat leichter.',
+      'Auf iPhone und iPad bleiben die Tippflächen der Web-App nach dem Drehen an der richtigen Stelle.',
+    ],
+  ),
+  ChangelogEntry(
     version: '0.17.9',
     date: '9. Dezember 2026',
     items: [

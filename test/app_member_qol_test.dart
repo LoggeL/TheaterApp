@@ -710,18 +710,22 @@ void main() {
         await tester.pumpAndSettle();
 
         // Member hides leadership-only items by default and can opt in via Alle zeigen.
-        expect(find.textContaining('Für die Theaterleitung:'), findsNothing);
+        const prefix = 'Für die Theaterleitung:';
+        expect(find.textContaining(prefix), findsNothing);
         expect(
           find.byKey(const ValueKey('changelog-show-all')),
           findsOneWidget,
         );
         await tester.tap(find.byKey(const ValueKey('changelog-show-all')));
         await tester.pumpAndSettle();
-        // The newest leadership item may sit below the first screen of entries.
-        // The newest leadership item may be in an older version, behind
-        // "show older" at the end of the list.
+        // The first leadership item can be several screens into older releases.
+        final leadership = find.text(
+          changelog
+              .expand((entry) => entry.items)
+              .firstWhere((item) => item.startsWith(prefix)),
+        );
         final older = find.byKey(const ValueKey('changelog-show-older'));
-        if (find.textContaining('Für die Theaterleitung:').evaluate().isEmpty) {
+        if (leadership.evaluate().isEmpty) {
           await tester.scrollUntilVisible(
             older,
             300,
@@ -729,8 +733,13 @@ void main() {
           );
           await tester.tap(older);
           await tester.pumpAndSettle();
+          await tester.scrollUntilVisible(
+            leadership,
+            300,
+            scrollable: find.byType(Scrollable).last,
+          );
         }
-        expect(find.textContaining('Für die Theaterleitung:'), findsWidgets);
+        expect(leadership, findsOneWidget);
 
         await tester.pageBack();
         await tester.pumpAndSettle();

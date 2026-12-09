@@ -1588,16 +1588,26 @@ class _StageRunnerScreenState extends State<StageRunnerScreen>
             MediaQuery.devicePixelRatioOf(context),
           );
         }
+        final safe = MediaQuery.paddingOf(context);
         if (constraints.maxWidth < _twoColumns) {
+          final pad = pagePadding(context, maxWidth: 640, top: 16);
           return ListView(
-            padding: pagePadding(context, maxWidth: 640, top: 16),
+            padding: EdgeInsets.fromLTRB(
+              max(pad.left, safe.left + 16),
+              pad.top,
+              max(pad.right, safe.right + 16),
+              pad.bottom + safe.bottom,
+            ),
             children: spaced([?drop, lead, ...rest]),
           );
         }
         final pad = pagePadding(context, maxWidth: 1040, top: 16);
         final leadWidth = constraints.maxWidth >= 960 ? 380.0 : 320.0;
         return Padding(
-          padding: EdgeInsets.only(left: pad.left, right: pad.right),
+          padding: EdgeInsets.only(
+            left: max(pad.left, safe.left + 16),
+            right: max(pad.right, safe.right + 16),
+          ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1605,14 +1615,24 @@ class _StageRunnerScreenState extends State<StageRunnerScreen>
                 width: leadWidth,
                 child: SingleChildScrollView(
                   key: const ValueKey('runner-lead'),
-                  padding: EdgeInsets.only(top: pad.top, bottom: 16),
+                  // Keep the Scaffold's PrimaryScrollController for the main
+                  // list beside it; two vertical scrollables must not share
+                  // the same primary controller on mobile platforms.
+                  primary: false,
+                  padding: EdgeInsets.only(
+                    top: pad.top,
+                    bottom: 16 + safe.bottom,
+                  ),
                   child: lead,
                 ),
               ),
               const SizedBox(width: 20),
               Expanded(
                 child: ListView(
-                  padding: EdgeInsets.only(top: pad.top, bottom: pad.bottom),
+                  padding: EdgeInsets.only(
+                    top: pad.top,
+                    bottom: pad.bottom + safe.bottom,
+                  ),
                   children: spaced([?drop, ...rest]),
                 ),
               ),
@@ -1985,7 +2005,14 @@ class _StageRunnerScreenState extends State<StageRunnerScreen>
   Widget _result(BuildContext context) {
     final theme = Theme.of(context);
     final weekly = _weeklyPlay;
-    final narrow = MediaQuery.sizeOf(context).width < _twoColumns;
+    final size = MediaQuery.sizeOf(context);
+    final narrow = size.width < _twoColumns;
+    final short = size.height < Breakpoints.compact;
+    final compact = !narrow && short;
+    // On phones (both portrait and landscape) place the action buttons above
+    // the async crate/mission progress so "Nochmal" stays immediately visible
+    // and never jumps down when the server response arrives.
+    final actionsAbove = narrow || short;
     final waitingCrates = _progress?.waiting ?? _wardrobe?.progress.waiting ?? 0;
     final earnedCrate =
         (_progress?.newCrates ?? 0) > 0 ||
@@ -2024,8 +2051,8 @@ class _StageRunnerScreenState extends State<StageRunnerScreen>
         : null;
     final actions = Wrap(
       key: const ValueKey('runner-result-actions'),
-      spacing: 12,
-      runSpacing: 12,
+      spacing: compact ? 8 : 12,
+      runSpacing: compact ? 8 : 12,
       alignment: WrapAlignment.center,
       children: [
         if (weekly == null)
@@ -2087,62 +2114,132 @@ class _StageRunnerScreenState extends State<StageRunnerScreen>
         ),
       ],
     );
+    final scoreText = _game.score == 1 ? '1 Punkt' : '${_game.score} Punkte';
+    final metersText =
+        '${_game.meters} m · ${_game.collected} ${_game.collected == 1 ? 'Requisite' : 'Requisiten'} gesammelt';
+    final weeklyModeText = weekly == null
+        ? null
+        : weekly.ranked
+        ? 'Wertungslauf · Versuch ${weekly.attempt} von ${weekly.challenge.max}'
+        : 'Training · Wochenprobe';
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(24),
+        padding: compact
+            ? const EdgeInsets.symmetric(horizontal: 16, vertical: 12)
+            : const EdgeInsets.all(24),
         child: Column(
           children: [
-            if (_art case final art?)
-              SizedBox(
-                width: 120,
-                height: 74,
-                child: CustomPaint(
-                  painter: _SpritePainter(art, RunnerSprite.crash),
-                ),
-              )
-            else
-              const Icon(
-                Icons.theater_comedy,
-                size: 48,
-                color: StageTheme.orange,
+            if (compact) ...[
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  if (_art case final art?)
+                    SizedBox(
+                      width: 68,
+                      height: 44,
+                      child: CustomPaint(
+                        painter: _SpritePainter(art, RunnerSprite.crash),
+                      ),
+                    )
+                  else
+                    const Icon(
+                      Icons.theater_comedy,
+                      size: 38,
+                      color: StageTheme.orange,
+                    ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (weeklyModeText != null) ...[
+                          Text(
+                            weeklyModeText,
+                            key: const ValueKey('runner-weekly-mode'),
+                            style: theme.textTheme.labelMedium,
+                          ),
+                          const SizedBox(height: 2),
+                        ],
+                        Text(
+                          'Der Vorhang fällt!',
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            color: StageTheme.orange,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          _line,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          scoreText,
+                          style: theme.textTheme.headlineSmall?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.6,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-            const SizedBox(height: 12),
-            if (weekly != null) ...[
+              const SizedBox(height: 4),
               Text(
-                weekly.ranked
-                    ? 'Wertungslauf · Versuch ${weekly.attempt} von ${weekly.challenge.max}'
-                    : 'Training · Wochenprobe',
-                key: const ValueKey('runner-weekly-mode'),
-                style: theme.textTheme.labelMedium,
+                metersText,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodySmall,
               ),
-              const SizedBox(height: 2),
+            ] else ...[
+              if (_art case final art?)
+                SizedBox(
+                  width: 120,
+                  height: 74,
+                  child: CustomPaint(
+                    painter: _SpritePainter(art, RunnerSprite.crash),
+                  ),
+                )
+              else
+                const Icon(
+                  Icons.theater_comedy,
+                  size: 48,
+                  color: StageTheme.orange,
+                ),
+              const SizedBox(height: 12),
+              if (weeklyModeText != null) ...[
+                Text(
+                  weeklyModeText,
+                  key: const ValueKey('runner-weekly-mode'),
+                  style: theme.textTheme.labelMedium,
+                ),
+                const SizedBox(height: 2),
+              ],
+              Text(
+                'Der Vorhang fällt!',
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: StageTheme.orange,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                _line,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.titleLarge,
+              ),
+              const SizedBox(height: 8),
+              Text(scoreText, style: theme.textTheme.headlineMedium),
+              const SizedBox(height: 4),
+              Text(
+                metersText,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodySmall,
+              ),
             ],
-            Text(
-              'Der Vorhang fällt!',
-              style: theme.textTheme.labelLarge?.copyWith(
-                color: StageTheme.orange,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              _line,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.titleLarge,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              _game.score == 1 ? '1 Punkt' : '${_game.score} Punkte',
-              style: theme.textTheme.headlineMedium,
-            ),
-            const SizedBox(height: 4),
-            Text(
-              '${_game.meters} m · ${_game.collected} ${_game.collected == 1 ? 'Requisite' : 'Requisiten'} gesammelt',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodySmall,
-            ),
             if (weekly != null) ..._weeklyLines(context, weekly),
             if (status != null) ...[
-              const SizedBox(height: 12),
+              SizedBox(height: compact ? 8 : 12),
               Text(
                 status,
                 textAlign: TextAlign.center,
@@ -2175,7 +2272,7 @@ class _StageRunnerScreenState extends State<StageRunnerScreen>
                 label: Text(_outbox.retrying ? 'Sende …' : 'Jetzt senden'),
               ),
             ],
-            if (narrow) ...[const SizedBox(height: 16), actions],
+            if (actionsAbove) ...[SizedBox(height: compact ? 10 : 16), actions],
             if (_progress case final p?) _crateProgress(context, p),
             if (_progress?.missions case final m? when _missionsOn)
               MissionRunNote(m, names: _pickupNames),
@@ -2184,7 +2281,7 @@ class _StageRunnerScreenState extends State<StageRunnerScreen>
               const SizedBox(height: 12),
               _dailyBonusHint(context),
             ],
-            if (!narrow) ...[const SizedBox(height: 20), actions],
+            if (!actionsAbove) ...[const SizedBox(height: 20), actions],
           ],
         ),
       ),

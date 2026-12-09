@@ -1129,6 +1129,132 @@ void main() {
     );
 
     testWidgets(
+      'Handy-Querformat (iOS): eigener Scroll-Controller, Nochmal direkt sichtbar und Garderobe trennt sauber',
+      (tester) async {
+        final server = TestServer();
+        server.data['capabilities'] = {
+          'features': ['stageRunner', 'runnerUnlocks', 'runnerMissions'],
+        };
+        server.override = (req) {
+          final p = _path(req);
+          if (p.endsWith('/leaderboard')) {
+            return Future.value(jsonResponse(_boardJson()));
+          }
+          if (p.endsWith('/wardrobe')) {
+            return Future.value(jsonResponse(_wardrobeJson(crates: 1)));
+          }
+          if (p.endsWith('/missions')) {
+            return Future.value(jsonResponse(_missionsJson()));
+          }
+          if (p.endsWith('/rounds')) {
+            return Future.value(jsonResponse({'roundId': 'r-land'}));
+          }
+          if (p.endsWith('/scores')) {
+            return Future.value(
+              jsonResponse({
+                'improved': false,
+                'leaderboard': _boardJson(score: 300, rank: 2),
+                'progress': {
+                  'meters': 1400,
+                  'earned': 2,
+                  'opened': 1,
+                  'crates': 1,
+                  'missionCrates': 0,
+                  'newCrates': 0,
+                  'previousAt': 1000,
+                  'nextAt': 2500,
+                  'poolSize': 4,
+                  'complete': false,
+                  'dupes': true,
+                },
+              }),
+            );
+          }
+          return null;
+        };
+        final controller = server.controller();
+        addTearDown(controller.dispose);
+        await signIn(controller);
+        final sound = _SpySound();
+        addTearDown(sound.dispose);
+        final games = <StageRunner>[];
+
+        // Start in portrait, open the run, then rotate to iPhone Safari
+        // landscape height (852 × 337) during play.
+        await _pumpApp(
+          tester,
+          StageRunnerScreen(
+            controller: controller,
+            random: Random(4),
+            sound: sound,
+            onRun: games.add,
+          ),
+          size: const Size(393, 852),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const ValueKey('runner-start')));
+        await tester.pump();
+        expect(games, hasLength(1));
+
+        // Rotate to compact phone landscape while playing, resume, and finish.
+        tester.view.physicalSize = const Size(852, 337);
+        await tester.pump();
+        expect(find.byKey(const ValueKey('runner-paused')), findsOneWidget);
+        final savedStep = StageRunnerScreen.resumeCountdownStep;
+        StageRunnerScreen.resumeCountdownStep = Duration.zero;
+        addTearDown(() => StageRunnerScreen.resumeCountdownStep = savedStep);
+        await tester.tap(find.byKey(const ValueKey('runner-resume')));
+        await tester.pump();
+
+        await _runUntilFinished(tester);
+        await tester.pumpAndSettle();
+
+        // Only the main right-hand ListView attaches to PrimaryScrollController;
+        // runner-lead keeps its own scroll position (primary: false).
+        final primary = PrimaryScrollController.of(
+          tester.element(find.byKey(const ValueKey('runner-lead'))),
+        );
+        expect(primary.positions, hasLength(1));
+
+        // On compact-height phone landscape, actions sit ABOVE crate progress
+        // and "Nochmal" is immediately visible without scrolling.
+        final actionsRect = tester.getRect(
+          find.byKey(const ValueKey('runner-result-actions')),
+        );
+        final progressRect = tester.getRect(
+          find.byKey(const ValueKey('runner-progress')),
+        );
+        expect(actionsRect.bottom, lessThanOrEqualTo(progressRect.top));
+
+        final nochmal = find.text('Nochmal');
+        final nochmalRect = tester.getRect(nochmal);
+        expect(nochmalRect.top, greaterThanOrEqualTo(kToolbarHeight));
+        expect(nochmalRect.bottom, lessThanOrEqualTo(337));
+
+        // Tapping "Nochmal" starts a fresh run right away.
+        await tester.tap(nochmal);
+        await tester.pump();
+        expect(games, hasLength(2));
+
+        // Finish the second run and verify tapping "Garderobe" opens the
+        // wardrobe instead of triggering "Nochmal".
+        await _runUntilFinished(tester);
+        await tester.pumpAndSettle();
+        final wardrobeBtn = find.byKey(const ValueKey('runner-wardrobe'));
+        await tester.ensureVisible(wardrobeBtn);
+        await tester.pump();
+        await tester.tap(wardrobeBtn);
+        await tester.pumpAndSettle();
+        expect(games, hasLength(2));
+        expect(find.byType(TabBar), findsOneWidget);
+
+        await tester.pumpWidget(const SizedBox());
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+    );
+
+    testWidgets(
       'Nach Wertungslauf-Ende bietet _result direkt Training auf derselben Woche',
       (tester) async {
         final server = TestServer();

@@ -548,3 +548,95 @@ test('the app bundles every listed font face and no unused ones', async () => {
   // Light (w300) is used once; Medium-, Bold- and Black-Italic and Thin are not.
   assert.deepEqual(listed, ['Roboto-Black.ttf', 'Roboto-Bold.ttf', 'Roboto-Italic.ttf', 'Roboto-Light.ttf', 'Roboto-Medium.ttf', 'Roboto-Regular.ttf']);
 });
+
+test('web index styles do not conflict with Flutter full-page body pinning on iOS', async () => {
+  const index = await readFile(source('index.html'), 'utf8');
+  const htmlBodyRule = index.match(/html,\s*body\s*\{([^}]*)\}/)?.[1] ?? '';
+  assert(htmlBodyRule.length > 0, 'expected html, body base rule');
+  assert(!/\bheight\s*:\s*100%/.test(htmlBodyRule), 'body height: 100% overrides Flutter fixed top/bottom pinning on iOS');
+  assert(!/\btouch-action\s*:\s*manipulation/.test(htmlBodyRule), 'touch-action: manipulation should not override Flutter touch handling');
+});
+
+test('flutter_bootstrap resets stray iOS scroll offsets and resyncs visualViewport after rotation', async () => {
+  const raw = await readFile(source('flutter_bootstrap.js'), 'utf8');
+  const script = raw
+    .replace('{{flutter_js}}', '')
+    .replace('{{flutter_build_config}}', '');
+  const listeners = {window: new Map(), vv: new Map(), orientation: new Map()};
+  const add = (map, type, fn) => {
+    const list = map.get(type) ?? [];
+    list.push(fn);
+    map.set(type, list);
+  };
+  let scrollCalls = 0;
+  let vvResizes = 0;
+  let loadedConfig = null;
+  const timers = [];
+  const docEl = {clientWidth: 393, clientHeight: 793};
+  const doc = {documentElement: docEl, activeElement: null};
+  const vv = {
+    scale: 1,
+    offsetLeft: 0,
+    offsetTop: 0,
+    addEventListener: (type, fn) => add(listeners.vv, type, fn),
+    dispatchEvent: event => { if (event.type === 'resize') vvResizes++; },
+  };
+  const win = {
+    innerWidth: 393,
+    innerHeight: 793,
+    scrollX: 0,
+    scrollY: 0,
+    visualViewport: vv,
+    scrollTo: (x, y) => { scrollCalls++; win.scrollX = x; win.scrollY = y; vv.offsetLeft = 0; vv.offsetTop = 0; },
+    addEventListener: (type, fn) => add(listeners.window, type, fn),
+    matchMedia: () => ({matches: true, addEventListener: () => {}}),
+  };
+  let rawDpr = 3;
+  Object.defineProperty(win, 'devicePixelRatio', {
+    configurable: true,
+    enumerable: true,
+    get: () => rawDpr,
+  });
+  const ctx = {
+    window: win,
+    document: doc,
+    navigator: {userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15', platform: 'iPhone', maxTouchPoints: 5},
+    screen: {orientation: {addEventListener: (type, fn) => add(listeners.orientation, type, fn)}},
+    Event: class { constructor(type) { this.type = type; } },
+    requestAnimationFrame: fn => timers.push(fn),
+    setTimeout: fn => { timers.push(fn); return timers.length; },
+    clearTimeout: () => {},
+    _flutter: {loader: {load: opts => { loadedConfig = opts.config; }}},
+  };
+  runInNewContext(script, ctx);
+
+  assert.equal(win.devicePixelRatio, 2);
+  assert.equal(loadedConfig.canvasKitMaximumSurfaces, 2);
+
+  // Simulate iOS portrait -> landscape rotation leaving a 59px residual scroll offset.
+  docEl.clientWidth = 852;
+  docEl.clientHeight = 393;
+  win.scrollY = 59;
+  vv.offsetTop = 59;
+  for (const fn of listeners.window.get('orientationchange') ?? []) fn();
+  assert(timers.length >= 2);
+  // First scheduled callback resets scroll and notifies visualViewport.resize.
+  timers[0]();
+  assert.equal(scrollCalls, 1);
+  assert.equal(win.scrollY, 0);
+  assert.equal(vvResizes, 1);
+  // Subsequent settled timer with unchanged size is a no-op.
+  timers[1]();
+  assert.equal(vvResizes, 1);
+  // Delayed status-bar settle changing height triggers one more resize sync.
+  docEl.clientHeight = 400;
+  timers[2]();
+  assert.equal(vvResizes, 2);
+
+  // While editing a text input, scroll events must NOT be forced back to (0, 0).
+  doc.activeElement = {tagName: 'INPUT', isContentEditable: false};
+  win.scrollY = 120;
+  for (const fn of listeners.vv.get('scroll') ?? []) fn();
+  assert.equal(win.scrollY, 120);
+  assert.equal(scrollCalls, 1);
+});
