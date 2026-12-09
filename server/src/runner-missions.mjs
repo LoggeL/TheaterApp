@@ -3,8 +3,8 @@ import { dayMissionTypes, isDayMission, missionEffort, recentMissionOptions, ser
 import { AppError } from './theater.mjs';
 import { berlinDay } from './event-series.mjs';
 import { logMissionRebalance, logMissionReroll, logMissionRun, logMissionsMade } from './runner-mission-log.mjs';
-import { adventDailyReward, adventRewardDisplayName } from './runner-advent.mjs';
-import { grantMissionRewards } from './runner-wardrobe.mjs';
+import { adventDailyReward, adventRewardDisplayName, stageCalendarFields } from './runner-advent.mjs';
+import { grantMissionRewards, ownedIdsReadOnly } from './runner-wardrobe.mjs';
 
 // "Tagesmissionen" of the stage runner (`runnerMissions`): every person gets three missions per
 // Europe/Berlin calendar day, easy, medium and hard, measured on recent ordinary performance.
@@ -581,6 +581,7 @@ export function missionsView(t, rec, completed = []) {
     day: rec.day, missions, rerollAvailable: !rec.rerolled && missions.some(m => !m.done), allDone: missions.length > 0 && missions.every(m => m.done),
     crate: { earned: !daily && rewardEarned, shinyChance: missionShine(t) },
     ...(dailyReward ? { dailyReward } : {}),
+    ...stageCalendarFields(t, rec.personId, { owned: ownedIdsReadOnly(t, rec.personId), missionsRec: rec }),
     ...(completed.length ? { completed } : {}),
   };
 }
@@ -600,7 +601,12 @@ export function rerollMission(t, uid, requestId, b) {
   return t.store.transaction(() => {
     const a = t.account(uid);
     const previous = t.store.db.prepare('SELECT result FROM requests WHERE uid=? AND request_id=?').get(uid, key);
-    if (previous) return JSON.parse(previous.result);
+    if (previous) {
+      const stored = JSON.parse(previous.result);
+      return stored && !Object.hasOwn(stored, 'stageCalendar')
+        ? { ...stored, ...stageCalendarFields(t, a.personId, { owned: ownedIdsReadOnly(t, a.personId) }) }
+        : stored;
+    }
     const rec = missionsToday(t, a.personId, t.clock(), true), old = list(rec.missions).find(m => m.slot === b.slot);
     if (rec.rerolled) fail(409, 'Heute wurde schon neu gewürfelt.', 'reroll_used');
     if (!old) fail(404, 'Diese Mission gibt es heute nicht.');
@@ -620,7 +626,9 @@ export function rerollMission(t, uid, requestId, b) {
     });
     grantMissionRewards(t, a.personId, { rewardPoints: settled.rewardPoints, ...bonus });
     const result = missionsView(t, saved, settled.completed);
-    t.store.db.prepare('INSERT INTO requests VALUES(?,?,?,?,?)').run(uid, key, 'runner.mission.reroll', JSON.stringify(result), at.toISOString());
+    // Keep stored idempotency rows compact: re-attach the live calendar snapshot on replay.
+    const { stageCalendar: _cal, ...storedResult } = result;
+    t.store.db.prepare('INSERT INTO requests VALUES(?,?,?,?,?)').run(uid, key, 'runner.mission.reroll', JSON.stringify(storedResult), at.toISOString());
     t.store.audit(uid, 'runner.mission.reroll', `${b.slot} ${old.type}->${fresh.type}`);
     logMissionReroll(t, rec, old, settled.missions.find(m => m.slot === b.slot) ?? mission, context(t, rec, rec.stats !== false));
     return result;

@@ -227,6 +227,7 @@ export function createHttpServer({ theater: defaultTheater, verifyToken, deleteI
       if (route === '/games/runner/rounds' && req.method === 'POST') return json(res, 200, theater.runnerStart(identity.uid, body));
       if (route === '/games/runner/scores' && req.method === 'POST') return json(res, 200, theater.runnerScore(identity.uid, body));
       if (route === '/games/runner/wardrobe' && req.method === 'GET') return json(res, 200, theater.runnerWardrobe(identity.uid, { roles: requestUrl.searchParams.get('roles') === '1', unique: requestUrl.searchParams.get('unique') === '1' }));
+      if (route === '/games/runner/calendar' && req.method === 'GET') return json(res, 200, theater.runnerCalendar(identity.uid));
       if (route === '/games/runner/crates' && req.method === 'POST') return json(res, 200, theater.runnerOpenCrate(identity.uid, req.headers['idempotency-key'], body));
       if (route === '/games/runner/trade' && req.method === 'POST') return json(res, 200, theater.runnerTrade(identity.uid, req.headers['idempotency-key'], body));
       if (route === '/games/runner/buy' && req.method === 'POST') return json(res, 200, theater.runnerBuy(identity.uid, req.headers['idempotency-key'], body));

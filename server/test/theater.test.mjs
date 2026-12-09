@@ -204,7 +204,7 @@ test('the snapshot lists the supported API features next to the existing capabil
     assert.deepEqual(capabilities.features, [...apiFeatures]);
     assert.deepEqual(Object.keys(capabilities).slice(0, 6), ['pushConfigured', 'emailConfigured', 'firebaseAuth', 'checkins', 'admin', 'sampleData']);
   }
-  assert.deepEqual([...apiFeatures].sort(), ['absenceOutcome', 'accountPasswordResetLink', 'accountPermissions', 'accountRole', 'addressedToMe', 'autoAccept', 'calendarFeed', 'ensembleProfiles', 'errorCodes', 'eventCancel', 'eventDetailsV2', 'feedback', 'feedbackTickets', 'forms', 'lateDeclines', 'nudges', 'perfTelemetry', 'pollDelete', 'pollMultiSelect', 'pollPush', 'pollRemind', 'productionScopeEvents', 'pushSettings', 'runnerAdminCatalog', 'runnerCollection', 'runnerContentReleases', 'runnerCratePoints', 'runnerCrateTargets', 'runnerDailyBonus', 'runnerDupes', 'runnerEnsemble', 'runnerEventCrates', 'runnerGageCrates', 'runnerGiftFigure', 'runnerMissions', 'runnerMonthlyGala', 'runnerMonthlyLeaderboard', 'runnerPackGoals', 'runnerReleaseSchedule', 'runnerRoleFigures', 'runnerUniqueFigures', 'runnerUnlocks', 'runnerWeekly', 'runnerWeeklyResults', 'runnerWeeklyRewards', 'seriesEdit', 'seriesManage', 'serverNotices', 'slotNotices', 'stageRunner']);
+  assert.deepEqual([...apiFeatures].sort(), ['absenceOutcome', 'accountPasswordResetLink', 'accountPermissions', 'accountRole', 'addressedToMe', 'autoAccept', 'calendarFeed', 'ensembleProfiles', 'errorCodes', 'eventCancel', 'eventDetailsV2', 'feedback', 'feedbackTickets', 'forms', 'lateDeclines', 'nudges', 'perfTelemetry', 'pollDelete', 'pollMultiSelect', 'pollPush', 'pollRemind', 'productionScopeEvents', 'pushSettings', 'runnerAdminCatalog', 'runnerCalendar', 'runnerCollection', 'runnerContentReleases', 'runnerCratePoints', 'runnerCrateTargets', 'runnerDailyBonus', 'runnerDupes', 'runnerEnsemble', 'runnerEventCrates', 'runnerGageCrates', 'runnerGiftFigure', 'runnerMissions', 'runnerMonthlyGala', 'runnerMonthlyLeaderboard', 'runnerPackGoals', 'runnerReleaseSchedule', 'runnerRoleFigures', 'runnerUniqueFigures', 'runnerUnlocks', 'runnerWeekly', 'runnerWeeklyResults', 'runnerWeeklyRewards', 'seriesEdit', 'seriesManage', 'serverNotices', 'slotNotices', 'stageRunner']);
 });
 
 test('event saves explain a skipped push and message sends count their recipients', t => {
@@ -275,4 +275,46 @@ test('HTTP errors carry a code only for our own errors, never on 500', async t =
   assert.deepEqual(Object.keys(body), ['error']);
   app.snapshot = () => { throw Object.assign(new Error('Fremder Fehler'), { status: 409, code: 'ERR_FOREIGN' }); };
   assert.deepEqual(await get('/snapshot', 'admin'), [409, { error: 'Fremder Fehler' }]);
+});
+
+test('runnerScore strips stageCalendar from persisted finished rounds and re-attaches it on idempotent replay', t => {
+  const make = start => {
+    const store = new Store(); t.after(() => store.close());
+    const clock = { at: new Date(start) };
+    const app = new Theater(store, { bootstrapEmail: 'admin@example.com', clock: () => clock.at });
+    app.session({ uid: 'admin', name: 'Admin', email: 'admin@example.com', email_verified: true });
+    const memberId = app.action('admin', { action: 'member.save', name: 'Sam' }, 'm-1').id;
+    app.session({ uid: 'sam', name: 'Sam', email: 'sam@example.com', email_verified: true });
+    app.action('admin', { action: 'account.approve', uid: 'sam', personId: memberId, version: 1, role: 'member' }, 'm-2');
+    return { store, app, clock, memberId };
+  };
+
+  // Active calendar day (Dec 1): score response carries stageCalendar, runnerRounds.finished strips it, replay re-attaches it without mutating stored data.
+  const active = make('2026-12-01T10:00:00+01:00');
+  const { roundId } = active.app.runnerStart('sam');
+  active.clock.at = new Date(+active.clock.at + 60000);
+  const first = active.app.runnerScore('sam', { roundId, score: 150, meters: 150 });
+  assert.equal(first.progress.missions.stageCalendar?.todayDay, 1);
+  assert.equal(first.progress.missions.stageCalendar?.doors.length, 24);
+  const storedFinished = active.store.get('runnerRounds', active.memberId).finished;
+  assert.equal(storedFinished.length, 1);
+  assert.equal(Object.hasOwn(storedFinished[0].result.progress.missions, 'stageCalendar'), false);
+  assert.ok(!JSON.stringify(storedFinished).includes('stageCalendar'));
+
+  const replay = active.app.runnerScore('sam', { roundId, score: 150, meters: 150 });
+  assert.deepEqual(replay, first);
+  assert.equal(replay.progress.missions.stageCalendar?.todayDay, 1);
+  const storedAfterReplay = active.store.get('runnerRounds', active.memberId).finished;
+  assert.equal(Object.hasOwn(storedAfterReplay[0].result.progress.missions, 'stageCalendar'), false);
+
+  // Before Day 1 (Nov 30 23:55 CET): omitted on both initial submit and idempotent replay.
+  const pre = make('2026-11-30T22:55:00.000Z');
+  const { roundId: preRound } = pre.app.runnerStart('sam');
+  pre.clock.at = new Date(+pre.clock.at + 60000);
+  const preFirst = pre.app.runnerScore('sam', { roundId: preRound, score: 120, meters: 120 });
+  assert.equal(preFirst.progress.missions.stageCalendar, undefined);
+  assert.equal(Object.hasOwn(pre.store.get('runnerRounds', pre.memberId).finished[0].result.progress.missions, 'stageCalendar'), false);
+  const preReplay = pre.app.runnerScore('sam', { roundId: preRound, score: 120, meters: 120 });
+  assert.deepEqual(preReplay, preFirst);
+  assert.equal(preReplay.progress.missions.stageCalendar, undefined);
 });

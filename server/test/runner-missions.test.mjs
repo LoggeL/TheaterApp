@@ -4,7 +4,7 @@ import { Store } from '../src/store.mjs';
 import { Theater, apiFeatures } from '../src/theater.mjs';
 import { createHttpServer } from '../src/http.mjs';
 import { loadCatalog } from '../src/runner-wardrobe.mjs';
-import { bestsOf, checkRunStats, chooseMission, dayMissions, legacyRunnerDebuts, missionOptions, missionRules, missionSlots, missionText, nice, raiseBest, runnerDebuts, seeded } from '../src/runner-missions.mjs';
+import { bestsOf, checkRunStats, chooseMission, dayMissions, legacyRunnerDebuts, missionOptions, missionRequestPrefix, missionRules, missionSlots, missionText, nice, raiseBest, runnerDebuts, seeded } from '../src/runner-missions.mjs';
 
 // Tagesmissionen: three a day per person, measured on the own best runs.
 const rarities = [{ id: 'hell', name: 'Hellblau', color: '#5E98D9', weight: 60, gage: 10 }];
@@ -600,4 +600,48 @@ test('deleting a person removes their missions', async t => {
   await app.deleteAccount('admin', 'sam', store.account('sam').version);
   app.action('admin', { action: 'member.delete', id: sam, version: store.get('members', sam).version }, 'del-1');
   assert.equal(store.get('runnerMissions', sam), null);
+});
+
+test('rerollMission strips stageCalendar from persisted requests and re-attaches it on idempotent replay', t => {
+  const calendarCatalog = loadCatalog({
+    rarities,
+    items,
+    adventSchedule: { year: 2026, month: 12 },
+    adventCalendar: [{ item: 'h1' }, { item: 'h2' }],
+  });
+  const make = start => {
+    const store = new Store(); t.after(() => store.close());
+    const clock = { now: new Date(start) };
+    const app = new Theater(store, { bootstrapEmail: 'admin@example.invalid', clock: () => clock.now, runnerCatalog: calendarCatalog, random: () => 0.5 });
+    app.session({ uid: 'admin', name: 'Admin', email: 'admin@example.invalid', email_verified: true });
+    const sam = app.action('admin', { action: 'member.save', name: 'Sam Beispiel' }, 'm-1').id;
+    app.session({ uid: 'sam', name: 'Sam Beispiel', email: 'sam@example.invalid', email_verified: true });
+    app.action('admin', { action: 'account.approve', uid: 'sam', personId: sam, version: 1, role: 'member' }, 'm-2');
+    return { store, app, clock };
+  };
+
+  // Active calendar day (Dec 1): live result carries stageCalendar, persisted request strips it, replay re-attaches it.
+  const active = make('2026-12-01T10:00:00+01:00');
+  const first = active.app.runnerMissionReroll('sam', 'compact-reroll-1', { slot: 'easy' });
+  assert.equal(first.stageCalendar?.todayDay, 1);
+  assert.equal(first.stageCalendar?.doors.length, 2);
+  const row = active.store.db.prepare('SELECT result FROM requests WHERE uid=? AND request_id=?').get('sam', `${missionRequestPrefix}compact-reroll-1`);
+  assert.ok(row);
+  assert.equal(Object.hasOwn(JSON.parse(row.result), 'stageCalendar'), false);
+  assert.ok(!row.result.includes('stageCalendar'));
+  const replay = active.app.runnerMissionReroll('sam', 'compact-reroll-1', { slot: 'easy' });
+  assert.deepEqual(replay, first);
+  assert.equal(replay.stageCalendar?.todayDay, 1);
+  const rowAfter = active.store.db.prepare('SELECT result FROM requests WHERE uid=? AND request_id=?').get('sam', `${missionRequestPrefix}compact-reroll-1`);
+  assert.equal(Object.hasOwn(JSON.parse(rowAfter.result), 'stageCalendar'), false);
+
+  // Before Day 1 (Nov 30 23:59 CET): omitted on both initial reroll and idempotent replay.
+  const pre = make('2026-11-30T22:59:00.000Z');
+  const preFirst = pre.app.runnerMissionReroll('sam', 'compact-reroll-pre', { slot: 'easy' });
+  assert.equal(preFirst.stageCalendar, undefined);
+  const preRow = pre.store.db.prepare('SELECT result FROM requests WHERE uid=? AND request_id=?').get('sam', `${missionRequestPrefix}compact-reroll-pre`);
+  assert.equal(Object.hasOwn(JSON.parse(preRow.result), 'stageCalendar'), false);
+  const preReplay = pre.app.runnerMissionReroll('sam', 'compact-reroll-pre', { slot: 'easy' });
+  assert.deepEqual(preReplay, preFirst);
+  assert.equal(preReplay.stageCalendar, undefined);
 });

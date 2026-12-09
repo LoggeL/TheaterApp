@@ -8,9 +8,9 @@ import { checkRunStats, missions, rerollMission, runnerCourse } from './runner-m
 import { forgetMissionLog } from './runner-mission-log.mjs';
 import { findRound, finishRound, roundOrder, startRound } from './runner-rounds.mjs';
 import { autoCheckins, eventCrateNotice, forgetEventCrates, settleCheckinCrate } from './runner-event-crates.mjs';
-import { buyItem, bundledCatalog, collectionBoard, ensembleSeen, galaSeen, openCrate, recordRun, runMeters, runPoints, secureRandom, selectOutfit, skinFile, tradeGage, uniqueSeen, wardrobe } from './runner-wardrobe.mjs';
+import { buyItem, bundledCatalog, collectionBoard, ensembleSeen, galaSeen, openCrate, ownedIdsReadOnly, recordRun, runMeters, runPoints, runnerCalendar, secureRandom, selectOutfit, skinFile, tradeGage, uniqueSeen, wardrobe } from './runner-wardrobe.mjs';
 import { bundledContentReleases, parseContentReleases, releasedCatalog, releaseIsActive } from './runner-content-releases.mjs';
-import { adventPhase } from './runner-advent.mjs';
+import { adventPhase, stageCalendarFields } from './runner-advent.mjs';
 import { forgetNotices, noticeSeen, notices } from './notices.mjs';
 import { packGoalsView } from './runner-pack-goals.mjs';
 import { adminRunnerCatalog, adminRunnerSkin } from './runner-admin-catalog.mjs';
@@ -72,7 +72,7 @@ export const plannedReminderMinLeadMs = 2 * 60 * 60 * 1000;
 // An optional reason when an event is called off (`event.cancel`); shown in the app and in the push.
 export const cancelReasonMaxLength = 300;
 // Additive API features this server supports; clients only offer what is listed here.
-export const apiFeatures = Object.freeze(['addressedToMe', 'absenceOutcome', 'eventDetailsV2', 'pollPush', 'pollRemind', 'pollDelete', 'pollMultiSelect', 'nudges', 'errorCodes', 'slotNotices', 'lateDeclines', 'seriesEdit', 'feedback', 'feedbackTickets', 'productionScopeEvents', 'stageRunner', 'ensembleProfiles', 'pushSettings', 'accountRole', 'calendarFeed', 'autoAccept', 'accountPermissions', 'seriesManage', 'runnerUnlocks', 'perfTelemetry', 'runnerDupes', 'runnerEnsemble', 'runnerDailyBonus', 'runnerMissions', 'runnerEventCrates', 'runnerRoleFigures', 'runnerUniqueFigures', 'runnerCratePoints', 'runnerCrateTargets', 'runnerPackGoals', 'runnerContentReleases', 'forms', 'runnerGiftFigure', 'runnerCollection', 'runnerMonthlyLeaderboard', 'runnerAdminCatalog', 'accountPasswordResetLink', 'runnerMonthlyGala', 'runnerGageCrates', 'eventCancel', 'runnerWeekly', 'runnerWeeklyRewards', 'runnerWeeklyResults', 'runnerReleaseSchedule', 'serverNotices']);
+export const apiFeatures = Object.freeze(['addressedToMe', 'absenceOutcome', 'eventDetailsV2', 'pollPush', 'pollRemind', 'pollDelete', 'pollMultiSelect', 'nudges', 'errorCodes', 'slotNotices', 'lateDeclines', 'seriesEdit', 'feedback', 'feedbackTickets', 'productionScopeEvents', 'stageRunner', 'ensembleProfiles', 'pushSettings', 'accountRole', 'calendarFeed', 'autoAccept', 'accountPermissions', 'seriesManage', 'runnerUnlocks', 'perfTelemetry', 'runnerDupes', 'runnerEnsemble', 'runnerDailyBonus', 'runnerMissions', 'runnerEventCrates', 'runnerRoleFigures', 'runnerUniqueFigures', 'runnerCratePoints', 'runnerCrateTargets', 'runnerPackGoals', 'runnerContentReleases', 'forms', 'runnerGiftFigure', 'runnerCollection', 'runnerMonthlyLeaderboard', 'runnerAdminCatalog', 'accountPasswordResetLink', 'runnerMonthlyGala', 'runnerGageCrates', 'eventCancel', 'runnerWeekly', 'runnerWeeklyRewards', 'runnerWeeklyResults', 'runnerReleaseSchedule', 'serverNotices', 'runnerCalendar']);
 // Rights an admin can give single member accounts on top of their role; admins have all of them.
 // `events` ("Termine verwalten") covers planning and running all events, series and Terminfinder.
 export const accountPermissions = Object.freeze(['events']);
@@ -196,6 +196,17 @@ export const migrateGroupsToRoles = store => {
 };
 const cancelledEvent = e => ({ id: e.id, title: e.title, startsAt: e.startsAt, endsAt: e.endsAt, place: e.place, roleIds: e.roleIds, personIds: e.personIds, productionIds: e.productionIds });
 const initials = name => name.split(/\s+/).filter(Boolean).slice(0, 2).map(n => n[0]).join('').toUpperCase();
+// Keep stored finished-round results compact: strip `stageCalendar` before saving and re-attach live on replay.
+const stripProgressCalendar = progress => {
+  if (!progress?.missions || !Object.hasOwn(progress.missions, 'stageCalendar')) return progress;
+  const { stageCalendar: _cal, ...missions } = progress.missions;
+  return { ...progress, missions };
+};
+const attachProgressCalendar = (t, personId, progress) => {
+  if (!progress?.missions || Object.hasOwn(progress.missions, 'stageCalendar')) return progress;
+  const extra = stageCalendarFields(t, personId, { owned: ownedIdsReadOnly(t, personId) });
+  return extra.stageCalendar ? { ...progress, missions: { ...progress.missions, ...extra } } : progress;
+};
 
 export class Theater {
   // The next request after a launch instant sees the new catalog, without restarting the server.
@@ -535,7 +546,7 @@ export class Theater {
       const a = this.account(uid), at = +this.clock();
       if (!Number.isInteger(b.score) || b.score < 0) fail(400, 'Ungültiger Punktestand.', 'implausible');
       const { repeat, elapsed, round } = findRound(this, a.personId, b.roundId, b, at, stageRunner);
-      if (repeat) return { score: b.score, improved: repeat.improved, leaderboard: this.runnerBoard(a), progress: repeat.progress, ...(repeat.weekly ? { weekly: weeklyAnswer(this, a.personId, repeat.weekly) } : {}) };
+      if (repeat) return { score: b.score, improved: repeat.improved, leaderboard: this.runnerBoard(a), progress: attachProgressCalendar(this, a.personId, repeat.progress), ...(repeat.weekly ? { weekly: weeklyAnswer(this, a.personId, repeat.weekly) } : {}) };
       if (b.score > runnerMaxScore(elapsed)) fail(400, 'So viele Punkte sind in dieser Zeit nicht möglich.', 'implausible');
       const weekly = round.weekly ?? null;
       if (weekly && !Number.isInteger(b.meters)) fail(400, 'Die Meter des Laufs fehlen.', 'implausible');
@@ -566,12 +577,13 @@ export class Theater {
         rounds: (old?.rounds ?? 0) + 1,
         lastPlayedAt: when,
       });
+      const storedProgress = stripProgressCalendar(progress);
       if (weekly) {
-        finishRound(this, a.personId, b.roundId, b, { improved, progress, weekly: run });
+        finishRound(this, a.personId, b.roundId, b, { improved, progress: storedProgress, weekly: run });
         return { score: b.score, improved, leaderboard: this.runnerBoard(a), progress, weekly: weeklyAnswer(this, a.personId, run) };
       }
       // Each run counts once; a repeat of this result gets this answer (see runner-rounds.mjs).
-      finishRound(this, a.personId, b.roundId, b, { improved, progress });
+      finishRound(this, a.personId, b.roundId, b, { improved, progress: storedProgress });
       return { score: b.score, improved, leaderboard: this.runnerBoard(a), progress };
     });
   }
@@ -587,6 +599,7 @@ export class Theater {
   // `roles`: the app knows role figures (`runnerRoleFigures`); older apps get role variants.
   // `unique`: the app knows unique figures (`runnerUniqueFigures`); older apps never see them.
   runnerWardrobe(uid, options = {}) { return wardrobe(this, uid, options); }
+  runnerCalendar(uid) { return runnerCalendar(this, uid); }
   runnerOpenCrate(uid, requestId, b = {}) { return openCrate(this, uid, requestId, b); }
   runnerTrade(uid, requestId, b) { return tradeGage(this, uid, requestId, b); }
   runnerBuy(uid, requestId, b) { return buyItem(this, uid, requestId, b); }

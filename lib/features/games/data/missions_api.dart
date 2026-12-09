@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import '../../../core/app_controller.dart';
 import '../../../core/models.dart';
 import '../domain/stage_runner.dart';
+import 'stage_calendar_api.dart';
 import 'wardrobe_api.dart';
 
 /// The "Tagesmissionen" (`runnerMissions`): three missions a day, measured
@@ -326,6 +327,7 @@ class DailyMissions {
     this.crateEarned = false,
     this.shinyChance = 0,
     this.dailyReward,
+    this.stageCalendar,
   });
   final String day;
   final List<DailyMission> missions;
@@ -338,6 +340,10 @@ class DailyMissions {
   /// Special server-configured completion reward when today awards a direct
   /// item instead of a crate; null on ordinary days and older servers.
   final DailyMissionReward? dailyReward;
+
+  /// Active visual daily calendar snapshot embedded by the server; null
+  /// before launch or on older servers.
+  final StageCalendar? stageCalendar;
 
   /// Missions the run of this reply completed.
   List<DailyMission> get justDone => [
@@ -363,23 +369,41 @@ class DailyMissions {
           ? (crate['shinyChance'] as num).toDouble()
           : 0,
       dailyReward: DailyMissionReward.fromJson(json['dailyReward']),
+      stageCalendar: StageCalendar.fromJson(json['stageCalendar']),
     );
   }
 }
 
-Future<DailyMissions> loadMissions(AppController controller) async =>
-    DailyMissions.fromJson(await controller.remote('/games/runner/missions'));
+Future<DailyMissions> loadMissions(AppController controller) async {
+  final missions = DailyMissions.fromJson(
+    await controller.remote('/games/runner/missions'),
+  );
+  recordStageCalendar(
+    controller,
+    missions.stageCalendar,
+    allowClear: stageCalendarAvailable(controller),
+  );
+  return missions;
+}
 
 /// Rerolls the mission of [slot]; once a day.
 Future<DailyMissions> rerollMission(
   AppController controller,
   String slot, {
   String? key,
-}) async => DailyMissions.fromJson(
-  await controller.remote(
-    '/games/runner/missions/reroll',
-    method: 'POST',
-    body: {'slot': slot},
-    idempotencyKey: key ?? crateKey(),
-  ),
-);
+}) async {
+  final missions = DailyMissions.fromJson(
+    await controller.remote(
+      '/games/runner/missions/reroll',
+      method: 'POST',
+      body: {'slot': slot},
+      idempotencyKey: key ?? crateKey(),
+    ),
+  );
+  recordStageCalendar(
+    controller,
+    missions.stageCalendar,
+    allowClear: stageCalendarAvailable(controller),
+  );
+  return missions;
+}

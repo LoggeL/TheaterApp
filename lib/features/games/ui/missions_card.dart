@@ -4,12 +4,21 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../../../app/shell/server_notices.dart' show showServerNoticeReadOnly;
 import '../../../app/theme/stage_theme.dart';
 import '../../../core/app_controller.dart';
 import '../../../shared/feedback.dart';
+import '../../../shared/navigation.dart';
 import '../data/missions_api.dart';
 import '../data/runner_menu_preferences.dart';
+import '../data/stage_calendar_api.dart';
+import '../data/wardrobe_api.dart';
+import 'figure_detail.dart';
 import 'runner_menu.dart' show berlinWallClock;
+import 'stage_calendar_entry_card.dart';
+import 'stage_calendar_screen.dart';
+import 'stage_runner_art.dart';
+import 'wardrobe_cards.dart' show WardrobeCard, legibleColor;
 
 final _number = NumberFormat.decimalPattern('de');
 
@@ -45,6 +54,298 @@ String missionProgressText(
 String missionRewardText(DailyMission m) =>
     '+${_number.format(m.reward)} ${m.rewardInPoints ? 'Punkte' : 'm'} für die Kisten';
 
+/// Opens the visual stage calendar page, kept in sync with live wardrobe and
+/// calendar updates. Shared by both the Bühnenlauf hub ([DailyMissionsCard])
+/// and the Garderobe ([WardrobeScreen]).
+Future<void> openStageCalendar(
+  BuildContext context, {
+  required AppController controller,
+  required StageCalendar initial,
+  Wardrobe? wardrobe,
+  RunnerArt? art,
+  Future<StageCalendar?> Function()? onRefresh,
+  void Function(BuildContext calendarContext)? onOpenMissions,
+  Future<void> Function(BuildContext calendarContext, StageCalendarDoor door)?
+  onOpenFigure,
+  ValueChanged<Wardrobe>? onWardrobeChanged,
+}) => openPage<void>(
+  context,
+  _StageCalendarPage(
+    controller: controller,
+    initial: initial,
+    wardrobe: wardrobe,
+    art: art,
+    onRefresh: onRefresh,
+    onOpenMissions: onOpenMissions,
+    onOpenFigure: onOpenFigure,
+    onWardrobeChanged: onWardrobeChanged,
+  ),
+);
+
+class _StageCalendarPage extends StatefulWidget {
+  const _StageCalendarPage({
+    required this.controller,
+    required this.initial,
+    this.wardrobe,
+    this.art,
+    this.onRefresh,
+    this.onOpenMissions,
+    this.onOpenFigure,
+    this.onWardrobeChanged,
+  });
+
+  final AppController controller;
+  final StageCalendar initial;
+  final Wardrobe? wardrobe;
+  final RunnerArt? art;
+  final Future<StageCalendar?> Function()? onRefresh;
+  final void Function(BuildContext calendarContext)? onOpenMissions;
+  final Future<void> Function(
+    BuildContext calendarContext,
+    StageCalendarDoor door,
+  )?
+  onOpenFigure;
+  final ValueChanged<Wardrobe>? onWardrobeChanged;
+
+  @override
+  State<_StageCalendarPage> createState() => _StageCalendarPageState();
+}
+
+class _StageCalendarPageState extends State<_StageCalendarPage> {
+  bool _wearing = false;
+  late Wardrobe? _wardrobe =
+      widget.wardrobe ?? wardrobeNotifier(widget.controller).value;
+
+  AppController get _controller => widget.controller;
+
+  @override
+  void initState() {
+    super.initState();
+    wardrobeNotifier(_controller).addListener(_onWardrobeChanged);
+    if (_wardrobe == null && wardrobeAvailable(_controller)) {
+      unawaited(_ensureWardrobe());
+    }
+  }
+
+  void _onWardrobeChanged() {
+    final next = wardrobeNotifier(_controller).value;
+    if (mounted && next != null && !identical(next, _wardrobe)) {
+      setState(() => _wardrobe = next);
+    }
+  }
+
+  @override
+  void dispose() {
+    wardrobeNotifier(_controller).removeListener(_onWardrobeChanged);
+    super.dispose();
+  }
+
+  Future<Wardrobe?> _ensureWardrobe() async {
+    final existing = _wardrobe ?? wardrobeNotifier(_controller).value;
+    if (existing != null || !wardrobeAvailable(_controller)) return existing;
+    try {
+      final loaded = await loadWardrobe(_controller);
+      if (mounted) setState(() => _wardrobe = loaded);
+      widget.onWardrobeChanged?.call(loaded);
+      return loaded;
+    } catch (_) {
+      return _wardrobe;
+    }
+  }
+
+  Future<StageCalendar?> _refresh() async {
+    if (widget.onRefresh case final custom?) {
+      return custom();
+    }
+    StageCalendar? latest;
+    if (wardrobeAvailable(_controller)) {
+      try {
+        final w = await loadWardrobe(_controller);
+        if (mounted) setState(() => _wardrobe = w);
+        widget.onWardrobeChanged?.call(w);
+        latest = w.stageCalendar;
+      } catch (_) {
+        // Fall through to the lightweight calendar endpoint when available.
+      }
+    }
+    if (latest == null && stageCalendarAvailable(_controller)) {
+      try {
+        latest = await loadStageCalendar(_controller);
+      } catch (_) {
+        // Keep current calendar state on transient offline failure.
+      }
+    }
+    return latest ?? stageCalendarNotifier(_controller).value;
+  }
+
+  Future<void> _wear(WardrobeItem item) async {
+    if (_wearing) return;
+    setState(() => _wearing = true);
+    try {
+      final w = await wearItem(_controller, item);
+      if (!mounted) return;
+      setState(() => _wardrobe = w);
+      widget.onWardrobeChanged?.call(w);
+      final label = item.kind == WardrobeKind.character && !item.unique
+          ? nameInRole(item.name, w.roleOf(item))
+          : item.name;
+      ScaffoldMessenger.maybeOf(context)
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text('Angelegt: $label'),
+            duration: const Duration(seconds: 2),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+    } catch (e) {
+      if (mounted) showProblem(context, e);
+    } finally {
+      if (mounted) setState(() => _wearing = false);
+    }
+  }
+
+  Future<void> _openFigure(StageCalendarDoor door) async {
+    if (widget.onOpenFigure case final custom?) {
+      await custom(context, door);
+      return;
+    }
+    final w = await _ensureWardrobe();
+    if (!mounted || w == null) return;
+    final item = door.resolveItem(w);
+    if (item == null) return;
+    if (item.kind == WardrobeKind.character && w.owns(item)) {
+      await openFigureDetail(
+        context,
+        wardrobe: w,
+        item: item,
+        controller: _controller,
+        art: widget.art ?? RunnerArt.loaded,
+        busy: _wearing,
+        dupes: dupesAvailable(_controller),
+        onWear: _wear,
+      );
+      return;
+    }
+    await _showFallbackItemSheet(w, item, door);
+  }
+
+  Future<void> _showFallbackItemSheet(
+    Wardrobe w,
+    WardrobeItem item,
+    StageCalendarDoor door,
+  ) {
+    final owned = w.owns(item);
+    final worn = w.worn(item.kind)?.id == item.id;
+    final rarities = w.catalog.raritiesOf(item);
+    final detail = w.lockDetail(item) ?? door.detailBody;
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    width: 96,
+                    height: 120,
+                    child: WardrobeCard(
+                      item: item,
+                      wardrobe: w,
+                      controller: _controller,
+                      art: widget.art ?? RunnerArt.loaded,
+                      worn: worn,
+                      showRole: false,
+                      small: true,
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          owned ? item.name : 'Noch nicht gefunden',
+                          style: Theme.of(sheetContext).textTheme.titleLarge,
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          [
+                            item.kind.singular,
+                            ...rarities.map((r) => r.name),
+                          ].join(' · '),
+                          style: TextStyle(
+                            color: legibleColor(
+                              rarities.first.color,
+                              Theme.of(sheetContext).colorScheme.surface,
+                              minimum: 3,
+                            ),
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        if (detail.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Text(detail),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              if (owned && !worn) ...[
+                const SizedBox(height: 20),
+                FilledButton.icon(
+                  onPressed: _wearing
+                      ? null
+                      : () {
+                          Navigator.pop(sheetContext);
+                          _wear(item);
+                        },
+                  icon: const Icon(Icons.checkroom),
+                  label: const Text('Anlegen'),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openRules() {
+    final current = stageCalendarNotifier(_controller).value ?? widget.initial;
+    final notice = current.notice;
+    if (notice != null) {
+      showServerNoticeReadOnly(context, notice);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final liveCalendar =
+        stageCalendarNotifier(_controller).value ?? widget.initial;
+    return StageCalendarScreen(
+      calendar: liveCalendar,
+      controller: _controller,
+      wardrobe: _wardrobe,
+      art: widget.art ?? RunnerArt.loaded,
+      onRefresh: _refresh,
+      onOpenMissions: widget.onOpenMissions == null
+          ? null
+          : () => widget.onOpenMissions!(context),
+      onOpenFigure: _openFigure,
+      onOpenRules: _openRules,
+    );
+  }
+}
+
 /// "Tagesmissionen": the day's three missions with progress, reward and a
 /// free reroll. Loads them itself when [missions] is not given. Open
 /// missions show in full; finished ones fold into one short line ("2
@@ -60,6 +361,7 @@ class DailyMissionsCard extends StatefulWidget {
     this.onOpenCrate,
     this.collectibleNames = const {},
     this.preferences,
+    this.showCalendarEntry = true,
   });
   final AppController controller;
 
@@ -75,26 +377,90 @@ class DailyMissionsCard extends StatefulWidget {
   final int crates;
   final VoidCallback? onOpenCrate;
 
+  /// Whether to surface the active [StageCalendarEntryCard] directly above the
+  /// missions card when the server publishes a menu-visible calendar.
+  final bool showCalendarEntry;
+
   @override
   State<DailyMissionsCard> createState() => _DailyMissionsCardState();
 }
 
 class _DailyMissionsCardState extends State<DailyMissionsCard> {
   DailyMissions? _loaded;
+  StageCalendar? _liveCalendar;
+  Wardrobe? _wardrobe;
   bool _busy = false;
   bool _loading = false;
   String? _error;
+  final _missionsCardKey = GlobalKey();
 
   DailyMissions? get _missions => widget.missions ?? _loaded;
+  StageCalendar? get _calendar => _liveCalendar ?? _missions?.stageCalendar;
 
   late final RunnerMenuPreferences _preferences =
       widget.preferences ?? RunnerMenuPreferences();
+
+  late ValueListenable<StageCalendar?> _calendarFeed;
+  late ValueListenable<Wardrobe?> _wardrobeFeed;
 
   @override
   void initState() {
     super.initState();
     _preferences.addListener(_preferencesChanged);
+    _attachCalendarFeeds();
+    if (widget.missions?.stageCalendar case final initialCal?) {
+      _liveCalendar = initialCal;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) recordStageCalendar(widget.controller, initialCal);
+      });
+    }
     if (widget.missions == null) _load();
+  }
+
+  void _attachCalendarFeeds() {
+    _calendarFeed = stageCalendarNotifier(widget.controller)
+      ..addListener(_calendarFeedChanged);
+    _wardrobeFeed = wardrobeNotifier(widget.controller)
+      ..addListener(_wardrobeFeedChanged);
+    _liveCalendar = _calendarFeed.value ?? widget.missions?.stageCalendar;
+    _wardrobe = _wardrobeFeed.value;
+  }
+
+  void _detachCalendarFeeds() {
+    _calendarFeed.removeListener(_calendarFeedChanged);
+    _wardrobeFeed.removeListener(_wardrobeFeedChanged);
+  }
+
+  void _calendarFeedChanged() {
+    if (!mounted) return;
+    final next = _calendarFeed.value;
+    if (!identical(next, _liveCalendar)) {
+      setState(() => _liveCalendar = next);
+    }
+  }
+
+  void _wardrobeFeedChanged() {
+    if (!mounted) return;
+    final next = _wardrobeFeed.value;
+    if (!identical(next, _wardrobe)) {
+      setState(() => _wardrobe = next);
+    }
+  }
+
+  @override
+  void didUpdateWidget(DailyMissionsCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      _detachCalendarFeeds();
+      _attachCalendarFeeds();
+    }
+    final nextCal = widget.missions?.stageCalendar;
+    if (nextCal != null && !identical(nextCal, oldWidget.missions?.stageCalendar)) {
+      _liveCalendar = nextCal;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) recordStageCalendar(widget.controller, nextCal);
+      });
+    }
   }
 
   void _preferencesChanged() {
@@ -103,6 +469,7 @@ class _DailyMissionsCardState extends State<DailyMissionsCard> {
 
   @override
   void dispose() {
+    _detachCalendarFeeds();
     _preferences.removeListener(_preferencesChanged);
     if (widget.preferences == null) _preferences.dispose();
     super.dispose();
@@ -167,11 +534,76 @@ class _DailyMissionsCardState extends State<DailyMissionsCard> {
         _error = null;
       });
       widget.onChanged?.call(next);
+      if (widget.onChanged == null &&
+          next.justCompletedAll &&
+          next.dailyReward?.isItem == true &&
+          wardrobeAvailable(widget.controller)) {
+        unawaited(
+          loadWardrobe(
+            widget.controller,
+          ).then<void>((_) {}, onError: (Object _) {}),
+        );
+      }
     } catch (e) {
       if (mounted) setState(() => _error = userMessage(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<StageCalendar?> _refreshFromCalendar() async {
+    StageCalendar? latest;
+    if (wardrobeAvailable(widget.controller)) {
+      try {
+        final w = await loadWardrobe(widget.controller);
+        latest = w.stageCalendar;
+      } catch (_) {}
+    }
+    if (missionsAvailable(widget.controller)) {
+      try {
+        final m = await loadMissions(widget.controller);
+        if (mounted) {
+          setState(() {
+            _loaded = m;
+            _error = null;
+          });
+          widget.onChanged?.call(m);
+        }
+        latest ??= m.stageCalendar;
+      } catch (_) {}
+    }
+    if (latest == null && stageCalendarAvailable(widget.controller)) {
+      try {
+        latest = await loadStageCalendar(widget.controller);
+      } catch (_) {}
+    }
+    return latest ?? _calendar;
+  }
+
+  void _openCalendar(BuildContext context, StageCalendar calendar) {
+    unawaited(
+      openStageCalendar(
+        context,
+        controller: widget.controller,
+        initial: calendar,
+        wardrobe: _wardrobe,
+        art: RunnerArt.loaded,
+        onRefresh: _refreshFromCalendar,
+        onOpenMissions: (calendarContext) {
+          Navigator.of(calendarContext).pop();
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            final cardCtx = _missionsCardKey.currentContext;
+            if (mounted && cardCtx != null) {
+              Scrollable.ensureVisible(
+                cardCtx,
+                duration: const Duration(milliseconds: 250),
+                alignment: 0.15,
+              );
+            }
+          });
+        },
+      ),
+    );
   }
 
   @override
@@ -181,7 +613,8 @@ class _DailyMissionsCardState extends State<DailyMissionsCard> {
     final done = m?.missions.where((x) => x.done).length ?? 0;
     final all = m != null && m.missions.isNotEmpty && done == m.missions.length;
     final open = _preferences.doneMissionsOpen;
-    return Card(
+    final calendar = _calendar;
+    final card = Card(
       key: const ValueKey('runner-missions'),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 16, 12, 16),
@@ -311,6 +744,26 @@ class _DailyMissionsCardState extends State<DailyMissionsCard> {
           ],
         ),
       ),
+    );
+    if (!widget.showCalendarEntry ||
+        calendar == null ||
+        !calendar.visibleInMenu) {
+      return card;
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        StageCalendarEntryCard(
+          key: const ValueKey('runner-calendar-entry'),
+          calendar: calendar,
+          controller: widget.controller,
+          wardrobe: _wardrobe,
+          art: RunnerArt.loaded,
+          onOpen: () => _openCalendar(context, calendar),
+        ),
+        const SizedBox(height: 16),
+        KeyedSubtree(key: _missionsCardKey, child: card),
+      ],
     );
   }
 }

@@ -13,7 +13,7 @@ import { giftOf, ownFiguresCutover, settleOwnFigures } from './runner-own-figure
 import { galaCrates, galaTrophies, galaWardrobe, markGalaCrateOpened, markGalaSeen, nextGalaCrate } from './runner-gala.mjs';
 import { markWeeklyCrateOpened, nextWeeklyCrate, weeklyCrates, weeklyWardrobe } from './runner-weekly.mjs';
 import { nextDropFields } from './runner-next-drop.mjs';
-import { adventLockInfo, parseAdventCalendar } from './runner-advent.mjs';
+import { adventLockInfo, parseAdventCalendar, stageCalendarFields, stageCalendarView } from './runner-advent.mjs';
 
 // "Garderobe" of the stage runner: every metre run counts towards costume crates; a crate holds one
 // item (a character, a backdrop, an obstacle set or an effect) that the person does not own yet.
@@ -673,6 +673,19 @@ const ownedIds = (t, p) => {
   const defaults = Object.values(c.defaults).filter(id => !gift || id !== c.defaults.character);
   return new Set([...defaults, ...list(p.owned).filter(id => c.byId.has(id)), ...ownedRewards(t, credit), ...ownedUniques(c, p), ...releasedFreeItems(t)]);
 };
+/** Read-only item ids [personId] owns without creating or mutating progress records. */
+export function ownedIdsReadOnly(t, personId) {
+  const c = catalog(t);
+  if (!c) return new Set();
+  const p = personId == null ? null : t.store.get('runnerProgress', personId);
+  const rawOwned = p ? [...list(p.owned), ...(c.roleFigures && (p.model ?? 1) < roleFiguresModel ? list(p.variants) : [])] : [];
+  return new Set([
+    ...Object.values(c.defaults),
+    ...rawOwned.filter(id => c.byId.has(id)),
+    ...(p ? ownedUniques(c, p) : []),
+    ...releasedFreeItems(t),
+  ]);
+}
 /** What [p] wears when nothing (owned) is chosen: the defaults, the gift instead of Engel Logge. */
 const fallbackOutfit = (c, p) => ({ ...c.defaults, ...(giftOf(c, p) ? { character: giftOf(c, p) } : {}) });
 /** Defaults of the catalog [p] does not own: Engel Logge for people with a gift figure. */
@@ -881,8 +894,24 @@ function view(t, p, roles = false, unique = false) {
     // Added with the drop countdown: the next content drop within a day and the server's time
     // (runner-next-drop.mjs); nothing otherwise.
     ...nextDropFields(t),
+    // Added with `runnerCalendar`: visual calendar state & server-driven copy; omitted before Day 1.
+    ...stageCalendarFields(t, p.personId, { owned }),
   };
   return roles ? plain : olderAppView(c, plain, p, owned);
+}
+
+/**
+ * GET /games/runner/calendar: lightweight spoiler-safe calendar payload (`{ calendar, now }`),
+ * with `calendar: null` before Day 1 00:00 Europe/Berlin or without a configured calendar.
+ */
+export function runnerCalendar(t, uid) {
+  return t.store.transaction(() => {
+    const a = t.account(uid), at = t.clock();
+    return {
+      calendar: stageCalendarView(t, a.personId, { owned: ownedIdsReadOnly(t, a.personId), at }),
+      now: new Date(at).toISOString(),
+    };
+  });
 }
 
 /**
@@ -939,13 +968,16 @@ export function recordRun(t, personId, meters, hitBy, at = t.clock(), run = {}) 
   };
 }
 
-/** The catalog as `view` gives it to the app asking ([roles], [unique]). */
-const catalogFor = (t, roles, unique) => a => view(t, progressOf(t, a.personId), roles, unique).catalog;
+/** The live catalog and calendar as `view` gives them to the app asking ([roles], [unique]). */
+const catalogFor = (t, roles, unique) => a => {
+  const fresh = view(t, progressOf(t, a.personId), roles, unique);
+  return { catalog: fresh.catalog, ...(fresh.stageCalendar ? { stageCalendar: fresh.stageCalendar } : {}) };
+};
 
 /**
  * Runs [fn] once per Idempotency-Key: a repeated key returns the stored result. The catalog of its
  * `wardrobe` (about 130 KB, the same for everybody) is not stored: [catalogNow] (the account) puts
- * the one of the moment back, with the drop countdown of the moment (`nextDropFields`). Results stored with theirs come back as they are.
+ * the live catalog and calendar of the moment back, with the drop countdown (`nextDropFields`). Results stored with theirs come back as they are.
  */
 function once(t, uid, prefix, requestId, action, fn, catalogNow) {
   if (typeof requestId !== 'string' || !requestId || requestId.length > 150) fail(400, 'Ein gültiger Änderungsschlüssel fehlt.');
@@ -955,11 +987,11 @@ function once(t, uid, prefix, requestId, action, fn, catalogNow) {
     const previous = t.store.db.prepare('SELECT result FROM requests WHERE uid=? AND request_id=?').get(uid, key);
     if (previous) {
       const stored = JSON.parse(previous.result);
-      return stored.wardrobe && !stored.wardrobe.catalog ? { ...stored, wardrobe: { ...stored.wardrobe, catalog: catalogNow(a), ...nextDropFields(t) } } : stored;
+      return stored.wardrobe && !stored.wardrobe.catalog ? { ...stored, wardrobe: { ...stored.wardrobe, ...catalogNow(a), ...nextDropFields(t) } } : stored;
     }
     const { result, subject } = fn(a);
-    // The drop countdown is of the moment as well: a repeat gets the one of then.
-    const { catalog: _, nextDrop: _drop, now: _now, ...wardrobe } = result.wardrobe;
+    // The drop countdown and stageCalendar are of the moment as well: a repeat gets the ones of then.
+    const { catalog: _, nextDrop: _drop, now: _now, stageCalendar: _cal, ...wardrobe } = result.wardrobe;
     t.store.db.prepare('INSERT INTO requests VALUES(?,?,?,?,?)').run(uid, key, action, JSON.stringify({ ...result, wardrobe }), t.clock().toISOString());
     t.store.audit(uid, action, subject);
     return result;

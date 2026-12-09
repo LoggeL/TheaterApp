@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Store } from '../src/store.mjs';
-import { Theater } from '../src/theater.mjs';
+import { Theater, apiFeatures } from '../src/theater.mjs';
 import { createHttpServer } from '../src/http.mjs';
 import { bundledCatalog, crateMilestone, loadCatalog } from '../src/runner-wardrobe.mjs';
 import { missionRules, missionSlots } from '../src/runner-missions.mjs';
@@ -491,4 +491,478 @@ test('Day 16 is Motte im Partyoutfit; Johanna im Strohkleid is disabled and reac
   const strawAdmin = app.runnerAdminCatalog('admin').items.find(x => x.id === 'character.elena--strohkleid');
   assert.equal(strawAdmin?.admin.disabled, true);
   assert.equal(strawAdmin.admin.release, null);
+});
+
+const clientForbiddenKey = /advent|türchen|weihnachtsedition|2\.\s*kostüm|zweites\s+kostüm|kuschel--weihnachten/i;
+
+function collectKeys(value, out = []) {
+  if (Array.isArray(value)) {
+    for (const item of value) collectKeys(item, out);
+  } else if (value && typeof value === 'object') {
+    for (const [k, v] of Object.entries(value)) {
+      out.push(k);
+      collectKeys(v, out);
+    }
+  }
+  return out;
+}
+
+const spoilerFields = ['itemId', 'itemName', 'roleLine', 'playLine', 'displayName', 'rarity', 'portrait', 'thumb'];
+
+test('stageCalendar obeys exact Europe/Berlin date boundaries and strict spoiler protection', t => {
+  const { app, clock, sam, patchProgress } = setupBundled(t, { start: '2026-11-30T22:59:59.999Z' }); // Nov 30 23:59:59.999 Berlin
+  const base = bundledCatalog();
+
+  // Feature flag announced on server and snapshot.
+  assert.ok(apiFeatures.includes('runnerCalendar'));
+  assert.ok(app.snapshot('sam').capabilities.features.includes('runnerCalendar'));
+
+  // 1. Before start (Nov 30 23:59:59.999 Berlin): omitted everywhere, zero calendar leak.
+  const preWardrobe = app.runnerWardrobe('sam', { roles: true, unique: true });
+  const preMissions = app.runnerMissions('sam');
+  const preEndpoint = app.runnerCalendar('sam');
+  assert.equal(preWardrobe.stageCalendar, undefined);
+  assert.equal(preMissions.stageCalendar, undefined);
+  assert.deepEqual(preEndpoint, { calendar: null, now: '2026-11-30T22:59:59.999Z' });
+  assert.ok(!JSON.stringify(preEndpoint).match(clientForbiddenKey));
+
+  // Even if a player record already contains a future skin id (e.g. Day 8 Louis), pre-start still reveals nothing.
+  patchProgress(sam, p => ({ owned: [...(p.owned ?? []), 'character.louis--schlafanzug'] }));
+  assert.equal(app.runnerWardrobe('sam', { roles: true, unique: true }).stageCalendar, undefined);
+
+  // 2. Exact Day 1 (Dec 1 00:00:00.000 Berlin): active, 24 doors, Day 1 earnable, Days 2..24 future_locked with ZERO spoilers.
+  clock.at = new Date('2026-11-30T23:00:00.000Z');
+  const d1 = app.runnerWardrobe('sam', { roles: true, unique: true }).stageCalendar;
+  assert.ok(d1);
+  assert.equal(d1.active, true);
+  assert.equal(d1.ended, false);
+  assert.equal(d1.visibleInMenu, true);
+  assert.equal(d1.year, 2026);
+  assert.equal(d1.month, 12);
+  assert.equal(d1.firstDate, '2026-12-01');
+  assert.equal(d1.lastDate, '2026-12-24');
+  assert.equal(d1.generalDate, '2026-12-25');
+  assert.equal(d1.todayDate, '2026-12-01');
+  assert.equal(d1.todayDay, 1);
+  assert.equal(d1.totalDays, 24);
+  assert.equal(d1.openedCount, 1);
+  assert.equal(d1.collectedCount, 0, 'future pre-owned Day 8 must not inflate collectedCount');
+  assert.equal(d1.missedCount, 0);
+  assert.equal(d1.todayStatus, 'today_earnable');
+  assert.deepEqual(d1.todayMissions, { done: 0, total: 3, allDone: false });
+  assert.equal(d1.notice?.id, base.adventCalendar.notice.id);
+  assert.equal(d1.doors.length, 24);
+
+  // Day 1 is today_earnable and spoiler-safe (no unowned skin name/id/portrait).
+  const door1 = d1.doors[0];
+  assert.equal(door1.day, 1);
+  assert.equal(door1.date, '2026-12-01');
+  assert.equal(door1.dateLabel, '1. Dezember');
+  assert.equal(door1.label, 'Türchen 1');
+  assert.equal(door1.status, 'today_earnable');
+  assert.equal(door1.isToday, true);
+  assert.equal(door1.collected, false);
+  assert.equal(door1.canOpenMissions, true);
+  assert.equal(door1.canOpenFigure, false);
+  assert.equal(door1.canOpenRules, true);
+  for (const f of spoilerFields) assert.equal(door1[f], undefined, `today_earnable must not expose ${f}`);
+
+  // Days 2..24 are future_locked: ZERO skin IDs, names, roles, calendar titles, descriptions, or asset filenames!
+  const futureDoors = d1.doors.slice(1);
+  assert.equal(futureDoors.length, 23);
+  const futureJson = JSON.stringify(futureDoors);
+  for (const door of futureDoors) {
+    assert.equal(door.status, 'future_locked');
+    assert.equal(door.isToday, false);
+    assert.equal(door.collected, false);
+    assert.equal(door.canOpenMissions, false);
+    assert.equal(door.canOpenFigure, false);
+    assert.equal(door.canOpenRules, true);
+    for (const f of spoilerFields) assert.equal(door[f], undefined, `day ${door.day} future_locked must not expose ${f}`);
+  }
+  for (const entry of base.adventCalendar.entries.slice(1)) {
+    const item = base.byId.get(entry.item);
+    for (const secret of [item.id, item.name, item.role, entry.title, item.rarityReason, fileOf(item.image), fileOf(item.portrait), fileOf(item.thumb)].filter(Boolean)) {
+      assert.ok(!futureJson.includes(secret), `future_locked doors leaked "${secret}"`);
+    }
+  }
+
+  // Every JSON key and status value stays 100% clean of client-forbidden terms.
+  for (const key of collectKeys(d1)) {
+    assert.ok(!clientForbiddenKey.test(key), `JSON key "${key}" matches client_bundle_terms_test.dart forbidden regex`);
+  }
+  for (const status of new Set(d1.doors.map(x => x.status))) {
+    assert.ok(!clientForbiddenKey.test(status), `status "${status}" matches forbidden regex`);
+  }
+
+  // 3. Midnight rollover across Dec 7 23:59:59.999 CET -> Dec 8 00:00:00.000 CET (with pre-owned Louis on Day 8!).
+  clock.at = new Date('2026-12-07T22:59:59.999Z'); // Dec 7 23:59:59.999 CET
+  const dec7 = app.runnerCalendar('sam').calendar;
+  assert.equal(dec7.todayDay, 7);
+  assert.equal(dec7.collectedCount, 0);
+  assert.equal(dec7.doors[6].status, 'today_earnable');
+  assert.equal(dec7.doors[7].status, 'future_locked');
+  assert.equal(dec7.doors[7].itemId, undefined);
+
+  clock.at = new Date('2026-12-07T23:00:00.000Z'); // Dec 8 00:00:00.000 CET
+  const dec8 = app.runnerCalendar('sam').calendar;
+  assert.equal(dec8.todayDay, 8);
+  assert.equal(dec8.doors[6].status, 'missed');
+  assert.equal(dec8.doors[7].status, 'today_collected');
+  assert.equal(dec8.doors[7].itemId, 'character.louis--schlafanzug');
+  assert.equal(dec8.doors[7].itemName, 'Louis');
+  assert.ok(dec8.doors[7].portrait?.startsWith('/games/runner/skins/'));
+  assert.ok(dec8.doors[7].thumb?.startsWith('/games/runner/skins/'));
+  assert.equal(dec8.collectedCount, 1);
+  assert.equal(dec8.todayStatus, 'today_collected');
+  assert.match(dec8.copy.todayMissionsSummary, /bereits in deiner Garderobe/);
+
+  // 4. Last day (Dec 24 23:59:59.999 CET): still active, zero future_locked doors, notice still present.
+  clock.at = new Date('2026-12-24T22:59:59.999Z');
+  const dec24 = app.runnerCalendar('sam').calendar;
+  assert.equal(dec24.active, true);
+  assert.equal(dec24.ended, false);
+  assert.equal(dec24.visibleInMenu, true);
+  assert.equal(dec24.todayDay, 24);
+  assert.equal(dec24.openedCount, 24);
+  assert.ok(dec24.doors.every(d => d.status !== 'future_locked'));
+  assert.equal(dec24.doors[23].status, 'today_earnable');
+  assert.ok(dec24.notice);
+
+  // 5. After end (Dec 25 00:00:00.000 CET): ended recap, visibleInMenu true through Dec 31, missed doors link to wardrobe.
+  clock.at = new Date('2026-12-24T23:00:00.000Z');
+  const dec25 = app.runnerCalendar('sam').calendar;
+  assert.equal(dec25.active, false);
+  assert.equal(dec25.ended, true);
+  assert.equal(dec25.visibleInMenu, true);
+  assert.equal(dec25.todayDate, '2026-12-25');
+  assert.equal(dec25.todayDay, null);
+  assert.equal(dec25.todayStatus, null);
+  assert.equal(dec25.todayMissions, null);
+  assert.equal(dec25.notice, null);
+  assert.equal(dec25.doors[0].status, 'missed');
+  assert.equal(dec25.doors[0].itemId, 'character.yunus--explosion');
+  assert.equal(dec25.doors[0].canOpenFigure, true);
+  assert.equal(dec25.doors[0].canOpenRules, false);
+  assert.match(dec25.doors[0].detailBody, /Zufallskiste oder mit Gage/);
+  // Gold missed door (Day 4 Elena Ritterin / Day 24 Kuschel) gives honest crate/trade copy, not Gage buy.
+  assert.equal(dec25.doors[3].itemId, 'character.elena--ritterin');
+  assert.match(dec25.doors[3].detailBody, /Tauschvertrag/);
+  assert.equal(dec25.doors[23].itemId, 'character.kuschel--weihnachten');
+  assert.match(dec25.doors[23].detailBody, /Tauschvertrag/);
+  assert.equal(dec25.doors[7].status, 'collected');
+
+  // 6. Jan 1 00:00:00.000 CET: visibleInMenu flips to false.
+  clock.at = new Date('2026-12-31T23:00:00.000Z');
+  const jan1 = app.runnerCalendar('sam').calendar;
+  assert.equal(jan1.active, false);
+  assert.equal(jan1.ended, true);
+  assert.equal(jan1.visibleInMenu, false);
+});
+
+test('stageCalendar reflects mixed ownership and refreshes live across mission runs, rerolls, Gage buys, and notices', t => {
+  const { app, clock, sam, giveMissions, play, patchProgress } = setupBundled(t, { start: '2026-12-12T10:00:00+01:00' });
+  const base = bundledCatalog();
+
+  // Mixed ownership on Dec 12: Days 1, 4, 7 collected; Days 2, 3, 5, 6, 8..11 missed; Day 12 today_earnable; Days 13..24 future_locked.
+  const collectedIds = [bundledOrder[0], bundledOrder[3], bundledOrder[6]];
+  patchProgress(sam, p => ({ owned: [...(p.owned ?? []), ...collectedIds], gage: 2000 }));
+
+  // Confirm startup rules notice via PUT /notices/seen -> GET /notices becomes empty,
+  // while stageCalendar.notice stays available so players can re-open rules inside the calendar!
+  assert.equal(app.notices('sam').notices.length, 1);
+  assert.deepEqual(app.noticeSeen('sam', { id: base.adventCalendar.notice.id }), { notices: [] });
+  assert.deepEqual(app.notices('sam'), { notices: [] });
+
+  giveMissions(sam, [
+    { type: 'distance', target: 50, done: true, progress: 50 },
+    { type: 'points', target: 50, done: false, progress: 0 },
+    { type: 'dailyDistance', target: 50, done: false, progress: 0 },
+  ]);
+
+  const beforeWardrobe = app.runnerWardrobe('sam', { roles: true, unique: true }).stageCalendar;
+  const beforeMissions = app.runnerMissions('sam').stageCalendar;
+  const beforeEndpoint = app.runnerCalendar('sam').calendar;
+  assert.deepEqual(beforeMissions, beforeWardrobe);
+  assert.deepEqual(beforeEndpoint, beforeWardrobe);
+
+  assert.equal(beforeWardrobe.todayDay, 12);
+  assert.equal(beforeWardrobe.openedCount, 12);
+  assert.equal(beforeWardrobe.collectedCount, 3);
+  assert.equal(beforeWardrobe.missedCount, 8);
+  assert.deepEqual(beforeWardrobe.todayMissions, { done: 1, total: 3, allDone: false });
+  assert.match(beforeWardrobe.copy.entrySubtitle, /1 von 3 Tagesmissionen/);
+  assert.equal(beforeWardrobe.notice?.id, base.adventCalendar.notice.id);
+  assert.deepEqual(beforeWardrobe.notice?.points, [...base.adventCalendar.notice.points]);
+
+  // Verify each of the 4 states before completing Day 12:
+  // Past collected (Day 4: Elena als Johanna als Ritterin, Gold)
+  const day4 = beforeWardrobe.doors[3];
+  assert.equal(day4.status, 'collected');
+  assert.equal(day4.collected, true);
+  assert.equal(day4.canOpenFigure, true);
+  assert.equal(day4.canOpenMissions, false);
+  assert.equal(day4.itemId, 'character.elena--ritterin');
+  assert.equal(day4.itemName, 'Elena');
+  assert.equal(day4.roleLine, 'Johanna als Ritterin');
+  assert.equal(day4.playLine, 'Anno 1146 · 2025');
+  assert.equal(day4.displayName, 'Elena als Johanna als Ritterin');
+  assert.equal(day4.rarity, 'gold');
+  assert.ok(day4.portrait?.startsWith('/games/runner/skins/'));
+  assert.ok(day4.thumb?.startsWith('/games/runner/skins/'));
+
+  // Past missed during active calendar (Day 2): zero unowned item leak, canOpenRules true, canOpenFigure false.
+  const day2 = beforeWardrobe.doors[1];
+  assert.equal(day2.status, 'missed');
+  assert.equal(day2.collected, false);
+  assert.equal(day2.canOpenRules, true);
+  assert.equal(day2.canOpenFigure, false);
+  assert.equal(day2.canOpenMissions, false);
+  for (const f of spoilerFields) assert.equal(day2[f], undefined, `active missed door must not expose ${f}`);
+
+  // Today earnable (Day 12): canOpenMissions true, zero item leak.
+  assert.equal(beforeWardrobe.doors[11].status, 'today_earnable');
+  assert.equal(beforeWardrobe.doors[11].canOpenMissions, true);
+  for (const f of spoilerFields) assert.equal(beforeWardrobe.doors[11][f], undefined);
+
+  // Complete remaining daily missions via run -> progress.missions.stageCalendar updates immediately!
+  const runProgress = play(100);
+  const afterRun = runProgress.missions.stageCalendar;
+  assert.equal(afterRun.collectedCount, 4);
+  assert.equal(afterRun.todayStatus, 'today_collected');
+  assert.deepEqual(afterRun.todayMissions, { done: 3, total: 3, allDone: true });
+  assert.equal(afterRun.doors[11].status, 'today_collected');
+  assert.equal(afterRun.doors[11].collected, true);
+  assert.equal(afterRun.doors[11].canOpenMissions, false);
+  assert.equal(afterRun.doors[11].canOpenFigure, true);
+  assert.equal(afterRun.doors[11].itemId, bundledOrder[11]);
+  assert.equal(afterRun.doors[11].itemName, 'Lina R.');
+  assert.ok(afterRun.doors[11].portrait?.startsWith('/games/runner/skins/'));
+  assert.equal(app.runnerWardrobe('sam', { roles: true, unique: true }).stageCalendar.doors[11].status, 'today_collected');
+  assert.equal(app.runnerCalendar('sam').calendar.doors[11].status, 'today_collected');
+
+  // Next day (Dec 13): completing via reroll also updates reroll.stageCalendar immediately!
+  clock.at = new Date('2026-12-13T10:00:00+01:00');
+  play(400);
+  giveMissions(sam, [
+    { type: 'distance', target: 5000, done: false, progress: 0 },
+    { type: 'runs', target: 2, min: 60, done: true, progress: 2 },
+    { type: 'points', target: 100, done: true, progress: 100 },
+  ], { stats: false, todayMeters: 400 });
+  const rerolled = app.runnerMissionReroll('sam', 'cal-reroll-dec13', { slot: 'easy' });
+  assert.equal(rerolled.stageCalendar.doors[12].status, 'today_collected');
+  assert.equal(rerolled.stageCalendar.doors[12].itemId, bundledOrder[12]);
+  assert.equal(rerolled.stageCalendar.collectedCount, 5);
+
+  // On Dec 25: buying a missed skin (Day 2 Nele Mumie) with Gage updates buy.wardrobe.stageCalendar immediately,
+  // and idempotent replay returns live stageCalendar without storing stale calendar blobs.
+  clock.at = new Date('2026-12-25T10:00:00+01:00');
+  const bought = app.runnerBuy('sam', 'cal-buy-day2', { itemId: bundledOrder[1], roles: true, unique: true });
+  assert.equal(bought.wardrobe.stageCalendar.ended, true);
+  assert.equal(bought.wardrobe.stageCalendar.doors[1].status, 'collected');
+  assert.equal(bought.wardrobe.stageCalendar.doors[1].itemId, bundledOrder[1]);
+  assert.equal(bought.wardrobe.stageCalendar.collectedCount, 6);
+  const replayed = app.runnerBuy('sam', 'cal-buy-day2', { itemId: bundledOrder[1], roles: true, unique: true });
+  assert.equal(replayed.wardrobe.stageCalendar.doors[1].status, 'collected');
+  assert.equal(replayed.wardrobe.stageCalendar.collectedCount, 6);
+});
+
+test('over HTTP: GET /games/runner/calendar enforces auth, stays null before Day 1, and rolls over at Berlin midnight', async t => {
+  const { app, clock } = setupBundled(t, { start: '2026-11-30T22:59:59.000Z' });
+  app.session({ uid: 'pending-user', name: 'Pending', email: 'pending@example.invalid', email_verified: true });
+  const server = createHttpServer({ theater: app, verifyToken: async token => ({ uid: token }) });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const baseUrl = `http://127.0.0.1:${server.address().port}/api/mobile/v1`;
+  const get = (path, token = 'sam') => fetch(`${baseUrl}${path}`, token ? { headers: { Authorization: `Bearer ${token}` } } : {});
+
+  assert.equal((await get('/games/runner/calendar', null)).status, 401);
+  assert.equal((await get('/games/runner/calendar', 'pending-user')).status, 403);
+
+  const preRes = await get('/games/runner/calendar');
+  assert.equal(preRes.status, 200);
+  const preBody = await preRes.json();
+  assert.equal(preBody.calendar, null);
+  assert.equal(preBody.now, '2026-11-30T22:59:59.000Z');
+  assert.equal((await (await get('/games/runner/wardrobe?roles=1&unique=1')).json()).stageCalendar, undefined);
+
+  clock.at = new Date('2026-11-30T23:00:00.000Z'); // Dec 1 00:00 Berlin
+  const day1Body = await (await get('/games/runner/calendar')).json();
+  assert.equal(day1Body.calendar.todayDay, 1);
+  assert.equal(day1Body.calendar.doors.length, 24);
+  assert.equal(day1Body.calendar.doors[0].status, 'today_earnable');
+  assert.equal(day1Body.calendar.doors[1].status, 'future_locked');
+  assert.equal(day1Body.calendar.doors[1].itemId, undefined);
+  assert.equal((await (await get('/games/runner/wardrobe?roles=1&unique=1')).json()).stageCalendar.todayDay, 1);
+  assert.equal((await (await get('/games/runner/missions')).json()).stageCalendar.todayDay, 1);
+});
+
+test('synthetic catalogs without adventSchedule omit stageCalendar and custom-length calendars without notice work dynamically', t => {
+  const plainCatalog = loadCatalog({
+    roleFigures: true,
+    rarities: [{ id: 'hellblau', name: 'Hellblau', color: '#5E98D9', weight: 100, gage: 10 }],
+    items: [
+      { id: 'c0', kind: 'character', name: 'Engel', rarity: 'hellblau', default: true },
+      { id: 'b0', kind: 'backdrop', name: 'Wand', rarity: 'hellblau', default: true },
+      { id: 'o0', kind: 'obstacles', name: 'Lager', rarity: 'hellblau', default: true },
+      { id: 'f0', kind: 'fx', name: 'Ohne', rarity: 'hellblau', default: true },
+    ],
+  }, fixtures);
+  const store1 = new Store(); t.after(() => store1.close());
+  const app1 = new Theater(store1, { bootstrapEmail: 'admin@example.invalid', clock: () => new Date('2026-12-12T10:00:00+01:00'), runnerCatalog: plainCatalog });
+  app1.session({ uid: 'admin', name: 'Admin', email: 'admin@example.invalid', email_verified: true });
+  assert.equal(app1.runnerWardrobe('admin', { roles: true }).stageCalendar, undefined);
+  assert.equal(app1.runnerMissions('admin').stageCalendar, undefined);
+  assert.equal(app1.runnerCalendar('admin').calendar, null);
+
+  // Custom 3-day calendar without adventNotice.
+  const shortCatalog = loadCatalog({
+    roleFigures: true,
+    rarities: [{ id: 'hellblau', name: 'Hellblau', color: '#5E98D9', weight: 100, gage: 10 }],
+    adventSchedule: { year: 2026, month: 12 },
+    adventCalendar: [{ item: 'character.d1' }, { item: 'character.d2' }, { item: 'character.d3' }],
+    items: [
+      { id: 'c0', kind: 'character', name: 'Engel', rarity: 'hellblau', default: true },
+      { id: 'b0', kind: 'backdrop', name: 'Wand', rarity: 'hellblau', default: true },
+      { id: 'o0', kind: 'obstacles', name: 'Lager', rarity: 'hellblau', default: true },
+      { id: 'f0', kind: 'fx', name: 'Ohne', rarity: 'hellblau', default: true },
+      { id: 'character.d1', kind: 'character', name: 'D1', role: 'R1', play: 'P', year: 2026, rarity: 'hellblau', image: 'figure.webp' },
+      { id: 'character.d2', kind: 'character', name: 'D2', role: 'R2', play: 'P', year: 2026, rarity: 'hellblau', image: 'figure.webp' },
+      { id: 'character.d3', kind: 'character', name: 'D3', role: 'R3', play: 'P', year: 2026, rarity: 'hellblau', image: 'figure.webp' },
+    ],
+  }, fixtures);
+  const store2 = new Store(); t.after(() => store2.close());
+  const app2 = new Theater(store2, { bootstrapEmail: 'admin@example.invalid', clock: () => new Date('2026-12-02T10:00:00+01:00'), runnerCatalog: shortCatalog });
+  app2.session({ uid: 'admin', name: 'Admin', email: 'admin@example.invalid', email_verified: true });
+  const cal = app2.runnerCalendar('admin').calendar;
+  assert.equal(cal.totalDays, 3);
+  assert.equal(cal.generalDate, '2026-12-04');
+  assert.equal(cal.notice, null);
+  assert.deepEqual(cal.doors.map(d => d.status), ['missed', 'today_earnable', 'future_locked']);
+  assert.ok(cal.doors.every(d => d.canOpenRules === false));
+});
+
+test('stageCalendar copy stays honest for pre-owned Day 8, regular 3/3 mission completion, and post-calendar Gage purchases', t => {
+  const { app, clock, sam, giveMissions, play, patchProgress } = setupBundled(t, { start: '2026-12-07T23:59:00+01:00' });
+  const day8Id = 'character.louis--schlafanzug';
+  patchProgress(sam, p => ({ owned: [...(p.owned ?? []), day8Id], gage: 2000 }));
+
+  // 1. Pre-owned Day 8 directly at Europe/Berlin midnight with 0/3 missions done.
+  clock.at = new Date('2026-12-08T00:00:00+01:00');
+  const dec8Cal = app.runnerCalendar('sam').calendar;
+  const dec8Wardrobe = app.runnerWardrobe('sam', { roles: true, unique: true }).stageCalendar;
+  const dec8Missions = app.runnerMissions('sam').stageCalendar;
+  assert.deepEqual(dec8Wardrobe, dec8Cal);
+  assert.deepEqual(dec8Missions, dec8Cal);
+
+  assert.equal(dec8Cal.todayDay, 8);
+  assert.equal(dec8Cal.todayStatus, 'today_collected');
+  assert.deepEqual(dec8Cal.todayMissions, { done: 0, total: 3, allDone: false });
+  assert.equal(dec8Cal.doors[7].status, 'today_collected');
+  assert.equal(dec8Cal.doors[7].collected, true);
+  assert.equal(dec8Cal.doors[7].statusLabel, 'Bereits im Besitz');
+  assert.equal(dec8Cal.doors[7].hint, 'Bereits in deiner Garderobe');
+  assert.equal(dec8Cal.doors[7].detailTitle, 'Türchen 8 · Bereits im Besitz');
+  assert.equal(dec8Cal.doors[7].detailBody, 'Du hast den Skin des heutigen Türchens bereits in deiner Garderobe.');
+  assert.equal(dec8Cal.copy.statusTodayCollected, 'Bereits im Besitz');
+  assert.equal(dec8Cal.copy.todayCollectedHint, 'Du hast den heutigen Skin bereits in deiner Garderobe.');
+  assert.equal(dec8Cal.copy.entrySubtitle, 'Türchen 8 bereits im Besitz · 1 von 24 gesammelt');
+  assert.equal(dec8Cal.copy.todayMissionsSummary, 'Heutiger Skin bereits in deiner Garderobe · 0 von 3 Tagesmissionen');
+  assert.doesNotMatch(dec8Cal.copy.todayCollectedHint, /Tagesmissionen geschafft|geschafft/i);
+  assert.doesNotMatch(dec8Cal.copy.entrySubtitle, /heute geschafft/i);
+  assert.doesNotMatch(dec8Cal.doors[7].detailBody, /Tagesmissionen geschafft/i);
+
+  // 2. Pre-owned Day 8 with partial mission progress (1/3 done): still Vorbesitz copy with exact mission count.
+  giveMissions(sam, [
+    { type: 'distance', target: 50, done: true, progress: 50 },
+    { type: 'points', target: 500, done: false, progress: 0 },
+    { type: 'dailyDistance', target: 500, done: false, progress: 0 },
+  ]);
+  const dec8Partial = app.runnerCalendar('sam').calendar;
+  assert.equal(dec8Partial.todayStatus, 'today_collected');
+  assert.deepEqual(dec8Partial.todayMissions, { done: 1, total: 3, allDone: false });
+  assert.equal(dec8Partial.doors[7].statusLabel, 'Bereits im Besitz');
+  assert.equal(dec8Partial.copy.statusTodayCollected, 'Bereits im Besitz');
+  assert.equal(dec8Partial.copy.todayCollectedHint, 'Du hast den heutigen Skin bereits in deiner Garderobe.');
+  assert.equal(dec8Partial.copy.entrySubtitle, 'Türchen 8 bereits im Besitz · 1 von 24 gesammelt');
+  assert.equal(dec8Partial.copy.todayMissionsSummary, 'Heutiger Skin bereits in deiner Garderobe · 1 von 3 Tagesmissionen');
+
+  // 3. Next day (Dec 9): yesterday's pre-owned Day 8 door does not claim calendar unlock;
+  //    completing 3/3 missions on Day 9 gives full mission-success copy.
+  clock.at = new Date('2026-12-09T10:00:00+01:00');
+  const dec9Before = app.runnerCalendar('sam').calendar;
+  assert.equal(dec9Before.doors[7].status, 'collected');
+  assert.equal(dec9Before.doors[7].statusLabel, 'Gesammelt');
+  assert.equal(dec9Before.doors[7].hint, 'In deiner Garderobe');
+  assert.equal(dec9Before.doors[7].detailTitle, 'Türchen 8 · 8. Dezember');
+  assert.equal(dec9Before.doors[7].detailBody, 'Dieser Skin ist in deiner Garderobe und wartet auf seinen Auftritt.');
+  assert.doesNotMatch(dec9Before.doors[7].detailBody, /im Adventskalender freigeschaltet|Tagesmissionen/i);
+  // Active missed door (incl. Gold Day 4) gives spoiler-free crate/trade/Gage copy without promising direct Gage buy alone.
+  assert.match(dec9Before.doors[3].detailBody, /Zufallskiste, Tauschverträge oder mit Gage/);
+  assert.match(dec9Before.copy.missedDetail, /Zufallskiste, Tauschverträge oder mit Gage/);
+
+  giveMissions(sam, [
+    { type: 'distance', target: 50 },
+    { type: 'points', target: 50 },
+    { type: 'dailyDistance', target: 50 },
+  ]);
+  const dec9Earned = play(100).missions.stageCalendar;
+  assert.equal(dec9Earned.todayDay, 9);
+  assert.equal(dec9Earned.todayStatus, 'today_collected');
+  assert.deepEqual(dec9Earned.todayMissions, { done: 3, total: 3, allDone: true });
+  assert.equal(dec9Earned.doors[8].status, 'today_collected');
+  assert.equal(dec9Earned.doors[8].statusLabel, 'Heute geschafft');
+  assert.equal(dec9Earned.doors[8].hint, 'Heute freigeschaltet');
+  assert.equal(dec9Earned.doors[8].detailTitle, 'Türchen 9 · Heute geschafft');
+  assert.equal(dec9Earned.doors[8].detailBody, 'Stark! Du hast heute alle drei Tagesmissionen geschafft – der Skin ist in deiner Garderobe.');
+  assert.equal(dec9Earned.copy.statusTodayCollected, 'Heute geschafft');
+  assert.equal(dec9Earned.copy.todayCollectedHint, 'Alle drei Tagesmissionen geschafft – das heutige Türchen gehört dir!');
+  assert.equal(dec9Earned.copy.entrySubtitle, 'Türchen 9 heute geschafft · 2 von 24 gesammelt');
+  assert.equal(dec9Earned.copy.todayMissionsSummary, 'Alle 3 Tagesmissionen geschafft');
+
+  // 4. Later ownership (Dec 25): buying missed Day 1 with Gage marks it collected without claiming calendar/mission unlock.
+  clock.at = new Date('2026-12-25T10:00:00+01:00');
+  const bought = app.runnerBuy('sam', 'honest-copy-buy-day1', { itemId: bundledOrder[0], roles: true, unique: true });
+  const dec25 = bought.wardrobe.stageCalendar;
+  assert.equal(dec25.ended, true);
+  assert.equal(dec25.collectedCount, 3);
+  assert.equal(dec25.doors[0].status, 'collected');
+  assert.equal(dec25.doors[0].collected, true);
+  assert.equal(dec25.doors[0].statusLabel, 'Gesammelt');
+  assert.equal(dec25.doors[0].hint, 'In deiner Garderobe');
+  assert.equal(dec25.doors[0].detailTitle, 'Türchen 1 · 1. Dezember');
+  assert.equal(dec25.doors[0].detailBody, 'Dieser Skin ist in deiner Garderobe und wartet auf seinen Auftritt.');
+  assert.doesNotMatch(dec25.doors[0].detailBody, /Adventskalender freigeschaltet|Tagesmissionen/i);
+  assert.equal(dec25.copy.entrySubtitle, 'Beendet · 3 von 24 Türchen gesammelt');
+  assert.equal(dec25.copy.progressSummary, '3 von 24 Türchen gesammelt');
+  assert.match(dec25.copy.endedBanner, /Fehlende Skins/);
+
+  // 5. Complete collection after calendar end (24/24 owned): ended banner/subtitle do not talk about missing skins.
+  patchProgress(sam, p => ({ owned: [...new Set([...(p.owned ?? []), ...bundledOrder])] }));
+  const dec25Complete = app.runnerCalendar('sam').calendar;
+  assert.equal(dec25Complete.collectedCount, 24);
+  assert.equal(dec25Complete.missedCount, 0);
+  assert.equal(dec25Complete.subtitle, 'Der Adventskalender 2026 ist beendet – alle 24 Skins sind in deiner Garderobe.');
+  assert.equal(dec25Complete.copy.endedBanner, 'Der Adventskalender 2026 ist beendet – alle 24 Skins sind in deiner Garderobe.');
+  assert.doesNotMatch(dec25Complete.copy.endedBanner, /Fehlende Skins/i);
+
+  // 6. Pre-owned today door with missions disabled (`missionRules: null`) also avoids mission-completion claims.
+  const noMissionsStore = new Store(); t.after(() => noMissionsStore.close());
+  const noMissionsApp = new Theater(noMissionsStore, {
+    bootstrapEmail: 'admin@example.invalid',
+    clock: () => new Date('2026-12-08T00:00:00+01:00'),
+    missionRules: null,
+  });
+  noMissionsApp.session({ uid: 'admin', name: 'Admin', email: 'admin@example.invalid', email_verified: true });
+  noMissionsApp.runnerWardrobe('admin', { roles: true });
+  const adminPerson = noMissionsApp.account('admin').personId;
+  const adminProg = noMissionsStore.get('runnerProgress', adminPerson);
+  noMissionsStore.put('runnerProgress', adminPerson, { ...adminProg, owned: [...(adminProg.owned ?? []), day8Id] });
+  const noMissionsCal = noMissionsApp.runnerCalendar('admin').calendar;
+  assert.equal(noMissionsCal.todayStatus, 'today_collected');
+  assert.equal(noMissionsCal.todayMissions, null);
+  assert.equal(noMissionsCal.doors[7].statusLabel, 'Bereits im Besitz');
+  assert.equal(noMissionsCal.copy.statusTodayCollected, 'Bereits im Besitz');
+  assert.equal(noMissionsCal.copy.todayCollectedHint, 'Du hast den heutigen Skin bereits in deiner Garderobe.');
+  assert.equal(noMissionsCal.copy.todayMissionsSummary, '');
 });

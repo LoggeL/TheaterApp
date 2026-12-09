@@ -11,6 +11,7 @@ import '../../../shared/feedback.dart';
 import '../../../shared/layout/content_width.dart';
 import '../../../shared/navigation.dart';
 import '../data/missions_api.dart';
+import '../data/stage_calendar_api.dart';
 import '../data/wardrobe_api.dart';
 import '../domain/stage_runner.dart';
 import 'crate_choice.dart';
@@ -23,6 +24,7 @@ import 'gala.dart';
 import 'missions_card.dart';
 import 'next_drop.dart';
 import 'pack_goals_card.dart';
+import 'stage_calendar_entry_card.dart';
 import 'stage_runner_art.dart';
 import 'stage_runner_fx.dart' show obstacleName;
 import 'stage_runner_look.dart';
@@ -262,6 +264,8 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
   /// Items newly obtained (or upgraded to shine) during this wardrobe session.
   final Set<String> _newIds = <String>{};
   final TextEditingController _search = TextEditingController();
+  final ExpansibleController _missionsController = ExpansibleController();
+  final GlobalKey _missionsSectionKey = GlobalKey();
   String _query = '';
   String? _rarityFilter;
   _OwnershipFilter _ownership = _OwnershipFilter.all;
@@ -388,6 +392,7 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
   @override
   void dispose() {
     _search.dispose();
+    _missionsController.dispose();
     super.dispose();
   }
 
@@ -704,6 +709,69 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
       }
     }
     return sources;
+  }
+
+  Future<void> _openCalendar() async {
+    final w = _wardrobe;
+    final cal = w?.stageCalendar ?? stageCalendarNotifier(controller).value;
+    if (cal == null) return;
+    await openStageCalendar(
+      context,
+      controller: controller,
+      initial: cal,
+      wardrobe: w,
+      art: _base,
+      onRefresh: () async {
+        await _load();
+        return _wardrobe?.stageCalendar ??
+            (stageCalendarAvailable(controller)
+                ? await loadStageCalendar(controller)
+                : null);
+      },
+      onOpenMissions: (calendarContext) {
+        Navigator.of(calendarContext).pop();
+        _missionsController.expand();
+        _tabs?.animateTo(1);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          final sectionCtx = _missionsSectionKey.currentContext;
+          if (mounted && sectionCtx != null) {
+            Scrollable.ensureVisible(
+              sectionCtx,
+              duration: const Duration(milliseconds: 250),
+              alignment: 0.1,
+            );
+          }
+        });
+      },
+      onOpenFigure: (calendarContext, door) async {
+        final current = _wardrobe ?? wardrobeNotifier(controller).value;
+        final item = door.resolveItem(current);
+        if (current == null || item == null) return;
+        if (item.kind == WardrobeKind.character && current.owns(item)) {
+          await openFigureDetail(
+            calendarContext,
+            wardrobe: current,
+            item: item,
+            controller: controller,
+            art: _base,
+            busy: _busy,
+            dupes: _dupes,
+            onWear: _wear,
+            onMissingTap: (missing) {
+              Navigator.pop(calendarContext);
+              Navigator.pop(calendarContext);
+              _details(missing);
+            },
+          );
+          return;
+        }
+        Navigator.of(calendarContext).pop();
+        if (mounted) _details(item);
+      },
+      onWardrobeChanged: (next) {
+        if (mounted) _update(next);
+      },
+    );
   }
 
   /// An owned figure gets a page of its own; everything else (and what is
@@ -1059,6 +1127,21 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
                     ),
                   ),
                 ),
+              if (!owned &&
+                  item.lockHint != null &&
+                  w.stageCalendar != null &&
+                  w.stageCalendar!.active) ...[
+                const SizedBox(height: 16),
+                OutlinedButton.icon(
+                  key: const ValueKey('wardrobe-open-calendar'),
+                  onPressed: () {
+                    Navigator.pop(sheetContext);
+                    _openCalendar();
+                  },
+                  icon: const Icon(Icons.calendar_month_outlined),
+                  label: Text(w.stageCalendar!.copy.entryCta),
+                ),
+              ],
             ],
           ),
         ),
@@ -1207,6 +1290,15 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
           return Scaffold(
             appBar: AppBar(
               title: _title(),
+              actions: [
+                if (_wardrobe?.stageCalendar case final cal?)
+                  IconButton(
+                    key: const ValueKey('wardrobe-calendar-action'),
+                    tooltip: cal.title,
+                    icon: const Icon(Icons.calendar_month_outlined),
+                    onPressed: _openCalendar,
+                  ),
+              ],
               // Room for the countdown line under the title in large text.
               toolbarHeight: _wardrobe?.nextDrop == null
                   ? null
@@ -1347,6 +1439,20 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
             ),
           ),
         ),
+        if (w.stageCalendar case final cal? when cal.visibleInMenu)
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(padding.left, 0, padding.right, 8),
+            sliver: SliverToBoxAdapter(
+              child: StageCalendarEntryCard(
+                key: const ValueKey('wardrobe-calendar-entry'),
+                calendar: cal,
+                controller: controller,
+                wardrobe: w,
+                art: _base,
+                onOpen: _openCalendar,
+              ),
+            ),
+          ),
         if (outfitBar != null)
           SliverPadding(
             padding: EdgeInsets.fromLTRB(padding.left, 0, padding.right, 8),
@@ -1531,11 +1637,14 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
                     ? '1 Missionskiste bereit'
                     : '${w.progress.missionCrates} Missionskisten bereit'
               : 'Deine Aufgaben für heute',
+          controller: _missionsController,
+          sectionKey: _missionsSectionKey,
           child: DailyMissionsCard(
             controller: controller,
             crates: w.progress.missionCrates,
             collectibleNames:
                 w.worn(WardrobeKind.backdrop)?.collectibleNames ?? const {},
+            showCalendarEntry: false,
             onOpenCrate: _busy ? null : () => _open(mission: true),
             onChanged: (m) {
               if (m.justCompletedAll &&
@@ -1879,10 +1988,14 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
     required String title,
     required String summary,
     required Widget child,
+    ExpansibleController? controller,
+    Key? sectionKey,
   }) => Card(
+    key: sectionKey,
     clipBehavior: Clip.antiAlias,
     child: ExpansionTile(
       key: PageStorageKey('wardrobe-$id-section'),
+      controller: controller,
       leading: Icon(icon),
       title: Text(title),
       subtitle: Text(summary),

@@ -4,6 +4,7 @@ import '../../../core/app_controller.dart';
 import '../../../core/models.dart';
 import '../../../data/api_client.dart' show ApiException;
 import '../domain/stage_runner.dart';
+import 'stage_calendar_api.dart';
 import 'wardrobe_api.dart';
 import 'weekly_api.dart' show WeeklyRunResult;
 
@@ -279,12 +280,16 @@ Future<RoundResult> submitRound(
       'character': ?character,
     },
   );
+  final progress = data['progress'] is Map
+      ? RunnerProgress.fromJson(jsonMap(data['progress']))
+      : null;
+  if (progress?.missions?.stageCalendar case final calendar?) {
+    recordStageCalendar(controller, calendar);
+  }
   return RoundResult(
     improved: data['improved'] == true,
     leaderboard: Leaderboard.fromJson(jsonMap(data['leaderboard'])),
-    progress: data['progress'] is Map
-        ? RunnerProgress.fromJson(jsonMap(data['progress']))
-        : null,
+    progress: progress,
     weekly: data['weekly'] is Map
         ? WeeklyRunResult.fromJson(jsonMap(data['weekly']))
         : null,

@@ -1,10 +1,13 @@
 import 'dart:math';
 import 'dart:ui' show Color, Rect;
 
+import 'package:flutter/foundation.dart' show ValueNotifier, VoidCallback;
+
 import '../../../core/app_controller.dart';
 import '../../../core/models.dart';
 import '../domain/stage_runner.dart';
 import 'missions_api.dart';
+import 'stage_calendar_api.dart';
 import 'weekly_api.dart' show WeeklyTrophies, weeklyAvailable;
 
 /// Whether the "Garderobe" (costume crates for the metres run) is offered:
@@ -1848,12 +1851,17 @@ class Wardrobe {
     this.dupeCounts = const {},
     this.collection,
     this.nextDrop,
+    this.stageCalendar,
   });
   final WardrobeCatalog catalog;
 
   /// The next content drop less than a day away, for its countdown; null
   /// otherwise and for older servers.
   final NextDrop? nextDrop;
+
+  /// Active visual daily calendar snapshot, if sent by the server; null
+  /// before launch or on older servers.
+  final StageCalendar? stageCalendar;
 
   /// The numbers of the Sammel-Rangliste; null for older servers, which
   /// leave [collected] and [collectible] to the app's own count.
@@ -2069,6 +2077,7 @@ class Wardrobe {
     );
     return Wardrobe(
       nextDrop: NextDrop.fromJson(json['nextDrop'], now: json['now']),
+      stageCalendar: StageCalendar.fromJson(json['stageCalendar']),
       collection: WardrobeCollection.fromJson(json['collection']),
       gift: _giftOf(json, catalog),
       hiddenDefaults: {
@@ -2302,16 +2311,216 @@ class GageDeal {
   );
 }
 
-Future<Wardrobe> loadWardrobe(AppController controller) async =>
-    Wardrobe.fromJson(
-      await controller.remote(
-        uniqueFiguresAvailable(controller)
-            ? '/games/runner/wardrobe?roles=1&unique=1'
-            : roleFiguresAvailable(controller)
-            ? '/games/runner/wardrobe?roles=1'
-            : '/games/runner/wardrobe',
-      ),
+class _WardrobeSnapshotNotifier extends ValueNotifier<Wardrobe?> {
+  _WardrobeSnapshotNotifier() : super(null);
+
+  Wardrobe? _current;
+  bool _retired = false;
+  bool _disposed = false;
+  int _notifying = 0;
+
+  @override
+  Wardrobe? get value => _current;
+
+  @override
+  set value(Wardrobe? newValue) {
+    if (_retired || _current == newValue) return;
+    _current = newValue;
+    _notifying++;
+    try {
+      notifyListeners();
+    } finally {
+      _notifying--;
+      if (_retired && !_disposed && _notifying == 0) {
+        _disposed = true;
+        super.dispose();
+      }
+    }
+  }
+
+  void retire() {
+    if (_retired) return;
+    _retired = true;
+    _current = null;
+    if (_notifying == 0 && !_disposed) {
+      _disposed = true;
+      super.dispose();
+    }
+  }
+}
+
+class _WardrobeSessionCache {
+  _WardrobeSessionCache(AppController controller)
+    : epoch = controller.sessionEpoch,
+      notifier = _WardrobeSnapshotNotifier() {
+    final controllerRef = WeakReference(controller);
+    late final VoidCallback listener;
+    listener = () {
+      final current = controllerRef.target;
+      if (current == null || current.sessionEpoch != epoch) {
+        dispose(current);
+      }
+    };
+    _controllerListener = listener;
+    controller.addListener(listener);
+  }
+
+  final int epoch;
+  final _WardrobeSnapshotNotifier notifier;
+  late final VoidCallback _controllerListener;
+  DateTime? latestServerNow;
+  bool _disposed = false;
+
+  void dispose(AppController? controller) {
+    if (_disposed) return;
+    _disposed = true;
+    if (controller != null) {
+      if (identical(_wardrobeCaches[controller], this)) {
+        _wardrobeCaches[controller] = null;
+      }
+      controller.removeListener(_controllerListener);
+    }
+    notifier.retire();
+  }
+}
+
+final _wardrobeCaches = Expando<_WardrobeSessionCache>('wardrobeSnapshot');
+
+DateTime? _parseWardrobeServerNow(Object? raw) {
+  if (raw is! String) return null;
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty) return null;
+  return DateTime.tryParse(trimmed)?.toUtc();
+}
+
+DateTime? _wardrobeServerNow(Wardrobe wardrobe) =>
+    (wardrobe.stageCalendar?.serverNow ?? wardrobe.nextDrop?.serverNow)
+        ?.toUtc();
+
+DateTime? _wardrobeResponseServerNow(Wardrobe wardrobe, JsonMap data) =>
+    wardrobe.stageCalendar?.serverNow?.toUtc() ??
+    _parseWardrobeServerNow(data['serverNow']) ??
+    _parseWardrobeServerNow(data['now']);
+
+DateTime? _effectiveWardrobeServerNow(DateTime? tracked, DateTime? current) {
+  if (tracked == null) return current;
+  if (current == null) return tracked;
+  return current.isAfter(tracked) ? current : tracked;
+}
+
+void _evictStaleWardrobeCache(AppController controller) {
+  final existing = _wardrobeCaches[controller];
+  if (existing != null && existing.epoch != controller.sessionEpoch) {
+    existing.dispose(controller);
+  }
+}
+
+_WardrobeSessionCache _wardrobeCache(AppController controller) {
+  _evictStaleWardrobeCache(controller);
+  return _wardrobeCaches[controller] ??= _WardrobeSessionCache(controller);
+}
+
+/// Shared live wardrobe snapshot for [controller], scoped to
+/// [AppController.sessionEpoch] and updated whenever wardrobe requests or
+/// mutations complete so screens opened from outside [WardrobeScreen] stay in
+/// sync.
+ValueNotifier<Wardrobe?> wardrobeNotifier(AppController controller) =>
+    _wardrobeCache(controller).notifier;
+
+Wardrobe _recordWardrobeSnapshot(
+  AppController controller,
+  Wardrobe wardrobe, {
+  required DateTime? serverNow,
+}) {
+  final cache = _wardrobeCache(controller);
+  final epoch = cache.epoch;
+  final latest = _effectiveWardrobeServerNow(
+    cache.latestServerNow,
+    cache.notifier.value?.stageCalendar?.serverNow?.toUtc(),
+  );
+  if (serverNow != null && latest != null && serverNow.isBefore(latest)) {
+    return cache.notifier.value ?? wardrobe;
+  }
+  if (serverNow != null) {
+    cache.latestServerNow = serverNow;
+  }
+  cache.notifier.value = wardrobe;
+  if (controller.sessionEpoch != epoch) return wardrobe;
+  final calendar = wardrobe.stageCalendar;
+  final allowClear = stageCalendarAvailable(controller);
+  final staleCalendarClear =
+      calendar == null &&
+      allowClear &&
+      serverNow != null &&
+      switch (stageCalendarNotifier(controller).value?.serverNow?.toUtc()) {
+        final current? => serverNow.isBefore(current),
+        null => false,
+      };
+  if (!staleCalendarClear) {
+    recordStageCalendar(controller, calendar, allowClear: allowClear);
+  }
+  return cache.notifier.value ?? wardrobe;
+}
+
+/// Records [wardrobe] as the latest known state for [controller] and forwards
+/// its embedded [StageCalendar] snapshot (if any) to [stageCalendarNotifier].
+/// Snapshots whose server timestamp is strictly older than the latest snapshot
+/// in the current session epoch are ignored.
+Wardrobe recordWardrobeSnapshot(AppController controller, Wardrobe wardrobe) =>
+    _recordWardrobeSnapshot(
+      controller,
+      wardrobe,
+      serverNow: _wardrobeServerNow(wardrobe),
     );
+
+Future<Wardrobe> _fetchWardrobe(
+  AppController controller,
+  String path, {
+  String method = 'GET',
+  JsonMap? body,
+}) async {
+  final epoch = controller.sessionEpoch;
+  final data = await controller.remote(path, method: method, body: body);
+  final wardrobe = Wardrobe.fromJson(data);
+  if (controller.sessionEpoch != epoch) {
+    _evictStaleWardrobeCache(controller);
+    return wardrobe;
+  }
+  return _recordWardrobeSnapshot(
+    controller,
+    wardrobe,
+    serverNow: _wardrobeResponseServerNow(wardrobe, data),
+  );
+}
+
+void _recordWardrobeEnvelope(
+  AppController controller,
+  Wardrobe wardrobe,
+  JsonMap envelope,
+  int epoch,
+) {
+  if (controller.sessionEpoch != epoch) {
+    _evictStaleWardrobeCache(controller);
+    return;
+  }
+  _recordWardrobeSnapshot(
+    controller,
+    wardrobe,
+    serverNow:
+        _wardrobeResponseServerNow(wardrobe, jsonMap(envelope['wardrobe'])) ??
+        _parseWardrobeServerNow(envelope['serverNow']) ??
+        _parseWardrobeServerNow(envelope['now']),
+  );
+}
+
+Future<Wardrobe> loadWardrobe(AppController controller) => _fetchWardrobe(
+  controller,
+  uniqueFiguresAvailable(controller)
+      ? '/games/runner/wardrobe?roles=1&unique=1'
+      : roleFiguresAvailable(controller)
+      ? '/games/runner/wardrobe?roles=1'
+      : '/games/runner/wardrobe',
+);
 
 /// A fresh key per opening: a repeated request (after a lost reply) returns
 /// the same crate instead of opening another one.
@@ -2344,8 +2553,9 @@ Future<CrateOpening> openCrate(
   String? eventId,
   String? target,
   String? packId,
-}) async => CrateOpening.fromJson(
-  await controller.remote(
+}) async {
+  final epoch = controller.sessionEpoch;
+  final data = await controller.remote(
     '/games/runner/crates',
     method: 'POST',
     body: {
@@ -2370,8 +2580,11 @@ Future<CrateOpening> openCrate(
       ..._wardrobeFlags(controller),
     },
     idempotencyKey: key ?? crateKey(),
-  ),
-);
+  );
+  final opening = CrateOpening.fromJson(data);
+  _recordWardrobeEnvelope(controller, opening.wardrobe, data, epoch);
+  return opening;
+}
 
 /// Wears [item]; [variant] picks one of its roles, [plainLook] goes back to
 /// its own look. Without either the worn role stays.
@@ -2380,20 +2593,19 @@ Future<Wardrobe> wearItem(
   WardrobeItem item, {
   WardrobeVariant? variant,
   bool plainLook = false,
-}) async => Wardrobe.fromJson(
-  await controller.remote(
-    '/games/runner/outfit',
-    method: 'PUT',
-    body: {
-      'kind': item.kind.name,
-      'itemId': item.id,
-      ..._wardrobeFlags(controller),
-      if (variant != null)
-        'variant': variant.id
-      else if (plainLook)
-        'variant': null,
-    },
-  ),
+}) => _fetchWardrobe(
+  controller,
+  '/games/runner/outfit',
+  method: 'PUT',
+  body: {
+    'kind': item.kind.name,
+    'itemId': item.id,
+    ..._wardrobeFlags(controller),
+    if (variant != null)
+      'variant': variant.id
+    else if (plainLook)
+      'variant': null,
+  },
 );
 
 /// A Tauschvertrag from the rarity [from].
@@ -2401,37 +2613,44 @@ Future<GageDeal> tradeGage(
   AppController controller,
   String from, {
   String? key,
-}) async => GageDeal.fromJson(
-  await controller.remote(
+}) async {
+  final epoch = controller.sessionEpoch;
+  final data = await controller.remote(
     '/games/runner/trade',
     method: 'POST',
     body: {'rarity': from, ..._wardrobeFlags(controller)},
     idempotencyKey: key ?? crateKey(),
-  ),
-);
+  );
+  final deal = GageDeal.fromJson(data);
+  _recordWardrobeEnvelope(controller, deal.wardrobe, data, epoch);
+  return deal;
+}
 
 /// Buys one chosen missing [item] for gage.
 Future<GageDeal> buyItem(
   AppController controller,
   WardrobeItem item, {
   String? key,
-}) async => GageDeal.fromJson(
-  await controller.remote(
+}) async {
+  final epoch = controller.sessionEpoch;
+  final data = await controller.remote(
     '/games/runner/buy',
     method: 'POST',
     body: {'itemId': item.id, ..._wardrobeFlags(controller)},
     idempotencyKey: key ?? crateKey(),
-  ),
-);
+  );
+  final deal = GageDeal.fromJson(data);
+  _recordWardrobeEnvelope(controller, deal.wardrobe, data, epoch);
+  return deal;
+}
 
 /// The celebration of the milestones up to [km] was shown.
-Future<Wardrobe> markEnsembleSeen(AppController controller, num km) async =>
-    Wardrobe.fromJson(
-      await controller.remote(
-        '/games/runner/ensemble/seen',
-        method: 'PUT',
-        body: {'km': km, ..._wardrobeFlags(controller)},
-      ),
+Future<Wardrobe> markEnsembleSeen(AppController controller, num km) =>
+    _fetchWardrobe(
+      controller,
+      '/games/runner/ensemble/seen',
+      method: 'PUT',
+      body: {'km': km, ..._wardrobeFlags(controller)},
     );
 
 /// The latest Monatsgala; null before the first one.
@@ -2443,23 +2662,21 @@ Future<MonthlyGala?> loadGala(AppController controller) async {
 }
 
 /// The celebration of the Monatsgala [month] was shown.
-Future<Wardrobe> markGalaSeen(AppController controller, String month) async =>
-    Wardrobe.fromJson(
-      await controller.remote(
-        '/games/runner/gala/seen',
-        method: 'PUT',
-        body: {'month': month, ..._wardrobeFlags(controller)},
-      ),
+Future<Wardrobe> markGalaSeen(AppController controller, String month) =>
+    _fetchWardrobe(
+      controller,
+      '/games/runner/gala/seen',
+      method: 'PUT',
+      body: {'month': month, ..._wardrobeFlags(controller)},
     );
 
 /// The celebration of the unique figures [itemIds] was shown.
 Future<Wardrobe> markUniqueSeen(
   AppController controller,
   List<String> itemIds,
-) async => Wardrobe.fromJson(
-  await controller.remote(
-    '/games/runner/unique/seen',
-    method: 'PUT',
-    body: {'itemIds': itemIds, ..._wardrobeFlags(controller)},
-  ),
+) => _fetchWardrobe(
+  controller,
+  '/games/runner/unique/seen',
+  method: 'PUT',
+  body: {'itemIds': itemIds, ..._wardrobeFlags(controller)},
 );

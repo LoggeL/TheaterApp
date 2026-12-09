@@ -252,3 +252,43 @@ class _ServerNoticeDialogState extends State<ServerNoticeDialog> {
     );
   }
 }
+
+/// Shows a server-driven [notice] in read-only info mode (for re-reading
+/// already-confirmed rules from within a feature, without re-sending
+/// `PUT /notices/seen`).
+Future<void> showServerNoticeReadOnly(
+  BuildContext context,
+  ServerNotice notice,
+) => showDialog<void>(
+  context: context,
+  builder: (dialogContext) {
+    final theme = Theme.of(dialogContext);
+    return AlertDialog(
+      key: const ValueKey('server-notice-readonly'),
+      scrollable: true,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      title: Semantics(header: true, child: Text(notice.title)),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final (i, point) in notice.points.indexed)
+              Padding(
+                padding: EdgeInsets.only(top: i == 0 ? 0 : 10),
+                child: Text(point, style: theme.textTheme.bodyMedium),
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        FilledButton(
+          key: const ValueKey('server-notice-readonly-close'),
+          onPressed: () => Navigator.of(dialogContext).pop(),
+          child: Text(notice.button ?? 'Verstanden'),
+        ),
+      ],
+    );
+  },
+);

@@ -152,7 +152,7 @@ export function adventLockInfo(calendar, itemId, at) {
   const generalMonth = monthNames[Number(calendar.generalDate.slice(5, 7))] ?? 'Dezember';
   return {
     hint: `Ab ${generalDay}.${two(Number(calendar.generalDate.slice(5, 7)))}. in der Zufallskiste`,
-    detail: `Diesen Skin gab es an seinem Tag über die Tagesmissionen. Ab dem ${generalDay}. ${generalMonth} ist er über die Zufallskiste oder mit Gage erhältlich.`,
+    detail: `Diesen Skin gab es an seinem Tag über die Tagesmissionen. Ab dem ${generalDay}. ${generalMonth} ist er über die Zufallskiste, Tauschverträge oder mit Gage erhältlich.`,
   };
 }
 
@@ -192,4 +192,265 @@ export function adventAdminRelease(calendar, itemId, isLive) {
     ready: true,
     part: 'calendar',
   };
+}
+
+const dateParts = isoDate => {
+  const month = Number(isoDate.slice(5, 7));
+  const day = Number(isoDate.slice(8, 10));
+  return {
+    day,
+    month,
+    label: `${day}. ${monthNames[month] ?? ''}`.trim(),
+    short: `${day}.${two(month)}.`,
+  };
+};
+
+/**
+ * Spoiler-safe, server-driven visual calendar payload for [personId] at instant [at]
+ * (Europe/Berlin). Returns null before Day 1 00:00 Berlin or when the catalog declares no
+ * `adventSchedule`, so pre-launch clients never see calendar copy, doors, or notices.
+ *
+ * All ownership checks derive strictly from [owned] (the player's real wardrobe ownership)
+ * and the released catalog (`t.runnerCatalog`). Future locked doors never expose item IDs,
+ * names, roles, descriptions, rarities, or asset links.
+ */
+export function stageCalendarView(t, personId, { owned = new Set(), at = t.clock(), missionsRec = null } = {}) {
+  const c = t?.runnerCatalog, calendar = c?.adventCalendar;
+  if (!calendar) return null;
+  const nowDate = new Date(at);
+  const today = berlinDay(nowDate.toISOString());
+  if (today < calendar.firstDate) return null;
+
+  const ended = today >= calendar.generalDate;
+  const active = !ended;
+  const visibleInMenu = active || today.slice(0, 7) === `${calendar.year}-${two(calendar.month)}`;
+  const rawNotice = adventNotice(calendar, nowDate);
+  const notice = rawNotice ? {
+    id: rawNotice.id,
+    title: rawNotice.title,
+    points: [...rawNotice.points],
+    ...(rawNotice.button !== undefined ? { button: rawNotice.button } : {}),
+  } : null;
+  const general = dateParts(calendar.generalDate);
+  const missionsEnabled = t.missionRules !== null;
+
+  let todayMissions = null;
+  if (active && missionsEnabled) {
+    const rec = missionsRec ?? (personId != null ? t.store?.get('runnerMissions', personId) : null);
+    if (rec?.day === today && Array.isArray(rec.missions) && rec.missions.length) {
+      const done = rec.missions.filter(m => m.done).length, total = rec.missions.length;
+      todayMissions = { done, total, allDone: done >= total };
+    } else {
+      todayMissions = { done: 0, total: 3, allDone: false };
+    }
+  }
+
+  const todayEarnedViaMissions = Boolean(todayMissions?.allDone);
+  let openedCount = 0, collectedCount = 0, missedCount = 0;
+  let todayDay = null, todayStatus = null;
+
+  const doors = calendar.entries.map(entry => {
+    const dp = dateParts(entry.date);
+    const label = `Türchen ${entry.day}`;
+    const base = {
+      day: entry.day,
+      date: entry.date,
+      dateLabel: dp.label,
+      opensAt: entry.startsAt,
+      label,
+    };
+
+    if (today < entry.date) {
+      return {
+        ...base,
+        status: 'future_locked',
+        isToday: false,
+        collected: false,
+        statusLabel: 'Noch zu',
+        hint: `Öffnet am ${dp.short}`,
+        detailTitle: `${label} · ${dp.label}`,
+        detailBody: `Dieses Türchen öffnet sich am ${dp.label} um 00:00 Uhr (Berliner Zeit). Bis dahin bleibt der Skin ein Geheimnis.`,
+        canOpenMissions: false,
+        canOpenFigure: false,
+        canOpenRules: notice !== null,
+      };
+    }
+
+    openedCount++;
+    const isToday = entry.date === today;
+    if (isToday) todayDay = entry.day;
+    const item = c.byId.get(entry.item) ?? null;
+    const isOwned = Boolean(item && owned?.has(entry.item));
+
+    if (isOwned) {
+      collectedCount++;
+      const status = isToday ? 'today_collected' : 'collected';
+      if (isToday) todayStatus = status;
+      const playLine = [item.play, item.year].filter(v => v !== undefined && v !== null && v !== '').join(' · ');
+      return {
+        ...base,
+        status,
+        isToday,
+        collected: true,
+        statusLabel: isToday ? (todayEarnedViaMissions ? 'Heute geschafft' : 'Bereits im Besitz') : 'Gesammelt',
+        hint: isToday ? (todayEarnedViaMissions ? 'Heute freigeschaltet' : 'Bereits in deiner Garderobe') : 'In deiner Garderobe',
+        detailTitle: isToday ? `${label} · ${todayEarnedViaMissions ? 'Heute geschafft' : 'Bereits im Besitz'}` : `${label} · ${dp.label}`,
+        detailBody: isToday
+          ? (todayEarnedViaMissions
+            ? 'Stark! Du hast heute alle drei Tagesmissionen geschafft – der Skin ist in deiner Garderobe.'
+            : 'Du hast den Skin des heutigen Türchens bereits in deiner Garderobe.')
+          : 'Dieser Skin ist in deiner Garderobe und wartet auf seinen Auftritt.',
+        canOpenMissions: false,
+        canOpenFigure: true,
+        canOpenRules: false,
+        itemId: item.id,
+        itemName: item.name,
+        ...(item.role ? { roleLine: item.role } : {}),
+        ...(playLine ? { playLine } : {}),
+        displayName: adventRewardDisplayName(item),
+        rarity: item.rarity,
+        ...(item.portrait ? { portrait: item.portrait } : {}),
+        ...(item.thumb ? { thumb: item.thumb } : {}),
+      };
+    }
+
+    if (isToday) {
+      todayStatus = 'today_earnable';
+      return {
+        ...base,
+        status: 'today_earnable',
+        isToday: true,
+        collected: false,
+        statusLabel: 'Heute erspielbar',
+        hint: 'Heute über Tagesmissionen',
+        detailTitle: `${label} · Heute`,
+        detailBody: 'Schaff heute alle drei Tagesmissionen, um diesen Skin freizuschalten – statt der Missionskiste. Nicht in Kisten, Tauschverträgen oder für Gage.',
+        canOpenMissions: missionsEnabled,
+        canOpenFigure: false,
+        canOpenRules: notice !== null,
+      };
+    }
+
+    missedCount++;
+    if (!ended) {
+      return {
+        ...base,
+        status: 'missed',
+        isToday: false,
+        collected: false,
+        statusLabel: 'Verpasst',
+        hint: `Ab ${general.short} in der Zufallskiste`,
+        detailTitle: `${label} · ${dp.label}`,
+        detailBody: `Diesen Skin gab es am ${dp.label} über die Tagesmissionen. Ab dem ${general.label} ist er über die Zufallskiste, Tauschverträge oder mit Gage erhältlich.`,
+        canOpenMissions: false,
+        canOpenFigure: false,
+        canOpenRules: notice !== null,
+      };
+    }
+
+    const rarity = item ? c.rarity.get(item.rarity) : null;
+    const buyable = rarity ? (rarity.buyable !== false && (rarity.gage ?? 0) > 0) : true;
+    return {
+      ...base,
+      status: 'missed',
+      isToday: false,
+      collected: false,
+      statusLabel: 'Verpasst',
+      hint: buyable ? 'Jetzt in Kiste oder mit Gage' : 'Jetzt in Kiste oder Tausch',
+      detailTitle: `${label} · ${dp.label}`,
+      detailBody: buyable
+        ? `Diesen Skin gab es am ${dp.label} über die Tagesmissionen. Jetzt ist er über die Zufallskiste oder mit Gage erhältlich.`
+        : `Diesen Skin gab es am ${dp.label} über die Tagesmissionen. Jetzt ist er über die Zufallskiste oder über einen Tauschvertrag erhältlich.`,
+      canOpenMissions: false,
+      canOpenFigure: Boolean(item),
+      canOpenRules: false,
+      ...(item ? { itemId: item.id } : {}),
+    };
+  });
+
+  const totalDays = calendar.entries.length;
+  const todayPreOwned = todayStatus === 'today_collected' && !todayEarnedViaMissions;
+  const entrySubtitle = active
+    ? (todayStatus === 'today_collected'
+      ? (todayEarnedViaMissions
+        ? `Türchen ${todayDay} heute geschafft · ${collectedCount} von ${totalDays} gesammelt`
+        : `Türchen ${todayDay} bereits im Besitz · ${collectedCount} von ${totalDays} gesammelt`)
+      : todayMissions && todayMissions.done > 0
+        ? `Türchen ${todayDay} · ${todayMissions.done} von ${todayMissions.total} Tagesmissionen geschafft`
+        : `Türchen ${todayDay} heute über die Tagesmissionen erspielbar`)
+    : `Beendet · ${collectedCount} von ${totalDays} Türchen gesammelt`;
+
+  const todayMissionsSummary = active && todayMissions
+    ? (todayEarnedViaMissions
+      ? `Alle ${todayMissions.total} Tagesmissionen geschafft`
+      : todayStatus === 'today_collected'
+        ? `Heutiger Skin bereits in deiner Garderobe · ${todayMissions.done} von ${todayMissions.total} Tagesmissionen`
+        : `${todayMissions.done} von ${todayMissions.total} Tagesmissionen heute geschafft`)
+    : '';
+
+  return {
+    year: calendar.year,
+    month: calendar.month,
+    title: 'Adventskalender',
+    eyebrow: `Bühnenlauf · ${calendar.heading}`,
+    subtitle: active
+      ? 'Jeden Tag ein neues Türchen über alle drei Tagesmissionen.'
+      : (missedCount === 0
+        ? `Der Adventskalender ${calendar.year} ist beendet – alle ${totalDays} Skins sind in deiner Garderobe.`
+        : `Der Adventskalender ${calendar.year} ist beendet – fehlende Skins gibt es jetzt im Fundus.`),
+    heading: calendar.heading,
+    firstDate: calendar.firstDate,
+    lastDate: calendar.lastDate,
+    generalDate: calendar.generalDate,
+    todayDate: today,
+    todayDay,
+    serverNow: nowDate.toISOString(),
+    active,
+    ended,
+    visibleInMenu,
+    totalDays,
+    openedCount,
+    collectedCount,
+    missedCount,
+    todayStatus,
+    todayMissions,
+    notice,
+    copy: {
+      doorPrefix: 'Türchen',
+      progressSummary: `${collectedCount} von ${totalDays} Türchen gesammelt`,
+      progressShort: `${collectedCount} / ${totalDays}`,
+      todayBadge: 'HEUTE',
+      statusCollected: 'Gesammelt',
+      statusTodayCollected: todayPreOwned ? 'Bereits im Besitz' : 'Heute geschafft',
+      statusTodayEarnable: 'Heute erspielbar',
+      statusMissed: 'Verpasst',
+      statusFutureLocked: 'Noch zu',
+      entryTitle: 'Adventskalender',
+      entrySubtitle,
+      entryCta: 'Kalender öffnen',
+      missionsCta: 'Zu den Tagesmissionen',
+      figureDetailCta: 'Figur ansehen',
+      rulesCta: 'Regeln ansehen',
+      todayHint: 'Schaff heute alle drei Tagesmissionen, um das heutige Türchen freizuschalten.',
+      todayCollectedHint: todayPreOwned
+        ? 'Du hast den heutigen Skin bereits in deiner Garderobe.'
+        : 'Alle drei Tagesmissionen geschafft – das heutige Türchen gehört dir!',
+      todayMissionsSummary,
+      missedDetail: active
+        ? `Diesen Skin gab es an seinem Tag über die Tagesmissionen. Ab dem ${general.label} ist er über die Zufallskiste, Tauschverträge oder mit Gage erhältlich.`
+        : 'Diesen Skin gab es an seinem Tag über die Tagesmissionen. Jetzt ist er über die Zufallskiste, Tauschverträge oder mit Gage erhältlich.',
+      futureLockedTitle: 'Noch verschlossen',
+      futureLockedDetail: 'Dieses Türchen öffnet sich erst an seinem Tag um 00:00 Uhr (Berliner Zeit). Bis dahin bleibt der Skin geheim.',
+      endedBanner: missedCount === 0
+        ? `Der Adventskalender ${calendar.year} ist beendet – alle ${totalDays} Skins sind in deiner Garderobe.`
+        : `Der Adventskalender ${calendar.year} ist beendet. Fehlende Skins sind jetzt über die Zufallskiste, Tauschverträge oder mit Gage erhältlich.`,
+    },
+    doors,
+  };
+}
+
+/** Optional `stageCalendar` field for wardrobe and missions payloads; empty before Day 1. */
+export function stageCalendarFields(t, personId, options = {}) {
+  const stageCalendar = stageCalendarView(t, personId, options);
+  return stageCalendar ? { stageCalendar } : {};
 }
