@@ -563,9 +563,11 @@ export function missionsView(t, rec, completed = []) {
     return {
       kind: 'item',
       earned: rewardEarned,
-      itemId: daily.item.id,
-      rarity: daily.item.rarity,
-      ...(daily.item.thumb || daily.item.portrait ? { portrait: daily.item.thumb ?? daily.item.portrait } : {}),
+      ...(!daily.item.unique || rewardEarned ? {
+        itemId: daily.item.id,
+        rarity: daily.item.rarity,
+        ...(daily.item.thumb || daily.item.portrait ? { portrait: daily.item.thumb ?? daily.item.portrait } : {}),
+      } : {}),
       summary: 'Alle drei an einem Tag: heute schaltest du das Tageskostüm statt einer Missionskiste frei.',
       ...(rewardEarned ? {
         name: daily.item.name,

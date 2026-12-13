@@ -860,6 +860,7 @@ String nameInRole(String name, WardrobeRole? role) => switch (role) {
 class DupeRules {
   const DupeRules({
     this.shinyChances = const {'costume': .03, 'ensemble': .03},
+    this.shinyPerRun = 0,
     this.tradeDupes = 5,
     this.buyDupes = 10,
     this.crateGage,
@@ -867,6 +868,7 @@ class DupeRules {
 
   /// The chance of a shine per crate kind (`costume`, `ensemble`, …).
   final Map<String, double> shinyChances;
+  final double shinyPerRun;
   final int tradeDupes, buyDupes;
 
   /// The price of a crate bought with gage; null from older servers.
@@ -882,6 +884,7 @@ class DupeRules {
 
   factory DupeRules.fromJson(JsonMap json) => DupeRules(
     shinyChances: _shinyChances(json['shinyChance']),
+    shinyPerRun: _double(json['shinyPerRun'], 0).clamp(0.0, 1.0).toDouble(),
     tradeDupes: json['tradeDupes'] is num ? intValue(json['tradeDupes']) : 5,
     buyDupes: json['buyDupes'] is num ? intValue(json['buyDupes']) : 10,
     crateGage: json['crateGage'] is num && intValue(json['crateGage']) > 0
@@ -1849,6 +1852,7 @@ class Wardrobe {
     this.gift,
     this.hiddenDefaults = const {},
     this.dupeCounts = const {},
+    this.skinRuns = const {},
     this.collection,
     this.nextDrop,
     this.stageCalendar,
@@ -1883,6 +1887,18 @@ class Wardrobe {
   /// Duplicates won per item, if the server sends them (`dupeCounts`, item
   /// id to count); empty otherwise.
   final Map<String, int> dupeCounts;
+
+  /// Completed runs wearing this exact item, regardless of its rarity.
+  final Map<String, int> skinRuns;
+
+  /// Conditional on drawing this item. Never changes the rarity or item draw.
+  double shineChanceFor(WardrobeItem item, {String crate = 'costume'}) {
+    final rules = catalog.dupes;
+    final runs = skinRuns[item.id] ?? 0;
+    return (rules.shinyChanceOf(crate) + runs * rules.shinyPerRun)
+        .clamp(0.0, 1.0)
+        .toDouble();
+  }
 
   /// Whether [item] is the person's present ([gift]).
   bool isGift(WardrobeItem item) => gift != null && gift == item.id;
@@ -2089,6 +2105,10 @@ class Wardrobe {
           json['dupeCounts'],
         ).entries)
           if (value is num && value > 0) key: value.round(),
+      },
+      skinRuns: {
+        for (final MapEntry(:key, :value) in jsonMap(json['skinRuns']).entries)
+          if (value is int && value > 0) key: value,
       },
       shiny: {for (final id in jsonList(json['shiny'])) '$id'},
       variants: {for (final id in jsonList(json['variants'])) '$id'},

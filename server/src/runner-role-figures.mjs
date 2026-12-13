@@ -9,8 +9,6 @@ import { AppError } from './theater.mjs';
 // - Migration (once per record, on its first use, `model: 2`): owned variants become owned figures
 //   (the variant id is the figure's id), plainly as variants never shone; the worn variant becomes
 //   the worn figure; owned items, shine, gage, crates, statistics and the ensemble stay as they are.
-//   If Legacy was open under the old rule (all light blue characters of 0.11.2 owned, or a Legacy
-//   item won), it stays open (`unlockedRarities`). Nothing is taken away: the old fields stay too.
 //   (The own figures count as owned here as they did then; since `runnerGiftFigure` the next move,
 //   runner-own-figures.mjs, keeps them in `owned`.)
 // - Older apps (no `roles`): a figure with `variantOf` is shown as a role variant of the person's
@@ -23,8 +21,6 @@ const list = value => Array.isArray(value) ? value : [];
 
 /** The progress model with role figures. */
 export const roleFiguresModel = 2;
-// The light blue characters of the catalog of 0.11.2: Legacy opened once all of them were owned.
-export const legacyOpenedBy = Object.freeze(['character.linak', 'character.max', 'character.maximilian', 'character.marcella', 'character.jakob', 'character.lena', 'character.hendrik', 'character.maren']);
 
 const roleOf = x => Object.fromEntries(['role', 'play', 'year'].filter(k => x[k] !== undefined).map(k => [k, x[k]]));
 /** "Rolle (Stück, Jahr)": a variant's `name`, as apps before the structured fields show it. */
@@ -44,11 +40,8 @@ export function migrateToRoleFigures(c, p, at) {
   const selected = { ...p.selected };
   const worn = p.selectedVariant?.[selected.character];
   if (typeof worn === 'string' && variants.includes(worn)) selected.character = worn;
-  const had = new Set([...owned, ...c.items.filter(x => x.personId === p.personId).map(x => x.id)]);
-  const legacy = c.rarity.has('legacy') && (legacyOpenedBy.every(id => had.has(id)) || owned.some(id => c.byId.get(id)?.rarities.includes('legacy')));
   return {
     ...p, owned, selected, model: roleFiguresModel, roleFiguresAt: at.toISOString(),
-    ...(legacy ? { unlockedRarities: [...new Set([...list(p.unlockedRarities), 'legacy'])] } : {}),
   };
 }
 

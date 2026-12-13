@@ -353,6 +353,7 @@ test('the bundled catalog: play-specific uniques and Kolping for the complete te
   // Every active unique figure has its picture, portrait and wire points.
   for (const u of c.uniques) assert.ok(u.image && u.portrait && u.harness, u.id);
   assert.deepEqual(c.uniques.map(x => [x.id, JSON.stringify(x.unlock)]), [
+    ['character.kuschel--weihnachten', JSON.stringify({ allAdventCalendar: true, items: c.source.data.adventCalendar.slice(0, 23).map(x => x.item) })],
     ['character.unique-beatrice', '{"play":"Creepshow"}'],
     ['character.unique-ki-nexus', '{"play":"Nexus"}'],
     ['character.unique-captain-kuschel', '{"plays":["Creepshow","Nexus"]}'],
@@ -360,11 +361,11 @@ test('the bundled catalog: play-specific uniques and Kolping for the complete te
     ['character.unique-ritterpuppe', '{"play":"Anno 1146"}'],
     ['character.unique-willi', '{"play":"Eine höllische Herausforderung"}'],
   ]);
-  assert.deepEqual([...c.uniqueFiles.keys()].sort(), ['character-unique-adolph-kolping-portrait.webp', 'character-unique-adolph-kolping-thumb.webp', 'character-unique-adolph-kolping.webp', 'character-unique-beatrice-portrait.webp', 'character-unique-beatrice-thumb.webp', 'character-unique-beatrice.webp', 'character-unique-captain-kuschel-portrait.webp', 'character-unique-captain-kuschel-thumb.webp', 'character-unique-captain-kuschel.webp', 'character-unique-ki-nexus-portrait.webp', 'character-unique-ki-nexus-thumb.webp', 'character-unique-ki-nexus.webp', 'character-unique-ritterpuppe-portrait.webp', 'character-unique-ritterpuppe-thumb.webp', 'character-unique-ritterpuppe.webp', 'character-unique-willi-portrait.webp', 'character-unique-willi-thumb.webp', 'character-unique-willi.webp']);
+  assert.deepEqual([...c.uniqueFiles.keys()].sort(), ['character-advent-24-portrait.webp', 'character-advent-24-thumb.webp', 'character-advent-24.webp', 'character-unique-adolph-kolping-portrait.webp', 'character-unique-adolph-kolping-thumb.webp', 'character-unique-adolph-kolping.webp', 'character-unique-beatrice-portrait.webp', 'character-unique-beatrice-thumb.webp', 'character-unique-beatrice.webp', 'character-unique-captain-kuschel-portrait.webp', 'character-unique-captain-kuschel-thumb.webp', 'character-unique-captain-kuschel.webp', 'character-unique-ki-nexus-portrait.webp', 'character-unique-ki-nexus-thumb.webp', 'character-unique-ki-nexus.webp', 'character-unique-ritterpuppe-portrait.webp', 'character-unique-ritterpuppe-thumb.webp', 'character-unique-ritterpuppe.webp', 'character-unique-willi-portrait.webp', 'character-unique-willi-thumb.webp', 'character-unique-willi.webp']);
   const raw = JSON.parse(readFileSync(new URL('../src/wardrobe/catalog.json', import.meta.url), 'utf8')).items;
   const beatrice = c.byId.get('character.unique-beatrice');
   assert.deepEqual([beatrice.name, beatrice.play, beatrice.year, beatrice.unlock], ['Beatrice', 'Creepshow', 2026, { play: 'Creepshow' }]);
-  // The remaining disabled uniques wait for pictures; Day 24 Kuschel is a Gold Advent collectible.
+  // The remaining disabled uniques wait for pictures.
   assert.deepEqual(raw.filter(x => x.rarity === 'unique' && x.disabled).map(x => x.id),
     ['character.unique-kristall', 'character.unique-rabe']);
   // Willi requires the whole Hölle cast, including Hatice's documented role without an app account.
@@ -461,7 +462,7 @@ test('the calendar requirement stays 23 and cannot unlock while a calendar skin 
   assert.equal(uniqueCount(released, active.byId.get(christmas.id), new Set(days.map(x => x.id))).total, 23);
 });
 
-test('allAdventCalendar validates the full calendar; bundled Day 24 Kuschel is a Gold Advent skin', () => {
+test('allAdventCalendar validates the full calendar; bundled Day 24 Kuschel is the calendar Unique', () => {
   const days = Array.from({ length: 23 }, (_, i) => role(`day.${i + 1}`, 1000 + i, 'Spuk', 2026));
   const christmas = { ...kuschel, id: 'u.advent', unlock: { allAdventCalendar: true } };
   const items = [...defaults, ...days, christmas];
@@ -471,8 +472,9 @@ test('allAdventCalendar validates the full calendar; bundled Day 24 Kuschel is a
   }
   assert.throws(() => catalogOf(items.map(x => x.id === christmas.id ? { ...x, unlock: { allAdventCalendar: true, play: 'Spuk' } } : x), { adventCalendar }), /allAdventCalendar/);
   const c = bundledCatalog(), entry = c.source.data.items.find(x => x.id === 'character.kuschel--weihnachten');
-  assert.equal(entry.rarity, 'gold');
-  assert.equal(entry.unlock, undefined);
+  assert.equal(entry.rarity, 'unique');
+  assert.deepEqual(entry.unlock, { allAdventCalendar: true });
+  assert.ok(!c.collectible.some(x => x.id === entry.id));
   assert.equal(entry.disabled, undefined);
   assert.ok(c.byId.get('character.kuschel--weihnachten')?.generalCrateOnly);
 });

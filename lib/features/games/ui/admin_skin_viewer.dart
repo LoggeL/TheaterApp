@@ -53,7 +53,6 @@ enum _Category {
   all('Alle'),
   roles('Rollen'),
   tech('Technik'),
-  legacy('Legacy'),
   unique('Unique'),
   standard('Standard'),
   backdrops('Kulissen'),
@@ -72,7 +71,7 @@ bool _isTech(WardrobeItem item) =>
     !item.unique &&
     item.role?.isFunction == true;
 
-Set<_Category> _categoriesOf(WardrobeCatalog catalog, WardrobeItem item) => {
+Set<_Category> _categoriesOf(WardrobeItem item) => {
   if (item.isDefault) _Category.standard,
   if (item.reward) _Category.rewards,
   if (item.unique) _Category.unique,
@@ -82,7 +81,6 @@ Set<_Category> _categoriesOf(WardrobeCatalog catalog, WardrobeItem item) => {
       !item.unique &&
       !_isTech(item))
     _Category.roles,
-  if (catalog.raritiesOf(item).any((r) => r.antique)) _Category.legacy,
   if (item.kind == WardrobeKind.backdrop) _Category.backdrops,
   if (item.kind == WardrobeKind.obstacles) _Category.obstacles,
   if (item.kind == WardrobeKind.fx) _Category.fx,
@@ -330,7 +328,7 @@ class _AdminSkinViewerScreenState extends State<AdminSkinViewerScreen> {
   ) {
     final item = skin.item;
     if (_category != _Category.all &&
-        !_categoriesOf(data.catalog, item).contains(_category)) {
+        !_categoriesOf(item).contains(_category)) {
       return false;
     }
     if (_status != null && !skin.statuses.contains(_status)) return false;

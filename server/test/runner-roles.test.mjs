@@ -20,6 +20,34 @@ const roleCatalog = items => loadCatalog({ roleFigures: true, rarities, items: [
 const elena = { id: 'elena', kind: 'character', name: 'Elena', role: 'Lucy', play: 'Creepshow', year: 2026, rarity: 'hell', personId: 6 };
 const florian = { id: 'florian', kind: 'character', name: 'Florian', role: 'Lichttechnik', rarity: 'tech', personId: 35 };
 
+test('all 45 former Legacy figures have a standard tier, including unreleased or disabled artwork', () => {
+  const c = bundledCatalog(), entries = new Map(c.source.data.items.map(x => [x.id, x]));
+  assert.ok(!c.rarity.has('legacy'));
+  const existing = {
+    rot: ['lea--nexus', 'anton--nexus'],
+    pink: ['raphael--schicksal', 'anton', 'lea'],
+    blau: ['leon', 'hatice--hell', 'maria--nexus', 'leon--nexus', 'magdalena--nexus', 'maria', 'magdalena'],
+    hellblau: ['theo--schicksal', 'theo', 'raphael--anno', 'theo--nexus'],
+  };
+  const pending = {
+    gold: ['anton--bluttribut', 'leon--goldfieber', 'lea--freiheit', 'luisa--freiheit'],
+    rot: ['anton--black-swan', 'anton--kloster', 'anton--kristall', 'lea--goldfieber'],
+    pink: ['lea--maleficarum', 'leon--maleficarum', 'anton--maleficarum', 'anton--goldfieber'],
+    blau: ['leon--kloster', 'leon--bluttribut', 'anton--dystopia', 'leon--dystopia', 'lea--kristall', 'maria--maleficarum',
+      'maria--goldfieber', 'anton--freiheit', 'maria--freiheit', 'magdalena--freiheit', 'franek--freiheit', 'raphael--sagenhaft'],
+    hellblau: ['theo--dorfbewohner', 'maria--kristall', 'magdalena--goldfieber', 'leon--freiheit', 'raphael--freiheit'],
+  };
+  const ids = new Set();
+  for (const group of [existing, pending]) for (const [tier, roles] of Object.entries(group)) {
+    for (const role of roles) {
+      const id = 'character.' + role;
+      assert.equal(entries.get(id)?.rarity, tier, id);
+      ids.add(id);
+    }
+  }
+  assert.equal(ids.size, 45);
+});
+
 test('every actor figure of the bundled catalog has role, play and year; technicians only their function', () => {
   const c = bundledCatalog();
   assert.equal(c.roleFigures, true);
@@ -46,9 +74,9 @@ test('every actor figure of the bundled catalog has role, play and year; technic
   // Rarities from the importance of the role (proposal of 24.10.2026); Louis stays gold.
   const at = id => c.byId.get(id);
   assert.deepEqual(['elena', 'elena--anno', 'elena--schicksal', 'louis', 'sebastian', 'sebastian--anno', 'raphael--schicksal', 'jonas', 'maren', 'nele--anno', 'anton', 'theo--schicksal'].map(id => at(`character.${id}`)?.rarity),
-    ['gold', 'gold', 'rot', 'gold', 'rot', 'rot', 'legacy', 'rot', 'technik', 'gold', 'legacy', 'legacy']);
-  // Raphael is a former member: all his roles are legacy, whatever they weigh.
-  assert.deepEqual(raw.filter(x => x.personId === 24).map(x => x.rarity), ['legacy', 'legacy', 'legacy', 'legacy']);
+    ['gold', 'gold', 'rot', 'gold', 'rot', 'rot', 'pink', 'rot', 'technik', 'gold', 'pink', 'hellblau']);
+  assert.ok(raw.every(x => x.rarity !== 'legacy' && !x.rarities?.includes('legacy')));
+  assert.deepEqual(raw.filter(x => x.personId === 24).map(x => x.rarity), ['pink', 'hellblau', 'hellblau', 'blau']);
   assert.deepEqual([at('character.maren').role, at('character.maren').play], ['Bühnentechnik', undefined]);
   assert.deepEqual([at('character.jonas').role, at('character.jonas').departments], ['Vetter Viktor', ['licht']]);
   // Jonas is a technician as well: his crew figure has the function, no play, and is one of his figures.
@@ -56,10 +84,9 @@ test('every actor figure of the bundled catalog has role, play and year; technic
   assert.equal(c.baseOf.get('character.jonas--technik'), 'character.jonas');
   assert.deepEqual(['role', 'play', 'year', 'name'].map(k => at('character.raphael--schicksal')[k]), ['Hades', 'Schicksalsfäden', 2025, 'Raphael']);
   // Figures with a picture take part; the others wait for it (earlier plays).
-  // Nexus (2024) came in with 24 figures: 10 light blue, 2 blue, 3 pink, 6 legacy, 2 red, 1 gold.
   const count = id => c.collectible.filter(x => x.kind === 'character' && x.rarity === id).length;
-  // Includes the 24 Advent calendar skins.
-  assert.deepEqual(['hellblau', 'legacy', 'blau', 'technik', 'pink', 'rot', 'gold'].map(count), [48, 18, 29, 9, 28, 15, 17]);
+  // Includes the 23 drawable calendar skins. The last one is a Unique.
+  assert.deepEqual(['hellblau', 'blau', 'technik', 'pink', 'rot', 'gold'].map(count), [53, 37, 9, 31, 17, 16]);
   assert.ok(c.collectible.includes(at('character.louis--schlafanzug')));
   assert.equal(at('character.louis--schlafanzug').rarity, 'gold');
   const romeo = raw.filter(x => x.id.endsWith('--romeo-julia'));
@@ -76,8 +103,8 @@ test('every actor figure of the bundled catalog has role, play and year; technic
   assert.deepEqual(nexus.filter(x => x.disabled === true).map(x => x.id), ['character.fynn--nexus']);
   assert.ok(nexus.every(x => x.play === 'Nexus' && x.year === 2024));
   assert.ok(nexus.filter(x => !x.disabled).every(x => c.collectible.includes(at(x.id)) && at(x.id).harness && at(x.id).portrait), 'active Nexus figures can be drawn');
-  // Former members stay legacy in Nexus as well, whatever their roles weigh (Raven, Hunter …).
-  assert.deepEqual(nexus.filter(x => x.rarity === 'legacy').map(x => x.name), ['Lea', 'Anton', 'Maria', 'Leon', 'Magdalena', 'Theo']);
+  assert.deepEqual(['lea', 'anton', 'maria', 'leon', 'magdalena', 'theo'].map(name => at('character.' + name + '--nexus').rarity),
+    ['rot', 'rot', 'blau', 'blau', 'blau', 'hellblau']);
   assert.deepEqual(['louis', 'sebastian', 'theresa', 'vanessa'].map(id => at(`character.${id}--nexus`).rarity), ['gold', 'rot', 'rot', 'hellblau']);
   // The 34 former role variants are figures of their own, still shown as variants to older apps,
   // like Raphael in Anno 1146 on his Hades, and so are the Nexus, ten linked Hölle, thirteen

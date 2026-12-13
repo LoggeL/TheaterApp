@@ -374,7 +374,8 @@ const hashOf = x => x.kind === 'character' ? [x.sheet?.hash, x.portrait?.hash].j
 const rarityOf = id => D.rarities[id] ?? null;
 const levelOf = x => x.notes.some(n => n.level === 'err') ? 'err' : x.notes.some(n => n.level === 'warn') ? 'warn' : null;
 const tintCss = t => t ? `hue-rotate(${t.hue || 0}deg) saturate(${t.saturation ?? 1}) brightness(${t.brightness ?? 1})` : 'none';
-const posesOf = x => x.kind === 'character' ? D.poseOrder : x.kind === 'backdrop' ? ['backdrop', ...Object.keys(D.obstacleFrames), ...Object.keys(D.pickupFrames)] : Object.keys(D.obstacleFrames);
+const obstaclesOf = x => Object.keys(x.analyses?.obstacles?.frames ?? D.obstacleFrames);
+const posesOf = x => x.kind === 'character' ? D.poseOrder : x.kind === 'backdrop' ? ['backdrop', ...obstaclesOf(x), ...Object.keys(D.pickupFrames)] : obstaclesOf(x);
 function partLabel(x, p) {
   if (x.kind === 'character') return POSE_LABEL[p] ? `${p}` : p;
   if (p === 'backdrop') return 'Hintergrund';
@@ -452,7 +453,6 @@ function groupKey(x) {
   if (x.default) return ['g:default', 'Standard', 0, ''];
   if (x.unique) return ['g:unique', 'Unique-Figuren', 1, ''];
   if (x.rarity === 'technik') return ['g:tech', 'Techniker', 2, ''];
-  if (x.rarity === 'legacy') return ['g:legacy', 'Legacy', 3, ''];
   if (x.orphan) return ['g:orphan', 'Nicht im Katalog', 9999, ''];
   const year = playYear.get(x.play) || 0;
   return ['s:' + x.play, `${x.play}${year ? ' (' + year + ')' : ''}`, 10 + (3000 - year), x.play];
@@ -483,7 +483,7 @@ function groups() {
 const k = () => Number(ui.size);
 function frameOf(x, p) {
   if (x.kind === 'character') return D.runnerFrames[p];
-  return D.obstacleFrames[p] ?? D.pickupFrames[p];
+  return D.obstacleFrames[p] ?? D.optionalObstacleFrames[p] ?? D.pickupFrames[p];
 }
 function sheetFor(x, p) {
   if (x.kind === 'character') return x.sheet;
@@ -512,7 +512,12 @@ function chipsHtml(x) {
   if (x.base) out.push('<span class="chip" title="Grundfigur der Person (character-&lt;person&gt;.webp); ältere Apps zeigen die anderen Rollen als Varianten davon">Grundfigur</span>');
   if (x.variantOf) out.push(`<span class="chip" title="variantOf">Rolle von ${esc(x.variantOf.replace('character.', ''))}</span>`);
   if (x.department?.length) out.push(`<span class="chip">${esc(x.label || x.department.map(d => D.departments[d] ?? d).join(' · '))}</span>`);
-  if (x.unique && x.unlock) out.push(`<span class="chip" title="Freischaltung">${esc(x.unlock.allTechnicians ? 'alle Techniker' : x.unlock.plays ? x.unlock.plays.join(' + ') : 'alle Rollen ' + x.unlock.play)}</span>`);
+  if (x.unique && x.unlock) {
+    const rule = x.unlock.allAdventCalendar ? 'Türchen 24 oder danach alle 23 anderen Kalender-Skins'
+      : x.unlock.allTechnicians ? 'alle Techniker'
+      : x.unlock.plays ? x.unlock.plays.join(' + ') : 'alle Rollen ' + x.unlock.play;
+    out.push(`<span class="chip" title="Freischaltung">${esc(rule)}</span>`);
+  }
   if (x.reward) out.push('<span class="chip">Ensemble-Belohnung</span>');
   if (x.disabled) out.push('<span class="chip warn" title="Steht im Katalog mit disabled: true – der Server blendet den Eintrag aus">disabled</span>');
   if (x.placeholder) out.push('<span class="chip warn">Platzhalter</span>');
@@ -954,7 +959,7 @@ function drawDetailStatic() {
       if (im) { ctx.save(); if (x.tint) ctx.filter = tintCss(x.tint); ctx.drawImage(im, 0, 0, 1024 * s, 603 * s); ctx.restore(); }
     }
     for (const cv2 of $$('[data-sheet]')) {
-      const key = cv2.dataset.sheet, frames = key === 'obstacles' ? D.obstacleFrames : D.pickupFrames;
+      const key = cv2.dataset.sheet, frames = key === 'obstacles' ? Object.fromEntries(obstaclesOf(x).map(p => [p, frameOf(x, p)])) : D.pickupFrames;
       drawSheet(cv2, x[key], frames, x.analyses?.[key], { other: x.default ? null : key === 'obstacles' ? D.pickupFrames : D.obstacleFrames, tint: x.placeholder ? tintCss(x.tint) : null });
     }
   }

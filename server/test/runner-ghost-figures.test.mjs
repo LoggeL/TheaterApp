@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { Store } from '../src/store.mjs';
 import { Theater, runnerMaxMeters } from '../src/theater.mjs';
 import { bundledCatalog, loadCatalog } from '../src/runner-wardrobe.mjs';
-import { weekRunsKind, weeklyRules } from '../src/runner-weekly.mjs';
+import { settleWeeks, weekRunsKind, weeklyRules } from '../src/runner-weekly.mjs';
 
 // Ghost figures of the Wochenprobe (`runnerGhostFigures`): every ghost keeps the character it was
 // run in, checked against what the person owns, and the weekly view says how to draw it.
@@ -86,6 +86,31 @@ test('a ghost keeps the figure it was run in when the person owns it', t => {
   // A better one brings its own.
   play('sam', 90, 'h2');
   assert.equal(stored('sam'), 'h2');
+  assert.deepEqual(app.runnerWardrobe('sam').skinRuns, { h1: 1, h2: 2 });
+});
+
+test('import only evidenced historical runs once, even if a week closes before first visit', t => {
+  const { app, store, ids, give, play } = setup(t);
+  for (const uid of ['sam', 'kim']) {
+    give(uid, ['h1', 'h2'], { character: 'h2' });
+    play(uid, 60, 'h1');
+    play(uid, 30, 'h2');
+    // Simulate records from before per-skin counts. Only the best still identifies its skin.
+    const { skinRuns, ...before } = store.get('runnerProgress', ids[uid]);
+    store.put('runnerProgress', ids[uid], before);
+  }
+  const view = uid => app.runnerWardrobe(uid, { roles: true });
+  assert.deepEqual(view('sam').skinRuns, { h1: 1 });
+  assert.deepEqual(view('sam').skinRuns, { h1: 1 });
+  assert.equal(view('sam').stats.rounds, 2);
+  play('sam', 90, 'h2');
+  assert.deepEqual(view('sam').skinRuns, { h1: 1, h2: 1 });
+  // An inactive member is outside the prize list. The week still clears their ghost.
+  store.put('members', ids.kim, { ...store.get('members', ids.kim), active: false });
+  settleWeeks(app, new Date('2026-11-12T12:00:00Z'));
+  assert.ok(store.all(weekRunsKind).every(x => x.ghost === null));
+  assert.deepEqual(store.get('runnerProgress', ids.kim).skinRuns, { h1: 1 });
+  assert.deepEqual(view('sam').skinRuns, { h1: 1, h2: 1 });
 });
 
 test('an unowned, unknown or wrong figure falls back to the selected one', t => {
@@ -122,7 +147,7 @@ test('a ghost from before figures shows the current selection; one gone from the
 });
 
 test('a unique figure’s picture only goes to those who may see it', t => {
-  const c = bundledCatalog(), unique = c.uniques.find(x => x.image);
+  const c = bundledCatalog(), unique = c.byId.get('character.unique-beatrice');
   const { store, ids, play, stored, figures } = setup(t, { runnerCatalog: c });
   play('kim', 10);
   const p = store.get('runnerProgress', ids.sam) ?? (play('sam', 5), store.get('runnerProgress', ids.sam));

@@ -165,6 +165,9 @@ export function adminRunnerCatalog(t, uid) {
       disabled: isDisabled, live: isLive, release,
       waiting: !!(held && release.active && !release.ready),
       secret: x.unique ? 'unique' : x.reward ? 'reward' : null,
+      ...(x.unlock?.allAdventCalendar && x.unlock.items ? {
+        unlockHint: `Tagesmissionen oder danach alle ${x.unlock.items.length} übrigen Kalender-Skins`,
+      } : {}),
       ...(milestones.has(x.id) ? { milestoneKm: milestones.get(x.id) } : {}),
     };
   };

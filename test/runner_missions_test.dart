@@ -516,6 +516,9 @@ void main() {
           'Pergamentrolle',
           'Blumenstrauß',
           'Ritterhelm',
+          'Stift',
+          'Drehbuch',
+          'Theaterlogo',
         ].map(collectiblePlural),
         [
           'Bonbons',
@@ -534,6 +537,9 @@ void main() {
           'Pergamentrollen',
           'Blumensträuße',
           'Ritterhelme',
+          'Stifte',
+          'Drehbücher',
+          'Theaterlogos',
         ],
       );
     });

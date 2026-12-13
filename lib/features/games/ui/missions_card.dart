@@ -722,7 +722,7 @@ class _DailyMissionsCardState extends State<DailyMissionsCard> {
                   m.allDone
                       ? (m.dailyReward?.earnedSummary ??
                             'Alle drei geschafft – die Missionskiste ist verdient.')
-                      : '${m.dailyReward?.summary ?? 'Alle drei an einem Tag: eine Missionskiste dazu${m.shinyChance > 0 ? ' (${_number.format((m.shinyChance * 100).round())} % Glanzchance)' : ''}.'} ${m.rerollAvailable ? 'Eine Mission am Tag lässt sich neu würfeln.' : 'Heute schon neu gewürfelt.'}',
+                      : '${m.dailyReward?.summary ?? 'Alle drei an einem Tag: eine Missionskiste dazu${m.shinyChance > 0 ? ' (ab ${_number.format((m.shinyChance * 100).round())} % Glanzchance)' : ''}.'} ${m.rerollAvailable ? 'Eine Mission am Tag lässt sich neu würfeln.' : 'Heute schon neu gewürfelt.'}',
                   style: theme.textTheme.bodySmall,
                 ),
               ),

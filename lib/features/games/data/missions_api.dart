@@ -26,6 +26,7 @@ const _plurals = {
   'Krone': 'Kronen',
   'Garnrolle': 'Garnrollen',
   'Blumenstrauß': 'Blumensträuße',
+  'Drehbuch': 'Drehbücher',
   'Lorbeerkranz': 'Lorbeerkränze',
   'Kranz': 'Kränze',
   'Glut': 'Glutstücke',

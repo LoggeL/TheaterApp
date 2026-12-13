@@ -222,7 +222,7 @@ class GalaVitrineCard extends StatelessWidget {
                           style: theme.textTheme.titleSmall,
                         ),
                         Text(
-                          '${crateTargetSubtitle(crate)} · Glanz ${crateChanceText(crate.shinyChance)}',
+                          '${crateTargetSubtitle(crate)} · Grundchance auf Glanz ${crateChanceText(crate.shinyChance)}',
                           style: theme.textTheme.bodySmall,
                         ),
                       ],

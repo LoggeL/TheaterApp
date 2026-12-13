@@ -12,7 +12,8 @@ import { berlinDay, fromBerlin } from './event-series.mjs';
 //   Gage purchases on Day D.
 // - Missed on Days D+1..24 (today > entry.date && today < generalDate): stays visible in the
 //   wardrobe (darkened if unowned) and locked until after the calendar ends (Dec 25 00:00 Berlin).
-// - From generalDate onward (Dec 25 00:00 Berlin): all Advent skins join the general Zufallskiste
+// - From generalDate onward (Dec 25 00:00 Berlin): the calendar Unique unlocks with all other
+//   calendar skins. Only those other skins join the general Zufallskiste
 //   (`random` + mission/ensemble/event/gala/weekly/gage-random) and the standard Gage economy
 //   (direct buy for buyable rarities, Tauschvertrag & random crate for Gold), while staying
 //   excluded from play-specific crates (`play:*`), play-unique requirements, and starter gifts.
@@ -165,7 +166,7 @@ export function adventDailyReward(t, day) {
   const entry = calendar?.byDate.get(day);
   if (!entry) return null;
   const item = c.byId.get(entry.item);
-  if (!item || item.default || item.reward || item.unique) return null;
+  if (!item || item.default || item.reward || (item.unique && !item.unlock.allAdventCalendar)) return null;
   return { ...entry, item };
 }
 
@@ -247,7 +248,7 @@ export function stageCalendarView(t, personId, { owned = new Set(), at = t.clock
 
   const todayEarnedViaMissions = Boolean(todayMissions?.allDone);
   let openedCount = 0, collectedCount = 0, missedCount = 0;
-  let todayDay = null, todayStatus = null;
+  let todayDay = null, todayStatus = null, missedUnique = false;
 
   const doors = calendar.entries.map(entry => {
     const dp = dateParts(entry.date);
@@ -332,6 +333,17 @@ export function stageCalendarView(t, personId, { owned = new Set(), at = t.clock
     }
 
     missedCount++;
+    if (item?.unlock?.allAdventCalendar) {
+      missedUnique = true;
+      return {
+        ...base,
+        status: 'missed', isToday: false, collected: false, statusLabel: 'Verpasst',
+        hint: 'Alle anderen Türchen sammeln',
+        detailTitle: `${label} · ${dp.label}`,
+        detailBody: `Sammle die anderen ${item.unlock.items.length} Kalender-Skins. Dann bekommst du die Unique-Figur automatisch dazu.`,
+        canOpenMissions: false, canOpenFigure: false, canOpenRules: false,
+      };
+    }
     if (!ended) {
       return {
         ...base,
@@ -369,6 +381,9 @@ export function stageCalendarView(t, personId, { owned = new Set(), at = t.clock
   });
 
   const totalDays = calendar.entries.length;
+  const recap = missedUnique
+    ? 'Fehlende Skins bekommst du aus Kisten, im Tausch oder mit Gage. Mit allen anderen Türchen schaltest du die Unique-Figur frei.'
+    : 'Fehlende Skins sind jetzt über die Zufallskiste, Tauschverträge oder mit Gage erhältlich.';
   const todayPreOwned = todayStatus === 'today_collected' && !todayEarnedViaMissions;
   const entrySubtitle = active
     ? (todayStatus === 'today_collected'
@@ -397,7 +412,7 @@ export function stageCalendarView(t, personId, { owned = new Set(), at = t.clock
       ? 'Jeden Tag ein neues Türchen über alle drei Tagesmissionen.'
       : (missedCount === 0
         ? `Der Adventskalender ${calendar.year} ist beendet – alle ${totalDays} Skins sind in deiner Garderobe.`
-        : `Der Adventskalender ${calendar.year} ist beendet – fehlende Skins gibt es jetzt im Fundus.`),
+        : `Der Adventskalender ${calendar.year} ist beendet. ${recap}`),
     heading: calendar.heading,
     firstDate: calendar.firstDate,
     lastDate: calendar.lastDate,
@@ -438,12 +453,12 @@ export function stageCalendarView(t, personId, { owned = new Set(), at = t.clock
       todayMissionsSummary,
       missedDetail: active
         ? `Diesen Skin gab es an seinem Tag über die Tagesmissionen. Ab dem ${general.label} ist er über die Zufallskiste, Tauschverträge oder mit Gage erhältlich.`
-        : 'Diesen Skin gab es an seinem Tag über die Tagesmissionen. Jetzt ist er über die Zufallskiste, Tauschverträge oder mit Gage erhältlich.',
+        : recap,
       futureLockedTitle: 'Noch verschlossen',
       futureLockedDetail: 'Dieses Türchen öffnet sich erst an seinem Tag um 00:00 Uhr (Berliner Zeit). Bis dahin bleibt der Skin geheim.',
       endedBanner: missedCount === 0
         ? `Der Adventskalender ${calendar.year} ist beendet – alle ${totalDays} Skins sind in deiner Garderobe.`
-        : `Der Adventskalender ${calendar.year} ist beendet. Fehlende Skins sind jetzt über die Zufallskiste, Tauschverträge oder mit Gage erhältlich.`,
+        : `Der Adventskalender ${calendar.year} ist beendet. ${recap}`,
     },
     doors,
   };

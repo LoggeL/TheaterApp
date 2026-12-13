@@ -178,6 +178,7 @@ class AdminSkin {
     if (item == null || item.id.isEmpty) return null;
     final admin = jsonMap(json['admin']);
     final secret = textValue(admin['secret']);
+    final unlockHint = textValue(admin['unlockHint']);
     final disabled = admin['disabled'] == true;
     final live = admin['live'] != false && !disabled;
     final release = AdminSkinRelease.fromJson(admin['release']);
@@ -198,7 +199,9 @@ class AdminSkin {
       milestoneKm: admin['milestoneKm'] is num
           ? admin['milestoneKm'] as num
           : null,
-      unlock: item.unique ? _unlockText(json['unlock']) : null,
+      unlock: item.unique
+          ? (unlockHint.isEmpty ? _unlockText(json['unlock']) : unlockHint)
+          : null,
     );
   }
 }

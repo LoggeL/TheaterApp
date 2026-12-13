@@ -4,11 +4,11 @@ import { Store } from '../src/store.mjs';
 import { Theater, apiFeatures } from '../src/theater.mjs';
 import { createHttpServer } from '../src/http.mjs';
 import { bundledCatalog, crateMilestone, drawWithDupes, loadCatalog, openRarities } from '../src/runner-wardrobe.mjs';
-import { legacyOpenedBy, roleFiguresModel } from '../src/runner-role-figures.mjs';
+import { roleFiguresModel } from '../src/runner-role-figures.mjs';
 import { bundledContentReleases, releasedCatalog } from '../src/runner-content-releases.mjs';
 
 // Role figures (`runnerRoleFigures`): the move of progress records from role variants, the view of
-// apps from before, Legacy from 10 light blue figures on (and open for good) and the new weights.
+// apps from before, ownership after reclassification, gated test tiers and the new weights.
 
 const clock = () => new Date('2026-10-24T10:00:00Z');
 
@@ -77,34 +77,27 @@ test('a record owning or wearing figures no longer in the catalog loads, moves o
   assert.ok(!gone.includes(opened.item.id));
 });
 
-test('Legacy open under the old rule stays open; otherwise it opens from 10 light blue figures', t => {
-  const opened = setup(t);
-  // All light blue characters of 0.11.2: today only 7 of them are light blue (Maren is Technik).
-  opened.old({ owned: [...legacyOpenedBy] });
-  const w = opened.app.runnerWardrobe('sam', { roles: true });
-  const c = bundledCatalog();
-  assert.ok(c.collectible.filter(x => x.kind === 'character' && x.rarity === 'hellblau' && w.owned.includes(x.id)).length < 10);
-  assert.ok(!w.lockedRarities.includes('legacy'));
-  assert.deepEqual(opened.saved().unlockedRarities, ['legacy']);
-  // A Legacy item won before means it was open as well.
-  const won = setup(t);
-  won.old({ owned: ['character.anton'] });
-  assert.ok(!won.app.runnerWardrobe('sam', { roles: true }).lockedRarities.includes('legacy'));
-  // Neither: locked, with the new hint.
-  const fresh = setup(t);
-  fresh.old({ owned: legacyOpenedBy.slice(1) });
-  assert.ok(fresh.app.runnerWardrobe('sam', { roles: true }).lockedRarities.includes('legacy'));
-  assert.equal(c.rarity.get('legacy').hint, 'Sammle 10 hellblaue Figuren');
+test('former Legacy owners keep selected role, shine, duplicates and earnings without a gate', t => {
+  const { app, old, saved } = setup(t);
+  const ids = ['character.lea--nexus', 'character.anton', 'character.maria', 'character.theo'];
+  old({ owned: ids, shiny: ids, model: roleFiguresModel, selected: { character: ids[0] },
+    unlockedRarities: ['legacy'], gage: 321, dupeCounts: { [ids[1]]: 3 } });
+  for (let i = 0; i < 2; i++) {
+    const w = app.runnerWardrobe('sam', { roles: true, unique: true });
+    assert.ok(ids.every(id => w.owned.includes(id)));
+    assert.deepEqual(w.shiny, ids);
+    assert.deepEqual(ids.map(id => w.catalog.items.find(x => x.id === id).rarity), ['rot', 'pink', 'blau', 'hellblau']);
+    assert.equal(w.selected.character, ids[0]);
+    assert.deepEqual(w.dupeCounts, { [ids[1]]: 3 });
+    assert.equal(w.gage.balance, 321);
+    assert.deepEqual(w.lockedRarities, []);
+    assert.deepEqual(saved().unlockedRarities, []);
+    assert.deepEqual(w.trades.find(x => x.to === 'blau'), { from: 'hellblau', to: 'blau', cost: 50 });
+  }
+  assert.throws(() => app.runnerTrade('sam', 'retired', { rarity: 'legacy' }), { status: 400 });
 });
 
-test('Legacy opens with the 10th light blue figure, and once open it stays open', t => {
-  const c = bundledCatalog();
-  const light = c.collectible.filter(x => x.kind === 'character' && x.rarity === 'hellblau').map(x => x.id);
-  assert.ok(light.length >= 10);
-  const base = Object.values(c.defaults);
-  assert.ok(!openRarities(c, new Set([...base, ...light.slice(0, 9)])).has('legacy'));
-  assert.ok(openRarities(c, new Set([...base, ...light.slice(0, 10)])).has('legacy'));
-  assert.ok(openRarities(c, new Set(base), ['legacy']).has('legacy'), 'remembered as open');
+test('a configured gate still opens at ten figures and stays open for older custom catalogs', t => {
   // In the game: the 10th light blue figure from a crate opens Legacy; a catalog without most of
   // them later (pictures withdrawn, rarities moved) does not close it again.
   const rarities = [
@@ -132,11 +125,9 @@ test('a crate draws the rarity by the new weights (seeded, 30 000 draws)', () =>
   // Mulberry32: the same numbers every run.
   let seed = 20261024;
   const random = () => { seed = (seed + 0x6D2B79F5) | 0; let x = Math.imul(seed ^ (seed >>> 15), 1 | seed); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
-  // Legacy ranks right above light blue (not rarer than blue per figure); weights preserve
-  // per-item rarity order across every scheduled release and the Dec 25 Advent general release.
-  assert.deepEqual(c.rarities.map(r => [r.id, r.weight]), [['hellblau', 57.5], ['legacy', 21], ['blau', 22], ['technik', 7], ['pink', 10.5], ['rot', 3.5], ['gold', 1.5]]);
-  const total = c.rarities.reduce((sum, r) => sum + r.weight, 0), lockedTotal = total - c.rarity.get('legacy').weight;
-  assert.deepEqual([total, lockedTotal], [123, 102]);
+  assert.deepEqual(c.rarities.map(r => [r.id, r.weight]), [['hellblau', 53], ['blau', 25], ['technik', 6.5], ['pink', 10.4], ['rot', 3.6], ['gold', 1.5]]);
+  const total = c.rarities.reduce((sum, r) => sum + r.weight, 0);
+  assert.equal(total, 100);
   const owned = new Set(Object.values(c.defaults));
   const count = (open, n = 30000) => {
     const seen = {};
@@ -144,13 +135,9 @@ test('a crate draws the rarity by the new weights (seeded, 30 000 draws)', () =>
     return Object.fromEntries(Object.entries(seen).map(([id, k]) => [id, k / n]));
   };
   const near = (share, expected, what) => assert.ok(Math.abs(share - expected) < 0.008, `${what}: ${share} vs ${expected}`);
-  // Legacy open: the shares are the weights (of 123).
-  const all = count(new Set(c.rarities.map(r => r.id)));
+  const all = count(openRarities(c, owned));
+  assert.equal(all.legacy, undefined);
   for (const r of c.rarities) near(all[r.id] ?? 0, r.weight / total, r.id);
-  // Legacy locked: its chance goes to the others.
-  const locked = count(openRarities(c, owned));
-  assert.equal(locked.legacy, undefined);
-  for (const r of c.rarities.filter(r => r.id !== 'legacy')) near(locked[r.id], r.weight / lockedTotal, r.id);
   // New packs and the Dec 25 Advent general release change pool sizes. Per-item chances must stay
   // in rarity order at every stage as well as in the complete bundled catalog.
   const releases = bundledContentReleases();

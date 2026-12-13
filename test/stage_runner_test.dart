@@ -808,7 +808,10 @@ void main() {
           );
           expect(
             await RunnerArt.draws(image, RunnerSprite.trussAssembly),
-            f.uri.pathSegments.last == 'obstacles-sagenhaft.webp',
+            const {
+              'obstacles-sagenhaft.webp',
+              'obstacles-falkenstein.webp',
+            }.contains(f.uri.pathSegments.last),
             reason: f.path,
           );
           // Asked again, the answer is remembered.
@@ -825,7 +828,11 @@ void main() {
           for (final MapEntry(:key, :value) in found.entries)
             if (value) key,
         },
-        {'obstacles-creepshow.webp', 'obstacles-sagenhaft.webp'},
+        {
+          'obstacles-creepshow.webp',
+          'obstacles-falkenstein.webp',
+          'obstacles-sagenhaft.webp',
+        },
       );
     });
 
@@ -1050,7 +1057,7 @@ void main() {
           for (final MapEntry(:key, :value) in found.entries)
             if (value) key,
         },
-        {'obstacles-creepshow.webp'},
+        {'obstacles-creepshow.webp', 'obstacles-falkenstein.webp'},
       );
     });
 
@@ -1464,7 +1471,9 @@ void main() {
       expect(old.crashLines(tall: true, gap: true), lines);
     });
 
-    testWidgets('only Creepshow draws one, and all of it', (tester) async {
+    testWidgets('Creepshow and Falkenstein draw every scenery cell', (
+      tester,
+    ) async {
       final found = await tester.runAsync(() async {
         final out = <String, (bool, List<String>)>{};
         final files = Directory('server/src/wardrobe/images')
@@ -1488,11 +1497,13 @@ void main() {
       });
       expect(found!.length, greaterThan(5));
       for (final MapEntry(:key, :value) in found.entries) {
-        final creepshow = key == 'obstacles-creepshow.webp';
-        expect(value.$1, creepshow, reason: key);
+        final hasScenery =
+            key == 'obstacles-creepshow.webp' ||
+            key == 'obstacles-falkenstein.webp';
+        expect(value.$1, hasScenery, reason: key);
         expect(
           value.$2,
-          creepshow
+          hasScenery
               ? RunnerSprite.scenery.map((s) => s.name).toList()
               : isEmpty,
           reason: key,

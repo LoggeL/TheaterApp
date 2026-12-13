@@ -225,6 +225,10 @@ test('the 24 Advent doors preview their own figures and pictures before their sc
   assert.equal(new Set(view.adventCalendar.map(d => d.title)).size, 24);
   assert.deepEqual(view.schedule, { title: 'Adventskalender', heading: 'Dezember 2026', unit: 'Türchen', units: 'Türchen', entries: view.adventCalendar });
   const byId = new Map(view.items.map(item => [item.id, item]));
+  assert.equal(byId.get(ids[23]).admin.secret, 'unique');
+  assert.match(byId.get(ids[23]).admin.unlockHint, /Tagesmissionen.*23/);
+  assert.deepEqual(byId.get(ids[23]).unlock.items, ids.slice(0, 23));
+  assert.ok(view.items.every(x => x.rarity !== 'legacy'));
   const wardrobe = JSON.stringify(app.runnerWardrobe('sam', { roles: true, unique: true }));
   assert.ok(!wardrobe.includes('adventCalendar'));
   assert.ok(!wardrobe.includes('"schedule"'));

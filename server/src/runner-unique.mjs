@@ -148,7 +148,9 @@ export function uniqueRequirement(c, u) {
 export function uniqueCount(c, u, owned) {
   const plays = uniqueRequirement(c, u).map(({ ids, ...p }) => ({ ...p, have: ids.filter(id => owned.has(id)).length, total: ids.length }));
   const sum = k => plays.reduce((n, p) => n + p[k], 0);
-  const available = !u.unlock.allAdventCalendar || u.unlock.items.every(id => c.byId.has(id));
+  // The door itself stays a mission reward for its entire day. The set is the catch-up
+  // route once the calendar ends, even for people who already have the first 23 skins.
+  const available = !u.unlock.allAdventCalendar || (!c.adventExclusive?.has(u.id) && u.unlock.items.every(id => c.byId.has(id)));
   return { have: sum('have'), total: sum('total'), plays, ready: available && plays.length > 0 && plays.every(p => p.total > 0) };
 }
 
@@ -162,6 +164,8 @@ export const ownedUniques = (c, p) => list(p.uniques).filter(id => c.byId.get(id
 export function settleUniques(c, p, owned, at) {
   const have = new Set(list(p.uniques));
   const fresh = c.uniques.filter(u => !have.has(u.id)).filter(u => {
+    // Both direct daily rewards and prior owners of the former Gold entry keep this id.
+    if (u.unlock.allAdventCalendar && owned.has(u.id)) return true;
     const { have: n, total, ready } = uniqueCount(c, u, owned);
     return ready && n >= total;
   }).map(u => u.id);

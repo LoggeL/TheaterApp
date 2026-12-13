@@ -157,6 +157,8 @@ class _UniqueCelebrationState extends State<UniqueCelebration>
                             ),
                             Text(
                               switch (progressOf(item)) {
+                                final p? when p.itemSet && p.have < p.total =>
+                                  'Über die Tagesmissionen freigeschaltet',
                                 final p? when p.itemSet =>
                                   'Alle ${p.total} ${p.itemNoun!.many} gesammelt',
                                 final p? when p.allTechnicians =>

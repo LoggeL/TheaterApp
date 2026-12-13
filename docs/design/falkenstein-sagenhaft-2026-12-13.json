@@ -1,0 +1,518 @@
+{
+  "date": "2026-12-13",
+  "baseline": "8590dd8",
+  "scope": "Bühnenlauf, Probenfreizeit in Falkenstein und die 13 Spielfiguren aus Sagenhaft",
+  "imageTool": "Eingebautes ImageGen (image_gen). Sharp für Referenzraster, Zuschnitt, Skalierung und WebP-Export. tool/optimize-sprites.py für die Optimierung und das quadratische Bühnenbild.",
+  "stage": {
+    "item": "backdrop.falkenstein",
+    "name": "Probenfreizeit in Falkenstein",
+    "rarity": "rot",
+    "music": "music-standard.m4a",
+    "choices": "Abendlicht im Pfälzer Bergland. Die beiden weißen Giebel, Rundbogenfenster, der Holzbalkon und der runde Turm folgen der Außenansicht. Die Innenaufnahmen liefern Farben und Materialien für die Requisiten. Der Spielkatalog verwendet den Singular. Die Tagesmissionen bilden Stifte, Drehbücher und Theaterlogos.",
+    "references": {
+      "site": "https://www.kolping-rohrbach.de/wordpress/unser-angebot/",
+      "house1": "https://www.kolping-rohrbach.de/wordpress/unser-angebot/haus-1/",
+      "refs/house-reference.jpg": "https://www.kolping-rohrbach.de/wordpress/wp-content/gallery/bilder-haus-mai2013/189.jpg",
+      "qa/interior.png": [
+        "https://www.kolping-rohrbach.de/wordpress/wp-content/gallery/neuebilder/20180303_170130.jpg",
+        "https://www.kolping-rohrbach.de/wordpress/wp-content/gallery/bilder-haus-mai2013/buffet-haus-1.jpg",
+        "https://www.kolping-rohrbach.de/wordpress/wp-content/gallery/bilder-haus-mai2013/grosser-saal-zum-hof.jpg",
+        "https://www.kolping-rohrbach.de/wordpress/wp-content/gallery/bilder-haus-mai2013/grosser-saal-zum-stammtisch.jpg",
+        "https://www.kolping-rohrbach.de/wordpress/wp-content/gallery/bilder-haus-mai2013/zimmer-1_1.jpg",
+        "https://www.kolping-rohrbach.de/wordpress/wp-content/gallery/bilder-haus-mai2013/zimmer-4_1.jpg"
+      ],
+      "refs/backdrop-sagenhaft.png": "server/src/wardrobe/images/backdrop-sagenhaft.webp",
+      "refs/obstacles-sagenhaft.png": "server/src/wardrobe/images/obstacles-sagenhaft.webp"
+    },
+    "archiveCheck": {
+      "sources": [
+        "Probenfreizeit 2026",
+        "Probenwochenende 2025",
+        "Kreativbühne Theaterfest (13 Fotos vom 29.12.2023)"
+      ],
+      "use": "Die Feuerstelle im Hof diente als Vorlage für den Schwenkgrill mit Steinring und Kette. Das Wirtshausschild greift das blaue Vogelmotiv vom Boden des Probenraums auf. Die Eingaben für die zwei zusätzlichen Illustrationen waren Textbeschreibungen und die bisherigen Spielgrafiken. Die privaten Aufnahmen blieben beim lokalen Vergleich.",
+      "courtyard": "Der Probenhof mit den beiden übereinanderliegenden Holzbalkonen und den Bogenfenstern ist ein Alternativentwurf in der lokalen Vorschau. Die Katalogbühne zeigt das Kolpinghaus von der Talseite.",
+      "wardrobe": "Die Sagenhaft-Aufnahmen ergänzen die Kostümbelege in docs/wardrobe-photo-reference-audit.md. Die Kostüme blieben nach dem Abgleich unverändert."
+    },
+    "collectibleNames": {
+      "rose": "Stift",
+      "mask": "Drehbuch",
+      "star": "Theaterlogo"
+    },
+    "logo": "assets/brand/kolpingtheater-ramsen.png",
+    "obstacles": {
+      "crate": "Schwenkgrill",
+      "twoCrates": "Stockbett",
+      "threeCrates": "Holztisch und Bierbänke",
+      "lamp": "Gaststättenlampe",
+      "trussAssembly": "Bierbank",
+      "flat": "Glasregal",
+      "guillotineBlade": "Gläser über der Bar",
+      "guillotineBlock": "Theke mit Zapfhahn",
+      "guillotine": "Holzverkleidung",
+      "drum": "Fass",
+      "sandbag": "Suppentopf",
+      "drop": "Blaues Wirtshausschild mit Falke",
+      "pile": "Tisch und Bänke für ältere Clients",
+      "tallCrate": "Stockbett für ältere Clients",
+      "truss": "Bankbrett für ältere Clients"
+    }
+  },
+  "sagenhaft": {
+    "poseOrder": [
+      "runA",
+      "passA",
+      "runB",
+      "passB",
+      "cheer",
+      "dangle",
+      "fly",
+      "crash"
+    ],
+    "referenceLayout": "refs/<id>.png zeigt die bisherigen acht Sagenhaft-Posen aus dem angegebenen Basisstand in einem Raster mit vier Spalten. Sie bestimmen Kostüm und Haltung. refs/<id>-portrait.png ist das vorhandene Rollenporträt. refs/<id>-ref.png zeigt die Spielposen der Person in der unten genannten Referenzrolle. Zusätzliche Stilvorlage für Raphael ist Nikos Creepshow-Figur.",
+    "notes": "Kostümvorlagen, Accessoires und Rollenfarben beibehalten. Die Zeichnungen enthalten neue Lichtkanten, Falten, Haarsträhnen und Gesichtszüge. Die Porträts und Kartenbilder blieben unverändert. Die Seilpunkte sind pro Pose im Katalog hinterlegt.",
+    "secondStride": {
+      "source": "Der jeweils dritte Laufschritt aus den neuen Zeichnungen wurde in Leserichtung zusammengestellt. Die Vorlage refs/step-ref.png zeigt Theresa und Tobias. Bei Lina sind die beiden weiten Schritte getauscht.",
+      "step0": [
+        "jonas",
+        "niko",
+        "logge",
+        "raphael"
+      ],
+      "step1": [
+        "elena",
+        "nele",
+        "nora",
+        "vanessa"
+      ],
+      "step2": [
+        "nela",
+        "fernanda"
+      ]
+    },
+    "figures": [
+      {
+        "id": "character.theresa--sagenhaft",
+        "name": "Theresa",
+        "personId": 26,
+        "role": "Emma",
+        "sourceSheet": "character-theresa--sagenhaft.webp",
+        "sourcePortrait": "character-theresa--sagenhaft-portrait.webp",
+        "reference": {
+          "id": "character.theresa",
+          "play": "Creepshow",
+          "role": "Clara",
+          "sheet": "character-theresa.webp"
+        },
+        "prompt": "theresa"
+      },
+      {
+        "id": "character.jonas--sagenhaft",
+        "name": "Jonas",
+        "personId": 3,
+        "role": "Berthold von Winzingen",
+        "sourceSheet": "character-jonas--sagenhaft.webp",
+        "sourcePortrait": "character-jonas--sagenhaft-portrait.webp",
+        "reference": {
+          "id": "character.jonas",
+          "play": "Creepshow",
+          "role": "Vetter Viktor",
+          "sheet": "character-jonas.webp"
+        },
+        "prompt": "jonas"
+      },
+      {
+        "id": "character.elena--sagenhaft",
+        "name": "Elena",
+        "personId": 6,
+        "role": "Johanna",
+        "sourceSheet": "character-elena--sagenhaft.webp",
+        "sourcePortrait": "character-elena--sagenhaft-portrait.webp",
+        "reference": {
+          "id": "character.elena",
+          "play": "Creepshow",
+          "role": "Lucy",
+          "sheet": "character-elena.webp"
+        },
+        "prompt": "elena"
+      },
+      {
+        "id": "character.nele--sagenhaft",
+        "name": "Nele",
+        "personId": 21,
+        "role": "Marie",
+        "sourceSheet": "character-nele--sagenhaft.webp",
+        "sourcePortrait": "character-nele--sagenhaft-portrait.webp",
+        "reference": {
+          "id": "character.nele",
+          "play": "Creepshow",
+          "role": "Prinzessin Iset",
+          "sheet": "character-nele.webp"
+        },
+        "prompt": "nele"
+      },
+      {
+        "id": "character.nora--sagenhaft",
+        "name": "Nora",
+        "personId": 23,
+        "role": "Chronistin",
+        "sourceSheet": "character-nora--sagenhaft.webp",
+        "sourcePortrait": "character-nora--sagenhaft-portrait.webp",
+        "reference": {
+          "id": "character.nora",
+          "play": "Creepshow",
+          "role": "Portrait",
+          "sheet": "character-nora.webp"
+        },
+        "prompt": "nora"
+      },
+      {
+        "id": "character.vanessa--sagenhaft",
+        "name": "Vanessa",
+        "personId": 29,
+        "role": "Monster (Waldgeist)",
+        "sourceSheet": "character-vanessa--sagenhaft.webp",
+        "sourcePortrait": "character-vanessa--sagenhaft-portrait.webp",
+        "reference": {
+          "id": "character.vanessa",
+          "play": "Creepshow",
+          "role": "Dienerin",
+          "sheet": "character-vanessa.webp"
+        },
+        "prompt": "vanessa"
+      },
+      {
+        "id": "character.fernanda--sagenhaft",
+        "name": "Fernanda",
+        "personId": 7,
+        "role": "Magd",
+        "sourceSheet": "character-fernanda--sagenhaft.webp",
+        "sourcePortrait": "character-fernanda--sagenhaft-portrait.webp",
+        "reference": {
+          "id": "character.fernanda",
+          "play": "Creepshow",
+          "role": "Tante Heideltraut von Storchensumpf",
+          "sheet": "character-fernanda.webp"
+        },
+        "prompt": "fernanda"
+      },
+      {
+        "id": "character.logge--sagenhaft",
+        "name": "Logge",
+        "personId": 1,
+        "role": "Vater / Bote",
+        "sourceSheet": "character-logge--sagenhaft.webp",
+        "sourcePortrait": "character-logge--sagenhaft-portrait.webp",
+        "reference": {
+          "id": "character.logge",
+          "play": "Creepshow",
+          "role": "Bote",
+          "sheet": "character-logge.webp"
+        },
+        "prompt": "logge"
+      },
+      {
+        "id": "character.raphael--sagenhaft",
+        "name": "Raphael",
+        "personId": 24,
+        "role": "Liebhaber / Ensemble",
+        "sourceSheet": "character-raphael--sagenhaft.webp",
+        "sourcePortrait": "character-raphael--sagenhaft-portrait.webp",
+        "reference": {
+          "id": "character.raphael--schicksal",
+          "play": "Schicksalsfäden",
+          "role": "Hades",
+          "sheet": "character-raphael--schicksal.webp"
+        },
+        "prompt": "raphael"
+      },
+      {
+        "id": "character.tobias--sagenhaft",
+        "name": "Tobias",
+        "personId": 28,
+        "role": "Bär / Ensemble",
+        "sourceSheet": "character-tobias--sagenhaft.webp",
+        "sourcePortrait": "character-tobias--sagenhaft-portrait.webp",
+        "reference": {
+          "id": "character.tobias",
+          "play": "Creepshow",
+          "role": "Jacques",
+          "sheet": "character-tobias.webp"
+        },
+        "prompt": "tobias"
+      },
+      {
+        "id": "character.niko--sagenhaft",
+        "name": "Niko",
+        "personId": 22,
+        "role": "Knappe / Ensemble",
+        "sourceSheet": "character-niko--sagenhaft.webp",
+        "sourcePortrait": "character-niko--sagenhaft-portrait.webp",
+        "reference": {
+          "id": "character.niko",
+          "play": "Creepshow",
+          "role": "Praktikant Emil",
+          "sheet": "character-niko.webp"
+        },
+        "prompt": "niko"
+      },
+      {
+        "id": "character.lina--sagenhaft",
+        "name": "Lina R.",
+        "personId": 14,
+        "role": "Junge Johanna / Ensemble",
+        "sourceSheet": "character-lina--sagenhaft.webp",
+        "sourcePortrait": "character-lina--sagenhaft-portrait.webp",
+        "reference": {
+          "id": "character.lina",
+          "play": "Creepshow",
+          "role": "Fiona",
+          "sheet": "character-lina.webp"
+        },
+        "prompt": "lina"
+      },
+      {
+        "id": "character.nela--sagenhaft",
+        "name": "Nela",
+        "personId": 20,
+        "role": "Junge Marie / Ensemble",
+        "sourceSheet": "character-nela--sagenhaft.webp",
+        "sourcePortrait": "character-nela--sagenhaft-portrait.webp",
+        "reference": {
+          "id": "character.nela",
+          "play": "Creepshow",
+          "role": "Felia",
+          "sheet": "character-nela.webp"
+        },
+        "prompt": "nela"
+      }
+    ]
+  },
+  "changedFiles": [
+    "server/src/wardrobe/catalog.json",
+    "server/src/wardrobe/images/backdrop-falkenstein.webp",
+    "server/src/wardrobe/images/backdrop-falkenstein-portrait.webp",
+    "server/src/wardrobe/images/obstacles-falkenstein.webp",
+    "server/src/wardrobe/images/collectibles-falkenstein.webp",
+    "server/src/wardrobe/images/character-theresa--sagenhaft.webp",
+    "server/src/wardrobe/images/character-jonas--sagenhaft.webp",
+    "server/src/wardrobe/images/character-elena--sagenhaft.webp",
+    "server/src/wardrobe/images/character-nele--sagenhaft.webp",
+    "server/src/wardrobe/images/character-nora--sagenhaft.webp",
+    "server/src/wardrobe/images/character-vanessa--sagenhaft.webp",
+    "server/src/wardrobe/images/character-fernanda--sagenhaft.webp",
+    "server/src/wardrobe/images/character-logge--sagenhaft.webp",
+    "server/src/wardrobe/images/character-raphael--sagenhaft.webp",
+    "server/src/wardrobe/images/character-tobias--sagenhaft.webp",
+    "server/src/wardrobe/images/character-niko--sagenhaft.webp",
+    "server/src/wardrobe/images/character-lina--sagenhaft.webp",
+    "server/src/wardrobe/images/character-nela--sagenhaft.webp",
+    "tool/optimize-sprites.json",
+    "lib/features/games/data/missions_api.dart",
+    "server/scripts/runner-review.mjs",
+    "server/scripts/runner-review.template.html",
+    "docs/runner-review.html",
+    "server/test/runner-thumbs.test.mjs",
+    "test/runner_missions_test.dart",
+    "test/runner_wardrobe_test.dart",
+    "test/stage_runner_test.dart",
+    "docs/design/falkenstein-sagenhaft-2026-12-13.json"
+  ],
+  "validation": [
+    "Für jede Person die acht bisherigen Posen, die Referenzrolle und die neuen Zeichnungen nebeneinander geprüft. 39 zusätzliche Renderings mit stagePainterFor für Lauf, Flug und Hängen auf der Sagenhaft-Bühne.",
+    "Falkenstein im Flutter-Renderer im Quer- und Hochformat geprüft. Garderobentest mit dem echten Katalog und den WebP-Dateien. Die Durchflugstelle zeigt die Theke unten und die Gläser oben.",
+    "docs/runner-review.html prüft auch die optionalen Hindernisfelder. 15 belegte Hindernisse und drei Sammelobjekte ohne Streupixel außerhalb der Zellen. Die Holzmaserung reicht konstruktionsbedingt bis zum Rand.",
+    "Alle 104 Posen sind belegt. Keine Hinweise bei den 13 Sagenhaft-Atlanten. Mindestalpha der 91 Seilpunkte direkt auf der Figur beträgt 250 von 255. Alle 26 Porträt- und Kartenbilder stimmen bytegenau mit dem Ausgangsstand überein.",
+    "Vergleich des Katalogs mit 8590dd8 ergibt nur den neuen Bühnen-Eintrag und die Seilpunkte der 13 Sagenhaft-Rollen. Freischaltplan und Spiellogik unverändert.",
+    "tool/optimize-sprites.py --check und dart analyze für die geänderten Dart-Dateien bestanden.",
+    "flutter test --no-pub mit 1451 bestandenen Tests. npm test im Server mit 841 bestandenen Tests und einem übersprungenen Firebase-Emulatortest.",
+    "Lokale HTML-Vorschau mit 320, 390, 768 und 1366 Pixel Breite geprüft. Alle 104 Posen und sechs Ansichten der Bühne sowie die 18 Bildfelder in der Katalogvorschau geladen."
+  ],
+  "artifacts": "artifacts/falkenstein-sagenhaft/ enthält lokal die Originale, Referenzraster, generierten Bilder, Zuschnitte und Renderings. Die lokalen Referenzen unter refs/, gen/ und qa/ beziehen sich auf dieses Verzeichnis. server/ beginnt im Projektstamm.",
+  "prompts": {
+    "kolpinghaus": {
+      "references": [
+        "refs/house-reference.jpg",
+        "refs/backdrop-sagenhaft.png"
+      ],
+      "transparent": false,
+      "prompt": "Use case: illustration-story. Make a new wide landscape painting (1.70:1) for the actual 2D theatrical runner game Bühnenlauf, stage 'Probenfreizeit in Falkenstein'. Image 1 is the building reference, Kolping Jugend- und Familienhaus in Falkenstein in the Palatinate. Image 2 is a STYLE and value/composition reference from another stage only. Replace that castle with the actual buildings from photo 1, keep their exact architectural identity. Wide establishing view across the forested valley on a beautiful late spring evening. Frame the recognizable cluster snugly in the middle 50 percent of the canvas width and upper middle third of the picture, with treetops and soft receding blue-green hills behind. Left white stucco gable and dark slate roof, attic porthole, row of THREE black round-arched upper windows opening onto one long dark wooden balustrade balcony; next to it the smaller white gable with an oculus, then the short round sandstone tower with steep verdigris cone roof, a couple slender orange and red vertical banners, and a hint of the red roof behind as in photo 1. Nestle these IN the green hillside. Warm honey light in some windows implies the play rehearsal indoors. Soft apricot light spilling through leafy branches, mauve sky shading up into dusky blue. A few strands of glowing small warm bulbs through the tree canopy at the two upper corners, almost like theatre lights. Broad leafy framing both edges. A calm darker blue-petrol and emerald bottom 40 percent with layered, softly painted leafy shadows and occasional sprays of white blossom. Keep this lower portion simple for game visibility. Lush hand-painted theatrical scenery in matte gouache like image 2, deep atmospheric planes, painterly confident simplified strokes. No castle, no extra towers, no foreground objects, no people, no path, no floor, no HUD, no letters, no watermark, no frame. Full bleed landscape illustration only."
+    },
+    "props": {
+      "references": [
+        "qa/interior.png",
+        "refs/obstacles-sagenhaft.png"
+      ],
+      "transparent": true,
+      "prompt": "Use case: stylized-concept. A single professional raster SPRITE SHEET of props for the side-view illustrated 2D theatre game \"Probenfreizeit\". Square, TRUE TRANSPARENT ALPHA. Image 1 references only the wood and coral bunk beds, bar and venue. Image 2 is an example of the painterly treatment of objects in this game, not its arrangement. Draw exactly NINE separate individual sprites, strict 3 by 3 uniform square cell grid, one centered per cell, generous clear padding between silhouettes and outer edges. No background, no extraneous marks. Hand-inked defined dark outlines, highly readable large shapes with warm painted highlight edges, rich wood grain, brass, touches of green and amber, inviting theatrical game art. Orthographic front views with very slight top view. \nTop row, left: a freestanding round red enamel outdoor charcoal barbecue grill without lid with glowing orange embers under a dark metal grate, tripod feet and small wheels. Top middle: a narrow tall two-level wooden bunk bed as seen from near its short foot end, pale honey pine, CORAL RED mattresses on both beds, white pillows and a small integral ladder on right. Fits a narrow tall aspect ratio 0.63:1. Top right: front end view of classic German beer garden wooden table and two lower matching orange-varnished plank beer benches to the left and right on green folding steel legs. Important silhouette like an inverted T: tabletop half width in center at top, wide low bench seating to either side in lower half. \nMiddle row, left: a hanging ornate traditional German pub pendant lamp with brass fittings, tapered green and golden amber stained glass bell shade and warm white bulb underneath, short chain loop above. Middle center: a black iron pot of hot stew with round swinging bail suspended on a hook, firelit underside and copper highlights. Middle right: a perfectly round little wooden beverage keg seen end-on with dark metal bands, wooden round face with brass bung, just a hint of depth, for rolling. \nBottom row, left: a long narrow single beer tent BENCH in full side view with orange wood plank and green metal folding legs, alone without a table, twice as wide as it is high. Bottom middle: a hanging dark pine-green pub sign with two crossed golden cutlery symbols fork and spoon and a brass border, on two short diagonal chains joining at the very top. No lettering. Bottom right: a polished oak bar counter, a pair of shining curved brass drink taps on it and a couple of glasses, straight-on rectangular front view, straight lines and chunky vertical wood panels on front. \nNo type, no text, no humans, no logos, no labels, no grid marks, no floor, no shadow on ground, don't connect any of the sprites. Each fully visible."
+    },
+    "theke": {
+      "references": [
+        "gen/props.png"
+      ],
+      "transparent": true,
+      "prompt": "Use case: stylized-concept. A 2D theatrical mobile game asset sheet on true TRANSPARENT ALPHA for the tavern of a German rehearsal weekend. Use image 1 as the MATERIAL AND STYLE reference, especially the bottom right counter. Draw TWO separate orthographic wooden fixtures side by side, front view straight on, square canvas with empty space between. Left half: a TALL NARROW RECTANGULAR wood bar-back cabinet, proportions 1:2.5 width to height. Its decorative gently arched warmly lit crown, followed by three full shelves of colourful green, amber, ruby and clear drink bottles and glassware, ending in a low plinth of dark golden oak. All shelves full width, same frontal flat plane. Right half: a short suspended tavern canopy valance of carved polished chestnut wood with brass corner rivets, a row of four shining little upside-down wineglasses hanging below, width to height 1.65:1. Fill half the canvas width with each design. Two separate objects only, fully contained with comfortable padding all around. Finely inked, warmly lit hand-painted storybook quality, dark outlines, golden edge highlights, readable at tiny game scale. No text or branding, no letters, no signage, no floor or background shadows."
+    },
+    "pickups": {
+      "references": [],
+      "transparent": true,
+      "prompt": "Use case: stylized-concept. One wide horizontal game collectibles sprite sheet, two equally sized square cells side by side, transparent alpha background, exactly TWO isolated iconic objects, each in its own half, no frame or cell boundaries, no shadows outside the objects. For a side-scrolling theatre game. High-end hand painted game icons with precise bold dark contour and thin warm golden rim, dimensional painterly shading, vibrant high contrast for legibility when tiny. LEFT HALF: one icon showing a close fan of THREE sharpened coloured pencils (red, yellow and sky blue), all pointed UP, bound near the bottom with one green elastic band. They are bright lacquered solid coloured hexagonal pencils with light wood points and vivid coloured tips, large, thick and simple. RIGHT HALF: one open rehearsal SCRIPT BOOKLET viewed from slightly above, cream pages with rows of very simple short dark ink strokes indicating dialogue and one or two warm yellow highlighted lines on both pages, blue binder cover visible around edges, bright red ribbon bookmark center, two small red and orange page tabs, spreads wide horizontally. Readable silhouette. No letters or readable text, no third object, no pen or quill on book. Both drawings are fully visible inside each cell and have empty space around the edge and between the two icons."
+    },
+    "grill-schild": {
+      "references": [
+        "gen/props.png"
+      ],
+      "transparent": true,
+      "prompt": "Use case: stylized-concept. A small isolated TRANSPARENT 2D GAME SPRITE SHEET consisting of exactly TWO sprites, side by side, on a WIDE HORIZONTAL canvas of 2:1, one square cell each. The single supplied image is the art-style reference of the other obstacles of the same theatre game. Match its hand-painted inked dark contour, warm amber edges, tactile texture, small-scale legibility. Keep only the following TWO objects, separated, centered left/right respectively, with safe transparent spacing around each of them and at all outside edges. Each is a single distinct compact silhouette.\n\nLEFT cell: A traditional German Schwenkgrill from a camp fire circle, shown straight on and slightly from above, compact and as WIDE as it is TALL. Wide round low stone fire ring built from a double course of chunky warm grey-brown fieldstones, glowing red and orange coals inside. Above the coals, suspended just a short distance above it is the wide round black metal grill grate, with visible dark parallel iron bars over the glowing embers. It hangs by short chains forming a triangle from a heavy black forged iron right-angle bracket rising from the LEFT side of the fire circle, one chunky vertical post, diagonal gusset and single thick horizontal beam across the TOP with a hook at its right end. Show the post and the hanging chains thick and clearly outlined against transparency, lit from below with golden firelight. No wheels, no feet, no barbecue kettle, no floor, no smoke, no extra objects.\n\nRIGHT cell: The old-fashioned HANGING TAVERN SIGN from the bottom middle of the style sheet, full silhouette a little taller than it is wide (width:height=0.73), with two short brass chains rising to a point at the top. An ornate polished GOLD rim, rich LAPIS BLUE painted wooden signboard, and a single centered graphic: a proud heraldic falcon facing front with head in profile looking RIGHT, its two wings spread up in a striking V. The stylized geometric bird has reddish brown body, white wing tips with golden accents, fanned-out white tail, yellow feet and beak, a simple faint lavender circular halo behind head. The bird is a flat, bold, elegant PAINTED EMBLEM ON THE BLUE SIGN, easy to read on a phone. No cutlery, no writing. Keep the signs and grill fully isolated on transparent alpha, no human figures, no logos or lettering, no background, no cast shadows, no grid, no specks or sparks outside silhouettes."
+    },
+    "probenhof": {
+      "references": [
+        "server/src/wardrobe/images/backdrop-falkenstein.webp"
+      ],
+      "transparent": false,
+      "prompt": "Use case: illustration-story. A SECOND VIEW from inside the venue, same evening and same hand-painted theatrical scenery as image 1, an illustration of the opposite side of the very same German rehearsal house. Image 1 is for STYLE, colour, vivid brushwork and lighting ONLY, replace all of the existing buildings and foreground with this close-up rear courtyard scene. Make a WIDE landscape format, aspect 1.7:1. Eye-level view from across the broad paved rear terrace of the Kolpinghaus in Falkenstein, Palatinate. The venue is nestled among green wooded hills. Human scale, warmly welcoming, very authentic, no visible people. A composition in three natural planes.\nUpper middle on the far side of the paved courtyard: a long simple southwest German white stucco group house across the middle 70% of the width, viewed almost straight on, with one continuous dark grey tile roof running horizontally and parallel to the viewer. Very specific rear facade architecture. Slightly LEFT of center (at x=42%): a NARROW bay projecting UP out of the roofline, like an open loggia, with TWO LITTLE DARK BROWN TIMBER BALCONIES one DIRECTLY ABOVE the other. The top balcony stands proud of the roof, with triangular dark wooden gable and overhanging pitched roof. Both balconies have identical vertical cutout timber balustrades, with a square grade-level entrance below them. The left wing has a few plain rectangular windows. Left of this, partly screening that wing, is a single low white outbuilding with a very simple wall mural showing a blue brushstroke, thin church outlines and one small billowing black and orange flag, painted directly on white plaster, no letters. Right of balconies a LOW WHITE single storey hall with a sloping dark grey tiled roof facing us. On the roof one small brown brick chimney, skylight and a row of three flush dark rectangular solar panels. This long white wall has exactly three large black-brown ROUND-ARCHED openings at ground level, the central arch a double door open to the warmly lit rehearsal hall, soft gold light filtering through cream drapes. A leafy green climbing rose by the left arched window. No spire, no bell tower, no castle, no gables facing us except the narrow central balcony. Surround the building with leafy trees on both sides. A tall mature pine and short rustic stone parapet at right with a view over the forested valley catching the last apricot glow of the setting sun. Some small warm festoon bulbs in the branches, a couple of long slender wooden trestle tables and benches along the wall below the arches, subdued as background detail. The sun has just set, a touch later than the previous painting, dusky blue sky with peach and violet wisps.\nBottom 40% of the painting is the empty outdoor rehearsal terrace: a broad uncluttered expanse of soft brick paving in muted cool dark blue and petrol tree shadows, receding towards the house at midheight. Faint warm stripes of light across the top edge of the paving from the doors. Keep the central lower portion calm and even in tone for legibility of game objects. Rich, painterly theatrical cutout atmosphere, well-designed interesting silhouettes and expressive impressionistic brushwork as in image 1. No people, no HUD, no words, no cars, no writing, no foreground furniture, no curtains, no frames."
+    },
+    "theresa": {
+      "references": [
+        "refs/theresa.png",
+        "refs/theresa-ref.png",
+        "refs/theresa-portrait.png"
+      ],
+      "transparent": true,
+      "prompt": "Use case: style-transfer. Deliver one high definition 2:1 TRANSPARENT PNG SPRITE SHEET with EIGHT full-body illustrations in a strict grid of four equal columns and two equal rows. Image 1 is the ORIGINAL SHEET TO REPAINT, our Sagenhaft actor, the only costume and pose reference. Image 2 is our matching Creepshow performer for the desired painted sprite STYLE, face, build and age only. Ignore its clothes, props and gestures entirely. Image 3 is the approved detailed PORTRAIT of the exact actor in this Sagenhaft costume, for facial likeness, hair and finish. \nRe-ink and PAINT image 1 like the same artist as image 2 with the fine portrait brushwork in image 3. Replace flat cel shading, simplified dot features and broad black cartoon outlines with warm dimensional expressive stylized faces like the illustrated characters of image 2, fine crisp warm dark ink contours, painterly soft gradations of light and rich warm reflected shadow, fine golden rim light picking out the hair and shoulders, individually painted strands, convincing textured fabric folds, natural hands, dimensional boots. Recognizable human features, slightly heroic illustrated theatre miniatures, lively action; distinctly illustrated with bold shapes that read at a tiny size, no photographic texture, no anime, no chibi, no glossy 3D. KEEP the EXACT outfit from image 1 in every frame, same silhouette and colours. Theresa as Emma, young adult with warm smile, long flowing dark brown curls, NO GLASSES in this role. EXACTLY the sleeveless cream-colored calf-length button-front dress with fitted bodice and gathered skirt and brown strappy leather sandals in image 1. No patches, no sleeves, no harness straps, never barefoot. Both hands clasped over her heart for cheer. Arms loosely down, legs hanging almost straight in dangle. Fly with one arm forward and one back. \nPreserve all eight distinct poses, order, head-to-body proportions and gestures of image 1. Top row is a rightward RUN CYCLE, top row 1 full stride near leg forward and near arm trailing; 2 passing stance near foot down other heel kicked back; 3 opposite full stride FAR LEG FORWARD and NEAR ARM FORWARD, near leg reaching back; 4 opposite passing stance with high knee. All look and move RIGHT. Bottom left is the unique celebration gesture from image 1, then surprised dangling pose from image 1 with empty space behind, then strictly horizontal flying to RIGHT, then fully horizontal lying prone facing right with tiny gold dazed stars.  No repeated stance. Fit all figures completely INSIDE their separate grid cells, clear space on ALL edges, especially shoes and hair, with transparent gaps all round. No grid lines, no captions or numbers, no shadows on ground, no new elements or props, no cords, no background. True transparent alpha."
+    },
+    "jonas": {
+      "references": [
+        "refs/jonas.png",
+        "refs/jonas-ref.png",
+        "refs/jonas-portrait.png"
+      ],
+      "transparent": true,
+      "prompt": "Use case: style-transfer. Deliver one high definition 2:1 TRANSPARENT PNG SPRITE SHEET with EIGHT full-body illustrations in a strict grid of four equal columns and two equal rows. Image 1 is the ORIGINAL SHEET TO REPAINT, our Sagenhaft actor, the only costume and pose reference. Image 2 is our matching Creepshow performer for the desired painted sprite STYLE, face, build and age only. Ignore its clothes, props and gestures entirely. Image 3 is the approved detailed PORTRAIT of the exact actor in this Sagenhaft costume, for facial likeness, hair and finish. \nRe-ink and PAINT image 1 like the same artist as image 2 with the fine portrait brushwork in image 3. Replace flat cel shading, simplified dot features and broad black cartoon outlines with warm dimensional expressive stylized faces like the illustrated characters of image 2, fine crisp warm dark ink contours, painterly soft gradations of light and rich warm reflected shadow, fine golden rim light picking out the hair and shoulders, individually painted strands, convincing textured fabric folds, natural hands, dimensional boots. Recognizable human features, slightly heroic illustrated theatre miniatures, lively action; distinctly illustrated with bold shapes that read at a tiny size, no photographic texture, no anime, no chibi, no glossy 3D. KEEP the EXACT outfit from image 1 in every frame, same silhouette and colours. Jonas as Berthold, young man with short swept-up dark brown hair, prominent dark eyebrows, strong chin and a confident smile. Precisely image 1: flowing navy cape, brushed silver overlapping shoulder plates, gorget, forearm bracers, ivory medieval tunic with midnight blue vertical panel and ivory edging, simple brown belt, dark trousers and turned brown boots. Hands bare as in image 1. NO helmet, NO tools, no goggles, no grey hair. Cheer with fist proudly over heart, other hand on hip. Dangle with both knees tucked up and hands open. \nPreserve all eight distinct poses, order, head-to-body proportions and gestures of image 1. Top row is a rightward RUN CYCLE, top row 1 full stride near leg forward and near arm trailing; 2 passing stance near foot down other heel kicked back; 3 opposite full stride FAR LEG FORWARD and NEAR ARM FORWARD, near leg reaching back; 4 opposite passing stance with high knee. All look and move RIGHT. Bottom left is the unique celebration gesture from image 1, then surprised dangling pose from image 1 with empty space behind, then strictly horizontal flying to RIGHT, then fully horizontal lying prone facing right with tiny gold dazed stars.  No repeated stance. Fit all figures completely INSIDE their separate grid cells, clear space on ALL edges, especially shoes and hair, with transparent gaps all round. No grid lines, no captions or numbers, no shadows on ground, no new elements or props, no cords, no background. True transparent alpha."
+    },
+    "elena": {
+      "references": [
+        "refs/elena.png",
+        "refs/elena-ref.png",
+        "refs/elena-portrait.png"
+      ],
+      "transparent": true,
+      "prompt": "Use case: style-transfer. Deliver one high definition 2:1 TRANSPARENT PNG SPRITE SHEET with EIGHT full-body illustrations in a strict grid of four equal columns and two equal rows. Image 1 is the ORIGINAL SHEET TO REPAINT, our Sagenhaft actor, the only costume and pose reference. Image 2 is our matching Creepshow performer for the desired painted sprite STYLE, face, build and age only. Ignore its clothes, props and gestures entirely. Image 3 is the approved detailed PORTRAIT of the exact actor in this Sagenhaft costume, for facial likeness, hair and finish. \nRe-ink and PAINT image 1 like the same artist as image 2 with the fine portrait brushwork in image 3. Replace flat cel shading, simplified dot features and broad black cartoon outlines with warm dimensional expressive stylized faces like the illustrated characters of image 2, fine crisp warm dark ink contours, painterly soft gradations of light and rich warm reflected shadow, fine golden rim light picking out the hair and shoulders, individually painted strands, convincing textured fabric folds, natural hands, dimensional boots. Recognizable human features, slightly heroic illustrated theatre miniatures, lively action; distinctly illustrated with bold shapes that read at a tiny size, no photographic texture, no anime, no chibi, no glossy 3D. KEEP the EXACT outfit from image 1 in every frame, same silhouette and colours. Elena as Johanna, young adult woman, extremely long dark brown tight ringlets streaming behind her, arch brows, confident face. Deep red long sleeved dress inside a full length black overdress with black short puff shoulders and the narrow beige patterned woven trim along bodice, high waist, sleeves and both edges of skirt from image 1, brown lace-up boots. NO feathers or fan or high heels. Cheer standing both hands on hips. Dangling with knees raised and hands down. \nPreserve all eight distinct poses, order, head-to-body proportions and gestures of image 1. Top row is a rightward RUN CYCLE, top row 1 full stride near leg forward and near arm trailing; 2 passing stance near foot down other heel kicked back; 3 opposite full stride FAR LEG FORWARD and NEAR ARM FORWARD, near leg reaching back; 4 opposite passing stance with high knee. All look and move RIGHT. Bottom left is the unique celebration gesture from image 1, then surprised dangling pose from image 1 with empty space behind, then strictly horizontal flying to RIGHT, then fully horizontal lying prone facing right with tiny gold dazed stars.  No repeated stance. Fit all figures completely INSIDE their separate grid cells, clear space on ALL edges, especially shoes and hair, with transparent gaps all round. No grid lines, no captions or numbers, no shadows on ground, no new elements or props, no cords, no background. True transparent alpha."
+    },
+    "nele": {
+      "references": [
+        "refs/nele.png",
+        "refs/nele-ref.png",
+        "refs/nele-portrait.png"
+      ],
+      "transparent": true,
+      "prompt": "Use case: style-transfer. Deliver one high definition 2:1 TRANSPARENT PNG SPRITE SHEET with EIGHT full-body illustrations in a strict grid of four equal columns and two equal rows. Image 1 is the ORIGINAL SHEET TO REPAINT, our Sagenhaft actor, the only costume and pose reference. Image 2 is our matching Creepshow performer for the desired painted sprite STYLE, face, build and age only. Ignore its clothes, props and gestures entirely. Image 3 is the approved detailed PORTRAIT of the exact actor in this Sagenhaft costume, for facial likeness, hair and finish. \nRe-ink and PAINT image 1 like the same artist as image 2 with the fine portrait brushwork in image 3. Replace flat cel shading, simplified dot features and broad black cartoon outlines with warm dimensional expressive stylized faces like the illustrated characters of image 2, fine crisp warm dark ink contours, painterly soft gradations of light and rich warm reflected shadow, fine golden rim light picking out the hair and shoulders, individually painted strands, convincing textured fabric folds, natural hands, dimensional boots. Recognizable human features, slightly heroic illustrated theatre miniatures, lively action; distinctly illustrated with bold shapes that read at a tiny size, no photographic texture, no anime, no chibi, no glossy 3D. KEEP the EXACT outfit from image 1 in every frame, same silhouette and colours. Nele as Marie. Adult woman with long wavy chestnut hair loose, distinctive expressive arched brows, small gold drop earrings. The exact blue full-length open-front gown with flowing trumpet sleeves, cream and gold edging, tightly laced bodice, buttery pale yellow underskirt and low brown flat shoes of image 1. No fan or headdress. Celebration touches her cheek with one hand, other on waist as in image 1. Hanging with knees up next to each other, fists drawn to her chest. Flying with one fist forward. \nPreserve all eight distinct poses, order, head-to-body proportions and gestures of image 1. Top row is a rightward RUN CYCLE, top row 1 full stride near leg forward and near arm trailing; 2 passing stance near foot down other heel kicked back; 3 opposite full stride FAR LEG FORWARD and NEAR ARM FORWARD, near leg reaching back; 4 opposite passing stance with high knee. All look and move RIGHT. Bottom left is the unique celebration gesture from image 1, then surprised dangling pose from image 1 with empty space behind, then strictly horizontal flying to RIGHT, then fully horizontal lying prone facing right with tiny gold dazed stars.  No repeated stance. Fit all figures completely INSIDE their separate grid cells, clear space on ALL edges, especially shoes and hair, with transparent gaps all round. No grid lines, no captions or numbers, no shadows on ground, no new elements or props, no cords, no background. True transparent alpha."
+    },
+    "nora": {
+      "references": [
+        "refs/nora.png",
+        "refs/nora-ref.png",
+        "refs/nora-portrait.png"
+      ],
+      "transparent": true,
+      "prompt": "Use case: style-transfer. Deliver one high definition 2:1 TRANSPARENT PNG SPRITE SHEET with EIGHT full-body illustrations in a strict grid of four equal columns and two equal rows. Image 1 is the ORIGINAL SHEET TO REPAINT, our Sagenhaft actor, the only costume and pose reference. Image 2 is our matching Creepshow performer for the desired painted sprite STYLE, face, build and age only. Ignore its clothes, props and gestures entirely. Image 3 is the approved detailed PORTRAIT of the exact actor in this Sagenhaft costume, for facial likeness, hair and finish. \nRe-ink and PAINT image 1 like the same artist as image 2 with the fine portrait brushwork in image 3. Replace flat cel shading, simplified dot features and broad black cartoon outlines with warm dimensional expressive stylized faces like the illustrated characters of image 2, fine crisp warm dark ink contours, painterly soft gradations of light and rich warm reflected shadow, fine golden rim light picking out the hair and shoulders, individually painted strands, convincing textured fabric folds, natural hands, dimensional boots. Recognizable human features, slightly heroic illustrated theatre miniatures, lively action; distinctly illustrated with bold shapes that read at a tiny size, no photographic texture, no anime, no chibi, no glossy 3D. KEEP the EXACT outfit from image 1 in every frame, same silhouette and colours. Nora the chronicler, young adult woman with curly blond low ponytail and black-rimmed glasses, joyful smile. Keep her BLACK beret, black-rimmed eyeglasses and sweeping long vivid RED cloak fastened over a white long-sleeve blouse and black laced waist corset, long dark skirt, dark lace-up boots. For cheer she is telling her story with one hand held over her heart and the other palm open to the right, dangle both arms down and feet down, fly one fist reaching forwards. No sunhat or other costume. \nPreserve all eight distinct poses, order, head-to-body proportions and gestures of image 1. Top row is a rightward RUN CYCLE, top row 1 full stride near leg forward and near arm trailing; 2 passing stance near foot down other heel kicked back; 3 opposite full stride FAR LEG FORWARD and NEAR ARM FORWARD, near leg reaching back; 4 opposite passing stance with high knee. All look and move RIGHT. Bottom left is the unique celebration gesture from image 1, then surprised dangling pose from image 1 with empty space behind, then strictly horizontal flying to RIGHT, then fully horizontal lying prone facing right with tiny gold dazed stars.  No repeated stance. Fit all figures completely INSIDE their separate grid cells, clear space on ALL edges, especially shoes and hair, with transparent gaps all round. No grid lines, no captions or numbers, no shadows on ground, no new elements or props, no cords, no background. True transparent alpha."
+    },
+    "vanessa": {
+      "references": [
+        "refs/vanessa.png",
+        "refs/vanessa-ref.png",
+        "refs/vanessa-portrait.png"
+      ],
+      "transparent": true,
+      "prompt": "Use case: style-transfer. Deliver one high definition 2:1 TRANSPARENT PNG SPRITE SHEET with EIGHT full-body illustrations in a strict grid of four equal columns and two equal rows. Image 1 is the ORIGINAL SHEET TO REPAINT, our Sagenhaft actor, the only costume and pose reference. Image 2 is our matching Creepshow performer for the desired painted sprite STYLE, face, build and age only. Ignore its clothes, props and gestures entirely. Image 3 is the approved detailed PORTRAIT of the exact actor in this Sagenhaft costume, for facial likeness, hair and finish. \nRe-ink and PAINT image 1 like the same artist as image 2 with the fine portrait brushwork in image 3. Replace flat cel shading, simplified dot features and broad black cartoon outlines with warm dimensional expressive stylized faces like the illustrated characters of image 2, fine crisp warm dark ink contours, painterly soft gradations of light and rich warm reflected shadow, fine golden rim light picking out the hair and shoulders, individually painted strands, convincing textured fabric folds, natural hands, dimensional boots. Recognizable human features, slightly heroic illustrated theatre miniatures, lively action; distinctly illustrated with bold shapes that read at a tiny size, no photographic texture, no anime, no chibi, no glossy 3D. KEEP the EXACT outfit from image 1 in every frame, same silhouette and colours. Vanessa the forest spirit. Adult woman with long loose wavy dark brown hair and olive complexion, softly smiling with arched eyebrows. The exact image 1 full length smoky charcoal black dress with translucent gathered dark long chiffon sleeves, fitted bodice and the same green ivy vines along shoulders, across bodice and draped down BOTH edges of the overskirt. Keep dark brown lace-up boots. NO added headdress, no apron, gloves or props. Celebrate with both hands held open palms upwards at hip height, dangle legs apart and hands down on knees and fly with both arms out front. \nPreserve all eight distinct poses, order, head-to-body proportions and gestures of image 1. Top row is a rightward RUN CYCLE, top row 1 full stride near leg forward and near arm trailing; 2 passing stance near foot down other heel kicked back; 3 opposite full stride FAR LEG FORWARD and NEAR ARM FORWARD, near leg reaching back; 4 opposite passing stance with high knee. All look and move RIGHT. Bottom left is the unique celebration gesture from image 1, then surprised dangling pose from image 1 with empty space behind, then strictly horizontal flying to RIGHT, then fully horizontal lying prone facing right with tiny gold dazed stars.  No repeated stance. Fit all figures completely INSIDE their separate grid cells, clear space on ALL edges, especially shoes and hair, with transparent gaps all round. No grid lines, no captions or numbers, no shadows on ground, no new elements or props, no cords, no background. True transparent alpha."
+    },
+    "fernanda": {
+      "references": [
+        "refs/fernanda.png",
+        "refs/fernanda-ref.png",
+        "refs/fernanda-portrait.png"
+      ],
+      "transparent": true,
+      "prompt": "Use case: style-transfer. Deliver one high definition 2:1 TRANSPARENT PNG SPRITE SHEET with EIGHT full-body illustrations in a strict grid of four equal columns and two equal rows. Image 1 is the ORIGINAL SHEET TO REPAINT, our Sagenhaft actor, the only costume and pose reference. Image 2 is our matching Creepshow performer for the desired painted sprite STYLE, face, build and age only. Ignore its clothes, props and gestures entirely. Image 3 is the approved detailed PORTRAIT of the exact actor in this Sagenhaft costume, for facial likeness, hair and finish. \nRe-ink and PAINT image 1 like the same artist as image 2 with the fine portrait brushwork in image 3. Replace flat cel shading, simplified dot features and broad black cartoon outlines with warm dimensional expressive stylized faces like the illustrated characters of image 2, fine crisp warm dark ink contours, painterly soft gradations of light and rich warm reflected shadow, fine golden rim light picking out the hair and shoulders, individually painted strands, convincing textured fabric folds, natural hands, dimensional boots. Recognizable human features, slightly heroic illustrated theatre miniatures, lively action; distinctly illustrated with bold shapes that read at a tiny size, no photographic texture, no anime, no chibi, no glossy 3D. KEEP the EXACT outfit from image 1 in every frame, same silhouette and colours. Fernanda, the young adult maid. Keep the low round auburn bun, wispy bangs, dark rimmed round eyeglasses and warm wide grin, and the same unpatterned wine red long-sleeve calf length dress, small neck bow, buttons, gathered waist and puffed sleeves with fitted cuffs, brown lace-up ankle boots. No apron. Cheer with both arms raised and both palms spread, dangle knees bent, hands spread and pointing down. Fly horizontally with her fists thrust forward. Keep glasses on for all poses. \nPreserve all eight distinct poses, order, head-to-body proportions and gestures of image 1. Top row is a rightward RUN CYCLE, top row 1 full stride near leg forward and near arm trailing; 2 passing stance near foot down other heel kicked back; 3 opposite full stride FAR LEG FORWARD and NEAR ARM FORWARD, near leg reaching back; 4 opposite passing stance with high knee. All look and move RIGHT. Bottom left is the unique celebration gesture from image 1, then surprised dangling pose from image 1 with empty space behind, then strictly horizontal flying to RIGHT, then fully horizontal lying prone facing right with tiny gold dazed stars.  No repeated stance. Fit all figures completely INSIDE their separate grid cells, clear space on ALL edges, especially shoes and hair, with transparent gaps all round. No grid lines, no captions or numbers, no shadows on ground, no new elements or props, no cords, no background. True transparent alpha."
+    },
+    "logge": {
+      "references": [
+        "refs/logge.png",
+        "refs/logge-ref.png",
+        "refs/logge-portrait.png"
+      ],
+      "transparent": true,
+      "prompt": "Use case: style-transfer. Deliver one high definition 2:1 TRANSPARENT PNG SPRITE SHEET with EIGHT full-body illustrations in a strict grid of four equal columns and two equal rows. Image 1 is the ORIGINAL SHEET TO REPAINT, our Sagenhaft actor, the only costume and pose reference. Image 2 is our matching Creepshow performer for the desired painted sprite STYLE, face, build and age only. Ignore its clothes, props and gestures entirely. Image 3 is the approved detailed PORTRAIT of the exact actor in this Sagenhaft costume, for facial likeness, hair and finish. \nRe-ink and PAINT image 1 like the same artist as image 2 with the fine portrait brushwork in image 3. Replace flat cel shading, simplified dot features and broad black cartoon outlines with warm dimensional expressive stylized faces like the illustrated characters of image 2, fine crisp warm dark ink contours, painterly soft gradations of light and rich warm reflected shadow, fine golden rim light picking out the hair and shoulders, individually painted strands, convincing textured fabric folds, natural hands, dimensional boots. Recognizable human features, slightly heroic illustrated theatre miniatures, lively action; distinctly illustrated with bold shapes that read at a tiny size, no photographic texture, no anime, no chibi, no glossy 3D. KEEP the EXACT outfit from image 1 in every frame, same silhouette and colours. Logge the messenger, lean blond adult with expressive smile lines and bright eyes as in image 3. Brown flat cloth cap, dark quilted black long vest with three buckles, black belt with metal buckle, dark navy puff shirt sleeves, dark leather gloves, black pants and tall black turned-down boots; NO parcels, no yellow. One gloved hand tips his brown cap brim, other on hip for celebration. Both hands down for dangling. Both arms pointing forward in flight. Preserve cap in crash. \nPreserve all eight distinct poses, order, head-to-body proportions and gestures of image 1. Top row is a rightward RUN CYCLE, top row 1 full stride near leg forward and near arm trailing; 2 passing stance near foot down other heel kicked back; 3 opposite full stride FAR LEG FORWARD and NEAR ARM FORWARD, near leg reaching back; 4 opposite passing stance with high knee. All look and move RIGHT. Bottom left is the unique celebration gesture from image 1, then surprised dangling pose from image 1 with empty space behind, then strictly horizontal flying to RIGHT, then fully horizontal lying prone facing right with tiny gold dazed stars.  No repeated stance. Fit all figures completely INSIDE their separate grid cells, clear space on ALL edges, especially shoes and hair, with transparent gaps all round. No grid lines, no captions or numbers, no shadows on ground, no new elements or props, no cords, no background. True transparent alpha."
+    },
+    "raphael": {
+      "references": [
+        "refs/raphael.png",
+        "refs/raphael-ref.png",
+        "refs/raphael-portrait.png",
+        "refs/niko-ref.png"
+      ],
+      "transparent": true,
+      "prompt": "Use case: style-transfer. Deliver one high definition 2:1 TRANSPARENT PNG SPRITE SHEET with EIGHT full-body illustrations in a strict grid of four equal columns and two equal rows. Image 1 is the ORIGINAL SHEET TO REPAINT, our Sagenhaft actor, the only costume and pose reference. Image 2 is the existing same performer in another role for face and build. Image 4 is a different performer from our Creepshow set for PAINTING TECHNIQUE ONLY. Image 3 is the approved detailed PORTRAIT of the exact actor in this Sagenhaft costume, for facial likeness, hair and finish. \nRe-ink and PAINT image 1 like the same artist as image 2 with the fine portrait brushwork in image 3. Replace flat cel shading, simplified dot features and broad black cartoon outlines with warm dimensional expressive stylized faces like the illustrated characters of image 2, fine crisp warm dark ink contours, painterly soft gradations of light and rich warm reflected shadow, fine golden rim light picking out the hair and shoulders, individually painted strands, convincing textured fabric folds, natural hands, dimensional boots. Recognizable human features, slightly heroic illustrated theatre miniatures, lively action; distinctly illustrated with bold shapes that read at a tiny size, no photographic texture, no anime, no chibi, no glossy 3D. KEEP the EXACT outfit from image 1 in every frame, same silhouette and colours. Raphael the suitor. Young adult, slim strong jaw, dark eyebrows, wavy brown hair peeking from under blue medieval cloth headwrap with long tails. The same blue tunic, gold-edged scalloped zigzag blue cowl, grey-blue sleeves, dark brown leather belt with pouch, dark trousers tucked into dark foldover boots. Bare hands. Both fists up in jubilation. Dangle with both legs spread, fingers spread, hands down. One arm reaching in flight, one pulled back. Preserve the dizzy spiral eyes in the crash pose. No additional accessories. \nPreserve all eight distinct poses, order, head-to-body proportions and gestures of image 1. Top row is a rightward RUN CYCLE, top row 1 full stride near leg forward and near arm trailing; 2 passing stance near foot down other heel kicked back; 3 opposite full stride FAR LEG FORWARD and NEAR ARM FORWARD, near leg reaching back; 4 opposite passing stance with high knee. All look and move RIGHT. Bottom left is the unique celebration gesture from image 1, then surprised dangling pose from image 1 with empty space behind, then strictly horizontal flying to RIGHT, then fully horizontal lying prone facing right with tiny gold dazed stars.  No repeated stance. Fit all figures completely INSIDE their separate grid cells, clear space on ALL edges, especially shoes and hair, with transparent gaps all round. No grid lines, no captions or numbers, no shadows on ground, no new elements or props, no cords, no background. True transparent alpha."
+    },
+    "tobias": {
+      "references": [
+        "refs/tobias.png",
+        "refs/tobias-ref.png",
+        "refs/tobias-portrait.png"
+      ],
+      "transparent": true,
+      "prompt": "Use case: style-transfer. Deliver one high definition 2:1 TRANSPARENT PNG SPRITE SHEET with EIGHT full-body illustrations in a strict grid of four equal columns and two equal rows. Image 1 is the ORIGINAL SHEET TO REPAINT, our Sagenhaft actor, the only costume and pose reference. Image 2 is our matching Creepshow performer for the desired painted sprite STYLE, face, build and age only. Ignore its clothes, props and gestures entirely. Image 3 is the approved detailed PORTRAIT of the exact actor in this Sagenhaft costume, for facial likeness, hair and finish. \nRe-ink and PAINT image 1 like the same artist as image 2 with the fine portrait brushwork in image 3. Replace flat cel shading, simplified dot features and broad black cartoon outlines with warm dimensional expressive stylized faces like the illustrated characters of image 2, fine crisp warm dark ink contours, painterly soft gradations of light and rich warm reflected shadow, fine golden rim light picking out the hair and shoulders, individually painted strands, convincing textured fabric folds, natural hands, dimensional boots. Recognizable human features, slightly heroic illustrated theatre miniatures, lively action; distinctly illustrated with bold shapes that read at a tiny size, no photographic texture, no anime, no chibi, no glossy 3D. KEEP the EXACT outfit from image 1 in every frame, same silhouette and colours. Tobias, cheerful round-faced stocky adult man, short reddish blond beard and blue eyes. Every frame the exact same soft fluffy light golden-honey teddy bear costume from image 1, tiny round ears on hood, front zipper, padded mittens and foot paws with dark brown paw pads, human face clearly visible. Same build as the man in image 2. No animal face, no chef clothes or props. Both arms up for cheer with paw pads showing; dangle vertically with both paws down and a startled expression. Fly with both paws out front. \nPreserve all eight distinct poses, order, head-to-body proportions and gestures of image 1. Top row is a rightward RUN CYCLE, top row 1 full stride near leg forward and near arm trailing; 2 passing stance near foot down other heel kicked back; 3 opposite full stride FAR LEG FORWARD and NEAR ARM FORWARD, near leg reaching back; 4 opposite passing stance with high knee. All look and move RIGHT. Bottom left is the unique celebration gesture from image 1, then surprised dangling pose from image 1 with empty space behind, then strictly horizontal flying to RIGHT, then fully horizontal lying prone facing right with tiny gold dazed stars.  No repeated stance. Fit all figures completely INSIDE their separate grid cells, clear space on ALL edges, especially shoes and hair, with transparent gaps all round. No grid lines, no captions or numbers, no shadows on ground, no new elements or props, no cords, no background. True transparent alpha."
+    },
+    "niko": {
+      "references": [
+        "refs/niko.png",
+        "refs/niko-ref.png",
+        "refs/niko-portrait.png"
+      ],
+      "transparent": true,
+      "prompt": "Use case: style-transfer. Deliver one high definition 2:1 TRANSPARENT PNG SPRITE SHEET with EIGHT full-body illustrations in a strict grid of four equal columns and two equal rows. Image 1 is the ORIGINAL SHEET TO REPAINT, our Sagenhaft actor, the only costume and pose reference. Image 2 is our matching Creepshow performer for the desired painted sprite STYLE, face, build and age only. Ignore its clothes, props and gestures entirely. Image 3 is the approved detailed PORTRAIT of the exact actor in this Sagenhaft costume, for facial likeness, hair and finish. \nRe-ink and PAINT image 1 like the same artist as image 2 with the fine portrait brushwork in image 3. Replace flat cel shading, simplified dot features and broad black cartoon outlines with warm realistically modelled expressive faces, fine crisp warm dark ink contours, painterly soft gradations of light and rich warm reflected shadow, very fine golden rim light picking out the hair and shoulders, individually painted strands, convincing textured fabric folds, natural hands, dimensional boots. Recognizable human features, slightly heroic illustrated theatre miniatures, athletic action; no anime, no chibi, no glossy 3D. KEEP the EXACT outfit from image 1 in every frame, same silhouette and colours. Niko is the young squire with tousled light brown hair, blue eyes, small freckles and an open smile. Brown fitted high collar vest with four brown toggle clasps and subtle diamond quilting over ivory rolled sleeves, muted olive trousers tucked into turned-down brown boots. No hat or backpack. In the lower left he spreads both open hands near shoulder height with elbows bent; preserve this shrug. \nPreserve all eight distinct poses, order, head-to-body proportions and gestures of image 1. Top row is a rightward RUN CYCLE, top row 1 full stride near leg forward and near arm trailing; 2 passing stance near foot down other heel kicked back; 3 opposite full stride FAR LEG FORWARD and NEAR ARM FORWARD, near leg reaching back; 4 opposite passing stance with high knee. All look and move RIGHT. Bottom left is the unique celebration gesture from image 1, then surprised dangling pose from image 1 with empty space behind, then strictly horizontal flying to RIGHT, then fully horizontal lying prone facing right with tiny gold dazed stars.  No repeated stance. Fit all figures completely INSIDE their separate grid cells, clear space on ALL edges, especially shoes and hair, with transparent gaps all round. No grid lines, no captions or numbers, no shadows on ground, no new elements or props, no cords, no background. True transparent alpha."
+    },
+    "lina": {
+      "references": [
+        "refs/lina.png",
+        "refs/lina-ref.png",
+        "refs/lina-portrait.png"
+      ],
+      "transparent": true,
+      "prompt": "Use case: style-transfer. Deliver one high definition 2:1 TRANSPARENT PNG SPRITE SHEET with EIGHT full-body illustrations in a strict grid of four equal columns and two equal rows. Image 1 is the ORIGINAL SHEET TO REPAINT, our Sagenhaft actor, the only costume and pose reference. Image 2 is our matching Creepshow performer for the desired painted sprite STYLE, face, build and age only. Ignore its clothes, props and gestures entirely. Image 3 is the approved detailed PORTRAIT of the exact actor in this Sagenhaft costume, for facial likeness, hair and finish. \nRe-ink and PAINT image 1 like the same artist as image 2 with the fine portrait brushwork in image 3. Replace flat cel shading, simplified dot features and broad black cartoon outlines with warm dimensional expressive stylized faces like the illustrated characters of image 2, fine crisp warm dark ink contours, painterly soft gradations of light and rich warm reflected shadow, fine golden rim light picking out the hair and shoulders, individually painted strands, convincing textured fabric folds, natural hands, dimensional boots. Recognizable human features, slightly heroic illustrated theatre miniatures, lively action; distinctly illustrated with bold shapes that read at a tiny size, no photographic texture, no anime, no chibi, no glossy 3D. KEEP the EXACT outfit from image 1 in every frame, same silhouette and colours. Lina plays young Johanna. Preserve her youthful school-age face and proportions with warm smile, long straight chestnut hair pulled half back, clothing exactly as image 1: flowing ivory long-sleeve blouse with collar, tiny dark neck bow, narrow dark belt, full long camel tan skirt and flat dark Mary Jane shoes with strap. No other objects. Waving exuberantly overhead with right hand while lifting side of skirt with other hand in cheer; both knees tucked, hands up in surprise for dangle; one arm out straight in flight, one drawn back. \nPreserve all eight distinct poses, order, head-to-body proportions and gestures of image 1. Top row is a rightward RUN CYCLE, top row 1 full stride near leg forward and near arm trailing; 2 passing stance near foot down other heel kicked back; 3 opposite full stride FAR LEG FORWARD and NEAR ARM FORWARD, near leg reaching back; 4 opposite passing stance with high knee. All look and move RIGHT. Bottom left is the unique celebration gesture from image 1, then surprised dangling pose from image 1 with empty space behind, then strictly horizontal flying to RIGHT, then fully horizontal lying prone facing right with tiny gold dazed stars.  No repeated stance. Fit all figures completely INSIDE their separate grid cells, clear space on ALL edges, especially shoes and hair, with transparent gaps all round. No grid lines, no captions or numbers, no shadows on ground, no new elements or props, no cords, no background. True transparent alpha."
+    },
+    "nela": {
+      "references": [
+        "refs/nela.png",
+        "refs/nela-ref.png",
+        "refs/nela-portrait.png"
+      ],
+      "transparent": true,
+      "prompt": "Use case: style-transfer. Deliver one high definition 2:1 TRANSPARENT PNG SPRITE SHEET with EIGHT full-body illustrations in a strict grid of four equal columns and two equal rows. Image 1 is the ORIGINAL SHEET TO REPAINT, our Sagenhaft actor, the only costume and pose reference. Image 2 is our matching Creepshow performer for the desired painted sprite STYLE, face, build and age only. Ignore its clothes, props and gestures entirely. Image 3 is the approved detailed PORTRAIT of the exact actor in this Sagenhaft costume, for facial likeness, hair and finish. \nRe-ink and PAINT image 1 like the same artist as image 2 with the fine portrait brushwork in image 3. Replace flat cel shading, simplified dot features and broad black cartoon outlines with warm dimensional expressive stylized faces like the illustrated characters of image 2, fine crisp warm dark ink contours, painterly soft gradations of light and rich warm reflected shadow, fine golden rim light picking out the hair and shoulders, individually painted strands, convincing textured fabric folds, natural hands, dimensional boots. Recognizable human features, slightly heroic illustrated theatre miniatures, lively action; distinctly illustrated with bold shapes that read at a tiny size, no photographic texture, no anime, no chibi, no glossy 3D. KEEP the EXACT outfit from image 1 in every frame, same silhouette and colours. Nela plays young Marie. Keep her youthful schoolgirl face and proportions, light golden brown straight hair. The exact same deep plum burgundy knee length pinafore dress tied in a bow at back, white collared long sleeve blouse, opaque charcoal tights and BLACK Mary Jane flat shoes with a single strap in EVERY frame. No props, no goggles. Cheer clasping both hands to her heart, feet on the ground, dangle arms hanging down, fly with one arm reaching forward and one back. In second frame of run show the passing stance with one leg planted under her and the other heel kicked back. Keep the four strides distinct. \nPreserve all eight distinct poses, order, head-to-body proportions and gestures of image 1. Top row is a rightward RUN CYCLE, top row 1 full stride near leg forward and near arm trailing; 2 passing stance near foot down other heel kicked back; 3 opposite full stride FAR LEG FORWARD and NEAR ARM FORWARD, near leg reaching back; 4 opposite passing stance with high knee. All look and move RIGHT. Bottom left is the unique celebration gesture from image 1, then surprised dangling pose from image 1 with empty space behind, then strictly horizontal flying to RIGHT, then fully horizontal lying prone facing right with tiny gold dazed stars.  No repeated stance. Fit all figures completely INSIDE their separate grid cells, clear space on ALL edges, especially shoes and hair, with transparent gaps all round. No grid lines, no captions or numbers, no shadows on ground, no new elements or props, no cords, no background. True transparent alpha."
+    },
+    "step0": {
+      "references": [
+        "refs/step0.png",
+        "refs/step-ref.png"
+      ],
+      "transparent": true,
+      "prompt": "Use case: precise-object-edit. Film animation inbetween for a 2D game: replace the STRIDE in image 1 ONLY. Image 1 is the sheet of four characters on a square 2 by 2 sheet to draw again with opposite arm and leg swing. Image 2 is a POSE GUIDE ONLY. Copy the running pose in image 2 onto EVERY person in image 1, all running towards the RIGHT as before. IMPORTANT: the big visible arm closest to us must be BENT AND SWUNG TO THE RIGHT, across and IN FRONT OF the chest and waist, fist in front of the runner at the right, with the opposite arm mostly hidden BEHIND the body and stretching BACK TO THE LEFT. Their foreground arm must overlap their torso. This is the opposite arm position to the current one. The shadowed far leg is the front leg with knee up and foot reaching forward to the right, and the bright uppermost near leg goes BACK to the left toes pointing down, as in image 2. Open wide full running stride, BOTH feet visible. Top left knight in silver pauldrons and ivory-blue tunic, navy cape. Top right boy in brown vest and olive trousers. Bottom left blond cap man in black leather coat with navy sleeves and dark gloves. Bottom right young suitor in blue headwrap with blue and silver-blue tunic, belt pouch.\nExactly the actors of image 1, keep each face, age, size, head shape, hair, outfit, footwear, palette, materials and illustration style matching the existing frame, NO new details. Isolated figures only in the same positions and spacing on TRANSPARENT ALPHA. Do not copy any of the characters or clothing from image 2. All bodies fully visible inside their individual grid cells with padding and wide empty gutters. No words, no added decorations, no backdrop, floor or shadows."
+    },
+    "step1": {
+      "references": [
+        "refs/step1.png",
+        "refs/step-ref.png"
+      ],
+      "transparent": true,
+      "prompt": "Use case: precise-object-edit. Film animation inbetween for a 2D game: replace the STRIDE in image 1 ONLY. Image 1 is the sheet of four characters on a square 2 by 2 sheet to draw again with opposite arm and leg swing. Image 2 is a POSE GUIDE ONLY. Copy the running pose in image 2 onto EVERY person in image 1, all running towards the RIGHT as before. IMPORTANT: the big visible arm closest to us must be BENT AND SWUNG TO THE RIGHT, across and IN FRONT OF the chest and waist, fist in front of the runner at the right, with the opposite arm mostly hidden BEHIND the body and stretching BACK TO THE LEFT. Their foreground arm must overlap their torso. This is the opposite arm position to the current one. The shadowed far leg is the front leg with knee up and foot reaching forward to the right, and the bright uppermost near leg goes BACK to the left toes pointing down, as in image 2. Open wide full running stride, BOTH feet visible. Top left curly-haired woman in black and red, top right woman in blue and cream, lower left blond woman with glasses, black beret and red cape, lower right dark-haired woman in dark charcoal dress with ivy. Keep skirts identical except the folds swinging with the stride.\nExactly the actors of image 1, keep each face, age, size, head shape, hair, outfit, footwear, palette, materials and illustration style matching the existing frame, NO new details. Isolated figures only in the same positions and spacing on TRANSPARENT ALPHA. Do not copy any of the characters or clothing from image 2. All bodies fully visible inside their individual grid cells with padding and wide empty gutters. No words, no added decorations, no backdrop, floor or shadows."
+    },
+    "step2": {
+      "references": [
+        "refs/step2.png",
+        "refs/step-ref.png"
+      ],
+      "transparent": true,
+      "prompt": "Use case: precise-object-edit. Film animation inbetween for a 2D game: replace the STRIDE in image 1 ONLY. Image 1 is the sheet of two characters side by side, wide canvas to draw again with opposite arm and leg swing. Image 2 is a POSE GUIDE ONLY. Copy the running pose in image 2 onto EVERY person in image 1, all running towards the RIGHT as before. IMPORTANT: the big visible arm closest to us must be BENT AND SWUNG TO THE RIGHT, across and IN FRONT OF the chest and waist, fist in front of the runner at the right, with the opposite arm mostly hidden BEHIND the body and stretching BACK TO THE LEFT. Their foreground arm must overlap their torso. This is the opposite arm position to the current one. The shadowed far leg is the front leg with knee up and foot reaching forward to the right, and the bright uppermost near leg goes BACK to the left toes pointing down, as in image 2. Open wide full running stride, BOTH feet visible. Left schoolgirl with plum pinafore and ivory shirt, charcoal stockings and black Mary Jane shoes. Right older girl with glasses, auburn bun and burgundy dress with bow, brown lace up boots. Keep skirts identical except the folds swinging with the stride.\nExactly the actors of image 1, keep each face, age, size, head shape, hair, outfit, footwear, palette, materials and illustration style matching the existing frame, NO new details. Isolated figures only in the same positions and spacing on TRANSPARENT ALPHA. Do not copy any of the characters or clothing from image 2. All bodies fully visible inside their individual grid cells with padding and wide empty gutters. No words, no added decorations, no backdrop, floor or shadows."
+    }
+  }
+}

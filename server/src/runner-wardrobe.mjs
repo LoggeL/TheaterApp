@@ -11,7 +11,7 @@ import { releasedFreeItems } from './runner-content-releases.mjs';
 import { recordPackRun, packGoalsView, nextPackCrate, markPackCrateOpened } from './runner-pack-goals.mjs';
 import { giftOf, ownFiguresCutover, settleOwnFigures } from './runner-own-figures.mjs';
 import { galaCrates, galaTrophies, galaWardrobe, markGalaCrateOpened, markGalaSeen, nextGalaCrate } from './runner-gala.mjs';
-import { markWeeklyCrateOpened, nextWeeklyCrate, weeklyCrates, weeklyWardrobe } from './runner-weekly.mjs';
+import { markWeeklyCrateOpened, nextWeeklyCrate, pastWeeklyFigures, weeklyCrates, weeklyWardrobe } from './runner-weekly.mjs';
 import { nextDropFields } from './runner-next-drop.mjs';
 import { adventLockInfo, parseAdventCalendar, stageCalendarFields, stageCalendarView } from './runner-advent.mjs';
 
@@ -47,8 +47,8 @@ import { adventLockInfo, parseAdventCalendar, stageCalendarFields, stageCalendar
 //   its weight among all open rarities, complete ones included. A rarity with something still
 //   missing gives one of the missing items, as before (the basic collection stays fair); a complete
 //   one gives a duplicate of one of its items: its shine if it has none yet and the draw shines,
-//   else `gage` of that rarity (role variants were a step here before role figures). Every draw shines with the chance of its crate kind
-//   (`dupes.shinyChance`, e.g. `{ costume: 0.03, ensemble: 0.03 }`): a new item
+//   else `gage` of that rarity (role variants were a step here before role figures). Every draw uses
+//   its crate kind's base chance plus `dupes.shinyPerRun` per completed run with this item. A new item
 //   comes shiny, a shiny duplicate of an item owned plainly makes it shiny instead of paying.
 //   Gage buys a "Tauschvertrag" (a random missing item of the next rarity up) or one chosen missing
 //   item; gold only comes from crates and trades. Older apps keep the rule without duplicates.
@@ -116,9 +116,14 @@ export const buyRequestPrefix = 'runner-buy:';
 // crates of the own metres, `ensemble`, …; a kind not listed has the chance of `costume`), and how
 // many duplicates of a rarity (its `gage` each) a trade and a purchase cost; `crateGage`: the price of
 // a crate bought with gage.
-export const dupeDefaults = Object.freeze({ shinyChance: Object.freeze({ costume: 0.03, ensemble: 0.03 }), tradeDupes: 5, buyDupes: 10, crateGage: 50 });
+export const dupeDefaults = Object.freeze({ shinyChance: Object.freeze({ costume: 0.03, ensemble: 0.03 }), shinyPerRun: 0.0025, tradeDupes: 5, buyDupes: 10, crateGage: 50 });
 /** The chance of a shine for one draw from a crate of [kind]. */
-export const shinyChanceOf = (c, kind) => c.dupes.shinyChance[kind] ?? c.dupes.shinyChance.costume;
+export function shinyChanceOf(c, kind, runs = 0) {
+  const base = c.dupes.shinyChance[kind] ?? c.dupes.shinyChance.costume;
+  // Add in basis points so e.g. 5 % + 0.25 points has the exact same threshold as 0.0525.
+  const step = c.dupes.shinyPerRun * 10000;
+  return Math.min(1, (base * 10000 + step * runs) / 10000);
+}
 // The runner's poses in a character atlas (`RunnerSprite` in the app).
 export const runnerPoses = Object.freeze(['fly', 'dangle', 'runA', 'passA', 'runB', 'passB', 'cheer', 'crash']);
 
@@ -267,6 +272,11 @@ export function loadCatalog(data, imageDir = null, musicDir = imageDir) {
   const chance = value => typeof value === 'number' && value >= 0 && value <= 1;
   for (const [key, value] of Object.entries(data?.dupes ?? {})) {
     if (key === 'note') continue;
+    if (key === 'shinyPerRun') {
+      if (!chance(value)) bad('dupes.shinyPerRun');
+      dupes.shinyPerRun = value;
+      continue;
+    }
     if (key === 'shinyChance') {
       // One number for every crate kind, or one per kind.
       if (chance(value)) { for (const kind of Object.keys(dupes.shinyChance)) dupes.shinyChance[kind] = value; continue; }
@@ -599,8 +609,23 @@ const credit = runnerUnlocks.creditPerRound;
 const migrated = (t, existing, cutover = ownFiguresCutover(t)) => {
   const roles = migrateToRoleFigures(catalog(t), existing, t.clock()) ?? existing;
   const moved = migrateToCratePoints(roles, t.clock()) ?? roles;
-  return settleOwnFigures(catalog(t), moved, cutover, t.clock()) ?? moved;
+  const p = settleOwnFigures(catalog(t), moved, cutover, t.clock()) ?? moved;
+  if (!catalog(t).rarity.has('legacy') && list(p.unlockedRarities).includes('legacy')) {
+    return { ...p, unlockedRarities: p.unlockedRarities.filter(id => id !== 'legacy') };
+  }
+  return p;
 };
+
+// Each equipped, drawable item has its own counter, independent of its rarity or role's actor.
+// Calendar skins can earn runs even before they enter the draw. Uniques never shine.
+function countSkinRuns(c, previous, ids) {
+  const counts = { ...previous };
+  for (const id of ids) {
+    const item = c.byId.get(id);
+    if (item && !item.default && !item.reward && !item.unique) counts[id] = (counts[id] ?? 0) + 1;
+  }
+  return counts;
+}
 
 /**
  * The person's progress record; created on first use with the credit for earlier runs and the gift
@@ -610,13 +635,19 @@ export function runnerProgress(t, personId) {
   // Noted before any record is created: the own figures everybody owned under the old rule.
   const cutover = ownFiguresCutover(t), existing = t.store.get('runnerProgress', personId);
   if (existing) {
-    const moved = migrated(t, existing, cutover);
+    let moved = migrated(t, existing, cutover);
+    // The presence of skinRuns, including {}, marks the one-time import. Total rounds and
+    // wardrobe snapshots cannot tell us which skin was worn in an individual past run.
+    if (!moved.skinRuns) {
+      const figures = pastWeeklyFigures(t, personId);
+      moved = { ...moved, skinRuns: countSkinRuns(catalog(t), {}, figures) };
+    }
     return moved !== existing ? t.store.put('runnerProgress', personId, moved) : existing;
   }
   const rounds = t.store.get('runnerScores', personId)?.rounds ?? 0;
   const credited = rounds * credit;
   // The credit for earlier runs is metres: it becomes crate points the same way as an old record.
-  const fresh = migrateToCratePoints({ personId, meters: credited, creditedMeters: credited, creditedRounds: rounds, opened: 0, owned: [], selected: {}, deaths: {}, createdAt: t.clock().toISOString(), ...(catalog(t).roleFigures ? { model: roleFiguresModel } : {}) }, t.clock());
+  const fresh = migrateToCratePoints({ personId, meters: credited, creditedMeters: credited, creditedRounds: rounds, opened: 0, owned: [], selected: {}, deaths: {}, skinRuns: {}, createdAt: t.clock().toISOString(), ...(catalog(t).roleFigures ? { model: roleFiguresModel } : {}) }, t.clock());
   // Runs without a record were played before the wardrobe existed: their own figures stay theirs.
   return t.store.put('runnerProgress', personId, settleOwnFigures(catalog(t), fresh, cutover, t.clock(), { fresh: true, played: rounds > 0 }) ?? fresh);
 }
@@ -679,12 +710,18 @@ export function ownedIdsReadOnly(t, personId) {
   if (!c) return new Set();
   const p = personId == null ? null : t.store.get('runnerProgress', personId);
   const rawOwned = p ? [...list(p.owned), ...(c.roleFigures && (p.model ?? 1) < roleFiguresModel ? list(p.variants) : [])] : [];
-  return new Set([
+  const owned = new Set([
     ...Object.values(c.defaults),
     ...rawOwned.filter(id => c.byId.has(id)),
     ...(p ? ownedUniques(c, p) : []),
     ...releasedFreeItems(t),
   ]);
+  // The calendar may be opened before the wardrobe on the first day of catch-up.
+  if (p && c.uniques.some(x => x.unlock.allAdventCalendar)) {
+    const settled = settleUniques(c, p, owned, t.clock());
+    for (const id of ownedUniques(c, settled)) owned.add(id);
+  }
+  return owned;
 }
 /** What [p] wears when nothing (owned) is chosen: the defaults, the gift instead of Engel Logge. */
 const fallbackOutfit = (c, p) => ({ ...c.defaults, ...(giftOf(c, p) ? { character: giftOf(c, p) } : {}) });
@@ -762,8 +799,7 @@ export function tradeTarget(c, owned, open, from) {
 }
 /**
  * The rarity a trade into [target] is paid in: the [open] one right below it. A complete rarity
- * counts, so a cheap rarity never buys a dear one (gold stays at 5 × red); a locked one does not
- * (Legacy before it opens: Blau costs light blue duplicates, not Legacy ones).
+ * counts, so a cheap rarity never buys a dear one (gold stays at 5 × red). A locked rarity is skipped.
  */
 const tradeSource = (c, open, target) => c.rarities.slice(0, target.rank).findLast(r => open.has(r.id)) ?? null;
 /** A trade into [target] costs `tradeDupes` duplicates of its [tradeSource]. */
@@ -869,6 +905,7 @@ function view(t, p, roles = false, unique = false) {
     shiny: list(p.shiny).filter(id => owned.has(id)), variants: [], selectedVariants: {},
     gage: { balance: p.gage ?? 0, earned: p.gageEarned ?? 0 }, trades: tradeOptions(c, owned, open),
     dupeCounts: Object.fromEntries(Object.entries(p.dupeCounts ?? {}).filter(([id, n]) => owned.has(id) && Number.isInteger(n) && n > 0)),
+    skinRuns: Object.fromEntries(Object.entries(p.skinRuns ?? {}).filter(([id, n]) => owned.has(id) && Number.isSafeInteger(n) && n > 0)),
     ...(ensemble ? { ensemble } : {}),
     // Added with `runnerEventCrates`: the Termin-Kisten waiting, the earliest event first.
     eventCrates: waitingEventCrates(t, p.personId).map(crateView),
@@ -950,6 +987,7 @@ export function recordRun(t, personId, meters, hitBy, at = t.clock(), run = {}) 
   const ownNext = mission.rewardItem && !list(p.owned).includes(mission.rewardItem) ? [...list(p.owned), mission.rewardItem] : p.owned;
   const updated = {
     ...p, meters: p.meters + meters, points: (p.points ?? 0) + points, deaths: { ...p.deaths, [kind]: (p.deaths?.[kind] ?? 0) + 1 },
+    skinRuns: countSkinRuns(catalog(t), p.skinRuns, Object.values(run.outfit ?? {})),
     ...(daily ? { bonusPoints: (p.bonusPoints ?? 0) + bonus, bonusDay: berlinDay(at.toISOString()) } : {}),
     ...(mission.rewardPoints ? { missionPoints: (p.missionPoints ?? 0) + mission.rewardPoints } : {}),
     ...(mission.crate ? { missionCrates: (p.missionCrates ?? 0) + mission.crate } : {}),
@@ -1067,14 +1105,14 @@ export function openCrate(t, uid, requestId, b = {}) {
     const items = packCrate ? packCrate.itemIds.map(id => c.byId.get(id)) : target ? c.targetItems.get(target.id) : c.collectible;
     if (packCrate && items.some(x => !x || !c.collectible.includes(x))) fail(409, 'Dieses Set wird gerade vorbereitet. Deine Kisten bleiben erhalten.', 'pack_unavailable');
     if (target && !items.some(x => x.drawnBy.some(r => open.has(r)))) {
-      // Everything of it still locked (e.g. only Legacy figures): the rarity's hint.
+      // Everything in the target is still locked: the rarity's hint.
       fail(409, c.rarity.get(items[0]?.rarity)?.hint ?? 'Diese Kiste ist noch gesperrt.', 'target_locked');
     }
     const draw = drawWithDupes(c, owned, t.random, open, items);
     if (!draw) fail(409, 'Im Fundus ist noch nichts.', 'wardrobe_complete');
     const crate = gage ? 'gage' : weekly ? 'weekly' : gala ? 'gala' : pack ? 'pack' : event ? 'event' : mission ? 'mission' : ensemble ? 'ensemble' : 'costume';
     // The Zufallskiste keeps the shine chance of the own crates (`costume`); an aimed one has `targeted`.
-    const shiny = t.random() < shinyChanceOf(c, target || pack ? 'targeted' : gage ? 'costume' : crate);
+    const shiny = t.random() < shinyChanceOf(c, target || pack ? 'targeted' : gage ? 'costume' : crate, p.skinRuns[draw.item.id]);
     // A crate bought is paid first: a duplicate's gage comes on top of what is left.
     const paid = gage ? { ...p, gage: (p.gage ?? 0) - price } : p;
     const { next, outcome } = draw.duplicate ? duplicate(paid, draw, shiny)
@@ -1222,8 +1260,9 @@ function servedTo(t, personId) {
     if (!c.files.has(name)) return false;
     const rewards = c.rewardFiles?.get(name), uniques = c.uniqueFiles?.get(name);
     if (rewards && !rewards.some(id => (revealed ??= revealedRewards(t, credit)).has(id))) return false;
-    mine ??= new Set(personId == null ? [] : list(t.store.get('runnerProgress', personId)?.uniques));
-    return !uniques || uniques.some(id => mine.has(id));
+    if (!uniques) return true;
+    mine ??= ownedIdsReadOnly(t, personId);
+    return uniques.some(id => mine.has(id));
   };
 }
 
@@ -1232,11 +1271,21 @@ function servedTo(t, personId) {
  * figure the app says it ran with, if it is a character the person owns; else (an unknown or
  * unowned one, or none from older apps) the one they have selected. Never fails the run.
  */
-export function runnerFigure(t, personId, wanted) {
+export function runnerFigure(t, personId, wanted, atStart) {
   const c = catalog(t), p = t.store.get('runnerProgress', personId);
   if (!p) return c.defaults.character;
   const owned = ownedIds(t, p), item = typeof wanted === 'string' ? c.byId.get(wanted) : undefined;
-  return item?.kind === 'character' && owned.has(item.id) ? item.id : selection(t, p, owned).character;
+  return item?.kind === 'character' && owned.has(item.id) ? item.id : atStart ?? selection(t, p, owned).character;
+}
+
+/** Snapshot at start. A different outfit worn when a delayed score arrives must not get credit. */
+export function runnerOutfit(t, personId) {
+  const p = t.store.get('runnerProgress', personId);
+  if (!p) return catalog(t).defaults;
+  const outfit = selection(t, p);
+  // Match the client: a backdrop can override the separately selected obstacle set.
+  if (catalog(t).byId.get(outfit.backdrop)?.obstacles) delete outfit.obstacles;
+  return outfit;
 }
 
 /**

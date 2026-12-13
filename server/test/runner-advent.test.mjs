@@ -12,9 +12,9 @@ import { missionRules, missionSlots } from '../src/runner-missions.mjs';
 // - On Day D: visible in wardrobe with server lock hint (darkened preview if unowned, full once
 //   earned); exclusively unlocked by completing all three Tagesmissionen (replacing Missionskiste).
 // - Missed Days D+1..24: stays visible & locked until Dec 25 00:00 Europe/Berlin.
-// - Dec 25 00:00 Europe/Berlin+: all 24 enter general random crate & standard Gage economy
+// - Dec 25 00:00 Europe/Berlin+: the first 23 enter general random crate & standard Gage economy
 //   (Hellblau–Rot directly buyable; Gold via random crate / 50-Gage random crate / Tauschvertrag;
-//   Legacy obeys normal 10-hellblau gate), while staying OUT of play-specific crates (`play:*`),
+//   the last door is a Unique for collecting the other skins), while staying OUT of play-specific crates (`play:*`),
 //   play-unique requirements, and starter gifts.
 
 const fixtures = new URL('./fixtures/wardrobe/', import.meta.url);
@@ -126,21 +126,23 @@ test('progressive reveal follows Europe/Berlin midnight without restart across D
   assert.equal(today2.lockHint, 'Heute über Tagesmissionen');
   assert.ok(!day2View.catalog.items.some(x => x.id === bundledOrder[2]));
 
-  // Dec 24 23:59:59.999 CET (= Dec 24 22:59:59.999 UTC): all 24 visible, ALL 24 still locked!
+  // Dec 24 23:59:59.999 CET (= Dec 24 22:59:59.999 UTC): 23 previews, the Unique remains a secret.
   clock.at = new Date('2026-12-24T22:59:59.999Z');
   const dec24End = app.runnerWardrobe('sam', { roles: true, unique: true });
-  for (const id of bundledOrder) {
+  for (const id of bundledOrder.slice(0, 23)) {
     const it = dec24End.catalog.items.find(x => x.id === id);
     assert.ok(it, `visible on Dec 24: ${id}`);
     assert.ok(it.lockHint, `still locked before Dec 25: ${id}`);
   }
-  assert.equal(dec24End.catalog.items.find(x => x.id === bundledOrder[23]).lockHint, 'Heute über Tagesmissionen');
+  assert.ok(!JSON.stringify(dec24End).includes(bundledOrder[23]));
+  assert.equal(app.runnerMissions('sam').dailyReward.itemId, undefined);
+  assert.throws(() => app.runnerSkin('sam', 'character-advent-24.webp'), { status: 404 });
   assert.equal(dec24End.collection.total, preTotal + 24);
 
-  // Dec 25 00:00:00.000 CET (= Dec 24 23:00:00.000 UTC): lock lifts on ALL 24 without restart!
+  // Dec 25 00:00:00.000 CET (= Dec 24 23:00:00.000 UTC): the first 23 enter the draw without restart.
   clock.at = new Date('2026-12-24T23:00:00.000Z');
   const dec25 = app.runnerWardrobe('sam', { roles: true, unique: true });
-  for (const id of bundledOrder) {
+  for (const id of bundledOrder.slice(0, 23)) {
     const it = dec25.catalog.items.find(x => x.id === id);
     assert.ok(it, `visible on Dec 25: ${id}`);
     assert.equal(it.lockHint, undefined, `unlocked on Dec 25: ${id}`);
@@ -212,7 +214,7 @@ test('completing all three daily missions on Dec 1..24 awards that day\'s skin i
     assert.ok(app.runnerWardrobe('sam', { roles: true }).owned.includes(itemId));
   }
 
-  // Day 24 (Captain Kuschel Weihnachtsedition, rarity: gold) unlocks directly via Dec 24 missions!
+  // Day 24 (Captain Kuschel Weihnachtsedition, rarity: unique) unlocks directly via Dec 24 missions!
   clock.at = new Date('2026-12-24T10:00:00+01:00');
   giveMissions(sam, [
     { type: 'distance', target: 50 },
@@ -223,7 +225,13 @@ test('completing all three daily missions on Dec 1..24 awards that day\'s skin i
   assert.equal(day24.missionCrates, 0);
   assert.equal(day24.missions.dailyReward.itemId, 'character.kuschel--weihnachten');
   assert.match(day24.missions.dailyReward.runNote, /Captain Kuschel \(Weihnachtsedition\)/);
-  assert.ok(app.runnerWardrobe('sam', { roles: true, unique: true }).owned.includes('character.kuschel--weihnachten'));
+  assert.equal(day24.missions.dailyReward.rarity, 'unique');
+  const wardrobe = app.runnerWardrobe('sam', { roles: true, unique: true });
+  assert.ok(wardrobe.owned.includes(bundledOrder[23]));
+  assert.ok(wardrobe.uniqueFigures.unseen.includes(bundledOrder[23]));
+  assert.ok(wardrobe.catalog.uniques.some(x => x.id === bundledOrder[23]));
+  assert.equal(app.runnerSkin('sam', 'character-advent-24.webp').mime, 'image/webp');
+  assert.equal(app.runnerCalendar('sam').calendar.doors[23].rarity, 'unique');
 
   // Dec 25 reverts back to awarding a normal Missionskiste!
   clock.at = new Date('2026-12-25T10:00:00+01:00');
@@ -322,10 +330,11 @@ test('during Dec 1..24 Advent skins cannot be drawn from crates, traded, or boug
   const dec24Cat = app.runnerCatalog;
   assert.equal(dec24Cat.byId.has('character.theo--dorfbewohner'), false);
   const nonAdventIds = dec24Cat.items.filter(x => !x.default && !x.reward && !x.unique && !bundledOrder.includes(x.id)).map(x => x.id);
-  patchProgress(sam, () => ({ owned: nonAdventIds, points: crateMilestone(20), missionCrates: 2, gage: 5000, unlockedRarities: ['legacy'] }));
+  patchProgress(sam, () => ({ owned: nonAdventIds, points: crateMilestone(20), missionCrates: 2, gage: 5000 }));
 
-  // Buying any Advent skin during Dec 1..24 fails with 409 locked (including Gold Day 4 & Day 24!).
-  for (const id of ['character.yunus--explosion', 'character.elena--ritterin', 'character.kuschel--weihnachten']) {
+  // Purchases are locked during the event. The Unique is never for sale.
+  assert.throws(() => app.runnerBuy('sam', 'buy-dec24-unique', { itemId: bundledOrder[23] }), { status: 404 });
+  for (const id of ['character.yunus--explosion', 'character.elena--ritterin']) {
     assert.throws(() => app.runnerBuy('sam', `buy-dec24-${id}`, { itemId: id, roles: true, unique: true }), { status: 409, code: 'locked' }, id);
   }
   // Trades offer nothing (every non-Advent item is owned, and Advent skins are excluded!).
@@ -352,12 +361,12 @@ test('during Dec 1..24 Advent skins cannot be drawn from crates, traded, or boug
   assert.deepEqual(boughtPink.outcome, { type: 'buy', rarity: 'pink', cost: 400 });
   const boughtBlue = app.runnerBuy('sam', 'buy-dec25-blue', { itemId: 'character.nele--ballkleid', roles: true, unique: true });
   assert.deepEqual(boughtBlue.outcome, { type: 'buy', rarity: 'blau', cost: 200 });
-  const boughtLegacy = app.runnerBuy('sam', 'buy-dec25-legacy', { itemId: 'character.theo--dorfbewohner', roles: true, unique: true });
-  assert.deepEqual(boughtLegacy.outcome, { type: 'buy', rarity: 'legacy', cost: 150 });
+  const boughtTheo = app.runnerBuy('sam', 'buy-dec25-theo', { itemId: 'character.theo--dorfbewohner', roles: true, unique: true });
+  assert.deepEqual(boughtTheo.outcome, { type: 'buy', rarity: 'hellblau', cost: 100 });
 
-  // 2. Gold Advent skins (incl. Day 24 Kuschel) keep standard Gold economy (`not_buyable`, obtainable via random crate & Gold Tauschvertrag).
+  // 2. Gold Advent skins keep standard Gold economy (`not_buyable`, obtainable via random crate & Gold Tauschvertrag).
   assert.throws(() => app.runnerBuy('sam', 'buy-dec25-gold', { itemId: 'character.elena--ritterin', roles: true, unique: true }), { status: 409, code: 'not_buyable' });
-  assert.throws(() => app.runnerBuy('sam', 'buy-dec25-kuschel', { itemId: 'character.kuschel--weihnachten', roles: true, unique: true }), { status: 409, code: 'not_buyable' });
+  assert.throws(() => app.runnerBuy('sam', 'buy-dec25-kuschel', { itemId: 'character.kuschel--weihnachten', roles: true, unique: true }), { status: 404 });
 
   // 3. Random crate & 50-Gage random crate now draw missing Advent skins!
   const randOpen = app.runnerOpenCrate('sam', 'open-dec25-rand', { dupes: true, roles: true, unique: true });
@@ -367,7 +376,7 @@ test('during Dec 1..24 Advent skins cannot be drawn from crates, traded, or boug
   assert.ok(bundledOrder.includes(gageOpen.item.id), `expected Advent skin from 50-Gage random crate, got ${gageOpen.item.id}`);
   assert.equal(gageOpen.outcome.type, 'new');
 
-  // 4. Gold Tauschvertrag (from rot) can draw Gold Advent skins (incl. Kuschel)!
+  // 4. Gold Tauschvertrag (from rot) can draw Gold Advent skins.
   const tradedGold = app.runnerTrade('sam', 'trade-dec25-gold', { rarity: 'rot', roles: true, unique: true });
   assert.equal(tradedGold.outcome.rarity, 'gold');
   assert.ok(bundledOrder.includes(tradedGold.item.id), `expected Gold Advent skin from trade, got ${tradedGold.item.id}`);
@@ -383,22 +392,47 @@ test('during Dec 1..24 Advent skins cannot be drawn from crates, traded, or boug
   }
 });
 
-test('Theo follows regular Legacy rules outside the calendar; play Uniques and starter gifts exclude Advent skins', t => {
+test('the calendar Unique stays exclusive on day 24, catches up with the other 23, and keeps old owners', t => {
+  const { app, clock, sam, patchProgress, member, store } = setupBundled(t, { start: '2026-12-24T18:00:00+01:00' });
+  const id = bundledOrder[23];
+  const view = uid => app.runnerWardrobe(uid, { roles: true, unique: true });
+  patchProgress(sam, () => ({ owned: bundledOrder.slice(0, 23) }));
+  assert.ok(!view('sam').owned.includes(id));
+  assert.equal(app.runnerCalendar('sam').calendar.doors[23].status, 'today_earnable');
+  clock.at = new Date('2026-12-25T00:00:00+01:00');
+  assert.equal(app.runnerCalendar('sam').calendar.collectedCount, 24, 'calendar first, before wardrobe');
+  assert.equal(app.runnerSkin('sam', 'character-advent-24.webp').mime, 'image/webp');
+  assert.ok(view('sam').catalog.uniques.some(x => x.id === id));
+  assert.equal(view('sam').uniqueFigures.plays.find(p => p.itemId === id).have, 23);
+  assert.equal(view('sam').owned.filter(x => x === id).length, 1);
+  assert.ok(!app.runnerCatalog.collectible.some(x => x.id === id));
+  assert.equal(app.runnerCalendar('sam').calendar.collectedCount, 24);
+  const kim = member('kim', 'Kim Beispiel');
+  view('kim');
+  store.put('runnerProgress', kim, { ...store.get('runnerProgress', kim), owned: [id], selected: { character: id } });
+  assert.equal(view('kim').selected.character, id);
+  assert.ok(view('kim').catalog.uniques.some(x => x.id === id));
+  assert.ok(!app.runnerWardrobe('kim', { roles: true }).owned.includes(id));
+  assert.ok(!view('kim').owned.includes('character.unique-captain-kuschel'));
+});
+
+test('Theo follows regular Hellblau rules outside the calendar; play Uniques and starter gifts exclude Advent skins', t => {
   const { app, clock, member } = setupBundled(t, { start: '2026-11-25T12:00:00+01:00' });
   const preUniques = app.runnerWardrobe('sam', { roles: true, unique: true }).uniqueFigures.plays.map(p => [p.play, p.total]);
 
   // On Dec 25, Beatrice / Captain Kuschel / Ritterpuppe required counts are unchanged!
   clock.at = new Date('2026-12-25T12:00:00+01:00');
   const postUniques = app.runnerWardrobe('sam', { roles: true, unique: true }).uniqueFigures.plays.map(p => [p.play, p.total]);
-  assert.deepEqual(postUniques, preUniques, 'Advent skins must not change play unique requirements');
+  assert.deepEqual(postUniques.filter(([name]) => name === 'Adventskalender'), [['Adventskalender', 23]]);
+  assert.deepEqual(postUniques.filter(([name]) => name !== 'Adventskalender'), preUniques, 'Advent skins must not change play unique requirements');
 
-  // Theo keeps his December 25 general availability and Legacy purchase requirement.
+  // Theo keeps his December 25 general availability without the old gate.
   assert.ok(app.runnerCatalog.targetItems.get('random').some(item => item.id === 'character.theo--dorfbewohner'));
   assert.ok(!app.runnerCatalog.targetItems.get('play:anno-1146').some(item => item.id === 'character.theo--dorfbewohner'));
   const kimId = member('kim', 'Kim Beispiel');
   app.runnerWardrobe('kim', { roles: true, unique: true });
   app.store.put('runnerProgress', kimId, { ...app.store.get('runnerProgress', kimId), gage: 1000 });
-  assert.throws(() => app.runnerBuy('kim', 'kim-theo', { itemId: 'character.theo--dorfbewohner', roles: true, unique: true }), { status: 409, code: 'locked', message: 'Sammle 10 hellblaue Figuren' });
+  assert.equal(app.runnerBuy('kim', 'kim-theo', { itemId: 'character.theo--dorfbewohner', roles: true, unique: true }).outcome.cost, 100);
 
   // Starter gift for a member whose personId has a low-rarity Advent skin (e.g. personId 1 = Logge, who has hellblau Advent skins) never picks an Advent skin!
   const synthetic = loadCatalog({
@@ -645,11 +679,13 @@ test('stageCalendar obeys exact Europe/Berlin date boundaries and strict spoiler
   assert.equal(dec25.doors[0].canOpenFigure, true);
   assert.equal(dec25.doors[0].canOpenRules, false);
   assert.match(dec25.doors[0].detailBody, /Zufallskiste oder mit Gage/);
-  // Gold missed door (Day 4 Elena Ritterin / Day 24 Kuschel) gives honest crate/trade copy, not Gage buy.
+  // Gold missed door (Day 4 Elena Ritterin) gives honest crate/trade copy, not Gage buy.
   assert.equal(dec25.doors[3].itemId, 'character.elena--ritterin');
   assert.match(dec25.doors[3].detailBody, /Tauschvertrag/);
-  assert.equal(dec25.doors[23].itemId, 'character.kuschel--weihnachten');
-  assert.match(dec25.doors[23].detailBody, /Tauschvertrag/);
+  assert.equal(dec25.doors[23].itemId, undefined);
+  assert.equal(dec25.doors[23].canOpenFigure, false);
+  assert.match(dec25.doors[23].detailBody, /23 Kalender-Skins/);
+  assert.doesNotMatch(dec25.doors[23].detailBody, /Gage|Kiste|Tausch/);
   assert.equal(dec25.doors[7].status, 'collected');
 
   // 6. Jan 1 00:00:00.000 CET: visibleInMenu flips to false.

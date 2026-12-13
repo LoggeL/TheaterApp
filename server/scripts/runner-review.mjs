@@ -44,6 +44,12 @@ const obstacleFrames = {
   crate: [4, 208, 150, 147], lamp: [158, 208, 92, 170], sandbag: [254, 208, 118, 140], flat: [961, 4, 159, 360],
   drum: [713, 208, 150, 150], truss: [152, 386, 420, 64], drop: [479, 4, 128, 176],
 };
+// Custom obstacle sheets can reuse space occupied by poses on the default atlas.
+const optionalObstacleFrames = {
+  trussAssembly: [364, 456, 204, 96], pile: [966, 386, 154, 150], tallCrate: [4, 360, 136, 214],
+  twoCrates: [4, 4, 126, 200], threeCrates: [134, 4, 190, 196], guillotineBlade: [621, 4, 170, 113],
+  guillotineBlock: [621, 121, 170, 85], guillotine: [330, 4, 130, 196],
+};
 const pickupFrames = { rose: [376, 208, 89, 120], mask: [469, 208, 120, 87], star: [593, 208, 116, 120] };
 // RunnerSprite.harness: where the flying wire meets the harness when the item names none.
 const defaultHarness = { fly: [106, 42], dangle: [54, 28], cheer: [44, 68], runA: [83, 66], passA: [91, 66], runB: [91, 66], passB: [91, 66] };
@@ -180,7 +186,9 @@ function sheetNotes(a, frames, { feet = false, bottomFree = [] } = {}) {
       if (side === 'bottom' && !bottomFree.includes(pose)) continue;
       const n = f.edge[side];
       if (n < 3) continue;
-      notes.push(note(f.hard[side] >= 6 ? 'warn' : 'info', `${pose}: Inhalt berührt Rahmen ${sideName[side]} (${n} px${f.hard[side] ? `, ${f.hard[side]} deckend` : ''})`));
+      // The stretchable wood grain behind each gap fills its cell edge to edge.
+      const clipped = pose !== 'guillotine' && f.hard[side] >= 6;
+      notes.push(note(clipped ? 'warn' : 'info', `${pose}: Inhalt berührt Rahmen ${sideName[side]} (${n} px${f.hard[side] ? `, ${f.hard[side]} deckend` : ''})`));
     }
     if (f.harnessOnFigure === false) notes.push(note('warn', `${pose}: Seilpunkt liegt nicht auf der Figur`));
   }
@@ -299,8 +307,12 @@ for (const x of items.filter(i => i.kind === 'backdrop' || i.kind === 'obstacles
   const analyses = {};
   if (obstacles?.exists) {
     if (!isDefault && (obstacles.w !== sheet.w || obstacles.h !== sheet.h)) notes.push(note('err', `Hindernis-Sheet hat ${obstacles.w}×${obstacles.h} statt ${sheet.w}×${sheet.h}`));
-    analyses.obstacles = await analyse(obstacles.abs, obstacleFrames, { otherFrames: { ...runnerFrames, ...pickupFrames }, skipStray: isDefault });
-    if (!isDefault && !x.placeholder) notes.push(...sheetNotes(analyses.obstacles, obstacleFrames, { bottomFree: ['truss', 'drop', 'lamp', 'sandbag'] }).map(n => ({ ...n, text: `Hindernisse · ${n.text}` })));
+    const frames = isDefault ? obstacleFrames : { ...obstacleFrames, ...optionalObstacleFrames };
+    analyses.obstacles = await analyse(obstacles.abs, frames, { otherFrames: { ...runnerFrames, ...pickupFrames }, skipStray: isDefault });
+    for (const key of Object.keys(optionalObstacleFrames)) {
+      if (!analyses.obstacles.frames[key]?.px) delete analyses.obstacles.frames[key];
+    }
+    if (!isDefault && !x.placeholder) notes.push(...sheetNotes(analyses.obstacles, frames, { bottomFree: ['truss', 'trussAssembly', 'drop', 'lamp', 'sandbag'] }).map(n => ({ ...n, text: `Hindernisse · ${n.text}` })));
   }
   if (collectibles?.exists) {
     if (!isDefault && (collectibles.w !== sheet.w || collectibles.h !== sheet.h)) notes.push(note('err', `Sammel-Sheet hat ${collectibles.w}×${collectibles.h} statt ${sheet.w}×${sheet.h}`));
@@ -316,7 +328,7 @@ for (const x of items.filter(i => i.kind === 'backdrop' || i.kind === 'obstacles
 }
 
 const data = {
-  generatedAt: new Date().toISOString(), sheet, runnerFrames, obstacleFrames, pickupFrames, defaultHarness, game,
+  generatedAt: new Date().toISOString(), sheet, runnerFrames, obstacleFrames, optionalObstacleFrames, pickupFrames, defaultHarness, game,
   poseOrder: ['runA', 'passA', 'runB', 'passB', 'fly', 'dangle', 'cheer', 'crash'], strides: ['runA', 'passA', 'runB', 'passB'],
   rarities, departments: Object.fromEntries((catalog.departments ?? []).map(d => [d.id, d.name])),
   releases: releases.map(r => ({ id: r.id, name: r.name, startsAt: r.startsAt, itemIds: r.itemIds ?? [], gatedItemIds: r.gatedItemIds ?? [], freeItemIds: r.freeItemIds ?? [] })),

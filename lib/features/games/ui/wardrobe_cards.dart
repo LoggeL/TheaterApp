@@ -15,6 +15,38 @@ import 'stage_runner_look.dart';
 /// Dark card ground, like the stage.
 const wardrobeInk = Color(0xFF151A17);
 
+final _shineRate = NumberFormat('0.##', 'de');
+
+String shineRateText(double share) => _shineRate.format(share * 100);
+
+/// Both the full figure page and the smaller detail sheet for other skins.
+String? skinRunHint(Wardrobe w, WardrobeItem item) {
+  if (w.catalog.dupes.shinyPerRun <= 0 ||
+      !w.owns(item) ||
+      item.isDefault ||
+      item.unique ||
+      item.reward) {
+    return null;
+  }
+  final runs = w.skinRuns[item.id] ?? 0;
+  final played = runs == 1 ? '1 Lauf' : '$runs Läufe';
+  if (w.isShiny(item)) return '$played mit diesem Skin angerechnet';
+  final chance = shineRateText(w.shineChanceFor(item));
+  return '$played mit diesem Skin angerechnet. Bei einem Duplikat aus der Zufallskiste beträgt die Glanzchance $chance %.';
+}
+
+String uniqueUnlockText(UniqueFigureProgress? progress, WardrobeItem item) {
+  if (progress != null && progress.itemSet) {
+    return progress.have < progress.total
+        ? 'Über die Tagesmissionen freigeschaltet.'
+        : 'Freigeschaltet: alle ${progress.itemNoun!.many} gesammelt.';
+  }
+  if (progress?.allTechnicians == true) {
+    return 'Freigeschaltet: alle Techniker gesammelt.';
+  }
+  return 'Freigeschaltet: alle Rollen aus ${progress?.play ?? item.role?.play ?? 'dem Stück'} gesammelt.';
+}
+
 final _legibleCache = <(int, int, int), Color>{};
 
 /// Memoized [StageTheme.legible]: contrast search loops up to 100 HSL steps,

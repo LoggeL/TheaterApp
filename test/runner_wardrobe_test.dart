@@ -931,6 +931,55 @@ void main() {
     });
 
     test(
+      'Falkenstein loads the bar passage, bench and theatre pickups',
+      () async {
+        const source = 'server/src/wardrobe';
+        final catalog = jsonDecode(
+          File('$source/catalog.json').readAsStringSync(),
+        );
+        final stage = Map<String, dynamic>.from(
+          catalog['items'].firstWhere((e) => e['id'] == 'backdrop.falkenstein'),
+        );
+        for (final key in ['image', 'obstacles', 'collectibles']) {
+          final name = stage[key];
+          final path = '/games/runner/skins/$name';
+          WardrobePictures.keepFileForTest(
+            path,
+            File('$source/images/$name').readAsBytesSync(),
+          );
+          stage[key] = path;
+        }
+        final controller = TestServer().controller();
+        addTearDown(controller.dispose);
+        final atlas = await createTestImage(width: 1124, height: 577);
+        final wall = await createTestImage(width: 64, height: 32);
+        addTearDown(atlas.dispose);
+        addTearDown(wall.dispose);
+        final art = await loadRunnerLook(
+          RunnerArt.test(atlas, wall),
+          controller,
+          backdrop: WardrobeItem.fromJson(stage),
+        );
+        expect(art.backdrop, isNot(wall));
+        expect(art.ownScenery, isTrue);
+        expect(art.ownTruss, isTrue);
+        expect(art.pickupAtlas, isNot(atlas));
+        expect(art.pickupNames, {
+          PickupKind.rose: 'Stift',
+          PickupKind.mask: 'Drehbuch',
+          PickupKind.star: 'Theaterlogo',
+        });
+        final gap = art.crashLines(tall: false, gap: true);
+        expect(gap[ObstacleKind.flat], contains('Theke'));
+        expect(gap[ObstacleKind.border], gap[ObstacleKind.flat]);
+        expect(
+          art.crashLines(tall: true)[ObstacleKind.crate],
+          contains('Bett'),
+        );
+      },
+    );
+
+    test(
       'a backdrop brings its obstacles and the colour of its border',
       () async {
         final own = await createTestImage(width: 1124, height: 577);

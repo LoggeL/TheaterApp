@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Store } from '../src/store.mjs';
 import { Theater } from '../src/theater.mjs';
 import { createHttpServer } from '../src/http.mjs';
-import { bundledCatalog, crateMilestone, drawWithDupes, dupeDefaults, loadCatalog, openRarities } from '../src/runner-wardrobe.mjs';
+import { bundledCatalog, crateMilestone, drawWithDupes, dupeDefaults, loadCatalog, openRarities, shinyChanceOf } from '../src/runner-wardrobe.mjs';
 
 // Weights add up to 100: a die below .6 picks hell, below .9 blau, else gold.
 const rarities = [
@@ -42,6 +42,59 @@ function setup(t, { catalog = catalogOf(), fallback = 0.99 } = {}) {
   const own = (...ids) => patch(p => ({ owned: [...p.owned, ...ids] }));
   return { store, app, dice, personId, patch, open, own, view: () => app.runnerWardrobe('sam') };
 }
+
+test('only an accepted run counts, exactly once for each skin worn at start', t => {
+  const { app, own, view, open } = setup(t, {
+    catalog: catalogOf([...basic, { id: 'bg', kind: 'backdrop', name: 'Park', rarity: 'blau' }],
+      { dupes: { shinyChance: { costume: 0.05 } } }),
+  });
+  own('h1', 'h2', 'b1', 'bg');
+  for (const [kind, itemId] of [['character', 'h1'], ['fx', 'h2'], ['backdrop', 'bg']]) {
+    app.runnerOutfit('sam', { kind, itemId, roles: true });
+  }
+  const { roundId } = app.runnerStart('sam', { character: 'g1' });
+  assert.deepEqual(view().skinRuns, {});
+  app.runnerOutfit('sam', { kind: 'character', itemId: 'b1', roles: true });
+  assert.throws(() => app.runnerScore('sam', { roundId, score: -1 }), { status: 400 });
+  assert.deepEqual(view().skinRuns, {});
+  const result = { roundId, score: 1, meters: 1, character: 'g1' };
+  app.runnerScore('sam', result);
+  app.runnerScore('sam', result);
+  assert.deepEqual(view().skinRuns, { h1: 1, h2: 1, bg: 1 });
+  assert.deepEqual(app.runnerWardrobe('admin').skinRuns, {});
+  // The unplayed skin has only the base 5 %. The played one has exactly 5.25 %.
+  assert.equal(open(0.7, 0, 0.051).outcome.type, 'gage');
+  assert.equal(open(0.1, 0, 0.0525).outcome.type, 'gage');
+  assert.equal(open(0.1, 0, 0.052499).outcome.type, 'shine');
+  assert.deepEqual(view().shiny, ['h1']);
+  assert.deepEqual(view().skinRuns, { h1: 1, h2: 1, bg: 1 });
+  const next = app.runnerStart('sam', { weekly: { week: app.runnerWeekly('sam').week, ranked: false } });
+  app.runnerScore('sam', { roundId: next.roundId, score: 1, meters: 1 });
+  assert.deepEqual(view().skinRuns, { h1: 1, h2: 2, bg: 2, b1: 1 });
+});
+
+test('per-skin shine is additive for each crate, capped, and leaves item selection alone', t => {
+  const c = bundledCatalog();
+  for (const [kind, base] of Object.entries(c.dupes.shinyChance)) {
+    assert.equal(shinyChanceOf(c, kind, 0), base);
+    assert.equal(shinyChanceOf(c, kind, 10), (base * 1000 + 25) / 1000);
+    assert.equal(shinyChanceOf(c, kind, 1000), 1);
+  }
+  assert.equal(shinyChanceOf(c, 'costume', 379), 0.9975);
+  assert.equal(shinyChanceOf(c, 'costume', 380), 1);
+  for (const invalid of [-1, 2, '0.0025', null]) {
+    assert.throws(() => catalogOf(basic, { dupes: { shinyPerRun: invalid } }), /shinyPerRun/);
+  }
+  const { patch, open, own, view } = setup(t);
+  own('h1');
+  patch(() => ({ skinRuns: { h1: 400 } }));
+  const first = open(0.1, 0, 0.99999);
+  assert.equal(first.item.id, 'h2', 'a missing item still has priority');
+  assert.equal(first.outcome.shiny, false);
+  assert.equal(open(0.1, 0, 0.99999).outcome.type, 'shine');
+  assert.equal(open(0.1, 0, 0.99999).outcome.type, 'gage');
+  assert.deepEqual(view().shiny, ['h1']);
+});
 
 test('a rarity with something missing never gives a duplicate; a complete one does', t => {
   const { open, view } = setup(t);
@@ -155,7 +208,7 @@ test('a trade turns five duplicates into a random missing item of the next rarit
 });
 
 test('trades skip a locked rarity, also in their price', t => {
-  // Like the bundled catalog: Legacy (gated by light blue figures) between light blue and blue.
+  // In a custom catalog: Legacy (gated by light blue figures) between light blue and blue.
   const catalog = loadCatalog({
     rarities: [rarities[0], { id: 'legacy', name: 'Legacy', color: '#A47A4B', weight: 8, gage: 15, requires: { rarity: 'hell', kind: 'character' } }, rarities[1]],
     items: [...defaults, ...basic.slice(0, 2), { id: 'l1', kind: 'character', name: 'Anton', rarity: 'legacy' }, { id: 'b1', kind: 'character', name: 'Blau', rarity: 'blau' }, { id: 'b2', kind: 'fx', name: 'Blau 2', rarity: 'blau' }],
@@ -218,10 +271,10 @@ test('broken duplicate settings are refused', () => {
 
 test('the bundled catalog pays gage in every rarity and keeps gold out of the shop', () => {
   const c = bundledCatalog();
-  assert.deepEqual(c.rarities.map(r => [r.id, r.gage]), [['hellblau', 10], ['legacy', 15], ['blau', 20], ['technik', 30], ['pink', 40], ['rot', 80], ['gold', 200]]);
+  assert.deepEqual(c.rarities.map(r => [r.id, r.gage]), [['hellblau', 10], ['blau', 20], ['technik', 30], ['pink', 40], ['rot', 80], ['gold', 200]]);
   assert.deepEqual(c.rarities.filter(r => !r.buyable).map(r => r.id), ['gold']);
   // Missionskisten (Tagesmissionen) and the Zufallskiste shine a bit more often than an aimed crate.
-  assert.deepEqual(c.dupes, { shinyChance: { costume: 0.05, targeted: 0.03, ensemble: 0.03, event: 0.03, mission: 0.05, gala: 0.15, weekly: 0.03 }, tradeDupes: 5, buyDupes: 10, crateGage: 50 });
+  assert.deepEqual(c.dupes, { shinyPerRun: 0.0025, shinyChance: { costume: 0.05, targeted: 0.03, ensemble: 0.03, event: 0.03, mission: 0.05, gala: 0.15, weekly: 0.03 }, tradeDupes: 5, buyDupes: 10, crateGage: 50 });
 });
 
 test('the HTTP API opens with duplicates, trades and buys once per key', async t => {

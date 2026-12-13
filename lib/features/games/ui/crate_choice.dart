@@ -319,7 +319,7 @@ class CrateTargetCard extends StatelessWidget {
               const SizedBox(height: 6),
               Text(
                 t.available
-                    ? '${crateTargetProgress(t)} · Glanz ${crateChanceText(t.shinyChance)}'
+                    ? '${crateTargetProgress(t)} · ${catalog.dupes.shinyPerRun > 0 ? 'Grundchance auf Glanz' : 'Glanz'} ${crateChanceText(t.shinyChance)}'
                     : _lockHint(),
                 key: ValueKey('crate-target-progress-${t.id}'),
                 style: theme.textTheme.bodySmall?.copyWith(

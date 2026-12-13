@@ -5,7 +5,7 @@
 //
 // - Gift (`gift` in `runnerProgress`): exactly one own figure, the active one (in the catalog, not
 //   `disabled`, not held back by a release, with its picture) of the most common rarity (the
-//   catalog's order of `rarities`, by the figure's main rarity; Legacy and Technik in their place
+//   catalog's order of `rarities`, by the figure's main rarity; Technik in its place
 //   like any other), then the least `importance` (none counts as the most), then by id. Chosen once
 //   and kept: a role figure added later never swaps it. Without such a figure (none in the catalog,
 //   or all without a picture) there is no gift yet; it is chosen as soon as one is ready.
@@ -18,8 +18,7 @@
 //   the person's own figures in the catalog then (`runnerOwnFigures/cutover`, by person) are noted
 //   once; every record from before (no `ownFigures` yet) gets those of its person into `owned`, once
 //   (`ownFigures: 1`, `ownFiguresAt`, `ownFiguresKept`). A figure added to the catalog after the
-//   switch is not kept, it is collected. Uniques and Legacy opened before stay open anyway
-//   (`uniques`, `unlockedRarities` only ever grow).
+//   switch is not kept, it is collected. Previously unlocked uniques stay unlocked.
 // - People without a record: a record is created on the first wardrobe request or run, so whoever
 //   opened the wardrobe or played since it exists has one. A person with runs (`runnerScores`) but
 //   no record played only before the wardrobe existed and would have owned all own figures on the

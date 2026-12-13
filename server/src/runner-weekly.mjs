@@ -1,6 +1,6 @@
 import { AppError, runnerMaxMeters, stageRunner } from './theater.mjs';
 import { berlinParts, fromBerlin } from './event-series.mjs';
-import { creditGage, figureViews, runnerFigure, shinyChanceOf } from './runner-wardrobe.mjs';
+import { creditGage, figureViews, runnerFigure, runnerProgress, shinyChanceOf } from './runner-wardrobe.mjs';
 
 // "Wochenprobe" of the stage runner (`runnerWeekly`): one course a week for everybody, three ranked
 // runs per person, unlimited training on the same course.
@@ -72,6 +72,13 @@ import { creditGage, figureViews, runnerFigure, shinyChanceOf } from './runner-w
 
 export const weeksKind = 'runnerWeeks';
 export const weekRunsKind = 'runnerWeekRuns';
+
+/** Before per-skin counts, only a saved weekly best recorded a verified character. One run per ghost. */
+export function pastWeeklyFigures(t, personId) {
+  return t.store.db.prepare(`SELECT json_extract(data, '$.ghost.character') AS figure FROM entities
+    WHERE kind=? AND json_extract(data, '$.personId')=? AND json_type(data, '$.ghost.character')='text'`)
+    .all(weekRunsKind, personId).map(row => row.figure).filter(id => t.runnerCatalog.byId.get(id)?.kind === 'character');
+}
 export const weekAwardsKind = 'runnerWeekAwards';
 export const weekPrizesKind = 'runnerWeekPrizes';
 
@@ -165,7 +172,11 @@ function closeWeek(t, week, now) {
     if (x.gage) creditGage(t, x.personId, x.gage);
     grantPrize(t, week, x);
   }
-  for (const x of recordsOf(t, week).filter(x => x.ghost)) s.put(weekRunsKind, key(week, x.personId), { ...x, ghost: null });
+  for (const x of recordsOf(t, week).filter(x => x.ghost)) {
+    // Closing also discards ghosts of people who did not receive a prize. Import before deletion.
+    if (x.ghost.character && s.get('runnerProgress', x.personId)) runnerProgress(t, x.personId);
+    s.put(weekRunsKind, key(week, x.personId), { ...x, ghost: null });
+  }
   s.put(weekAwardsKind, week, { week, closedAt: now.toISOString(), rules: weeklyRules.rules, players: placements.length, placements });
 }
 

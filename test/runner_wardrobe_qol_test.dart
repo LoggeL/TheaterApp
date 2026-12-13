@@ -438,6 +438,39 @@ void main() {
   setUpAll(() => initializeDateFormatting('de'));
   setUp(WardrobePictures.clear);
 
+  test(
+    'per-skin shine uses the crate base, caps at 100% and tolerates older servers',
+    () {
+      final json = _qolWardrobe(unlockKuschel: true);
+      final older = Wardrobe.fromJson(json);
+      final item = older.catalog.item('character.seb--nexus')!;
+      expect(skinRunHint(older, item), isNull);
+      final rules = (json['catalog'] as JsonMap)['dupes'] as JsonMap;
+      rules['shinyPerRun'] = 0.0025;
+      final w = Wardrobe.fromJson({
+        ...json,
+        'skinRuns': {item.id: 1, 'fx.funken': 500, 'bad': -1, 'wrong': '4'},
+      });
+      expect(w.skinRuns, {item.id: 1, 'fx.funken': 500});
+      expect(w.shineChanceFor(item, crate: 'targeted'), closeTo(.0325, 1e-10));
+      expect(skinRunHint(w, item), contains('1 Lauf mit diesem Skin'));
+      expect(skinRunHint(w, item), contains('5,25 %'));
+      expect(skinRunHint(w, w.catalog.item('fx.funken')!), contains('100 %'));
+      expect(
+        skinRunHint(w, w.catalog.item('character.unique-kuschel')!),
+        isNull,
+      );
+      expect(
+        skinRunHint(w, w.catalog.item('character.elena--creep2')!),
+        isNull,
+      );
+      expect(
+        skinRunHint(w, w.catalog.item('character.elena--creep')!),
+        isNot(contains('%')),
+      );
+    },
+  );
+
   testWidgets(
     'openWardrobe(initialTab: 1) opens directly on Kisten and loads at once',
     (tester) async {
@@ -983,9 +1016,12 @@ void main() {
   testWidgets(
     'provenance sources, Gold trade cost, Zu den Kisten jump, odds & FigureDetail missing tap',
     (tester) async {
+      final json = _qolWardrobe(shiny: []);
+      json['skinRuns'] = {'character.elena--creep': 11};
+      ((json['catalog'] as JsonMap)['dupes'] as JsonMap)['shinyPerRun'] = .0025;
       final controller = await _signedIn(
         (request) => _path(request).contains('/games/runner/')
-            ? Future.value(jsonResponse(_qolWardrobe()))
+            ? Future.value(jsonResponse(json))
             : null,
       );
       await _pump(
@@ -1007,6 +1043,8 @@ void main() {
       );
       await _settle(tester);
       expect(find.byType(FigureDetailPage), findsOneWidget);
+      expect(find.textContaining('11 Läufe mit diesem Skin'), findsOneWidget);
+      expect(find.textContaining('7,75 %'), findsOneWidget);
       await tester.tap(
         find.byKey(const ValueKey('figure-role-character.elena--creep2')),
       );
@@ -1056,6 +1094,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.textContaining('Gala 15 %'), findsOneWidget);
+      expect(find.textContaining('0,25 Prozentpunkte'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     },
   );

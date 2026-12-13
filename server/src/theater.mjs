@@ -8,7 +8,7 @@ import { checkRunStats, missions, rerollMission, runnerCourse } from './runner-m
 import { forgetMissionLog } from './runner-mission-log.mjs';
 import { findRound, finishRound, roundOrder, startRound } from './runner-rounds.mjs';
 import { autoCheckins, eventCrateNotice, forgetEventCrates, settleCheckinCrate } from './runner-event-crates.mjs';
-import { buyItem, bundledCatalog, collectionBoard, ensembleSeen, galaSeen, openCrate, ownedIdsReadOnly, recordRun, runMeters, runPoints, runnerCalendar, secureRandom, selectOutfit, skinFile, tradeGage, uniqueSeen, wardrobe } from './runner-wardrobe.mjs';
+import { buyItem, bundledCatalog, collectionBoard, ensembleSeen, galaSeen, openCrate, ownedIdsReadOnly, recordRun, runMeters, runPoints, runnerCalendar, runnerFigure, runnerOutfit, secureRandom, selectOutfit, skinFile, tradeGage, uniqueSeen, wardrobe } from './runner-wardrobe.mjs';
 import { bundledContentReleases, parseContentReleases, releasedCatalog, releaseIsActive } from './runner-content-releases.mjs';
 import { adventPhase, stageCalendarFields } from './runner-advent.mjs';
 import { forgetNotices, noticeSeen, notices } from './notices.mjs';
@@ -530,8 +530,9 @@ export class Theater {
       packGoalsView(this, a.personId);
       // The order of the app's starts, for requests that overtake each other (runner-rounds.mjs).
       const order = roundOrder(b?.order);
-      if (b?.weekly !== undefined && b?.weekly !== null) return startWeeklyRound(this, a.personId, b.weekly, at, extra => startRound(this, a.personId, at, stageRunner, extra, order));
-      const { roundId, startedAt } = startRound(this, a.personId, at, stageRunner, {}, order);
+      const start = extra => startRound(this, a.personId, at, stageRunner, { ...extra, outfit: runnerOutfit(this, a.personId) }, order);
+      if (b?.weekly !== undefined && b?.weekly !== null) return startWeeklyRound(this, a.personId, b.weekly, at, start);
+      const { roundId, startedAt } = start();
       return { roundId, startedAt };
     });
   }
@@ -557,12 +558,14 @@ export class Theater {
       const statsSent = b.missionStats !== undefined && b.missionStats !== null;
       // Apps whose obstacles join by metres say so (`course`); the Wochenprobe has only those.
       const stats = checkRunStats(b.missionStats, { meters, score: b.score, metersSent: Number.isInteger(b.meters), course: weekly ? runnerCourse : b.course });
-      const progress = recordRun(this, a.personId, meters, b.hitBy, new Date(at), { score: b.score, points, stats, statsSent, weekly: !!weekly, startedAt: new Date(round.startedAt) });
+      const outfit = { ...round.outfit };
+      if (ghost && b.character) outfit.character = runnerFigure(this, a.personId, b.character, outfit.character);
+      const progress = recordRun(this, a.personId, meters, b.hitBy, new Date(at), { score: b.score, points, stats, statsSent, weekly: !!weekly, outfit, startedAt: new Date(round.startedAt) });
       const old = this.store.get('runnerScores', a.personId), when = new Date(at).toISOString();
-      // `character`: the figure the ghost was run in (`runnerGhostFigures`), checked there.
+      // Save the same figure that received the run credit on the ghost.
       // Recorded before leaderboard ranking so a late weekly run downgraded to training stays off
       // the all-time and monthly leaderboards.
-      const run = weekly ? recordWeeklyRun(this, a.personId, weekly, { score: b.score, meters, ghost, at: when, character: b.character }) : null;
+      const run = weekly ? recordWeeklyRun(this, a.personId, weekly, { score: b.score, meters, ghost, at: when, character: outfit.character }) : null;
       // Every run counts as one (`rounds`, beside the deaths of `recordRun`); normal runs and
       // ranked runs of the Wochenprobe count for the all-time and the month's list, training does
       // not.

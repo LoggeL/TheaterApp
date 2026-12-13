@@ -622,7 +622,13 @@ class _FigureDetailPageState extends State<FigureDetailPage> {
           context,
           'Dein Geschenk zum Start: deine eigene Figur in ihrer niedrigsten Stufe. Weitere eigene Rollen kommen aus Kisten.',
         ),
-      if (!shiny && widget.dupes && !item.unique && !item.reward)
+      if (skinRunHint(w, item) case final hint? when widget.dupes)
+        _note(context, hint)
+      else if (!shiny &&
+          widget.dupes &&
+          !item.unique &&
+          !item.reward &&
+          !item.isDefault)
         _note(
           context,
           'Noch ohne Glanz: ein Duplikat aus einer Kiste kann sie glänzen lassen.',
@@ -634,15 +640,7 @@ class _FigureDetailPageState extends State<FigureDetailPage> {
           context,
           'Ensemble-Belohnung für ${kmText(milestone.meters)} gemeinsam.',
         ),
-      if (item.unique)
-        _note(
-          context,
-          unique?.itemSet == true
-              ? 'Freigeschaltet: alle ${unique!.itemNoun!.many} gesammelt.'
-              : unique?.allTechnicians == true
-              ? 'Freigeschaltet: alle Techniker gesammelt.'
-              : 'Freigeschaltet: alle Rollen aus ${unique?.play ?? item.role?.play ?? 'dem Stück'} gesammelt.',
-        ),
+      if (item.unique) _note(context, uniqueUnlockText(unique, item)),
       const SizedBox(height: 20),
       if (worn)
         FilledButton.tonalIcon(

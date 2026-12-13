@@ -907,6 +907,11 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
                             ),
                           ),
                         if (owned && label != null) Text(label),
+                        if (skinRunHint(w, item) case final text? when _dupes)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 6),
+                            child: Text(text),
+                          ),
                         if (owned && item.rarityReason != null)
                           Padding(
                             padding: const EdgeInsets.only(top: 6),
@@ -933,13 +938,7 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
                         if (owned && item.unique)
                           Padding(
                             padding: const EdgeInsets.only(top: 6),
-                            child: Text(
-                              unique?.itemSet == true
-                                  ? 'Freigeschaltet: alle ${unique!.itemNoun!.many} gesammelt.'
-                                  : unique?.allTechnicians == true
-                                  ? 'Freigeschaltet: alle Techniker gesammelt.'
-                                  : 'Freigeschaltet: alle Rollen aus ${unique?.play ?? item.role?.play ?? 'dem Stück'} gesammelt.',
-                            ),
+                            child: Text(uniqueUnlockText(unique, item)),
                           ),
                         if (hint != null)
                           Padding(
@@ -2211,7 +2210,9 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
                   color: Color(0xFFE4AE39),
                 ),
                 label: Text(
-                  'Glanz: ${_percent(catalog.dupes.shinyChance)}',
+                  catalog.dupes.shinyPerRun > 0
+                      ? 'Zufallskiste ab ${_percent(baseShine)} Glanz'
+                      : 'Glanz: ${_percent(baseShine)}',
                   style: theme.textTheme.bodySmall,
                 ),
               ),
@@ -2235,13 +2236,23 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
             key: const ValueKey('wardrobe-odds-shine'),
             style: quiet,
           ),
+        if (_dupes && catalog.dupes.shinyPerRun > 0)
+          Text(
+            'Jeder abgeschlossene Lauf erhöht die Glanzchance der angelegten Skins um '
+            '${shineRateText(catalog.dupes.shinyPerRun)} Prozentpunkte auf höchstens 100 %. '
+            'Der Bonus gilt, wenn du denselben Skin wieder ziehst. '
+            'Frühere Läufe zählen, soweit die Figur gespeichert wurde.',
+            key: const ValueKey('wardrobe-odds-skin-runs'),
+            style: quiet,
+          ),
       ],
     );
   }
 
   static String _percent(double share) {
     final p = share * 100;
-    return '${(p < 10 ? _percentOneDecimal : _percentWhole).format(p)} %';
+    final decimal = p < 10 || (p - p.round()).abs() >= .05;
+    return '${(decimal ? _percentOneDecimal : _percentWhole).format(p)} %';
   }
 
   // The figures' filters: a play ("Creepshow 2026") or the technicians

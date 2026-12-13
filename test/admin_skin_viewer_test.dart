@@ -64,13 +64,7 @@ final _catalog = <String, Object?>{
   'rarities': [
     {'id': 'blau', 'name': 'Blau', 'color': '#5E98D9', 'weight': 1},
     {'id': 'gold', 'name': 'Gold', 'color': '#E4AE39', 'weight': .1},
-    {
-      'id': 'legacy',
-      'name': 'Legacy',
-      'color': '#9C7A54',
-      'weight': .2,
-      'style': 'antique',
-    },
+    {'id': 'hellblau', 'name': 'Hellblau', 'color': '#5E98D9', 'weight': 2},
   ],
   'departments': [
     {'id': 'licht', 'name': 'Lichttechnik', 'icon': 'light'},
@@ -122,7 +116,7 @@ final _catalog = <String, Object?>{
     _item(
       'character.nora--anno',
       'Nora',
-      rarity: 'legacy',
+      rarity: 'hellblau',
       role: 'Magd',
       play: 'Anno 1146',
       year: 2025,
@@ -355,6 +349,16 @@ void main() {
     final beatrice = byId['character.unique-beatrice']!;
     expect(beatrice.status, AdminSkinStatus.gated);
     expect(beatrice.unlock, 'alle Rollen aus Creepshow');
+    final seasonal = AdminSkin.fromJson(
+      _item(
+        'character.special',
+        'Sonderfigur',
+        rarity: 'unique',
+        admin: {'secret': 'unique', 'unlockHint': 'Alle 23 anderen sammeln'},
+        extra: {'unique': true},
+      ),
+    );
+    expect(seasonal?.unlock, 'Alle 23 anderen sammeln');
     expect(data.catalog.rarityOf(beatrice.item).name, 'Unique');
     expect(data.releases.map((r) => r.id), [
       'hell-2026',
@@ -665,9 +669,11 @@ void main() {
     expect(find.text('Elena'), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('admin-skins-status-all')));
-    await tester.tap(find.byKey(const ValueKey('admin-skins-category-legacy')));
+    expect(find.byKey(const ValueKey('admin-skins-category-legacy')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('admin-skins-category-unique')));
     await tester.pump();
-    expect(find.text('Nora'), findsWidgets);
+    expect(find.text('Beatrice'), findsOneWidget);
+    expect(find.text('Nora'), findsNothing);
     expect(
       find.text('1 von 10 Skins · nur für Admins sichtbar'),
       findsOneWidget,

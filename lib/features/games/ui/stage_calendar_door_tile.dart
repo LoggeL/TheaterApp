@@ -41,7 +41,7 @@ Color stageCalendarRarityColor(StageCalendarDoor door, Wardrobe? wardrobe) {
     'lila' => const Color(0xFF8847FF),
     'blau' => const Color(0xFF4B69FF),
     'hellblau' => const Color(0xFF5E98D9),
-    'legacy' => const Color(0xFFA47A4B),
+    'unique' => const Color(0xFFB388FF),
     _ => StageCalendarPalette.gold,
   };
 }

@@ -400,10 +400,10 @@ test('the bundled catalog is valid and ships only finished costumes', () => {
   // Linked people's characters belong to them. Documented former cast members without an app
   // account (Hatice) and non-human mascot figures (Captain Kuschel Weihnachtsedition) keep no personId.
   const unlinked = drawable.filter(x => x.kind === 'character' && !x.unique && !Number.isInteger(x.personId));
-  assert.deepEqual(unlinked.map(x => x.id), ['character.kuschel--weihnachten', 'character.hatice--hell']);
+  assert.deepEqual(unlinked.map(x => x.id), ['character.hatice--hell']);
   assert.ok(unlinked.every(x => x.personId === undefined && x.role && x.play && Number.isInteger(x.year)));
-  assert.equal(c.byId.get('character.hatice--hell').rarity, 'legacy');
-  assert.equal(c.byId.get('character.kuschel--weihnachten').rarity, 'gold');
+  assert.equal(c.byId.get('character.hatice--hell').rarity, 'blau');
+  assert.equal(c.byId.get('character.kuschel--weihnachten').rarity, 'unique');
   assert.ok(c.uniques.every(x => x.personId === undefined && !c.collectible.includes(x)));
 });
 
