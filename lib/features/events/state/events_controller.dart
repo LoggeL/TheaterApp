@@ -5,6 +5,13 @@ extension EventsController on AppController {
   bool canRespondTo(TheaterEvent event) => event.acceptsResponsesAt(_clock());
   bool canDecline(TheaterEvent event) => event.acceptsDeclineAt(_clock());
 
+  bool responsePending(String eventId) => outbox.any(
+    (a) =>
+        !a.failed &&
+        a.payload['action'] == 'attendance' &&
+        a.payload['eventId'] == eventId,
+  );
+
   Future<ActionOutcome> respond(
     String eventId,
     String status, {
@@ -45,6 +52,13 @@ extension EventsController on AppController {
       throw const ApiException(
         'Ab einer Stunde vor Beginn ist keine Absage mehr möglich.',
         statusCode: 409,
+      );
+    }
+    if (status == 'open' && const {'yes', 'late'}.contains(event.response)) {
+      throw const ApiException(
+        'Du hast zugesagt. Wenn du nicht kommen kannst, wähle im Termin „Kann nicht“.',
+        statusCode: 409,
+        code: 'closed',
       );
     }
     if (reason.trim().length > 500) {
@@ -127,12 +141,7 @@ extension EventsController on AppController {
     }
     final result = await respondWithResult(eventId, status);
     checkAccount();
-    if (_outbox.any(
-      (a) =>
-          !a.failed &&
-          a.payload['action'] == 'attendance' &&
-          a.payload['eventId'] == eventId,
-    )) {
+    if (responsePending(eventId)) {
       return 'Rückmeldung vorgemerkt. Sie wird bei Verbindung gesendet.';
     }
     return eventCrateNotice(result) ??

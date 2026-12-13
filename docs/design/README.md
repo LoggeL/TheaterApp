@@ -40,7 +40,7 @@ Der Bookmark-Button bleibt als dezentes Symbol unten rechts erhalten. Die zwisch
 
 Drei ergänzende Zustände derselben Probe: offene Rückmeldung, gespeicherte Zusage und Absage mit freiwilligem Grund. „Komme später“ samt Ankunftszeit ist in Variante 07 gezeigt. Termin und Ort bleiben sichtbar, darunter führt die Szenenauswahl direkt zum passenden Drehbuchabschnitt.
 
-„Bin dabei“ speichert die Zusage direkt. „Kann nicht“ öffnet das kurze Formular mit optionalem Grund. „Abbrechen“ verwirft den Entwurf, und „Rückmeldung zurücknehmen“ setzt die Antwort wieder auf offen. Eine gespeicherte Zusage bedeutet, dass die Serverbestätigung vorliegt. Offline heißt der Zustand stattdessen „Auf diesem Gerät vorgemerkt“; Fehler und abgelaufene Fristen bekommen einen eigenen sichtbaren Zustand.
+„Bin dabei“ speichert die Zusage direkt. Nach einer Rückmeldung zeigt die Karte den Status ohne Einblendung. Wer nach einer Zusage oder „Komme später“ doch nicht kommt, öffnet den Termin und wählt „Kann nicht“. Das Formular zeigt den Termin mit Datum und Uhrzeit. Erst „Absagen“ speichert die Absage mit optionalem Grund. „Abbrechen“ lässt die Zusage bestehen. Eine Absage lässt sich im Termin zurücknehmen. Eine gespeicherte Zusage bedeutet, dass die Serverbestätigung vorliegt. Offline heißt der Zustand stattdessen „Auf diesem Gerät vorgemerkt“; Fehler und abgelaufene Fristen bekommen einen eigenen sichtbaren Zustand.
 
 ## 06: Admin-Ansichten
 

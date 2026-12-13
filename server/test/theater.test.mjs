@@ -43,6 +43,24 @@ test('suspended accounts stay suspended when logging in again', t => {
   assert.throws(() => app.snapshot('sam'), { status: 403 });
   assert.equal(app.session({ uid: 'sam', email: 'sam@example.com', email_verified: true }).status, 'suspended');
 });
+test('an old undo cannot erase a commitment, but an explicit decline still works', t => {
+  const { app, store, action, approve, event, memberId } = setup(t); approve();
+  const eventId = event();
+  const respond = status => action({ action: 'attendance', eventId, status }, 'sam');
+  for (const status of ['yes', 'late']) {
+    respond(status);
+    const saved = store.get('responses', `${eventId}:${memberId}`);
+    assert.throws(() => respond('open'), { status: 409, code: 'closed', message: /Kann nicht/ });
+    assert.deepEqual(store.get('responses', `${eventId}:${memberId}`), saved);
+    assert.ok(app.eventDetails('admin', eventId).responses.some(r => r.personId === memberId && r.status === status));
+    assert.deepEqual(app.committedIds(store.get('events', eventId)), [memberId]);
+    respond('no');
+    assert.equal(app.snapshot('sam').attendanceByEvent[eventId], 'no');
+    respond('open');
+    assert.equal(app.snapshot('sam').attendanceByEvent[eventId], 'open');
+  }
+  assert.equal(store.db.prepare("SELECT count(*) AS n FROM audit WHERE actor='sam' AND action='attendance'").get().n, 6);
+});
 test('late arrival is persisted and cleared when changing response', t => {
   const { app, action, approve, event } = setup(t); approve(); const eventId = event();
   action({ action: 'attendance', eventId, status: 'late', expectedArrivalAt: '2026-09-17T17:30:00Z' }, 'sam');

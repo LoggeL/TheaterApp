@@ -30,22 +30,19 @@ class _RsvpPanelState extends State<RsvpPanel> {
   /// Saves [status]; [done] confirms it, or [queued] while it waits in the
   /// outbox for a connection.
   Future<void> _save(String status, {String? done, String? queued}) async {
+    if (_busy) return;
     setState(() => _busy = true);
     try {
-      final result = await widget.controller.respondWithResult(
+      final outcome = await widget.controller.respond(
         widget.event.id,
         status,
         expectedArrivalAt: status == 'late' ? _arrival : null,
       );
       if (mounted) setState(() => _editingLate = false);
-      // A commitment that brought a Termin-Kiste says thanks.
-      final notice = widget.controller.eventCrateNotice(result);
-      if (notice != null && mounted) {
-        showDone(context, notice);
-      } else if (done != null && mounted) {
+      if (done != null && mounted) {
         showDone(
           context,
-          outcomeText(result.outcome, done: done, queued: queued ?? done),
+          outcomeText(outcome, done: done, queued: queued ?? done),
         );
       }
     } catch (e) {
@@ -65,11 +62,14 @@ class _RsvpPanelState extends State<RsvpPanel> {
     setState(() => _arrival = picked.arrival);
   }
 
-  /// Withdraws the decline of an auto-accepted event. Without an own answer
-  /// the person attends again; after the decline cutoff, or when an own
-  /// absence covers the day, only an explicit yes brings that back.
+  // On ordinary events the answer becomes open. On auto-accepted ones
+  // an absence or the decline cutoff can require an explicit yes instead.
   void _withdrawDecline() {
     final e = widget.event, start = e.startsAt;
+    if (!e.autoAccept) {
+      _save('open');
+      return;
+    }
     final absent =
         start != null &&
         widget.controller.absences.any((a) => a.coversDay(start));
@@ -198,12 +198,7 @@ class _RsvpPanelState extends State<RsvpPanel> {
     final e = widget.event;
     final canRespond = widget.controller.canRespondTo(e);
     final canDecline = widget.controller.canDecline(e);
-    final pending = widget.controller.outbox.any(
-      (a) =>
-          !a.failed &&
-          a.payload['action'] == 'attendance' &&
-          a.payload['eventId'] == e.id,
-    );
+    final pending = widget.controller.responsePending(e.id);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -409,20 +404,13 @@ class _RsvpPanelState extends State<RsvpPanel> {
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ),
-        // On auto-accepted events only a decline is withdrawn: an own yes
-        // and the implicit one mean the same.
-        if (!_editingLate && e.autoAccept && e.response == 'no' && canRespond)
+        // A commitment can only be cancelled through the decline sheet.
+        if (!_editingLate &&
+            e.response == 'no' &&
+            (e.autoAccept ? canRespond : canDecline))
           TextButton(
             onPressed: _busy ? null : _withdrawDecline,
             child: const Text('Absage zurücknehmen'),
-          )
-        else if (!_editingLate &&
-            !e.autoAccept &&
-            e.response != 'open' &&
-            canDecline)
-          TextButton(
-            onPressed: _busy ? null : () => _save('open'),
-            child: const Text('Rückmeldung zurücknehmen'),
           ),
       ],
     );

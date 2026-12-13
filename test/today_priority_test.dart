@@ -291,7 +291,7 @@ void main() {
       [server.actionBodies.last['eventId'], server.actionBodies.last['status']],
       ['second', 'yes'],
     );
-    expect(find.text('Zusage gespeichert'), findsOneWidget);
+    expect(find.byType(SnackBar), findsNothing);
     expect(second, findsNothing);
 
     await tester.tap(
@@ -299,14 +299,15 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Absagen'));
-    // The shared sheet waits briefly before it lets go of its text field.
-    await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
     expect(
       [server.actionBodies.last['eventId'], server.actionBodies.last['status']],
       ['third', 'no'],
     );
-    expect(find.text('Absage gespeichert'), findsOneWidget);
+    expect(find.byType(SnackBar), findsNothing);
+    expect(controller.eventById('second')?.response, 'yes');
+    expect(controller.eventById('third')?.response, 'no');
+    expect(server.actionBodies.map((a) => a['status']), ['yes', 'no']);
     expect(third, findsNothing);
     // The next event itself is still waiting on its large card.
     expect(find.text('Bist du dabei?'), findsOneWidget);

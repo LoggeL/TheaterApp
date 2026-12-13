@@ -27,6 +27,13 @@ class ChangelogEntry {
 /// matches the app version.
 const changelog = [
   ChangelogEntry(
+    version: '0.17.11',
+    date: '13. Dezember 2026',
+    items: [
+      'Wenn du nach einer Zusage doch nicht kannst, öffne den Termin, wähle „Kann nicht“ und bestätige mit „Absagen“.',
+    ],
+  ),
+  ChangelogEntry(
     version: '0.17.10',
     date: '9. Dezember 2026',
     items: [

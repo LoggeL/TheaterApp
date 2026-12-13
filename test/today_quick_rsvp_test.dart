@@ -4,6 +4,8 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart';
 import 'package:theater_app/app/theme/stage_theme.dart';
 import 'package:theater_app/core/app_controller.dart';
+import 'package:theater_app/data/api_client.dart';
+import 'package:theater_app/features/events/domain/event_format.dart';
 import 'package:theater_app/features/events/ui/rsvp/rsvp_actions.dart';
 import 'package:theater_app/features/today/today.dart';
 
@@ -65,7 +67,7 @@ void main() {
           expect(find.text('Bist du dabei?'), findsOneWidget);
           await tester.tap(find.text('Kann nicht'));
           await tester.pumpAndSettle();
-          expect(find.text('Dieses Mal ohne dich.'), findsOneWidget);
+          expect(find.text('Teilnahme absagen?'), findsOneWidget);
           await tester.tapAt(const Offset(20, 20));
           await tester.pumpAndSettle();
           await tester.tap(find.text('Bin dabei'));
@@ -78,13 +80,38 @@ void main() {
           expect(find.text('Bist du dabei?'), findsNothing);
           expect(compact, findsOneWidget);
           expect(find.text('Du bist dabei'), findsOneWidget);
-          expect(find.text('Zusage gespeichert'), findsOneWidget);
-          // Undo takes the answer back and brings the questions back.
-          await tester.tap(find.text('Rückgängig'));
+          expect(find.byType(SnackBar), findsNothing);
+          expect(find.text('Rückgängig'), findsNothing);
+          // Open the answered event, check which occurrence the sheet names,
+          // then cancel without touching the stored commitment.
+          await tester.tap(compact);
           await tester.pumpAndSettle();
-          expect(server.actionBodies.last['status'], 'open');
-          expect(find.text('Rückmeldung zurückgenommen'), findsOneWidget);
-          expect(find.text('Bist du dabei?'), findsOneWidget);
+          expect(find.text('Rückmeldung zurücknehmen'), findsNothing);
+          await tester.tap(find.text('Kann nicht'));
+          await tester.pumpAndSettle();
+          final sheet = find.byType(BottomSheet);
+          final event = controller.events.single;
+          expect(
+            find.descendant(of: sheet, matching: find.text(event.title)),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: sheet,
+              matching: find.text('${eventDate(event)} · ${eventTime(event)}'),
+            ),
+            findsOneWidget,
+          );
+          await tester.tap(find.text('Abbrechen'));
+          await tester.pumpAndSettle();
+          expect(controller.events.single.response, 'yes');
+          expect(server.actionBodies.map((a) => a['status']), ['yes']);
+          await tester.tap(find.text('Kann nicht'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.widgetWithText(FilledButton, 'Absagen'));
+          await tester.pumpAndSettle();
+          expect(controller.events.single.response, 'no');
+          expect(server.actionBodies.map((a) => a['status']), ['yes', 'no']);
         }
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox());
@@ -139,55 +166,52 @@ void main() {
     controller.dispose();
   });
 
-  testWidgets('undoing a quick decline of an implicit yes plans in again', (
+  testWidgets('offline commitments are marked locally and cannot be undone', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(390, 1400);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
     final start = fixedNow.add(const Duration(days: 2));
-    final server = TestServer();
-    server.data['events'] = [
-      {
-        'id': 'next',
-        'title': 'Bühnenbau',
-        'startsAt': start.toUtc().toIso8601String(),
-        'endsAt': start.add(const Duration(hours: 2)).toUtc().toIso8601String(),
-        'place': 'Kolpingheim',
-        'autoAccept': true,
-        'implicitYes': true,
-      },
-    ];
-    server.data['attendanceByEvent'] = <String, dynamic>{};
+    final server = _serverWith(
+      start: start,
+      end: start.add(const Duration(hours: 2)),
+    );
     final controller = server.controller();
     await signIn(controller);
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: StageTheme.build(Brightness.light),
-        home: Scaffold(
-          body: ListenableBuilder(
-            listenable: controller,
-            builder: (_, _) => QuickRsvp(
-              event: controller.events.single,
-              controller: controller,
-            ),
-          ),
-        ),
-      ),
+    server.offline = true;
+    await _pumpToday(tester, controller);
+    await tester.tap(find.text('Bin dabei'));
+    await tester.pumpAndSettle();
+    expect(find.text('Auf diesem Gerät vorgemerkt'), findsOneWidget);
+    expect(find.byType(SnackBar), findsNothing);
+    await expectLater(
+      controller.respond('next', 'open'),
+      throwsA(isA<ApiException>()),
     );
-    await tester.tap(find.text('Kann nicht'));
+    expect(controller.outbox.single.payload['status'], 'yes');
+    server.offline = false;
+    await controller.refresh();
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Absagen'));
+    expect(controller.outbox, isEmpty);
+    expect(find.text('Du bist dabei'), findsOneWidget);
+    expect(find.text('Auf diesem Gerät vorgemerkt'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    controller.dispose();
+  });
+
+  testWidgets('a rejected commitment still reports the error', (tester) async {
+    final start = fixedNow.add(const Duration(days: 2));
+    final server = _serverWith(
+      start: start,
+      end: start.add(const Duration(hours: 2)),
+    );
+    final controller = server.controller();
+    await signIn(controller);
+    server.actionStatus = 409;
+    await _pumpToday(tester, controller);
+    await tester.tap(find.text('Bin dabei'));
     await tester.pumpAndSettle();
-    expect(server.actionBodies.last['status'], 'no');
-    expect(find.text('Absage gespeichert'), findsOneWidget);
-    await tester.tap(find.text('Rückgängig'));
-    await tester.pumpAndSettle();
-    expect(server.actionBodies.last['status'], 'open');
-    expect(find.text('Du bist wieder eingeplant.'), findsOneWidget);
-    expect(find.text('Rückmeldung zurückgenommen'), findsNothing);
-    expect(controller.events.single.implicitYes, isTrue);
-    expect(tester.takeException(), isNull);
+    expect(controller.events.single.response, 'open');
+    expect(find.textContaining('Termin inzwischen gesperrt'), findsOneWidget);
+    expect(find.text('Rückgängig'), findsNothing);
     await tester.pumpWidget(const SizedBox());
     controller.dispose();
   });
@@ -212,7 +236,17 @@ void main() {
       ['attendance', 'late', null],
     );
     expect(controller.events.single.response, 'late');
-    expect(find.text('Später gespeichert'), findsOneWidget);
+    expect(find.text('Du kommst später'), findsOneWidget);
+    expect(find.byType(SnackBar), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('today-next-compact')));
+    await tester.pumpAndSettle();
+    expect(find.text('Rückmeldung zurücknehmen'), findsNothing);
+    expect(find.text('Kann nicht'), findsOneWidget);
+    await expectLater(
+      controller.respond('next', 'open'),
+      throwsA(isA<ApiException>()),
+    );
+    expect(controller.events.single.response, 'late');
     await tester.pumpWidget(const SizedBox());
     controller.dispose();
   });
@@ -277,7 +311,7 @@ void main() {
     );
     await tester.tap(find.text('Kann nicht'));
     await tester.pumpAndSettle();
-    expect(find.text('Dieses Mal ohne dich.'), findsNothing);
+    expect(find.text('Teilnahme absagen?'), findsNothing);
     await tester.pumpWidget(const SizedBox());
     controller.dispose();
   });

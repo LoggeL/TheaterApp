@@ -572,14 +572,14 @@ void main() {
           .openDecline,
       isTrue,
     );
-    expect(find.text('Dieses Mal ohne dich.'), findsOneWidget);
+    expect(find.text('Teilnahme absagen?'), findsOneWidget);
     await tester.tapAt(const Offset(20, 20));
     await tester.pumpAndSettle();
-    expect(find.text('Dieses Mal ohne dich.'), findsNothing);
+    expect(find.text('Teilnahme absagen?'), findsNothing);
     // Rebuilds do not bring it back.
     c.notifyListeners();
     await tester.pumpAndSettle();
-    expect(find.text('Dieses Mal ohne dich.'), findsNothing);
+    expect(find.text('Teilnahme absagen?'), findsNothing);
     await finish(tester, c);
   });
 

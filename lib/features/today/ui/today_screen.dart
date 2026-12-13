@@ -915,6 +915,8 @@ class _NextCompact extends StatelessWidget {
   final DateTime now;
 
   String get _summary => switch (event.response) {
+    _ when controller.responsePending(event.id) =>
+      'Auf diesem Gerät vorgemerkt',
     _ when event.implicitYes => 'Du bist eingeplant',
     'yes' => 'Du bist dabei',
     'late' => 'Du kommst später',

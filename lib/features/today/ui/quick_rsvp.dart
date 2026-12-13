@@ -43,30 +43,22 @@ class QuickRsvp extends StatefulWidget {
 class _QuickRsvpState extends State<QuickRsvp> {
   bool _busy = false;
 
-  /// Sends [status] and confirms it with an undo. The row may disappear
-  /// once the answer is in, so feedback goes through the captured messenger.
+  // The card itself shows the new status. A successful answer has no
+  // snackbar action that could change it again after the card collapses.
   Future<void> _send(String status, {DateTime? arrival}) async {
+    if (_busy) return;
     final messenger = ScaffoldMessenger.of(context);
     final controller = widget.controller;
-    final before = widget.event;
+    final event = widget.event;
     widget.onAnswer?.call();
     setState(() => _busy = true);
     try {
-      final result = await controller.respondWithResult(
-        before.id,
-        status,
-        expectedArrivalAt: arrival,
-      );
-      _confirm(
-        messenger,
-        controller,
-        before,
-        status,
-        result.outcome,
-        notice: controller.eventCrateNotice(result),
-      );
+      await controller.respond(event.id, status, expectedArrivalAt: arrival);
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text(userMessage(e))));
+      // The row may already have disappeared from the open responses.
+      if (messenger.mounted) {
+        messenger.showSnackBar(SnackBar(content: Text(userMessage(e))));
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -99,29 +91,9 @@ class _QuickRsvpState extends State<QuickRsvp> {
   }
 
   Future<void> _decline() async {
-    final messenger = ScaffoldMessenger.of(context);
-    final controller = widget.controller;
-    final before = widget.event;
+    if (_busy) return;
     widget.onAnswer?.call();
-    // The shared sheet sends the answer and reports its own errors.
-    await declineEvent(context, controller, before);
-    final after = controller.events.where((e) => e.id == before.id);
-    if (before.response == 'no' || after.firstOrNull?.response != 'no') {
-      return;
-    }
-    final queued = controller.outbox.any(
-      (a) =>
-          !a.failed &&
-          a.payload['action'] == 'attendance' &&
-          a.payload['eventId'] == before.id,
-    );
-    _confirm(
-      messenger,
-      controller,
-      before,
-      'no',
-      queued ? ActionOutcome.queued : ActionOutcome.synced,
-    );
+    await declineEvent(context, widget.controller, widget.event);
   }
 
   @override
@@ -226,80 +198,6 @@ class _QuickRsvpState extends State<QuickRsvp> {
         ],
       ],
     );
-  }
-}
-
-/// Confirms a quick answer and offers to take it back while the event still
-/// accepts the previous answer.
-void _confirm(
-  ScaffoldMessengerState messenger,
-  AppController controller,
-  TheaterEvent before,
-  String status,
-  ActionOutcome outcome, {
-  String? notice,
-}) {
-  final label = switch (status) {
-    'yes' => 'Zusage',
-    'late' => 'Später',
-    _ => 'Absage',
-  };
-  messenger
-    ..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(
-        // A commitment that brought a Termin-Kiste says thanks instead.
-        content: Text(
-          notice ??
-              outcomeText(
-                outcome,
-                done: '$label gespeichert',
-                queued: '$label vorgemerkt – wird bei Verbindung gesendet',
-              ),
-        ),
-        action: _canRestore(controller, before)
-            ? SnackBarAction(
-                label: 'Rückgängig',
-                onPressed: () => _restore(messenger, controller, before),
-              )
-            : null,
-      ),
-    );
-}
-
-bool _canRestore(AppController controller, TheaterEvent before) =>
-    controller.canRespondTo(before) &&
-    (!const {'open', 'no'}.contains(before.response) ||
-        controller.canDecline(before));
-
-Future<void> _restore(
-  ScaffoldMessengerState messenger,
-  AppController controller,
-  TheaterEvent before,
-) async {
-  try {
-    await controller.respond(
-      before.id,
-      before.response,
-      reason: before.declineReason,
-      expectedArrivalAt: before.response == 'late'
-          ? before.expectedArrivalAt
-          : null,
-    );
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(
-          // Without an own answer an auto-accepted event is attended again.
-          before.implicitYes
-              ? 'Du bist wieder eingeplant.'
-              : before.response == 'open'
-              ? 'Rückmeldung zurückgenommen'
-              : 'Vorherige Rückmeldung wiederhergestellt',
-        ),
-      ),
-    );
-  } catch (e) {
-    messenger.showSnackBar(SnackBar(content: Text(userMessage(e))));
   }
 }
 

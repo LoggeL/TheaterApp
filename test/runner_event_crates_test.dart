@@ -205,9 +205,7 @@ void main() {
   group('commitment', () {
     for (final player in [true, false]) {
       testWidgets(
-        player
-            ? 'a commitment that brings a Termin-Kiste says thanks'
-            : 'people who do not play just see the saved commitment',
+        'the card confirms a quick commitment without a popup (player: $player)',
         (tester) async {
           tester.view.physicalSize = const Size(390, 1400);
           tester.view.devicePixelRatio = 1;
@@ -262,16 +260,8 @@ void main() {
           await tester.tap(find.text('Bin dabei'));
           await tester.pumpAndSettle();
           expect(server.actionBodies.last['status'], 'yes');
-          expect(
-            find.text(
-              'Danke für deine Zusage! Nach dem Termin wartet eine Termin-Kiste auf dich.',
-            ),
-            player ? findsOneWidget : findsNothing,
-          );
-          expect(
-            find.text('Zusage gespeichert'),
-            player ? findsNothing : findsOneWidget,
-          );
+          expect(find.text('Du bist dabei'), findsOneWidget);
+          expect(find.byType(SnackBar), findsNothing);
           await tester.pumpWidget(const SizedBox());
         },
       );

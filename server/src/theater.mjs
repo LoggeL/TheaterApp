@@ -724,6 +724,8 @@ export class Theater {
         if (!['yes', 'late', 'no', 'open'].includes(b.status)) fail(400, 'Ungültige Rückmeldung.');
         if (['no', 'open'].includes(b.status) && Date.parse(e.startsAt) - declineCutoffMs <= +this.clock()) fail(409, 'Ab einer Stunde vor Beginn ist keine Absage mehr möglich.', 'closed');
         const previous = s.get('responses', `${e.id}:${a.personId}`)?.status;
+        // An older client's undo (possibly queued offline) must not erase a commitment.
+        if (b.status === 'open' && ['yes', 'late'].includes(previous)) fail(409, 'Du hast zugesagt. Wenn du nicht kommen kannst, wähle im Termin „Kann nicht“.', 'closed');
         const expectedArrivalAt = b.status === 'late' && b.expectedArrivalAt ? date(b.expectedArrivalAt) : null;
         if (expectedArrivalAt && (expectedArrivalAt <= e.startsAt || expectedArrivalAt >= e.endsAt)) fail(400, 'Die Ankunft muss zwischen Beginn und Ende der Probe liegen.');
         const r = { eventId: e.id, personId: a.personId, status: b.status, expectedArrivalAt, reason: b.status === 'no' ? text(b.reason, 600) : '', updatedAt: now() };

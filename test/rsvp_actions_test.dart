@@ -182,13 +182,44 @@ void main() {
     controller.dispose();
   });
 
+  testWidgets(
+    'the decline form scrolls and preserves a reason with the keyboard open',
+    (tester) async {
+      final (server, controller) = await panel(tester);
+      await tester.tap(find.text('Bin dabei'));
+      await tester.pumpAndSettle();
+      expect(find.byType(SnackBar), findsNothing);
+      expect(find.text('Rückmeldung zurücknehmen'), findsNothing);
+      await tester.tap(find.text('Kann nicht'));
+      await tester.pumpAndSettle();
+      await tester.binding.setSurfaceSize(const Size(320, 540));
+      tester.view.viewInsets = FakeViewPadding(
+        bottom: 240 * tester.view.devicePixelRatio,
+      );
+      addTearDown(tester.view.resetViewInsets);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField), '  Dienstreise  ');
+      final decline = find.widgetWithText(FilledButton, 'Absagen');
+      await tester.ensureVisible(decline);
+      await tester.pumpAndSettle();
+      expect(tester.getBottomLeft(decline).dy, lessThanOrEqualTo(300));
+      await tester.tap(decline);
+      await tester.pumpAndSettle();
+      expect(server.actionBodies.map((a) => a['status']), ['yes', 'no']);
+      expect(server.actionBodies.last['reason'], 'Dienstreise');
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      controller.dispose();
+    },
+  );
+
   testWidgets('the decline sheet leads to a longer absence instead', (
     tester,
   ) async {
     final (server, controller) = await panel(tester);
     await tester.tap(find.text('Kann nicht'));
     await tester.pumpAndSettle();
-    expect(find.text('Dieses Mal ohne dich.'), findsOneWidget);
+    expect(find.text('Teilnahme absagen?'), findsOneWidget);
     await tester.tap(find.text('Länger weg? Abwesenheit melden'));
     await tester.pumpAndSettle();
     expect(find.byType(AddAbsenceScreen), findsOneWidget);
@@ -198,8 +229,6 @@ void main() {
       isEmpty,
     );
     expect(controller.events.single.response, 'open');
-    // Let the sheet's text field dispose after its closing animation.
-    await tester.pump(const Duration(milliseconds: 400));
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     controller.dispose();

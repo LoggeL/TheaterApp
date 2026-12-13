@@ -6,66 +6,82 @@ import '../../../../core/models.dart';
 import '../../../../shared/feedback.dart';
 import '../../../../shared/navigation.dart';
 import '../../../absences/ui/absences_screen.dart';
+import '../../domain/event_format.dart';
 
 Future<void> declineEvent(
   BuildContext context,
   AppController controller,
   TheaterEvent event,
 ) async {
-  final reason = TextEditingController(text: event.declineReason);
+  var reason = event.declineReason;
   // Longer absences are reported once instead of declining event by event.
   var reportAbsence = false;
   final result = await showModalBottomSheet<String>(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
     builder: (ctx) => Padding(
-      padding: EdgeInsets.fromLTRB(
-        24,
-        4,
-        24,
-        MediaQuery.viewInsetsOf(ctx).bottom + 24,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Dieses Mal ohne dich.',
-            style: Theme.of(ctx).textTheme.headlineSmall,
-          ),
-          const SizedBox(height: 12),
-          const Text(
-            'Ein kurzer Grund hilft bei der Probenplanung. Die Angabe ist freiwillig und nur für die Theaterleitung sichtbar.',
-          ),
-          const SizedBox(height: 18),
-          TextField(
-            controller: reason,
-            maxLength: 500,
-            minLines: 2,
-            maxLines: 4,
-            decoration: const InputDecoration(
-              labelText: 'Absagegrund (optional)',
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(24, 4, 24, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Teilnahme absagen?',
+              style: Theme.of(ctx).textTheme.headlineSmall,
             ),
-          ),
-          const SizedBox(height: 12),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton(
-              onPressed: () => Navigator.pop(ctx, reason.text.trim()),
-              child: const Text('Absagen'),
+            const SizedBox(height: 12),
+            Text(event.title, style: Theme.of(ctx).textTheme.titleMedium),
+            Text('${eventDate(event)} · ${eventTime(event)}'),
+            const SizedBox(height: 18),
+            TextFormField(
+              initialValue: reason,
+              onChanged: (value) => reason = value,
+              maxLength: 500,
+              minLines: 2,
+              maxLines: 4,
+              decoration: const InputDecoration(
+                labelText: 'Absagegrund (optional)',
+                helperText: 'Nur die Theaterleitung sieht den Grund.',
+                helperMaxLines: 3,
+              ),
             ),
-          ),
-          const SizedBox(height: 4),
-          Center(
-            child: TextButton(
-              onPressed: () {
-                reportAbsence = true;
-                Navigator.pop(ctx);
-              },
-              child: const Text('Länger weg? Abwesenheit melden'),
+            const SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerRight,
+              child: Wrap(
+                spacing: 12,
+                alignment: WrapAlignment.end,
+                children: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    child: const Text('Abbrechen'),
+                  ),
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: Theme.of(ctx).colorScheme.error,
+                      foregroundColor: Theme.of(ctx).colorScheme.onError,
+                    ),
+                    onPressed: () => Navigator.pop(ctx, reason.trim()),
+                    child: const Text('Absagen'),
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
+            const SizedBox(height: 4),
+            Center(
+              child: TextButton(
+                onPressed: () {
+                  reportAbsence = true;
+                  Navigator.pop(ctx);
+                },
+                child: const Text('Länger weg? Abwesenheit melden'),
+              ),
+            ),
+          ],
+        ),
       ),
     ),
   );
@@ -77,9 +93,6 @@ Future<void> declineEvent(
       () => controller.respond(event.id, 'no', reason: result),
     );
   }
-  // Let the closing sheet finish using its controller before disposal.
-  await Future<void>.delayed(const Duration(milliseconds: 300));
-  reason.dispose();
 }
 
 /// The result of [pickLateArrival]; [arrival] null means "time still open".
