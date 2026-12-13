@@ -1,4 +1,4 @@
-FROM node:24.18.0-bookworm-slim
+FROM node:24.24.0-bookworm-slim
 ARG RELEASE_SHA=development
 ENV RELEASE_SHA=$RELEASE_SHA
 WORKDIR /app/server
