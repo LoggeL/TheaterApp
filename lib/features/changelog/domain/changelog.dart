@@ -27,10 +27,16 @@ class ChangelogEntry {
 /// matches the app version.
 const changelog = [
   ChangelogEntry(
+    version: '0.17.13',
+    date: '14. Dezember 2026',
+    items: [
+      'Neue Bühnen erscheinen erst zum geplanten Termin in der Garderobe und in den Kisten.',
+    ],
+  ),
+  ChangelogEntry(
     version: '0.17.12',
     date: '14. Dezember 2026',
     items: [
-      'Auf der neuen Bühne in Falkenstein sammelst du vor dem Kolpinghaus Stifte, Drehbücher und unser Theaterlogo.',
       'Die bisherigen Legacy-Skins findest du jetzt in den Farbstufen. Dein Glanz bleibt erhalten.',
       'Jeder abgeschlossene Lauf erhöht die Glanzchance deiner angelegten Skins um 0,25 Prozentpunkte, wenn du sie wieder ziehst. In der Garderobe siehst du deine Chance für die Zufallskiste.',
     ],

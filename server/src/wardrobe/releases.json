@@ -294,6 +294,12 @@
     ]
   },
   {
+    "id": "probenfreizeit-falkenstein-2027",
+    "name": "Probenfreizeit in Falkenstein",
+    "startsAt": "2027-05-07T18:00:00+02:00",
+    "gatedItemIds": ["backdrop.falkenstein"]
+  },
+  {
     "id": "nexus-2027",
     "name": "Nexus",
     "startsAt": "2027-05-23T18:00:00+02:00",
