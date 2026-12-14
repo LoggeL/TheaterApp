@@ -1,0 +1,475 @@
+{
+  "date": "2026-12-14",
+  "baseline": "24fe1fc7b21cd906c18ffc883b7a98e5cd16ed2b",
+  "scope": "Die 13 Spielfiguren aus Sagenhaft erhalten die dunkleren Konturen und die flächigen Schatten der Creepshow-Figuren. Die bisherigen Kostüme und Gesten dienen als Vorlagen. Die Kartenporträts und Vorschaubilder bleiben unverändert.",
+  "imageTool": "Eingebautes ImageGen (image_gen) mit transparentem Hintergrund. Sharp für Referenzraster, Zuschnitt, Platzierung und WebP-Ausgabe. Die abschließende Optimierung übernimmt tool/optimize-sprites.py.",
+  "method": [
+    "Die Ausgangsdateien stammen aus dem angegebenen Commit. Für jede Figur liefert das Sagenhaft-Spielbild Kostüm und Posen, das Sagenhaft-Porträt die Gesichtsdetails. Die Grundlage für die Zeichnung sind zwölf Creepshow-Figuren derselben Personen und bei Raphael sein Hades aus Schicksalsfäden.",
+    "Für Raphael ergänzt Jonas als Vetter Viktor die Stilvorlage. Die Gesichter und Kostüme wurden neu gezeichnet. Einzelheiten wie Stofffalten und Mimik können von den Vorlagen abweichen.",
+    "Bei Tobias ersetzt der Entwurf tobias-ink den ersten Versuch tobias vollständig. Für das Fell des Bärenkostüms dienten die flächigen Schatten der Creepshow-Figuren Jacques und Praktikant Emil als Vorlage.",
+    "Die Korrektur opposite ersetzt ausschließlich das dritte Laufbild von Elena und Nele. Die Arme wechseln dort gegenüber dem ersten Schritt die Seite.",
+    "Die acht Einzelbilder folgen im Referenzraster von links nach rechts in zwei Zeilen. Die Raster für basis haben 244 Pixel pro Zelle, die für outfit 167 Pixel. Die Porträts unter face sind 335 Pixel breit. Die beiden Korrekturbilder haben zwei Zellen zu je 440 Pixeln.",
+    "Die Figuren wurden an die bisherige Größe und Standlinie angepasst. Die Seilpunkte wurden pro Pose kontrolliert und gesetzt. Das Sturzbild hat keinen Seilpunkt."
+  ],
+  "layout": {
+    "width": 1124,
+    "height": 577,
+    "framesXYWH": {
+      "runA": [
+        4,
+        4,
+        172,
+        187
+      ],
+      "passA": [
+        180,
+        4,
+        172,
+        187
+      ],
+      "runB": [
+        621,
+        4,
+        172,
+        187
+      ],
+      "passB": [
+        576,
+        386,
+        172,
+        187
+      ],
+      "cheer": [
+        356,
+        4,
+        108,
+        195
+      ],
+      "dangle": [
+        797,
+        4,
+        125,
+        165
+      ],
+      "fly": [
+        752,
+        386,
+        210,
+        130
+      ],
+      "crash": [
+        152,
+        454,
+        207,
+        88
+      ]
+    }
+  },
+  "changedFiles": [
+    "server/src/wardrobe/catalog.json",
+    "server/src/wardrobe/images/character-theresa--sagenhaft.webp",
+    "server/src/wardrobe/images/character-jonas--sagenhaft.webp",
+    "server/src/wardrobe/images/character-elena--sagenhaft.webp",
+    "server/src/wardrobe/images/character-nele--sagenhaft.webp",
+    "server/src/wardrobe/images/character-nora--sagenhaft.webp",
+    "server/src/wardrobe/images/character-vanessa--sagenhaft.webp",
+    "server/src/wardrobe/images/character-fernanda--sagenhaft.webp",
+    "server/src/wardrobe/images/character-logge--sagenhaft.webp",
+    "server/src/wardrobe/images/character-raphael--sagenhaft.webp",
+    "server/src/wardrobe/images/character-tobias--sagenhaft.webp",
+    "server/src/wardrobe/images/character-niko--sagenhaft.webp",
+    "server/src/wardrobe/images/character-lina--sagenhaft.webp",
+    "server/src/wardrobe/images/character-nela--sagenhaft.webp",
+    "tool/optimize-sprites.json",
+    "docs/runner-review.html",
+    "docs/design/sagenhaft-creepshow-2026-12-14.json"
+  ],
+  "figures": [
+    {
+      "id": "character.theresa--sagenhaft",
+      "name": "Theresa",
+      "role": "Emma",
+      "personId": 26,
+      "reference": {
+        "id": "character.theresa",
+        "play": "Creepshow",
+        "role": "Clara"
+      },
+      "job": "theresa",
+      "atlas": "server/src/wardrobe/images/character-theresa--sagenhaft.webp",
+      "baselineSha256": "e7a1534334b76bb432888c03e5cb71150db4ab735302821713ff73c95d9c1da8",
+      "sha256": "35bc7ff710c342025e0b2b92b7375d879fbb9f4b4be96a0287b9e99436222972"
+    },
+    {
+      "id": "character.jonas--sagenhaft",
+      "name": "Jonas",
+      "role": "Berthold von Winzingen",
+      "personId": 3,
+      "reference": {
+        "id": "character.jonas",
+        "play": "Creepshow",
+        "role": "Vetter Viktor"
+      },
+      "job": "jonas",
+      "atlas": "server/src/wardrobe/images/character-jonas--sagenhaft.webp",
+      "baselineSha256": "56acab24e9e6188635f3554c88a91fa1f5bc33b5e47c694b56931461bbb74096",
+      "sha256": "8aafec98560dc00408ecbc57ab199db10ced31ce7f6f906d8d0f20a3c1aee137"
+    },
+    {
+      "id": "character.elena--sagenhaft",
+      "name": "Elena",
+      "role": "Johanna",
+      "personId": 6,
+      "reference": {
+        "id": "character.elena",
+        "play": "Creepshow",
+        "role": "Lucy"
+      },
+      "job": "elena",
+      "runB": "opposite",
+      "atlas": "server/src/wardrobe/images/character-elena--sagenhaft.webp",
+      "baselineSha256": "bb4c895d9d628466253d990fc29a6d6eb71e814770f043bdc0b3bd68855e5ed1",
+      "sha256": "f7632a206748705eed8faf2202983297b636d16c2d211e0906ac6427d6846ae5"
+    },
+    {
+      "id": "character.nele--sagenhaft",
+      "name": "Nele",
+      "role": "Marie",
+      "personId": 21,
+      "reference": {
+        "id": "character.nele",
+        "play": "Creepshow",
+        "role": "Prinzessin Iset"
+      },
+      "job": "nele",
+      "runB": "opposite",
+      "atlas": "server/src/wardrobe/images/character-nele--sagenhaft.webp",
+      "baselineSha256": "a09e86279b791f2b52f8807aaa5f92e311d471672d6d43a93424fbfc2200656a",
+      "sha256": "6df6382d4a75e517ba41bf00e9628f5fd1a52094dee6f12400f44d741c74f2b4"
+    },
+    {
+      "id": "character.nora--sagenhaft",
+      "name": "Nora",
+      "role": "Chronistin",
+      "personId": 23,
+      "reference": {
+        "id": "character.nora",
+        "play": "Creepshow",
+        "role": "Portrait"
+      },
+      "job": "nora",
+      "atlas": "server/src/wardrobe/images/character-nora--sagenhaft.webp",
+      "baselineSha256": "e612cfafa534a96de6ccff542815479c382a8d64237853f9a6e99a0ba1d450e8",
+      "sha256": "7f2aa8707bc22e6b1051f335b55314992f27ac8f1e77024d98a0bea78347cbcd"
+    },
+    {
+      "id": "character.vanessa--sagenhaft",
+      "name": "Vanessa",
+      "role": "Monster (Waldgeist)",
+      "personId": 29,
+      "reference": {
+        "id": "character.vanessa",
+        "play": "Creepshow",
+        "role": "Dienerin"
+      },
+      "job": "vanessa",
+      "atlas": "server/src/wardrobe/images/character-vanessa--sagenhaft.webp",
+      "baselineSha256": "e140f79fbdf59ac5fd3703d79ae20e4f151e4fb99d0c78e85cd06c1590dfb8c4",
+      "sha256": "e1fa1c2a2bd7cde9dd05874a2194de3117142a5b2daf456b6a03a8f40c5d0d7e"
+    },
+    {
+      "id": "character.fernanda--sagenhaft",
+      "name": "Fernanda",
+      "role": "Magd",
+      "personId": 7,
+      "reference": {
+        "id": "character.fernanda",
+        "play": "Creepshow",
+        "role": "Tante Heideltraut von Storchensumpf"
+      },
+      "job": "fernanda",
+      "atlas": "server/src/wardrobe/images/character-fernanda--sagenhaft.webp",
+      "baselineSha256": "02a4b2140ea018cfdfe8464323c43d8618b2a7c65c0232ce9d1524513382b761",
+      "sha256": "28ee3bcd1ec8829ac388e0bdaffe9c112747ba2bee373573f53773c38db805b8"
+    },
+    {
+      "id": "character.logge--sagenhaft",
+      "name": "Logge",
+      "role": "Vater / Bote",
+      "personId": 1,
+      "reference": {
+        "id": "character.logge",
+        "play": "Creepshow",
+        "role": "Bote"
+      },
+      "job": "logge",
+      "atlas": "server/src/wardrobe/images/character-logge--sagenhaft.webp",
+      "baselineSha256": "f04d7f74511b3aff4dd422718b14be3a786a54d9e70d8ecba41593e92cf70187",
+      "sha256": "590edc0658f041b6f89858b0a4a8fbaef855ae126f9a6fd0657eee7502ab393b"
+    },
+    {
+      "id": "character.raphael--sagenhaft",
+      "name": "Raphael",
+      "role": "Liebhaber / Ensemble",
+      "personId": 24,
+      "reference": {
+        "id": "character.raphael--schicksal",
+        "play": "Schicksalsfäden",
+        "role": "Hades"
+      },
+      "job": "raphael",
+      "atlas": "server/src/wardrobe/images/character-raphael--sagenhaft.webp",
+      "baselineSha256": "519d21b747e230b2facb93448474332acd27bfa6a4f7f9adc2ef7753dec639d4",
+      "sha256": "118a9a609286664f9dc4ab281ce8cce3eb9e3e0c819d7c149403755fc6d79944"
+    },
+    {
+      "id": "character.tobias--sagenhaft",
+      "name": "Tobias",
+      "role": "Bär / Ensemble",
+      "personId": 28,
+      "reference": {
+        "id": "character.tobias",
+        "play": "Creepshow",
+        "role": "Jacques"
+      },
+      "job": "tobias-ink",
+      "atlas": "server/src/wardrobe/images/character-tobias--sagenhaft.webp",
+      "baselineSha256": "d47f3be2e8e71fd8693088b07ebbb8643369c6183b5a9203958949823b9d9f25",
+      "sha256": "06387516faf2a36a3485dc5901fcda990cee1d198fc161ee971aaff87d6b8555"
+    },
+    {
+      "id": "character.niko--sagenhaft",
+      "name": "Niko",
+      "role": "Knappe / Ensemble",
+      "personId": 22,
+      "reference": {
+        "id": "character.niko",
+        "play": "Creepshow",
+        "role": "Praktikant Emil"
+      },
+      "job": "niko",
+      "atlas": "server/src/wardrobe/images/character-niko--sagenhaft.webp",
+      "baselineSha256": "77704ba0990af81fa6ae481691d981878f4204e0663ff3a37dc2313afeb95ed6",
+      "sha256": "db413e581adf40c9bc46c4c416bdeeea9322de6836e87a521968c0af58865afd"
+    },
+    {
+      "id": "character.lina--sagenhaft",
+      "name": "Lina R.",
+      "role": "Junge Johanna / Ensemble",
+      "personId": 14,
+      "reference": {
+        "id": "character.lina",
+        "play": "Creepshow",
+        "role": "Fiona"
+      },
+      "job": "lina",
+      "atlas": "server/src/wardrobe/images/character-lina--sagenhaft.webp",
+      "baselineSha256": "3a49b7ff22fd1888dc5fd36a889adcaff97e7d628099a565688d838c66c391eb",
+      "sha256": "3d6c2bd2f084cc93bbab149cd7b87df0f68e5dc9d6f2fefa73b2368fee0e4a23"
+    },
+    {
+      "id": "character.nela--sagenhaft",
+      "name": "Nela",
+      "role": "Junge Marie / Ensemble",
+      "personId": 20,
+      "reference": {
+        "id": "character.nela",
+        "play": "Creepshow",
+        "role": "Felia"
+      },
+      "job": "nela",
+      "atlas": "server/src/wardrobe/images/character-nela--sagenhaft.webp",
+      "baselineSha256": "f87b0ac1216da1d1c34255bb54f3c9b1631a76b027fee0cf658dca01b04b79b8",
+      "sha256": "2d9e4278c806948d487bc3855e3fac59d0b40295c254edc9d3cd28e7e038bb31"
+    }
+  ],
+  "referenceInputs": {
+    "refs/theresa-basis.png": "server/src/wardrobe/images/character-theresa.webp",
+    "refs/theresa-face.png": "server/src/wardrobe/images/character-theresa--sagenhaft-portrait.webp",
+    "refs/theresa-outfit.png": "server/src/wardrobe/images/character-theresa--sagenhaft.webp",
+    "refs/jonas-basis.png": "server/src/wardrobe/images/character-jonas.webp",
+    "refs/jonas-face.png": "server/src/wardrobe/images/character-jonas--sagenhaft-portrait.webp",
+    "refs/jonas-outfit.png": "server/src/wardrobe/images/character-jonas--sagenhaft.webp",
+    "refs/elena-basis.png": "server/src/wardrobe/images/character-elena.webp",
+    "refs/elena-face.png": "server/src/wardrobe/images/character-elena--sagenhaft-portrait.webp",
+    "refs/elena-outfit.png": "server/src/wardrobe/images/character-elena--sagenhaft.webp",
+    "refs/nele-basis.png": "server/src/wardrobe/images/character-nele.webp",
+    "refs/nele-face.png": "server/src/wardrobe/images/character-nele--sagenhaft-portrait.webp",
+    "refs/nele-outfit.png": "server/src/wardrobe/images/character-nele--sagenhaft.webp",
+    "refs/nora-basis.png": "server/src/wardrobe/images/character-nora.webp",
+    "refs/nora-face.png": "server/src/wardrobe/images/character-nora--sagenhaft-portrait.webp",
+    "refs/nora-outfit.png": "server/src/wardrobe/images/character-nora--sagenhaft.webp",
+    "refs/vanessa-basis.png": "server/src/wardrobe/images/character-vanessa.webp",
+    "refs/vanessa-face.png": "server/src/wardrobe/images/character-vanessa--sagenhaft-portrait.webp",
+    "refs/vanessa-outfit.png": "server/src/wardrobe/images/character-vanessa--sagenhaft.webp",
+    "refs/fernanda-basis.png": "server/src/wardrobe/images/character-fernanda.webp",
+    "refs/fernanda-face.png": "server/src/wardrobe/images/character-fernanda--sagenhaft-portrait.webp",
+    "refs/fernanda-outfit.png": "server/src/wardrobe/images/character-fernanda--sagenhaft.webp",
+    "refs/logge-basis.png": "server/src/wardrobe/images/character-logge.webp",
+    "refs/logge-face.png": "server/src/wardrobe/images/character-logge--sagenhaft-portrait.webp",
+    "refs/logge-outfit.png": "server/src/wardrobe/images/character-logge--sagenhaft.webp",
+    "refs/raphael-basis.png": "server/src/wardrobe/images/character-raphael--schicksal.webp",
+    "refs/raphael-face.png": "server/src/wardrobe/images/character-raphael--sagenhaft-portrait.webp",
+    "refs/raphael-outfit.png": "server/src/wardrobe/images/character-raphael--sagenhaft.webp",
+    "refs/tobias-basis.png": "server/src/wardrobe/images/character-tobias.webp",
+    "refs/tobias-face.png": "server/src/wardrobe/images/character-tobias--sagenhaft-portrait.webp",
+    "refs/tobias-outfit.png": "server/src/wardrobe/images/character-tobias--sagenhaft.webp",
+    "refs/niko-basis.png": "server/src/wardrobe/images/character-niko.webp",
+    "refs/niko-face.png": "server/src/wardrobe/images/character-niko--sagenhaft-portrait.webp",
+    "refs/niko-outfit.png": "server/src/wardrobe/images/character-niko--sagenhaft.webp",
+    "refs/lina-basis.png": "server/src/wardrobe/images/character-lina.webp",
+    "refs/lina-face.png": "server/src/wardrobe/images/character-lina--sagenhaft-portrait.webp",
+    "refs/lina-outfit.png": "server/src/wardrobe/images/character-lina--sagenhaft.webp",
+    "refs/nela-basis.png": "server/src/wardrobe/images/character-nela.webp",
+    "refs/nela-face.png": "server/src/wardrobe/images/character-nela--sagenhaft-portrait.webp",
+    "refs/nela-outfit.png": "server/src/wardrobe/images/character-nela--sagenhaft.webp",
+    "refs/arms0.png": "Drittes Laufbild aus den Entwürfen elena und nele, von links nach rechts.",
+    "refs/arms1.png": "Drittes Laufbild aus den Entwürfen nora und vanessa, von links nach rechts. Vorlage für die Armbewegung."
+  },
+  "checks": [
+    "Alle 104 Posen sind im direkten Vergleich mit Vorlage und bisheriger Fassung sowie in Spielgröße auf der Sagenhaft-Bühne geprüft. Der lokale Flutter-Test mit stagePainterFor erzeugte 104 Bühnenbilder bei 896 × 560 Pixeln.",
+    "node server/scripts/runner-review.mjs erzeugte für die 13 Figuren keine Hinweise. Keine abgeschnittenen Posen und keine fremden Bildpunkte zwischen den Zellen. Die vier Laufschritte jeder Figur haben dieselbe Standlinie.",
+    "Alle 91 Seilpunkte liegen auf vollständig deckenden Pixeln. Der Katalog unterscheidet sich nur in den Seilpunkten dieser 13 Figuren. Die bisherigen Porträts, kleinen Vorschaubilder und Referenzfiguren sind bytegleich.",
+    "tool/optimize-sprites.py --check für die 13 Sagenhaft-Dateien bestanden. Die WebP-Dateien belegen zusammen 1051312 Byte.",
+    "flutter test --no-pub -r expanded test/admin_skin_viewer_test.dart test/stage_runner_test.dart test/runner_wardrobe_test.dart bestand alle 171 Tests.",
+    "Der Serverlauf mit npm test in server bestand 847 Tests. Ein Test für den Firebase-Emulator wurde übersprungen.",
+    "Die eigenständige Vergleichsseite wurde in Chromium für alle 13 Rollen und acht Posen, die Laufanimation und Breiten von 1370, 690, 390 und 320 Pixeln geprüft."
+  ],
+  "prompts": {
+    "elena": {
+      "prompt": "Use case: style-transfer. This is a COSTUME EDIT of the original 2D hand-inked theater game animation cel sheet in IMAGE 1. Treat image 1 as the master drawing. The artist, painting technique, character design and the look of the four running frames must stay like IMAGE 1. Produce one clean transparent PNG sprite atlas. Aspect ratio 2:1, four equal square cells across by two down. Eight isolated complete figures, one per imaginary cell, no actual lines or writing. Transparent margins between them on every side. \nIMAGE 1 = ORIGINAL DRAWING TO EDIT, the running proportions, faces, arms in motion and exact dark ink line work to match. IMAGE 2 = character identity and costume close-up only. IMAGE 3 = WARDROBE and acting reference only: use those clothes, hair styling, gestures in bottom row and props (empty hands stay empty). Discard image 3's grainy sepia storybook rendering and yellow glows entirely. \nVery important style: beautifully clean hand-drawn animated feature character model cels EXACTLY like image 1, each outlined in a confident thin but very clearly visible continuous dark espresso ink contour, narrower tapered interior linework for folds, rounded lively forms. Local colors with controlled soft painted shadows in a few broad graphic shapes. Bright faces with expressive brows, clear dark upper eyelids, small white sclera and animated smiles in profile. Strong silhouette. NO golden rim lighting, no edge glow, no fur-like noisy texture, no flecks, no hatching, no sketch lines, no paper, no watercolor, no realistic fabric texture, no 3D rendering, no anime, no baby/chibi. Keep the distinctive age, face, build and lively hands from image 1. \nCOSTUME AND ACTING:\nElena as Johanna. The very same young adult in image 1 with her sharp brows, long slender face, full voluminous dark chocolate-brown tight curls. Her costume is ONLY that in image 3: the floor-length black-brown medieval overdress with red center panel and long dark crimson sleeves under black puff sleeves, ornate pale embroidered border braid down front and around square neckline, upper arms and waist, brown lace-up boots. Flowing long full skirt. NO feathers or heels, no prop, no head accessory. Match image 3 acting. Frame 1 near arm trails, in frame 3 near arm is bent FORWARD and near leg kicks BACK. Celebration confident smile both hands on hips. Dangle sitting knees together with both boots dangling, arms hanging down. Fly horizontally right one closed fist forward and opposite hand behind. Prone dazed with one boot up.\nExact layout: row 1 is image 1's four DIFFERENT right-facing run cycle cels in order. Column 1 long split stride, near leg reaching forward with near arm swept back. Column 2 passing foot down, trailing heel kicked up. Column 3 opposite full long split stride with NEAR ARM reaching FORWARD and NEAR LEG extending back. Column 4 passing, high knee forward. No repeated limbs or frames. Row 2 is image 3's separate poses: 1 special celebration, 2 hanging surprised, 3 fully horizontal flight to the right, 4 lying flat face down, head right with two little gold dazed stars only there. No floor line, no cast shadows, no scenery, no labels. Leave breathing room left, right, top and bottom, including flying hands, folds, hair and all shoes. Keep the actual alpha channel transparent.",
+      "referenced_image_paths": [
+        "refs/elena-basis.png",
+        "refs/elena-face.png",
+        "refs/elena-outfit.png"
+      ],
+      "transparent_background": true
+    },
+    "fernanda": {
+      "prompt": "Use case: style-transfer. This is a COSTUME EDIT of the original 2D hand-inked theater game animation cel sheet in IMAGE 1. Treat image 1 as the master drawing. The artist, painting technique and character design must stay like IMAGE 1. DRAW THE FOUR DIFFERENT RUN POSES EXACTLY FROM IMAGE 3, not 1: the near elbow switches sides, there MUST be ONE long stride with the frontmost arm bending forward across the chest in column three. Produce one clean transparent PNG sprite atlas. Aspect ratio 2:1, four equal square cells across by two down. Eight isolated complete figures, one per imaginary cell, no actual lines or writing. Transparent margins between them on every side. \nIMAGE 1 = ORIGINAL DRAWING TO EDIT, the running proportions, faces, arms in motion and exact dark ink line work to match. IMAGE 2 = character identity and costume close-up only. IMAGE 3 = WARDROBE and acting reference only: use those clothes, hair styling, gestures in bottom row and props (empty hands stay empty). Discard image 3's grainy sepia storybook rendering and yellow glows entirely. \nVery important style: beautifully clean hand-drawn animated feature character model cels EXACTLY like image 1, each outlined in a confident thin but very clearly visible continuous dark espresso ink contour, narrower tapered interior linework for folds, rounded lively forms. Local colors with controlled soft painted shadows in a few broad graphic shapes. Bright faces with expressive brows, clear dark upper eyelids, small white sclera and animated smiles in profile. Strong silhouette. NO golden rim lighting, no edge glow, no fur-like noisy texture, no flecks, no hatching, no sketch lines, no paper, no watercolor, no realistic fabric texture, no 3D rendering, no anime, no baby/chibi. Keep the distinctive age, face, build and lively hands from image 1. \nCOSTUME AND ACTING:\nFernanda as the maid, a young adult with freckles, friendly smile, copper red tied hair in a loose bun, fringe and distinct round thin dark-rimmed spectacles in EVERY pose. ONLY the outfit in image 3: a rich burgundy wine-red calf-length dress with bow tie at collar, long full bishop sleeves buttoned at cuffs, fitted waist and flared skirt. Brown lace-up boots. No separate blouse or jacket. Bare hands. Running poses from image 3, long stride 1 has arm swept back, long stride in panel 3 FRONTMOST arm up and forward at chest level. Celebration joyful both arms stretched up in a V with both palms fully open and fingers spread. Dangle, both legs bent at knee, open hands reaching down. Fly horizontal with fists close together reaching forward, then prone.\nExact layout: row 1 is image 1's four DIFFERENT right-facing run cycle cels in order. Column 1 long split stride, near leg reaching forward with near arm swept back. Column 2 passing foot down, trailing heel kicked up. Column 3 opposite full long split stride with NEAR ARM reaching FORWARD and NEAR LEG extending back. Column 4 passing, high knee forward. No repeated limbs or frames. Row 2 is image 3's separate poses: 1 special celebration, 2 hanging surprised, 3 fully horizontal flight to the right, 4 lying flat face down, head right with two little gold dazed stars only there. No floor line, no cast shadows, no scenery, no labels. Leave breathing room left, right, top and bottom, including flying hands, folds, hair and all shoes. Keep the actual alpha channel transparent.",
+      "referenced_image_paths": [
+        "refs/fernanda-basis.png",
+        "refs/fernanda-face.png",
+        "refs/fernanda-outfit.png"
+      ],
+      "transparent_background": true
+    },
+    "jonas": {
+      "prompt": "Use case: style-transfer. This is a COSTUME EDIT of the original 2D hand-inked theater game animation cel sheet in IMAGE 1. Treat image 1 as the master drawing. The artist, painting technique, character design and the look of the four running frames must stay like IMAGE 1. Produce one clean transparent PNG sprite atlas. Aspect ratio 2:1, four equal square cells across by two down. Eight isolated complete figures, one per imaginary cell, no actual lines or writing. Transparent margins between them on every side. \nIMAGE 1 = ORIGINAL DRAWING TO EDIT, the running proportions, faces, arms in motion and exact dark ink line work to match. IMAGE 2 = character identity and costume close-up only. IMAGE 3 = WARDROBE and acting reference only: use those clothes, hair styling, gestures in bottom row and props (empty hands stay empty). Discard image 3's grainy sepia storybook rendering and yellow glows entirely. \nVery important style: beautifully clean hand-drawn animated feature character model cels EXACTLY like image 1, each outlined in a confident thin but very clearly visible continuous dark espresso ink contour, narrower tapered interior linework for folds, rounded lively forms. Local colors with controlled soft painted shadows in a few broad graphic shapes. Bright faces with expressive brows, clear dark upper eyelids, small white sclera and animated smiles in profile. Strong silhouette. NO golden rim lighting, no edge glow, no fur-like noisy texture, no flecks, no hatching, no sketch lines, no paper, no watercolor, no realistic fabric texture, no 3D rendering, no anime, no baby/chibi. Keep the distinctive age, face, build and lively hands from image 1. \nCOSTUME AND ACTING:\nJonas as Berthold, the young adult man with dark brown short swept up hair and strong smiling jaw in image 2. Transfer his exact outfit from image 3: long dark navy cape, ivory tabard with dark navy vertical center panel, ivory sleeves, steel collar, overlapping plate shoulder guards and bracers, brown belt, dark brown trousers tucked into calf-high brown leather boots. Bare hands like image 3. No goggles or gray wig. No tool or apron, no prop. Keep the four distinctive running motions of image 3. Cheer standing proudly with one fist over his heart and other hand on belt. Dangle surprised with knees drawn up close together and arms slightly apart. Fly horizontal right fist ahead, crash with one boot up.\nExact layout: row 1 is image 1's four DIFFERENT right-facing run cycle cels in order. Column 1 long split stride, near leg reaching forward with near arm swept back. Column 2 passing foot down, trailing heel kicked up. Column 3 opposite full long split stride with NEAR ARM reaching FORWARD and NEAR LEG extending back. Column 4 passing, high knee forward. No repeated limbs or frames. Row 2 is image 3's separate poses: 1 special celebration, 2 hanging surprised, 3 fully horizontal flight to the right, 4 lying flat face down, head right with two little gold dazed stars only there. No floor line, no cast shadows, no scenery, no labels. Leave breathing room left, right, top and bottom, including flying hands, folds, hair and all shoes. Keep the actual alpha channel transparent.",
+      "referenced_image_paths": [
+        "refs/jonas-basis.png",
+        "refs/jonas-face.png",
+        "refs/jonas-outfit.png"
+      ],
+      "transparent_background": true
+    },
+    "lina": {
+      "prompt": "Use case: style-transfer. This is a COSTUME EDIT of the original 2D hand-inked theater game animation cel sheet in IMAGE 1. Treat image 1 as the master drawing. The artist, painting technique and character design must stay like IMAGE 1. DRAW THE FOUR DIFFERENT RUN POSES EXACTLY FROM IMAGE 3, not 1: the near elbow switches sides, there MUST be ONE long stride with the frontmost arm bending forward across the chest in column three. Produce one clean transparent PNG sprite atlas. Aspect ratio 2:1, four equal square cells across by two down. Eight isolated complete figures, one per imaginary cell, no actual lines or writing. Transparent margins between them on every side. \nIMAGE 1 = ORIGINAL DRAWING TO EDIT, the running proportions, faces, arms in motion and exact dark ink line work to match. IMAGE 2 = character identity and costume close-up only. IMAGE 3 = WARDROBE and acting reference only: use those clothes, hair styling, gestures in bottom row and props (empty hands stay empty). Discard image 3's grainy sepia storybook rendering and yellow glows entirely. \nVery important style: beautifully clean hand-drawn animated feature character model cels EXACTLY like image 1, each outlined in a confident thin but very clearly visible continuous dark espresso ink contour, narrower tapered interior linework for folds, rounded lively forms. Local colors with controlled soft painted shadows in a few broad graphic shapes. Bright faces with expressive brows, clear dark upper eyelids, small white sclera and animated smiles in profile. Strong silhouette. NO golden rim lighting, no edge glow, no fur-like noisy texture, no flecks, no hatching, no sketch lines, no paper, no watercolor, no realistic fabric texture, no 3D rendering, no anime, no baby/chibi. Keep the distinctive age, face, build and lively hands from image 1. \nCOSTUME AND ACTING:\nLina, young Johanna. Same child from the illustrated cast of image 1: flowing light brown hair pinned half up, young girl's lively expression and petite build. No props, no goggles. Wear image 3: off-white long-sleeve blouse with small dark bow at collar and gathered sleeves, tiny brown belt and full flowing golden tan skirt reaching lower calves, little dark brown Mary Jane shoes. Energetic run cycle EXACTLY image 3 with distinct poses for the arms and legs, right-facing, near arm up across her chest in column three and near leg streaming back. In celebration eyes closed smiling, a big wave with ONE arm high overhead open palm and other hand picking up her skirt to one side. Dangle seated surprised, knees together, BOTH open palms at shoulder level. Fly with one fist ahead. Lie face down eyes closed, arms forward.\nExact layout: row 1 is image 1's four DIFFERENT right-facing run cycle cels in order. Column 1 long split stride, near leg reaching forward with near arm swept back. Column 2 passing foot down, trailing heel kicked up. Column 3 opposite full long split stride with NEAR ARM reaching FORWARD and NEAR LEG extending back. Column 4 passing, high knee forward. No repeated limbs or frames. Row 2 is image 3's separate poses: 1 special celebration, 2 hanging surprised, 3 fully horizontal flight to the right, 4 lying flat face down, head right with two little gold dazed stars only there. No floor line, no cast shadows, no scenery, no labels. Leave breathing room left, right, top and bottom, including flying hands, folds, hair and all shoes. Keep the actual alpha channel transparent.",
+      "referenced_image_paths": [
+        "refs/lina-basis.png",
+        "refs/lina-face.png",
+        "refs/lina-outfit.png"
+      ],
+      "transparent_background": true
+    },
+    "logge": {
+      "prompt": "Use case: style-transfer. This is a COSTUME EDIT of the original 2D hand-inked theater game animation cel sheet in IMAGE 1. Treat image 1 as the master drawing. The artist, painting technique and character design must stay like IMAGE 1. DRAW THE FOUR DIFFERENT RUN POSES EXACTLY FROM IMAGE 3, not 1: the near elbow switches sides, there MUST be ONE long stride with the frontmost arm bending forward across the chest in column three. Produce one clean transparent PNG sprite atlas. Aspect ratio 2:1, four equal square cells across by two down. Eight isolated complete figures, one per imaginary cell, no actual lines or writing. Transparent margins between them on every side. \nIMAGE 1 = ORIGINAL DRAWING TO EDIT, the running proportions, faces, arms in motion and exact dark ink line work to match. IMAGE 2 = character identity and costume close-up only. IMAGE 3 = WARDROBE and acting reference only: use those clothes, hair styling, gestures in bottom row and props (empty hands stay empty). Discard image 3's grainy sepia storybook rendering and yellow glows entirely. \nVery important style: beautifully clean hand-drawn animated feature character model cels EXACTLY like image 1, each outlined in a confident thin but very clearly visible continuous dark espresso ink contour, narrower tapered interior linework for folds, rounded lively forms. Local colors with controlled soft painted shadows in a few broad graphic shapes. Bright faces with expressive brows, clear dark upper eyelids, small white sclera and animated smiles in profile. Strong silhouette. NO golden rim lighting, no edge glow, no fur-like noisy texture, no flecks, no hatching, no sketch lines, no paper, no watercolor, no realistic fabric texture, no 3D rendering, no anime, no baby/chibi. Keep the distinctive age, face, build and lively hands from image 1. \nCOSTUME AND ACTING:\nLogge as Vater / Bote. The same lean smiling adult man as the first image, distinctive longish cheerful clean-shaven face and fair short light blond hair under a floppy brown Renaissance cap. Only IMAGE 3 costume: belted dark chocolate-brown quilted sleeveless tunic with three small brass buckle clasps over a dark navy puff-sleeved shirt, brown leather gloves, dark trousers and tall dark leather boots. No package or other props, no modern cap. Running gestures EXACTLY image 3: one near hand behind him in frame 1, near hand forward crossing the torso with elbow clearly in front of chest in frame 3. Celebration smiles with one hand tipping the brim of his cap, the other at his hip. Dangle surprised with boots hanging down and arms slightly apart and hands down. Fly horizontally BOTH hands forward. Crash eyes closed with head resting on his forearms.\nExact layout: row 1 is image 1's four DIFFERENT right-facing run cycle cels in order. Column 1 long split stride, near leg reaching forward with near arm swept back. Column 2 passing foot down, trailing heel kicked up. Column 3 opposite full long split stride with NEAR ARM reaching FORWARD and NEAR LEG extending back. Column 4 passing, high knee forward. No repeated limbs or frames. Row 2 is image 3's separate poses: 1 special celebration, 2 hanging surprised, 3 fully horizontal flight to the right, 4 lying flat face down, head right with two little gold dazed stars only there. No floor line, no cast shadows, no scenery, no labels. Leave breathing room left, right, top and bottom, including flying hands, folds, hair and all shoes. Keep the actual alpha channel transparent.",
+      "referenced_image_paths": [
+        "refs/logge-basis.png",
+        "refs/logge-face.png",
+        "refs/logge-outfit.png"
+      ],
+      "transparent_background": true
+    },
+    "nela": {
+      "prompt": "Use case: style-transfer. This is a COSTUME EDIT of the original 2D hand-inked theater game animation cel sheet in IMAGE 1. Treat image 1 as the master drawing. The artist, painting technique and character design must stay like IMAGE 1. DRAW THE FOUR DIFFERENT RUN POSES EXACTLY FROM IMAGE 3, not 1: the near elbow switches sides, there MUST be ONE long stride with the frontmost arm bending forward across the chest in column three. Produce one clean transparent PNG sprite atlas. Aspect ratio 2:1, four equal square cells across by two down. Eight isolated complete figures, one per imaginary cell, no actual lines or writing. Transparent margins between them on every side. \nIMAGE 1 = ORIGINAL DRAWING TO EDIT, the running proportions, faces, arms in motion and exact dark ink line work to match. IMAGE 2 = character identity and costume close-up only. IMAGE 3 = WARDROBE and acting reference only: use those clothes, hair styling, gestures in bottom row and props (empty hands stay empty). Discard image 3's grainy sepia storybook rendering and yellow glows entirely. \nVery important style: beautifully clean hand-drawn animated feature character model cels EXACTLY like image 1, each outlined in a confident thin but very clearly visible continuous dark espresso ink contour, narrower tapered interior linework for folds, rounded lively forms. Local colors with controlled soft painted shadows in a few broad graphic shapes. Bright faces with expressive brows, clear dark upper eyelids, small white sclera and animated smiles in profile. Strong silhouette. NO golden rim lighting, no edge glow, no fur-like noisy texture, no flecks, no hatching, no sketch lines, no paper, no watercolor, no realistic fabric texture, no 3D rendering, no anime, no baby/chibi. Keep the distinctive age, face, build and lively hands from image 1. \nCOSTUME AND ACTING:\nNela as young Marie. Same young girl from image 1, facial proportions appropriate to her age, natural smile, long honey blonde flowing hair pinned back at temples, small hoop earrings. Only her clothing and pose from image 3 please: dark wine burgundy sleeveless knee-length pinafore with matching waistband and tie at back over a white blouse with long cuffed sleeves and little white collar, deep charcoal opaque tights, dark Mary Jane shoes. Absolutely no headwear or props. Both hands always empty. In the first long running stride the near arm swings back, in the third long stride the near sleeve crosses the pinafore with fist forward. Celebrate with palms together as if clapping, standing upright smiling. Dangle with knees slightly bent, mouth surprised and both arms hanging down. Fly horizontally with an open hand stretched forward and the other arm straight back. Crash sleeping hands under head.\nExact layout: row 1 is image 1's four DIFFERENT right-facing run cycle cels in order. Column 1 long split stride, near leg reaching forward with near arm swept back. Column 2 passing foot down, trailing heel kicked up. Column 3 opposite full long split stride with NEAR ARM reaching FORWARD and NEAR LEG extending back. Column 4 passing, high knee forward. No repeated limbs or frames. Row 2 is image 3's separate poses: 1 special celebration, 2 hanging surprised, 3 fully horizontal flight to the right, 4 lying flat face down, head right with two little gold dazed stars only there. No floor line, no cast shadows, no scenery, no labels. Leave breathing room left, right, top and bottom, including flying hands, folds, hair and all shoes. Keep the actual alpha channel transparent.",
+      "referenced_image_paths": [
+        "refs/nela-basis.png",
+        "refs/nela-face.png",
+        "refs/nela-outfit.png"
+      ],
+      "transparent_background": true
+    },
+    "nele": {
+      "prompt": "Use case: style-transfer. This is a COSTUME EDIT of the original 2D hand-inked theater game animation cel sheet in IMAGE 1. Treat image 1 as the master drawing. The artist, painting technique, character design and the look of the four running frames must stay like IMAGE 1. Produce one clean transparent PNG sprite atlas. Aspect ratio 2:1, four equal square cells across by two down. Eight isolated complete figures, one per imaginary cell, no actual lines or writing. Transparent margins between them on every side. \nIMAGE 1 = ORIGINAL DRAWING TO EDIT, the running proportions, faces, arms in motion and exact dark ink line work to match. IMAGE 2 = character identity and costume close-up only. IMAGE 3 = WARDROBE and acting reference only: use those clothes, hair styling, gestures in bottom row and props (empty hands stay empty). Discard image 3's grainy sepia storybook rendering and yellow glows entirely. \nVery important style: beautifully clean hand-drawn animated feature character model cels EXACTLY like image 1, each outlined in a confident thin but very clearly visible continuous dark espresso ink contour, narrower tapered interior linework for folds, rounded lively forms. Local colors with controlled soft painted shadows in a few broad graphic shapes. Bright faces with expressive brows, clear dark upper eyelids, small white sclera and animated smiles in profile. Strong silhouette. NO golden rim lighting, no edge glow, no fur-like noisy texture, no flecks, no hatching, no sketch lines, no paper, no watercolor, no realistic fabric texture, no 3D rendering, no anime, no baby/chibi. Keep the distinctive age, face, build and lively hands from image 1. \nCOSTUME AND ACTING:\nNele as Marie. The elegant young adult woman of image 1 with loose long waving rich chestnut hair, dark brows, little gold drop earrings. Wear ONLY image 3's ankle-length deep teal blue medieval gown with flared sleeves lined with cream, pale buttercream inset bodice and matching skirt panel, fine pale gold crisscross side lacing, soft brown shoes. No fan, no armor or headpiece, no props. Keep her active four different right-facing running poses with the near arm BACK in panel 1 and FORWARD in panel 3, reversing the leg action. In celebration stand with one hand touching cheek and the other on hip as in image 3, amused smile. Dangle as if seated knees drawn up, hands clenched close to collarbone looking surprised. Fly with a fist forward. Lie flat on belly eyes closed reaching forward.\nExact layout: row 1 is image 1's four DIFFERENT right-facing run cycle cels in order. Column 1 long split stride, near leg reaching forward with near arm swept back. Column 2 passing foot down, trailing heel kicked up. Column 3 opposite full long split stride with NEAR ARM reaching FORWARD and NEAR LEG extending back. Column 4 passing, high knee forward. No repeated limbs or frames. Row 2 is image 3's separate poses: 1 special celebration, 2 hanging surprised, 3 fully horizontal flight to the right, 4 lying flat face down, head right with two little gold dazed stars only there. No floor line, no cast shadows, no scenery, no labels. Leave breathing room left, right, top and bottom, including flying hands, folds, hair and all shoes. Keep the actual alpha channel transparent.",
+      "referenced_image_paths": [
+        "refs/nele-basis.png",
+        "refs/nele-face.png",
+        "refs/nele-outfit.png"
+      ],
+      "transparent_background": true
+    },
+    "niko": {
+      "prompt": "Use case: style-transfer. This is a COSTUME EDIT of the original 2D hand-inked theater game animation cel sheet in IMAGE 1. Treat image 1 as the master drawing. The artist, painting technique and character design must stay like IMAGE 1. DRAW THE FOUR DIFFERENT RUN POSES EXACTLY FROM IMAGE 3, not 1: the near elbow switches sides, there MUST be ONE long stride with the frontmost arm bending forward across the chest in column three. Produce one clean transparent PNG sprite atlas. Aspect ratio 2:1, four equal square cells across by two down. Eight isolated complete figures, one per imaginary cell, no actual lines or writing. Transparent margins between them on every side. \nIMAGE 1 = ORIGINAL DRAWING TO EDIT, the running proportions, faces, arms in motion and exact dark ink line work to match. IMAGE 2 = character identity and costume close-up only. IMAGE 3 = WARDROBE and acting reference only: use those clothes, hair styling, gestures in bottom row and props (empty hands stay empty). Discard image 3's grainy sepia storybook rendering and yellow glows entirely. \nVery important style: beautifully clean hand-drawn animated feature character model cels EXACTLY like image 1, each outlined in a confident thin but very clearly visible continuous dark espresso ink contour, narrower tapered interior linework for folds, rounded lively forms. Local colors with controlled soft painted shadows in a few broad graphic shapes. Bright faces with expressive brows, clear dark upper eyelids, small white sclera and animated smiles in profile. Strong silhouette. NO golden rim lighting, no edge glow, no fur-like noisy texture, no flecks, no hatching, no sketch lines, no paper, no watercolor, no realistic fabric texture, no 3D rendering, no anime, no baby/chibi. Keep the distinctive age, face, build and lively hands from image 1. \nCOSTUME AND ACTING:\nNiko as the young page. Same boy of the same age as image 1, same face with freckles and a mischievous smile, bright blue eyes and short tousled light brown hair. Wear ONLY his exact outfit in Image 3: diamond-quilted warm brown sleeveless vest with four leather toggle clasps over a cream shirt with billowy cuffed sleeves, olive knee breeches tucked into tall brown boots. No hat, backpack, or props of any kind. Arms switch sides in images 1 and 3 of the running cycle. In third frame the raised near forearm must overlap the vest, hand reaching up towards his face as he takes a long stride. Celebrate standing both hands open palms lifted in a happy shrug. Dangle with arms reaching apart and legs spread, mouth open. Fly with both arms ahead. Prone, eyes closed.\nExact layout: row 1 is image 1's four DIFFERENT right-facing run cycle cels in order. Column 1 long split stride, near leg reaching forward with near arm swept back. Column 2 passing foot down, trailing heel kicked up. Column 3 opposite full long split stride with NEAR ARM reaching FORWARD and NEAR LEG extending back. Column 4 passing, high knee forward. No repeated limbs or frames. Row 2 is image 3's separate poses: 1 special celebration, 2 hanging surprised, 3 fully horizontal flight to the right, 4 lying flat face down, head right with two little gold dazed stars only there. No floor line, no cast shadows, no scenery, no labels. Leave breathing room left, right, top and bottom, including flying hands, folds, hair and all shoes. Keep the actual alpha channel transparent.",
+      "referenced_image_paths": [
+        "refs/niko-basis.png",
+        "refs/niko-face.png",
+        "refs/niko-outfit.png"
+      ],
+      "transparent_background": true
+    },
+    "nora": {
+      "prompt": "Use case: style-transfer. This is a COSTUME EDIT of the original 2D hand-inked theater game animation cel sheet in IMAGE 1. Treat image 1 as the master drawing. The artist, painting technique and character design must stay like IMAGE 1. DRAW THE FOUR DIFFERENT RUN POSES EXACTLY FROM IMAGE 3, not 1: the near elbow switches sides, there MUST be ONE long stride with the frontmost arm bending forward across the chest in column three. Produce one clean transparent PNG sprite atlas. Aspect ratio 2:1, four equal square cells across by two down. Eight isolated complete figures, one per imaginary cell, no actual lines or writing. Transparent margins between them on every side. \nIMAGE 1 = ORIGINAL DRAWING TO EDIT, the running proportions, faces, arms in motion and exact dark ink line work to match. IMAGE 2 = character identity and costume close-up only. IMAGE 3 = WARDROBE and acting reference only: use those clothes, hair styling, gestures in bottom row and props (empty hands stay empty). Discard image 3's grainy sepia storybook rendering and yellow glows entirely. \nVery important style: beautifully clean hand-drawn animated feature character model cels EXACTLY like image 1, each outlined in a confident thin but very clearly visible continuous dark espresso ink contour, narrower tapered interior linework for folds, rounded lively forms. Local colors with controlled soft painted shadows in a few broad graphic shapes. Bright faces with expressive brows, clear dark upper eyelids, small white sclera and animated smiles in profile. Strong silhouette. NO golden rim lighting, no edge glow, no fur-like noisy texture, no flecks, no hatching, no sketch lines, no paper, no watercolor, no realistic fabric texture, no 3D rendering, no anime, no baby/chibi. Keep the distinctive age, face, build and lively hands from image 1. \nCOSTUME AND ACTING:\nNora as the chronicler, an adult with a lively open smile, black rectangular glasses, curly golden blond hair tied LOW, soft tilted black beret. Exact costume of image 3: scarlet red wool cape with short layered capelet and a little clasp, white blouse, black laced waist cincher, full dark brown-black skirt to ankles and dark brown lace-up boots. NO wide brim hat, armor or props. Celebrate smiling with one palm on chest and the other palm turned up like a storyteller. Dangle with a surprised mouth, straight down arms and legs. Fly with a closed fist leading. Lie stretched face down asleep with beret and glasses intact. First running cel sweeps visible near arm back. Third cel pumps near arm up and forward IN FRONT OF CAPE.\nExact layout: row 1 is image 1's four DIFFERENT right-facing run cycle cels in order. Column 1 long split stride, near leg reaching forward with near arm swept back. Column 2 passing foot down, trailing heel kicked up. Column 3 opposite full long split stride with NEAR ARM reaching FORWARD and NEAR LEG extending back. Column 4 passing, high knee forward. No repeated limbs or frames. Row 2 is image 3's separate poses: 1 special celebration, 2 hanging surprised, 3 fully horizontal flight to the right, 4 lying flat face down, head right with two little gold dazed stars only there. No floor line, no cast shadows, no scenery, no labels. Leave breathing room left, right, top and bottom, including flying hands, folds, hair and all shoes. Keep the actual alpha channel transparent.",
+      "referenced_image_paths": [
+        "refs/nora-basis.png",
+        "refs/nora-face.png",
+        "refs/nora-outfit.png"
+      ],
+      "transparent_background": true
+    },
+    "opposite": {
+      "prompt": "Use case: precise-object-edit. Make one precise correction to the arms on the two illustrations in IMAGE 1. Transparent PNG, wide 2:1, two separate complete side-by-side rightward running women. IMAGE 1 is artwork to edit. IMAGE 2 shows the exact corrected ARM SWING ONLY. Both runners in image 1 are in the wrong phase of their run cycle. Reverse the placement of the arms: reproduce the exact arrangement in image 2 with the camera-facing arm in front, crossing OVER THE BODICE towards the RIGHT with the elbow bent, forearm and clenched fist thrust forward at chest height (this is essential). The far-side arm and fist swing BEHIND towards the LEFT, mostly hidden by body, receding and darker than the near arm. Keep both of them facing right, swinging arms in counterpoint with the opposite leg thrust forward. Preserve the two individual faces, hairstyle, all proportions, skirt positions, outfit colors and edging of image 1, same painterly cel shading and clean dark ink contours. Left woman has very curly dark hair, black and crimson long dress with embroidered front border, dark short puff sleeves over deep-red long sleeves, tall lace-up brown boots. On right woman with long wavy hair, deep teal blue dress with long flared cuffs lined in pale cream, cream lace-up center panel and cream skirt insert, brown flats. NO change to the legs in image 1. Absolutely no new accessory or clothing from image 2. TWO full separate bodies on transparent alpha without shadow, writing, or any cropping. Equal square space for each. Leave a gap between and around both figures including all toes.",
+      "referenced_image_paths": [
+        "refs/arms0.png",
+        "refs/arms1.png"
+      ],
+      "transparent_background": true
+    },
+    "raphael": {
+      "prompt": "Use case: style-transfer. This is a COSTUME EDIT of the original 2D hand-inked theater game animation cel sheet in IMAGE 1. Treat image 1 as the master drawing. The artist, painting technique and character design must stay like IMAGE 1. DRAW THE FOUR DIFFERENT RUN POSES EXACTLY FROM IMAGE 3, not 1: the near elbow switches sides, there MUST be ONE long stride with the frontmost arm bending forward across the chest in column three. Produce one clean transparent PNG sprite atlas. Aspect ratio 2:1, four equal square cells across by two down. Eight isolated complete figures, one per imaginary cell, no actual lines or writing. Transparent margins between them on every side. \nIMAGE 1 = ORIGINAL DRAWING TO EDIT, the running proportions, faces, arms in motion and exact dark ink line work to match. IMAGE 2 = character identity and costume close-up only. IMAGE 3 = WARDROBE and acting reference only: use those clothes, hair styling, gestures in bottom row and props (empty hands stay empty). Discard image 3's grainy sepia storybook rendering and yellow glows entirely. \nVery important style: beautifully clean hand-drawn animated feature character model cels EXACTLY like image 1, each outlined in a confident thin but very clearly visible continuous dark espresso ink contour, narrower tapered interior linework for folds, rounded lively forms. Local colors with controlled soft painted shadows in a few broad graphic shapes. Bright faces with expressive brows, clear dark upper eyelids, small white sclera and animated smiles in profile. Strong silhouette. NO golden rim lighting, no edge glow, no fur-like noisy texture, no flecks, no hatching, no sketch lines, no paper, no watercolor, no realistic fabric texture, no 3D rendering, no anime, no baby/chibi. Keep the distinctive age, face, build and lively hands from image 1. \nCOSTUME AND ACTING:\nRaphael wearing ONLY the outfit and blue head wrap shown in 2 and 3. Preserve the slim youthful angular face from image 1 and 2, tousled brown fringe emerging below the hat. Wear his cobalt-blue medieval hood and tunic edged with ochre piping, scalloped zigzag blue shoulder capelet trimmed in fine golden tan braid, long slate-blue sleeves, brown belt with buckle and leather pouch, dark brown trousers tucked into dark leather boots, empty bare hands. For Raphael ONLY: IMAGE 1 is his role in a different production; IMAGE 4 is the exact desired ink and shading from our original Creepshow game. Borrow no outfit, face or props from image 4. In third running cel near hand crosses torso, raised visibly in FRONT of the chest, near leg reaching back. Celebrate both fists up, dangle both hands reaching down, legs splayed. Fly horizontal pointing one fist ahead as hood tail flutters behind. Crash eyes shut leaning on his hands.\nExact layout: row 1 is image 1's four DIFFERENT right-facing run cycle cels in order. Column 1 long split stride, near leg reaching forward with near arm swept back. Column 2 passing foot down, trailing heel kicked up. Column 3 opposite full long split stride with NEAR ARM reaching FORWARD and NEAR LEG extending back. Column 4 passing, high knee forward. No repeated limbs or frames. Row 2 is image 3's separate poses: 1 special celebration, 2 hanging surprised, 3 fully horizontal flight to the right, 4 lying flat face down, head right with two little gold dazed stars only there. No floor line, no cast shadows, no scenery, no labels. Leave breathing room left, right, top and bottom, including flying hands, folds, hair and all shoes. Keep the actual alpha channel transparent.",
+      "referenced_image_paths": [
+        "refs/raphael-basis.png",
+        "refs/raphael-face.png",
+        "refs/raphael-outfit.png",
+        "refs/jonas-basis.png"
+      ],
+      "transparent_background": true
+    },
+    "theresa": {
+      "prompt": "Use case: style-transfer. This is a COSTUME EDIT of the original 2D hand-inked theater game animation cel sheet in IMAGE 1. Treat image 1 as the master drawing. The artist, painting technique, character design and the look of the four running frames must stay like IMAGE 1. Produce one clean transparent PNG sprite atlas. Aspect ratio 2:1, four equal square cells across by two down. Eight isolated complete figures, one per imaginary cell, no actual lines or writing. Transparent margins between them on every side. \nIMAGE 1 = ORIGINAL DRAWING TO EDIT, the running proportions, faces, arms in motion and exact dark ink line work to match. IMAGE 2 = character identity and costume close-up only. IMAGE 3 = WARDROBE and acting reference only: use those clothes, hair styling, gestures in bottom row and props (empty hands stay empty). Discard image 3's grainy sepia storybook rendering and yellow glows entirely. \nVery important style: beautifully clean hand-drawn animated feature character model cels EXACTLY like image 1, each outlined in a confident thin but very clearly visible continuous dark espresso ink contour, narrower tapered interior linework for folds, rounded lively forms. Local colors with controlled soft painted shadows in a few broad graphic shapes. Bright faces with expressive brows, clear dark upper eyelids, small white sclera and animated smiles in profile. Strong silhouette. NO golden rim lighting, no edge glow, no fur-like noisy texture, no flecks, no hatching, no sketch lines, no paper, no watercolor, no realistic fabric texture, no 3D rendering, no anime, no baby/chibi. Keep the distinctive age, face, build and lively hands from image 1. \nCOSTUME AND ACTING:\nTheresa as Emma. Same young woman with her long flowing chestnut ringlets, no glasses in this role. Change the clothes to a sleeveless fitted buttercream linen dress with a round neckline, center front crisscross lacing and tiny buttons, and full skirt reaching the lower calf, brown leather strappy sandals. Keep cream highlights clean. No patches, glasses, apron, sleeves, straps on torso, harness, bare feet or props. Celebrate smiling with hands clasped over heart. For the dangling frame she hangs vertically with straight legs and arms hanging down. Fly horizontally with one arm reaching forward.\nExact layout: row 1 is image 1's four DIFFERENT right-facing run cycle cels in order. Column 1 long split stride, near leg reaching forward with near arm swept back. Column 2 passing foot down, trailing heel kicked up. Column 3 opposite full long split stride with NEAR ARM reaching FORWARD and NEAR LEG extending back. Column 4 passing, high knee forward. No repeated limbs or frames. Row 2 is image 3's separate poses: 1 special celebration, 2 hanging surprised, 3 fully horizontal flight to the right, 4 lying flat face down, head right with two little gold dazed stars only there. No floor line, no cast shadows, no scenery, no labels. Leave breathing room left, right, top and bottom, including flying hands, folds, hair and all shoes. Keep the actual alpha channel transparent.",
+      "referenced_image_paths": [
+        "refs/theresa-basis.png",
+        "refs/theresa-face.png",
+        "refs/theresa-outfit.png"
+      ],
+      "transparent_background": true
+    },
+    "tobias-ink": {
+      "prompt": "Use case: style-transfer. Work with the hand-inked theater game art in IMAGE 1. Make another costume for exactly this illustrated man on the IMAGE 1 original drawing. IMAGE 3 is additional visual style reference for contour lines, expressive faces, smooth broad cel-shaded painted shadows and inked outlines. IMAGE 2 supplies ONLY the costuming and specific eight poses, not the rendering style. Keep image 1's stocky adult human face, rounded jaw and belly, warm mischievous eyes, trimmed brown beard, visible mouth and features in every cell.\nDraw this man in his one-piece honey-colored teddy bear costume with two round ears on his hood framing his fully visible face, center zipper, big rounded mitts and broad soles with dark brown paw pads like IMAGE 2. Draw the suit with SOLID golden warm ochre color fills, clear dark brown inked lines and graphic animation shading, small triangle tufts on edges only. Smooth clean color panels and smooth airbrushed form shadow. NO realistic fur texture, absolutely NO individually drawn hairs on the costume, NO scratchy texture, no glowing edges. Adult proportions. Do not copy props or other clothing of image 1 or 3. No chef hat, tools, backpack or apron.\nLayout: 2:1 transparent PNG sprites, eight full bodies following image 2's pose order and layout exactly, 4 columns of equal width by 2 rows. Top row runs facing RIGHT: 1 long stride, frontmost arm back; 2 boot on ground in passing stance, other heel kicked up; 3 long opposite stride with NEAR arm bent FORWARD across chest raised towards chin, other arm trailing behind, near leg reaching back; 4 knee raised high. Second row: both arms in a victory V showing pads grinning; surprised mouth hanging loose feet down, arms to sides; flying horizontally to right with paws outstretched; lying prone, eyes closed, two tiny gold stars above head. One whole figure per imaginary cell with equal transparent space around all four sides. No shadows, text, backgrounds or grid lines. Render on transparent alpha.",
+      "referenced_image_paths": [
+        "refs/tobias-basis.png",
+        "refs/tobias-outfit.png",
+        "refs/niko-basis.png"
+      ],
+      "transparent_background": true
+    },
+    "tobias": {
+      "prompt": "Use case: style-transfer. This is a COSTUME EDIT of the original 2D hand-inked theater game animation cel sheet in IMAGE 1. Treat image 1 as the master drawing. The artist, painting technique and character design must stay like IMAGE 1. DRAW THE FOUR DIFFERENT RUN POSES EXACTLY FROM IMAGE 3, not 1: the near elbow switches sides, there MUST be ONE long stride with the frontmost arm bending forward across the chest in column three. Produce one clean transparent PNG sprite atlas. Aspect ratio 2:1, four equal square cells across by two down. Eight isolated complete figures, one per imaginary cell, no actual lines or writing. Transparent margins between them on every side. \nIMAGE 1 = ORIGINAL DRAWING TO EDIT, the running proportions, faces, arms in motion and exact dark ink line work to match. IMAGE 2 = character identity and costume close-up only. IMAGE 3 = WARDROBE and acting reference only: use those clothes, hair styling, gestures in bottom row and props (empty hands stay empty). Discard image 3's grainy sepia storybook rendering and yellow glows entirely. \nVery important style: beautifully clean hand-drawn animated feature character model cels EXACTLY like image 1, each outlined in a confident thin but very clearly visible continuous dark espresso ink contour, narrower tapered interior linework for folds, rounded lively forms. Local colors with controlled soft painted shadows in a few broad graphic shapes. Bright faces with expressive brows, clear dark upper eyelids, small white sclera and animated smiles in profile. Strong silhouette. NO golden rim lighting, no edge glow, no fur-like noisy texture, no flecks, no hatching, no sketch lines, no paper, no watercolor, no realistic fabric texture, no 3D rendering, no anime, no baby/chibi. Keep the distinctive age, face, build and lively hands from image 1. \nCOSTUME AND ACTING:\nTobias as the teddy bear. EDIT THE COSTUME ONLY to the honey-blond full length plush zip-up bear onesie from image 3 with big round bear ears around his fully visible friendly human face, big rounded mitts, oversized padded slipper paws with dark brown paw pads beneath. Preserve the same stocky round-bellied adult man, his grin, blush and short neat ginger-brown beard in all cells. Show fuzzy edges in a few graphic tufts with smooth shaded honey golden plush inside. No kitchen items, no chef hat, no apron, no prop. In first running frame his near paw behind him, third frame the opposite: the near paw is lifted in FRONT of his chest. Celebration both paws up showing the pads. Dangling with arms by his sides and both feet loose looking surprised, fly with both arms ahead. Prone with eyes closed.\nExact layout: row 1 is image 1's four DIFFERENT right-facing run cycle cels in order. Column 1 long split stride, near leg reaching forward with near arm swept back. Column 2 passing foot down, trailing heel kicked up. Column 3 opposite full long split stride with NEAR ARM reaching FORWARD and NEAR LEG extending back. Column 4 passing, high knee forward. No repeated limbs or frames. Row 2 is image 3's separate poses: 1 special celebration, 2 hanging surprised, 3 fully horizontal flight to the right, 4 lying flat face down, head right with two little gold dazed stars only there. No floor line, no cast shadows, no scenery, no labels. Leave breathing room left, right, top and bottom, including flying hands, folds, hair and all shoes. Keep the actual alpha channel transparent.",
+      "referenced_image_paths": [
+        "refs/tobias-basis.png",
+        "refs/tobias-face.png",
+        "refs/tobias-outfit.png"
+      ],
+      "transparent_background": true
+    },
+    "vanessa": {
+      "prompt": "Use case: style-transfer. This is a COSTUME EDIT of the original 2D hand-inked theater game animation cel sheet in IMAGE 1. Treat image 1 as the master drawing. The artist, painting technique and character design must stay like IMAGE 1. DRAW THE FOUR DIFFERENT RUN POSES EXACTLY FROM IMAGE 3, not 1: the near elbow switches sides, there MUST be ONE long stride with the frontmost arm bending forward across the chest in column three. Produce one clean transparent PNG sprite atlas. Aspect ratio 2:1, four equal square cells across by two down. Eight isolated complete figures, one per imaginary cell, no actual lines or writing. Transparent margins between them on every side. \nIMAGE 1 = ORIGINAL DRAWING TO EDIT, the running proportions, faces, arms in motion and exact dark ink line work to match. IMAGE 2 = character identity and costume close-up only. IMAGE 3 = WARDROBE and acting reference only: use those clothes, hair styling, gestures in bottom row and props (empty hands stay empty). Discard image 3's grainy sepia storybook rendering and yellow glows entirely. \nVery important style: beautifully clean hand-drawn animated feature character model cels EXACTLY like image 1, each outlined in a confident thin but very clearly visible continuous dark espresso ink contour, narrower tapered interior linework for folds, rounded lively forms. Local colors with controlled soft painted shadows in a few broad graphic shapes. Bright faces with expressive brows, clear dark upper eyelids, small white sclera and animated smiles in profile. Strong silhouette. NO golden rim lighting, no edge glow, no fur-like noisy texture, no flecks, no hatching, no sketch lines, no paper, no watercolor, no realistic fabric texture, no 3D rendering, no anime, no baby/chibi. Keep the distinctive age, face, build and lively hands from image 1. \nCOSTUME AND ACTING:\nVanessa as a woodland spirit. Preserve the young adult's expressive almond-shaped eyes, jaw, nose and raised dark brows from image 1. Long, loose, flowing dark brunette hair (NO ponytail). Only her woodland costume from images 2-3: long full charcoal espresso dress, long soft sheer umber bishop sleeves with dark cuffs, ivy garlands of distinct green ivy leaves from both shoulders down bodice, loop on waist and curving onto skirt, brown lace-up boots. Bare hands and NO apron, no gloves, no props. Top row use IMAGE 3 motion. In panel three the near hand is raised in FRONT of her chest, near leg back. Bottom row: knowing smile at us, open palms at waist as if presenting. Dangle surprised with legs splayed and both hands down, fingers open. Fly with hands together outstretched ahead, then prone asleep.\nExact layout: row 1 is image 1's four DIFFERENT right-facing run cycle cels in order. Column 1 long split stride, near leg reaching forward with near arm swept back. Column 2 passing foot down, trailing heel kicked up. Column 3 opposite full long split stride with NEAR ARM reaching FORWARD and NEAR LEG extending back. Column 4 passing, high knee forward. No repeated limbs or frames. Row 2 is image 3's separate poses: 1 special celebration, 2 hanging surprised, 3 fully horizontal flight to the right, 4 lying flat face down, head right with two little gold dazed stars only there. No floor line, no cast shadows, no scenery, no labels. Leave breathing room left, right, top and bottom, including flying hands, folds, hair and all shoes. Keep the actual alpha channel transparent.",
+      "referenced_image_paths": [
+        "refs/vanessa-basis.png",
+        "refs/vanessa-face.png",
+        "refs/vanessa-outfit.png"
+      ],
+      "transparent_background": true
+    }
+  }
+}

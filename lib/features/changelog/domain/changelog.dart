@@ -27,6 +27,13 @@ class ChangelogEntry {
 /// matches the app version.
 const changelog = [
   ChangelogEntry(
+    version: '0.17.14',
+    date: '14. Dezember 2026',
+    items: [
+      'Für die 13 Figuren aus Sagenhaft im Bühnenlauf haben wir Gesichter, Haare und Körperproportionen überarbeitet. Die Kostüme bleiben gleich.',
+    ],
+  ),
+  ChangelogEntry(
     version: '0.17.13',
     date: '14. Dezember 2026',
     items: [

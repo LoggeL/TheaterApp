@@ -1,0 +1,1475 @@
+{
+  "date": "2026-12-14",
+  "baseline": "24fe1fc7b21cd906c18ffc883b7a98e5cd16ed2b",
+  "previousRevision": "docs/design/sagenhaft-creepshow-2026-12-14.json",
+  "scope": "Alle 13 Sagenhaft-Figuren im Bühnenlauf. Gesichtszüge, Körperproportionen und Haarstruktur folgen den Referenzrollen derselben Personen. Die Kostüme, Kartenporträts und kleinen Vorschaubilder bleiben die Vorgabe. Kulissen und Veröffentlichungstermine sind unverändert.",
+  "imageTool": "Eingebautes ImageGen (image_gen) mit transparentem Hintergrund. Sharp für Referenzausschnitte, Masken, Zusammenbau des Bildrasters und WebP-Ausgabe. Anschließend tool/optimize-sprites.py.",
+  "method": [
+    "Die Ausgangsdateien sind die lokalen Ergebnisse des vorigen Entwurfs aus previousRevision. Die Prüfsummen in previousSha256 beziehen sich darauf. Der Commit unter baseline ist der letzte eingecheckte Stand davor.",
+    "Pro Person dient die Originalfigur als Grundlage für eine Neuzeichnung in ihrem Sagenhaft-Kostüm. Bei zwölf Personen stammen die Referenzen aus Creepshow, bei Raphael aus Schicksalsfäden. Die Farben, Schnitte und Accessoires der Kostüme bleiben erhalten. Stofffalten und Mimik können durch das Zeichnen abweichen.",
+    "Der zweite Entwurf nele-gown ersetzt den Versuch nele wegen des fehlenden hellen Kleideinsatzes und des Gegenschritts. raphael-cap überarbeitet das Kopftuch des ersten Entwurfs raphael. Bei den Korrekturen verweist column auf die linke (1) oder die rechte (2) Figur in der betreffenden Ausgabe.",
+    "In jedem der vier Laufschritte sind bei zwölf Figuren Teile der Haare oder des Gesichts aus der Originalgrafik in Originalgröße eingesetzt. Tobias ist vollständig neu gezeichnet. Die vier Sonderposen wurden für jede Rolle anhand der Vorlagen neu gezeichnet.",
+    "Die Zeichenflächen in framesXYWH sind als linke obere Ecke, Breite und Höhe angegeben. targetExtents enthält Zielhöhen in der Reihenfolge der acht Posen, beim Flug und Sturz stattdessen Zielbreiten. Die Skalierung ist proportional und auf die verfügbare Zellgröße begrenzt.",
+    "Die Koordinaten der Polygone in preservedRegions sind Pixelpaare x,y relativ zum jeweiligen Referenzbild vor der Verschiebung shift. Weiche Kante mit 1,05 Pixeln. matchingOpaquePixels zählt nach der Verschiebung identische, vollständig deckende RGBA-Pixel im Kopfbereich der verlustfreien Arbeitsdatei vor der WebP-Kodierung.",
+    "Die Referenznamen unter referenceInputs beschreiben lokale Arbeitsdateien. source nennt die jeweilige Projektdatei, die Vorversion oder den Bildauftrag. Der Abschnitt prompts enthält die vollständigen Eingaben für alle 20 Bildaufträge einschließlich der Vorversuche."
+  ],
+  "layout": {
+    "width": 1124,
+    "height": 577,
+    "framesXYWH": {
+      "runA": [
+        4,
+        4,
+        172,
+        187
+      ],
+      "passA": [
+        180,
+        4,
+        172,
+        187
+      ],
+      "runB": [
+        621,
+        4,
+        172,
+        187
+      ],
+      "passB": [
+        576,
+        386,
+        172,
+        187
+      ],
+      "cheer": [
+        356,
+        4,
+        108,
+        195
+      ],
+      "dangle": [
+        797,
+        4,
+        125,
+        165
+      ],
+      "fly": [
+        752,
+        386,
+        210,
+        130
+      ],
+      "crash": [
+        152,
+        454,
+        207,
+        88
+      ]
+    }
+  },
+  "changedFiles": [
+    "server/src/wardrobe/catalog.json",
+    "server/src/wardrobe/images/character-theresa--sagenhaft.webp",
+    "server/src/wardrobe/images/character-jonas--sagenhaft.webp",
+    "server/src/wardrobe/images/character-elena--sagenhaft.webp",
+    "server/src/wardrobe/images/character-nele--sagenhaft.webp",
+    "server/src/wardrobe/images/character-nora--sagenhaft.webp",
+    "server/src/wardrobe/images/character-vanessa--sagenhaft.webp",
+    "server/src/wardrobe/images/character-fernanda--sagenhaft.webp",
+    "server/src/wardrobe/images/character-logge--sagenhaft.webp",
+    "server/src/wardrobe/images/character-raphael--sagenhaft.webp",
+    "server/src/wardrobe/images/character-tobias--sagenhaft.webp",
+    "server/src/wardrobe/images/character-niko--sagenhaft.webp",
+    "server/src/wardrobe/images/character-lina--sagenhaft.webp",
+    "server/src/wardrobe/images/character-nela--sagenhaft.webp",
+    "tool/optimize-sprites.json",
+    "docs/runner-review.html",
+    "docs/design/sagenhaft-modelle-2026-12-14.json"
+  ],
+  "figures": [
+    {
+      "id": "character.theresa--sagenhaft",
+      "name": "Theresa",
+      "role": "Emma",
+      "personId": 26,
+      "reference": {
+        "id": "character.theresa",
+        "play": "Creepshow",
+        "role": "Clara",
+        "atlas": "server/src/wardrobe/images/character-theresa.webp",
+        "sha256": "54a29faed4131b85a65a7dc356f49660bec427c8a9b7cc57bfdb68a9e71671e2"
+      },
+      "job": "theresa",
+      "corrections": {},
+      "note": "Haarscheitel und Teile der Locken direkt aus der Clara-Grafik. Die Augenpartie ist für Emma ohne Brille neu gezeichnet.",
+      "targetExtents": [
+        168,
+        170,
+        170,
+        170,
+        181,
+        160,
+        200,
+        195
+      ],
+      "preservedRegions": [
+        {
+          "frame": "runA",
+          "shift": [
+            0,
+            4
+          ],
+          "polygon": "46,8 135,8 135,33 128,39 124,32 114,26 106,32 94,36 92,44 88,51 81,52 74,50 66,51 63,62 47,61",
+          "matchingOpaquePixels": 668
+        },
+        {
+          "frame": "passA",
+          "shift": [
+            -1,
+            1
+          ],
+          "polygon": "55,6 146,6 146,35 135,35 133,28 123,27 113,32 101,37 98,47 88,49 84,53 75,74 57,73",
+          "matchingOpaquePixels": 463
+        },
+        {
+          "frame": "runB",
+          "shift": [
+            -5,
+            0
+          ],
+          "polygon": "50,7 150,7 150,34 140,34 133,28 124,26 116,33 102,38 101,46 90,52 85,54 72,58 50,58",
+          "matchingOpaquePixels": 654
+        },
+        {
+          "frame": "passB",
+          "shift": [
+            -3,
+            1
+          ],
+          "polygon": "58,7 145,7 145,35 137,36 134,28 126,27 117,31 106,37 100,48 93,49 85,55 82,65 71,74 55,70",
+          "matchingOpaquePixels": 463
+        }
+      ],
+      "atlas": "server/src/wardrobe/images/character-theresa--sagenhaft.webp",
+      "previousSha256": "35bc7ff710c342025e0b2b92b7375d879fbb9f4b4be96a0287b9e99436222972",
+      "sha256": "93417d5a701f758ed342e297ac9df9a7607d802da4584325614c4cd8fe394ce8"
+    },
+    {
+      "id": "character.jonas--sagenhaft",
+      "name": "Jonas",
+      "role": "Berthold von Winzingen",
+      "personId": 3,
+      "reference": {
+        "id": "character.jonas",
+        "play": "Creepshow",
+        "role": "Vetter Viktor",
+        "atlas": "server/src/wardrobe/images/character-jonas.webp",
+        "sha256": "8b5e36639ed7c3ea6e81a742a9ade848c6ddb854ce8bc3d492920e25f2fadab3"
+      },
+      "job": "jonas",
+      "corrections": {
+        "runB": {
+          "job": "berthold",
+          "column": 1
+        },
+        "dangle": {
+          "job": "berthold",
+          "column": 2
+        }
+      },
+      "note": "Gesicht des Vetters Viktor mit der dunklen Frisur von Berthold. Gegenschritt und angezogene Knie beim Hängen nach dem vorigen Entwurf.",
+      "targetExtents": [
+        164,
+        165,
+        164,
+        166,
+        171,
+        154,
+        190,
+        183
+      ],
+      "preservedRegions": [
+        {
+          "frame": "runA",
+          "shift": [
+            1,
+            0
+          ],
+          "polygon": "114,49 120,44 126,43 130,45 131,49 135,50 134,58 130,64 128,68 120,68 113,62 111,56",
+          "matchingOpaquePixels": 263
+        },
+        {
+          "frame": "passA",
+          "shift": [
+            17,
+            1
+          ],
+          "polygon": "98,46 104,41 110,40 114,42 115,46 119,47 118,55 114,61 112,65 104,65 97,59 95,53",
+          "matchingOpaquePixels": 255
+        },
+        {
+          "frame": "runB",
+          "shift": [
+            -2,
+            3
+          ],
+          "polygon": "107,54 113,49 119,48 123,50 124,54 128,55 127,63 123,69 121,73 113,73 106,67 104,61",
+          "matchingOpaquePixels": 270
+        },
+        {
+          "frame": "passB",
+          "shift": [
+            9,
+            2
+          ],
+          "polygon": "98,46 104,41 110,40 114,42 115,46 119,47 118,55 114,61 112,65 104,65 97,59 95,53",
+          "matchingOpaquePixels": 267
+        }
+      ],
+      "atlas": "server/src/wardrobe/images/character-jonas--sagenhaft.webp",
+      "previousSha256": "8aafec98560dc00408ecbc57ab199db10ced31ce7f6f906d8d0f20a3c1aee137",
+      "sha256": "b2d8a1e608d24f86600d63107faad65ef9326001bc5cb0ac38c5b9a2f2edaf03"
+    },
+    {
+      "id": "character.elena--sagenhaft",
+      "name": "Elena",
+      "role": "Johanna",
+      "personId": 6,
+      "reference": {
+        "id": "character.elena",
+        "play": "Creepshow",
+        "role": "Lucy",
+        "atlas": "server/src/wardrobe/images/character-elena.webp",
+        "sha256": "810be317e979b8d6dba189981dbba9542ae87830e79e620576ca6c5fcf05d247"
+      },
+      "job": "elena",
+      "corrections": {
+        "runB": {
+          "job": "stride",
+          "column": 1
+        }
+      },
+      "note": "Ausschnitte des Originalgesichts in den vier Laufbildern.",
+      "targetExtents": [
+        163,
+        166,
+        163,
+        166,
+        186,
+        159,
+        194,
+        183
+      ],
+      "preservedRegions": [
+        {
+          "frame": "runA",
+          "shift": [
+            -3,
+            1
+          ],
+          "polygon": "95,39 104,34 114,33 130,33 136,56 132,66 113,60 102,57 98,52 93,49",
+          "matchingOpaquePixels": 649
+        },
+        {
+          "frame": "passA",
+          "shift": [
+            -8,
+            1
+          ],
+          "polygon": "92,34 101,29 111,28 127,28 133,51 129,61 110,55 99,52 95,47 90,44",
+          "matchingOpaquePixels": 603
+        },
+        {
+          "frame": "runB",
+          "shift": [
+            -3,
+            -2
+          ],
+          "polygon": "92,41 101,36 111,35 127,35 133,58 129,68 110,62 99,59 95,54 90,51",
+          "matchingOpaquePixels": 665
+        },
+        {
+          "frame": "passB",
+          "shift": [
+            -13,
+            2
+          ],
+          "polygon": "92,34 101,29 111,28 127,28 133,51 129,61 110,55 99,52 95,47 90,44",
+          "matchingOpaquePixels": 633
+        }
+      ],
+      "atlas": "server/src/wardrobe/images/character-elena--sagenhaft.webp",
+      "previousSha256": "f7632a206748705eed8faf2202983297b636d16c2d211e0906ac6427d6846ae5",
+      "sha256": "687abdbbd66aa6906614927323a0dd579d19ea6f510a3b5cff80bd19035f6e9c"
+    },
+    {
+      "id": "character.nele--sagenhaft",
+      "name": "Nele",
+      "role": "Marie",
+      "personId": 21,
+      "reference": {
+        "id": "character.nele",
+        "play": "Creepshow",
+        "role": "Prinzessin Iset",
+        "atlas": "server/src/wardrobe/images/character-nele.webp",
+        "sha256": "afa8f04d864d9b856fa9d07046297120c811b3b1c3da875c8846f8b5784f8f7a"
+      },
+      "job": "nele-gown",
+      "corrections": {},
+      "note": "Gesicht, Haaransatz und große Teile der langen, glatteren Strähnen aus Isets Originalgrafik. Der helle Einsatz in Maries Kleid bleibt erhalten.",
+      "targetExtents": [
+        171,
+        172,
+        171,
+        172,
+        187,
+        154,
+        187,
+        182
+      ],
+      "preservedRegions": [
+        {
+          "frame": "runA",
+          "shift": [
+            -1,
+            0
+          ],
+          "polygon": "40,6 138,6 138,59 119,59 114,56 108,56 103,54 97,54 94,48 86,48 82,55 70,60 64,60 54,53 42,50",
+          "matchingOpaquePixels": 1661
+        },
+        {
+          "frame": "passA",
+          "shift": [
+            0,
+            -1
+          ],
+          "polygon": "54,5 139,5 139,58 112,57 97,54 95,52 87,51 83,62 73,74 57,74",
+          "matchingOpaquePixels": 1472
+        },
+        {
+          "frame": "runB",
+          "shift": [
+            -1,
+            3
+          ],
+          "polygon": "32,4 132,4 132,61 115,60 100,58 89,54 78,51 68,61 50,66 39,65 32,57",
+          "matchingOpaquePixels": 1964
+        },
+        {
+          "frame": "passB",
+          "shift": [
+            -1,
+            -1
+          ],
+          "polygon": "55,5 138,5 138,57 106,57 98,53 92,51 87,56 77,65 70,72 56,67",
+          "matchingOpaquePixels": 1370
+        }
+      ],
+      "atlas": "server/src/wardrobe/images/character-nele--sagenhaft.webp",
+      "previousSha256": "6df6382d4a75e517ba41bf00e9628f5fd1a52094dee6f12400f44d741c74f2b4",
+      "sha256": "fecdf0e6da171e0e8d45ee9dbc61926a80ea4ea179e9411f4f8bd5766672e2a4"
+    },
+    {
+      "id": "character.nora--sagenhaft",
+      "name": "Nora",
+      "role": "Chronistin",
+      "personId": 23,
+      "reference": {
+        "id": "character.nora",
+        "play": "Creepshow",
+        "role": "Portrait",
+        "atlas": "server/src/wardrobe/images/character-nora.webp",
+        "sha256": "1e0c4d51b22e6cd707f224e2fea1163553b7e909f4a17e3ac6cd38028ac7f9e8"
+      },
+      "job": "nora",
+      "corrections": {
+        "runB": {
+          "job": "nora-moves",
+          "column": 1
+        },
+        "dangle": {
+          "job": "nora-moves",
+          "column": 2
+        },
+        "cheer": {
+          "job": "motion",
+          "column": 2
+        }
+      },
+      "note": "Gesicht der Rolle Portrait mit Brille und der dunklen Kappe der Chronistin. Die Haltung beim Jubel und Hängen folgt der vorigen Sagenhaft-Fassung.",
+      "targetExtents": [
+        165,
+        167,
+        165,
+        167,
+        178,
+        158,
+        198,
+        193
+      ],
+      "preservedRegions": [
+        {
+          "frame": "runA",
+          "shift": [
+            1,
+            -1
+          ],
+          "polygon": "94,50 103,46 112,43 123,42 127,46 126,68 109,66 101,62 95,59",
+          "matchingOpaquePixels": 490
+        },
+        {
+          "frame": "passA",
+          "shift": [
+            0,
+            -1
+          ],
+          "polygon": "85,48 94,44 103,41 114,40 118,44 117,66 100,64 92,60 86,57",
+          "matchingOpaquePixels": 467
+        },
+        {
+          "frame": "runB",
+          "shift": [
+            2,
+            4
+          ],
+          "polygon": "89,52 98,48 107,45 118,44 122,48 121,70 104,68 96,64 90,61",
+          "matchingOpaquePixels": 480
+        },
+        {
+          "frame": "passB",
+          "shift": [
+            6,
+            -1
+          ],
+          "polygon": "85,48 94,44 103,41 114,40 118,44 117,66 100,64 92,60 86,57",
+          "matchingOpaquePixels": 474
+        }
+      ],
+      "atlas": "server/src/wardrobe/images/character-nora--sagenhaft.webp",
+      "previousSha256": "7f2aa8707bc22e6b1051f335b55314992f27ac8f1e77024d98a0bea78347cbcd",
+      "sha256": "315d0999a615d5526694dab3ffb18a16182c65fd8c4a3dffa792ef7e90c2e62a"
+    },
+    {
+      "id": "character.vanessa--sagenhaft",
+      "name": "Vanessa",
+      "role": "Monster (Waldgeist)",
+      "personId": 29,
+      "reference": {
+        "id": "character.vanessa",
+        "play": "Creepshow",
+        "role": "Dienerin",
+        "atlas": "server/src/wardrobe/images/character-vanessa.webp",
+        "sha256": "94d7a262eda75009a1a9e9f55069b9e4d5107534ee6159fcf9c09ae4831c3b39"
+      },
+      "job": "vanessa",
+      "corrections": {},
+      "note": "Ausschnitte des Originalgesichts in den vier Laufbildern.",
+      "targetExtents": [
+        169,
+        170,
+        169,
+        170,
+        174,
+        155,
+        185,
+        179
+      ],
+      "preservedRegions": [
+        {
+          "frame": "runA",
+          "shift": [
+            1,
+            4
+          ],
+          "polygon": "99,30 112,22 133,21 138,48 136,63 115,58 106,51 101,46 98,41",
+          "matchingOpaquePixels": 745
+        },
+        {
+          "frame": "passA",
+          "shift": [
+            -6,
+            4
+          ],
+          "polygon": "97,28 110,20 131,19 136,46 134,61 113,56 104,49 99,44 96,39",
+          "matchingOpaquePixels": 748
+        },
+        {
+          "frame": "runB",
+          "shift": [
+            -15,
+            4
+          ],
+          "polygon": "99,29 112,21 133,20 138,47 136,62 115,57 106,50 101,45 98,40",
+          "matchingOpaquePixels": 714
+        },
+        {
+          "frame": "passB",
+          "shift": [
+            -7,
+            4
+          ],
+          "polygon": "97,28 110,20 131,19 136,46 134,61 113,56 104,49 99,44 96,39",
+          "matchingOpaquePixels": 735
+        }
+      ],
+      "atlas": "server/src/wardrobe/images/character-vanessa--sagenhaft.webp",
+      "previousSha256": "e1fa1c2a2bd7cde9dd05874a2194de3117142a5b2daf456b6a03a8f40c5d0d7e",
+      "sha256": "6b49bd909f405b5775b3ebdd6b10d8556c5ad90add937a4a22be5ec21331f4b0"
+    },
+    {
+      "id": "character.fernanda--sagenhaft",
+      "name": "Fernanda",
+      "role": "Magd",
+      "personId": 7,
+      "reference": {
+        "id": "character.fernanda",
+        "play": "Creepshow",
+        "role": "Tante Heideltraut von Storchensumpf",
+        "atlas": "server/src/wardrobe/images/character-fernanda.webp",
+        "sha256": "0271a4f78b330034712f2acc4215a4cdde4c88993ddfaf83fbc299506265388e"
+      },
+      "job": "fernanda",
+      "corrections": {
+        "crash": {
+          "job": "rest",
+          "column": 2
+        }
+      },
+      "note": "Pony und gebundenes Haar der Tante Heideltraut mit der Brille der Magd. Brille auch in der Sturzpose geprüft.",
+      "targetExtents": [
+        179,
+        181,
+        179,
+        181,
+        189,
+        155,
+        196,
+        186
+      ],
+      "preservedRegions": [
+        {
+          "frame": "runA",
+          "shift": [
+            1,
+            6
+          ],
+          "polygon": "59,0 130,0 131,19 116,25 104,26 94,29 87,36 75,38 63,35",
+          "matchingOpaquePixels": 894
+        },
+        {
+          "frame": "passA",
+          "shift": [
+            0,
+            6
+          ],
+          "polygon": "59,-1 130,-1 131,18 116,24 104,25 94,28 87,35 75,37 63,34",
+          "matchingOpaquePixels": 876
+        },
+        {
+          "frame": "runB",
+          "shift": [
+            6,
+            6
+          ],
+          "polygon": "59,0 130,0 131,19 116,25 104,26 94,29 87,36 75,38 63,35",
+          "matchingOpaquePixels": 844
+        },
+        {
+          "frame": "passB",
+          "shift": [
+            -4,
+            6
+          ],
+          "polygon": "59,-1 130,-1 131,18 116,24 104,25 94,28 87,35 75,37 63,34",
+          "matchingOpaquePixels": 844
+        }
+      ],
+      "atlas": "server/src/wardrobe/images/character-fernanda--sagenhaft.webp",
+      "previousSha256": "28ee3bcd1ec8829ac388e0bdaffe9c112747ba2bee373573f53773c38db805b8",
+      "sha256": "81266c13aff5a1fca5f7b1fdc3ac51c8fc474dd7a99b5f7164c1e0db49515250"
+    },
+    {
+      "id": "character.logge--sagenhaft",
+      "name": "Logge",
+      "role": "Vater / Bote",
+      "personId": 1,
+      "reference": {
+        "id": "character.logge",
+        "play": "Creepshow",
+        "role": "Bote",
+        "atlas": "server/src/wardrobe/images/character-logge.webp",
+        "sha256": "6e9db12224e77cc78a4c0469de6d7dfb8a0c6ebbd6737dc06821333b1547bcd0"
+      },
+      "job": "logge",
+      "corrections": {},
+      "note": "Gesicht des Boten. Der Diener 3 zeigt die Armbewegung ohne Paket.",
+      "targetExtents": [
+        172,
+        176,
+        172,
+        176,
+        185,
+        157,
+        200,
+        192
+      ],
+      "preservedRegions": [
+        {
+          "frame": "runA",
+          "shift": [
+            -12,
+            5
+          ],
+          "polygon": "97,39 107,33 113,31 127,32 129,56 125,62 114,59 103,49 99,46",
+          "matchingOpaquePixels": 409
+        },
+        {
+          "frame": "passA",
+          "shift": [
+            9,
+            5
+          ],
+          "polygon": "87,34 97,28 103,26 117,27 119,51 115,57 104,54 93,44 89,41",
+          "matchingOpaquePixels": 407
+        },
+        {
+          "frame": "runB",
+          "shift": [
+            -1,
+            6
+          ],
+          "polygon": "91,37 101,31 107,29 121,30 123,54 119,60 108,57 97,47 93,44",
+          "matchingOpaquePixels": 389
+        },
+        {
+          "frame": "passB",
+          "shift": [
+            4,
+            4
+          ],
+          "polygon": "87,35 97,29 103,27 117,28 119,52 115,58 104,55 93,45 89,42",
+          "matchingOpaquePixels": 416
+        }
+      ],
+      "atlas": "server/src/wardrobe/images/character-logge--sagenhaft.webp",
+      "previousSha256": "590edc0658f041b6f89858b0a4a8fbaef855ae126f9a6fd0657eee7502ab393b",
+      "sha256": "a7ad8f060c613127972a7b303e9339091e4be8663bb7537d03bc14241bbaf033"
+    },
+    {
+      "id": "character.raphael--sagenhaft",
+      "name": "Raphael",
+      "role": "Liebhaber / Ensemble",
+      "personId": 24,
+      "reference": {
+        "id": "character.raphael--schicksal",
+        "play": "Schicksalsfäden",
+        "role": "Hades",
+        "atlas": "server/src/wardrobe/images/character-raphael--schicksal.webp",
+        "sha256": "a147eb264617537189da426ae0a095452125d455c80f2e9112cf8dd00f5c0dbf"
+      },
+      "job": "raphael-cap",
+      "corrections": {
+        "runB": {
+          "job": "motion",
+          "column": 1
+        }
+      },
+      "note": "Hades aus Schicksalsfäden dient als Vorlage, da für Raphael keine eigene Creepshow-Figur vorliegt. Das blaue Kopftuch folgt dem vorigen Kostümentwurf.",
+      "targetExtents": [
+        168,
+        168,
+        168,
+        168,
+        185,
+        155,
+        192,
+        185
+      ],
+      "preservedRegions": [
+        {
+          "frame": "runA",
+          "shift": [
+            -9,
+            6
+          ],
+          "polygon": "102,41 110,35 120,37 125,39 127,60 117,62 107,58 103,54",
+          "matchingOpaquePixels": 255
+        },
+        {
+          "frame": "passA",
+          "shift": [
+            -10,
+            6
+          ],
+          "polygon": "114,41 122,35 132,37 137,39 139,60 129,62 119,58 115,54",
+          "matchingOpaquePixels": 227
+        },
+        {
+          "frame": "runB",
+          "shift": [
+            -10,
+            4
+          ],
+          "polygon": "113,42 121,36 131,38 136,40 138,61 128,63 118,59 114,55",
+          "matchingOpaquePixels": 261
+        },
+        {
+          "frame": "passB",
+          "shift": [
+            -15,
+            6
+          ],
+          "polygon": "115,42 123,36 133,38 138,40 140,61 130,63 120,59 116,55",
+          "matchingOpaquePixels": 237
+        }
+      ],
+      "atlas": "server/src/wardrobe/images/character-raphael--sagenhaft.webp",
+      "previousSha256": "118a9a609286664f9dc4ab281ce8cce3eb9e3e0c819d7c149403755fc6d79944",
+      "sha256": "981083bb958bb98b7345bd8b7dfa1371c0fae1de18a49d1662a6b66d5850a160"
+    },
+    {
+      "id": "character.tobias--sagenhaft",
+      "name": "Tobias",
+      "role": "Bär / Ensemble",
+      "personId": 28,
+      "reference": {
+        "id": "character.tobias",
+        "play": "Creepshow",
+        "role": "Jacques",
+        "atlas": "server/src/wardrobe/images/character-tobias.webp",
+        "sha256": "84cb35f2d6475a11a393a55bb6d97fbc6a5e8042a1b0b281b1f26f8ebde3c8ff"
+      },
+      "job": "tobias",
+      "corrections": {},
+      "note": "Das Gesicht im Bärenanzug ist nach Jacques neu gezeichnet. Der engere Ausschnitt der Kapuze lässt keinen sauberen direkten Einsatz seines Gesichts zu.",
+      "targetExtents": [
+        163,
+        164,
+        163,
+        164,
+        177,
+        150,
+        190,
+        181
+      ],
+      "preservedRegions": [],
+      "atlas": "server/src/wardrobe/images/character-tobias--sagenhaft.webp",
+      "previousSha256": "06387516faf2a36a3485dc5901fcda990cee1d198fc161ee971aaff87d6b8555",
+      "sha256": "91a0d65c4ec9ce8301a5340f1bfae4ede145c42e1c76b1c42b0e39ebeb250a3f"
+    },
+    {
+      "id": "character.niko--sagenhaft",
+      "name": "Niko",
+      "role": "Knappe / Ensemble",
+      "personId": 22,
+      "reference": {
+        "id": "character.niko",
+        "play": "Creepshow",
+        "role": "Praktikant Emil",
+        "atlas": "server/src/wardrobe/images/character-niko.webp",
+        "sha256": "25e89822f3296c7d7446d818b939333d04c4a709b5cc7a479d9ac38076b2a4fd"
+      },
+      "job": "niko",
+      "corrections": {
+        "runB": {
+          "job": "stride",
+          "column": 2
+        },
+        "fly": {
+          "job": "rest",
+          "column": 1
+        }
+      },
+      "note": "Emils Gesicht und kürzere Proportionen. Die vordere Hand ist im Flug geöffnet.",
+      "targetExtents": [
+        165,
+        169,
+        165,
+        169,
+        171,
+        148,
+        195,
+        181
+      ],
+      "preservedRegions": [
+        {
+          "frame": "runA",
+          "shift": [
+            -4,
+            8
+          ],
+          "polygon": "97,45 110,35 117,34 133,34 135,61 129,69 114,63 107,56 101,53",
+          "matchingOpaquePixels": 540
+        },
+        {
+          "frame": "passA",
+          "shift": [
+            8,
+            6
+          ],
+          "polygon": "87,44 100,34 107,33 123,33 125,60 119,68 104,62 97,55 91,52",
+          "matchingOpaquePixels": 512
+        },
+        {
+          "frame": "runB",
+          "shift": [
+            6,
+            9
+          ],
+          "polygon": "84,45 97,35 104,34 120,34 122,61 116,69 101,63 94,56 88,53",
+          "matchingOpaquePixels": 564
+        },
+        {
+          "frame": "passB",
+          "shift": [
+            5,
+            5
+          ],
+          "polygon": "87,44 100,34 107,33 123,33 125,60 119,68 104,62 97,55 91,52",
+          "matchingOpaquePixels": 479
+        }
+      ],
+      "atlas": "server/src/wardrobe/images/character-niko--sagenhaft.webp",
+      "previousSha256": "db413e581adf40c9bc46c4c416bdeeea9322de6836e87a521968c0af58865afd",
+      "sha256": "03c6ff9f7cf4e7fc801bd826ce9d1dd88a970205d9a3f7bcb20eea4ea2f6d931"
+    },
+    {
+      "id": "character.lina--sagenhaft",
+      "name": "Lina R.",
+      "role": "Junge Johanna / Ensemble",
+      "personId": 14,
+      "reference": {
+        "id": "character.lina",
+        "play": "Creepshow",
+        "role": "Fiona",
+        "atlas": "server/src/wardrobe/images/character-lina.webp",
+        "sha256": "bd85d0f21038c8792ea8293514fea65bfdb9ebd9d090523bbf2f072cf7d7cd59"
+      },
+      "job": "lina",
+      "corrections": {},
+      "note": "Ausschnitte des Originalgesichts in den vier Laufbildern.",
+      "targetExtents": [
+        163,
+        166,
+        163,
+        166,
+        184,
+        148,
+        174,
+        184
+      ],
+      "preservedRegions": [
+        {
+          "frame": "runA",
+          "shift": [
+            -2,
+            1
+          ],
+          "polygon": "99,46 110,37 118,35 130,36 135,61 129,69 113,65 106,60 99,56",
+          "matchingOpaquePixels": 546
+        },
+        {
+          "frame": "passA",
+          "shift": [
+            -19,
+            -3
+          ],
+          "polygon": "117,47 128,38 136,36 148,37 153,62 147,70 131,66 124,61 117,57",
+          "matchingOpaquePixels": 553
+        },
+        {
+          "frame": "runB",
+          "shift": [
+            -13,
+            0
+          ],
+          "polygon": "107,48 118,39 126,37 138,38 143,63 137,71 121,67 114,62 107,58",
+          "matchingOpaquePixels": 539
+        },
+        {
+          "frame": "passB",
+          "shift": [
+            -23,
+            -3
+          ],
+          "polygon": "115,47 126,38 134,36 146,37 151,62 145,70 129,66 122,61 115,57",
+          "matchingOpaquePixels": 560
+        }
+      ],
+      "atlas": "server/src/wardrobe/images/character-lina--sagenhaft.webp",
+      "previousSha256": "3d6c2bd2f084cc93bbab149cd7b87df0f68e5dc9d6f2fefa73b2368fee0e4a23",
+      "sha256": "06510f2f08478535df670c559689147c7455bcf41bfa67653237930e41d5d75f"
+    },
+    {
+      "id": "character.nela--sagenhaft",
+      "name": "Nela",
+      "role": "Junge Marie / Ensemble",
+      "personId": 20,
+      "reference": {
+        "id": "character.nela",
+        "play": "Creepshow",
+        "role": "Felia",
+        "atlas": "server/src/wardrobe/images/character-nela.webp",
+        "sha256": "126eaddebe645caa3647949f1bcfee5f2bfb747b570618b24088620ececb9c4d"
+      },
+      "job": "nela",
+      "corrections": {},
+      "note": "Ausschnitte des Originalgesichts in den vier Laufbildern.",
+      "targetExtents": [
+        166,
+        169,
+        166,
+        169,
+        175,
+        154,
+        180,
+        185
+      ],
+      "preservedRegions": [
+        {
+          "frame": "runA",
+          "shift": [
+            1,
+            -2
+          ],
+          "polygon": "101,48 106,40 114,35 124,36 128,59 127,71 109,66 102,59",
+          "matchingOpaquePixels": 364
+        },
+        {
+          "frame": "passA",
+          "shift": [
+            10,
+            -2
+          ],
+          "polygon": "96,46 101,38 109,33 119,34 123,57 122,69 104,64 97,57",
+          "matchingOpaquePixels": 369
+        },
+        {
+          "frame": "runB",
+          "shift": [
+            3,
+            -1
+          ],
+          "polygon": "97,47 102,39 110,34 120,35 124,58 123,70 105,65 98,58",
+          "matchingOpaquePixels": 376
+        },
+        {
+          "frame": "passB",
+          "shift": [
+            8,
+            -2
+          ],
+          "polygon": "96,45 101,37 109,32 119,33 123,56 122,68 104,63 97,56",
+          "matchingOpaquePixels": 377
+        }
+      ],
+      "atlas": "server/src/wardrobe/images/character-nela--sagenhaft.webp",
+      "previousSha256": "2d9e4278c806948d487bc3855e3fac59d0b40295c254edc9d3cd28e7e038bb31",
+      "sha256": "d3e0ea8c8311441c545894907adffaa850dc94efc13b2e8b3d00a68b0a020a3d"
+    }
+  ],
+  "referenceInputs": {
+    "refs/stride0.png": {
+      "source": [
+        {
+          "job": "elena",
+          "frame": "runB"
+        },
+        {
+          "job": "niko",
+          "frame": "runB"
+        }
+      ],
+      "detail": "Ausschnitte vor der Korrektur, von links nach rechts.",
+      "sha256": "818e9b30543d291cfb405b410b3c215c882390b9f451be65a97394eeb4716fcf"
+    },
+    "refs/stride1.png": {
+      "source": [
+        {
+          "id": "character.elena--sagenhaft",
+          "frame": "runB",
+          "revision": "docs/design/sagenhaft-creepshow-2026-12-14.json"
+        },
+        {
+          "id": "character.niko--sagenhaft",
+          "frame": "runB",
+          "revision": "docs/design/sagenhaft-creepshow-2026-12-14.json"
+        }
+      ],
+      "detail": "Die entsprechenden beiden Posen des vorigen Entwurfs als Bewegungsvorlage.",
+      "sha256": "5188cace62debff297305107e3abd695fcbc5c5409a5a6bd808c2fe9197be8e8"
+    },
+    "refs/berthold0.png": {
+      "source": [
+        {
+          "job": "jonas",
+          "frame": "runB"
+        },
+        {
+          "job": "jonas",
+          "frame": "dangle"
+        }
+      ],
+      "detail": "Ausschnitte vor der Korrektur, von links nach rechts.",
+      "sha256": "fbbbe76fb00ca70a56a15ae259d59e8bfe08bf62fc22c71dc36752d7f6dbd4bb"
+    },
+    "refs/berthold1.png": {
+      "source": [
+        {
+          "id": "character.jonas--sagenhaft",
+          "frame": "runB",
+          "revision": "docs/design/sagenhaft-creepshow-2026-12-14.json"
+        },
+        {
+          "id": "character.jonas--sagenhaft",
+          "frame": "dangle",
+          "revision": "docs/design/sagenhaft-creepshow-2026-12-14.json"
+        }
+      ],
+      "detail": "Die entsprechenden beiden Posen des vorigen Entwurfs als Bewegungsvorlage.",
+      "sha256": "857cd15d3aaacceb9154e94697ac52daa8024945ee37836feb08382f55c07973"
+    },
+    "refs/nora-moves0.png": {
+      "source": [
+        {
+          "job": "nora",
+          "frame": "runB"
+        },
+        {
+          "job": "nora",
+          "frame": "dangle"
+        }
+      ],
+      "detail": "Ausschnitte vor der Korrektur, von links nach rechts.",
+      "sha256": "70f915d266dff306b407b752b7d23a5dc229b1ab226aeb37b06fc1831bb31ef4"
+    },
+    "refs/nora-moves1.png": {
+      "source": [
+        {
+          "id": "character.nora--sagenhaft",
+          "frame": "runB",
+          "revision": "docs/design/sagenhaft-creepshow-2026-12-14.json"
+        },
+        {
+          "id": "character.nora--sagenhaft",
+          "frame": "dangle",
+          "revision": "docs/design/sagenhaft-creepshow-2026-12-14.json"
+        }
+      ],
+      "detail": "Die entsprechenden beiden Posen des vorigen Entwurfs als Bewegungsvorlage.",
+      "sha256": "64a867e1067f7dd3b9edfc23588c9cf94ae7c914630a9dc14855c781fc1b82cf"
+    },
+    "refs/motion0.png": {
+      "source": [
+        {
+          "job": "raphael-cap",
+          "frame": "runB"
+        },
+        {
+          "job": "nora",
+          "frame": "cheer"
+        }
+      ],
+      "detail": "Ausschnitte vor der Korrektur, von links nach rechts.",
+      "sha256": "23f2a335753209e1030dca3e27707924398f59c843ea44195ea5f383ea31ab31"
+    },
+    "refs/motion1.png": {
+      "source": [
+        {
+          "id": "character.raphael--sagenhaft",
+          "frame": "runB",
+          "revision": "docs/design/sagenhaft-creepshow-2026-12-14.json"
+        },
+        {
+          "id": "character.nora--sagenhaft",
+          "frame": "cheer",
+          "revision": "docs/design/sagenhaft-creepshow-2026-12-14.json"
+        }
+      ],
+      "detail": "Die entsprechenden beiden Posen des vorigen Entwurfs als Bewegungsvorlage.",
+      "sha256": "f27de9b0dd6435e612af926ddf06d88473c2756bf37a0e23f8dc20595d4afc6f"
+    },
+    "refs/rest0.png": {
+      "source": [
+        {
+          "job": "niko",
+          "frame": "fly"
+        },
+        {
+          "job": "fernanda",
+          "frame": "crash"
+        }
+      ],
+      "detail": "Ausschnitte vor der Korrektur, von links nach rechts.",
+      "sha256": "0a45a9792df0b36be81a630dd51f4da5eb9bff9e42a267e06779fc6df5ac34a4"
+    },
+    "refs/rest1.png": {
+      "source": [
+        {
+          "id": "character.niko--sagenhaft",
+          "frame": "fly",
+          "revision": "docs/design/sagenhaft-creepshow-2026-12-14.json"
+        },
+        {
+          "id": "character.fernanda--sagenhaft",
+          "frame": "crash",
+          "revision": "docs/design/sagenhaft-creepshow-2026-12-14.json"
+        }
+      ],
+      "detail": "Die entsprechenden beiden Posen des vorigen Entwurfs als Bewegungsvorlage.",
+      "sha256": "d5b08c8ca5238bc820e3ba8ebebb4525aec99480da6d133f72f3616eb2280a0e"
+    },
+    "refs/theresa-basis.png": {
+      "source": "server/src/wardrobe/images/character-theresa.webp",
+      "detail": "Acht Posen der Referenzrolle, vier Spalten und zwei Reihen mit 244 Pixeln pro Zelle.",
+      "sha256": "9d5389d2e7c3aa19f54cfa6764b9539287edd0361e7855b9275d48c9dd9c0876"
+    },
+    "refs/jonas-basis.png": {
+      "source": "server/src/wardrobe/images/character-jonas.webp",
+      "detail": "Acht Posen der Referenzrolle, vier Spalten und zwei Reihen mit 244 Pixeln pro Zelle.",
+      "sha256": "3e1cc6616cae61b58a26af4bb15c3ece0b9ec4708c511beb31a7677fd5a659cf"
+    },
+    "refs/jonas-wardrobe.png": {
+      "source": {
+        "atlas": "server/src/wardrobe/images/character-jonas--sagenhaft.webp",
+        "revision": "docs/design/sagenhaft-creepshow-2026-12-14.json"
+      },
+      "detail": "Kostümausschnitte unterhalb des Gesichts aus Lauf 1, Lauf 3 und Jubel.",
+      "sha256": "8242ee96a6ce769352e2c7bad0176e8471afd431b28fd5aa30bdeb643c8b5eb4"
+    },
+    "refs/elena-basis.png": {
+      "source": "server/src/wardrobe/images/character-elena.webp",
+      "detail": "Acht Posen der Referenzrolle, vier Spalten und zwei Reihen mit 244 Pixeln pro Zelle.",
+      "sha256": "7fc752cd6ad8ee8cf3ae008bee0397cf0ded153a4b69c452299c121fe01d6ecb"
+    },
+    "refs/elena-wardrobe.png": {
+      "source": {
+        "atlas": "server/src/wardrobe/images/character-elena--sagenhaft.webp",
+        "revision": "docs/design/sagenhaft-creepshow-2026-12-14.json"
+      },
+      "detail": "Kostümausschnitte unterhalb des Gesichts aus Lauf 1, Lauf 3 und Jubel.",
+      "sha256": "81806e1701cac6122105bae9ef4c730d517b24d7abc868d91bb96c602f10ef22"
+    },
+    "refs/nele-basis.png": {
+      "source": "server/src/wardrobe/images/character-nele.webp",
+      "detail": "Acht Posen der Referenzrolle, vier Spalten und zwei Reihen mit 244 Pixeln pro Zelle.",
+      "sha256": "2fca40226621fd5d092ef16ca0b980b0491a803832c31345459f3ff57e4f2267"
+    },
+    "refs/nele-wardrobe.png": {
+      "source": {
+        "atlas": "server/src/wardrobe/images/character-nele--sagenhaft.webp",
+        "revision": "docs/design/sagenhaft-creepshow-2026-12-14.json"
+      },
+      "detail": "Kostümausschnitte unterhalb des Gesichts aus Lauf 1, Lauf 3 und Jubel.",
+      "sha256": "62852001caa339a802b3b8fcc5b063da419cc2ff3fca75973ddbbfb054d2f219"
+    },
+    "refs/nora-basis.png": {
+      "source": "server/src/wardrobe/images/character-nora.webp",
+      "detail": "Acht Posen der Referenzrolle, vier Spalten und zwei Reihen mit 244 Pixeln pro Zelle.",
+      "sha256": "6f73fed6a5754923a5cf40eb080611789a674befadf7c8361b5275ecfb5644fc"
+    },
+    "refs/nora-wardrobe.png": {
+      "source": {
+        "atlas": "server/src/wardrobe/images/character-nora--sagenhaft.webp",
+        "revision": "docs/design/sagenhaft-creepshow-2026-12-14.json"
+      },
+      "detail": "Kostümausschnitte unterhalb des Gesichts aus Lauf 1, Lauf 3 und Jubel.",
+      "sha256": "a22cad0c99145a3abb4bf89a46556639048db0df59414c2f418bafe967ea338c"
+    },
+    "refs/vanessa-basis.png": {
+      "source": "server/src/wardrobe/images/character-vanessa.webp",
+      "detail": "Acht Posen der Referenzrolle, vier Spalten und zwei Reihen mit 244 Pixeln pro Zelle.",
+      "sha256": "52e932f4f55312e8e8d8a0c5012d81add2b67d8cde9a8b1b783d54e93ba19518"
+    },
+    "refs/vanessa-wardrobe.png": {
+      "source": {
+        "atlas": "server/src/wardrobe/images/character-vanessa--sagenhaft.webp",
+        "revision": "docs/design/sagenhaft-creepshow-2026-12-14.json"
+      },
+      "detail": "Kostümausschnitte unterhalb des Gesichts aus Lauf 1, Lauf 3 und Jubel.",
+      "sha256": "6cd8122ab5c3ced65a12535dfece63536d3432359c6ed3566002126d07a4da5f"
+    },
+    "refs/fernanda-basis.png": {
+      "source": "server/src/wardrobe/images/character-fernanda.webp",
+      "detail": "Acht Posen der Referenzrolle, vier Spalten und zwei Reihen mit 244 Pixeln pro Zelle.",
+      "sha256": "b463459c5120155b09b5f24c3fc70f20170b19cf20e626341bb43e4f41ddd460"
+    },
+    "refs/fernanda-wardrobe.png": {
+      "source": {
+        "atlas": "server/src/wardrobe/images/character-fernanda--sagenhaft.webp",
+        "revision": "docs/design/sagenhaft-creepshow-2026-12-14.json"
+      },
+      "detail": "Kostümausschnitte unterhalb des Gesichts aus Lauf 1, Lauf 3 und Jubel.",
+      "sha256": "17f7058af488092130ed6b6b37469a69edfeacdfdded2fd323158ef9982d5cc3"
+    },
+    "refs/logge-basis.png": {
+      "source": "server/src/wardrobe/images/character-logge.webp",
+      "detail": "Acht Posen der Referenzrolle, vier Spalten und zwei Reihen mit 244 Pixeln pro Zelle.",
+      "sha256": "73e7d5cd07b4cd5212c7c4425a0b32a441a3a6f0424671f34c14e9c7eedf0311"
+    },
+    "refs/logge-wardrobe.png": {
+      "source": {
+        "atlas": "server/src/wardrobe/images/character-logge--sagenhaft.webp",
+        "revision": "docs/design/sagenhaft-creepshow-2026-12-14.json"
+      },
+      "detail": "Kostümausschnitte unterhalb des Gesichts aus Lauf 1, Lauf 3 und Jubel.",
+      "sha256": "64b1e360d3ac22930554d992b7f34a4b72de3e86cf9afa5dc9694f4a21ae924f"
+    },
+    "refs/raphael-basis.png": {
+      "source": "server/src/wardrobe/images/character-raphael--schicksal.webp",
+      "detail": "Acht Posen der Referenzrolle, vier Spalten und zwei Reihen mit 244 Pixeln pro Zelle.",
+      "sha256": "b9d75a4b09913e2b38b9b7311852f86c5a0dd626dabec36d70b9ec67f22aa260"
+    },
+    "refs/raphael-wardrobe.png": {
+      "source": {
+        "atlas": "server/src/wardrobe/images/character-raphael--sagenhaft.webp",
+        "revision": "docs/design/sagenhaft-creepshow-2026-12-14.json"
+      },
+      "detail": "Kostümausschnitte unterhalb des Gesichts aus Lauf 1, Lauf 3 und Jubel.",
+      "sha256": "a8bf8d136279242d8d1a2f7713647adc52ba0dfe022615c839c5ca427df5e5b5"
+    },
+    "refs/raphael-garb.png": {
+      "source": {
+        "atlas": "server/src/wardrobe/images/character-raphael--sagenhaft.webp",
+        "revision": "docs/design/sagenhaft-creepshow-2026-12-14.json"
+      },
+      "detail": "Alle acht Posen des vorigen Sagenhaft-Entwurfs als Kostümvorlage.",
+      "sha256": "51b8163d4afbf47633b9c28a0710a9adb2f30f6b2213c5635fe4594744fadd6c"
+    },
+    "refs/tobias-basis.png": {
+      "source": "server/src/wardrobe/images/character-tobias.webp",
+      "detail": "Acht Posen der Referenzrolle, vier Spalten und zwei Reihen mit 244 Pixeln pro Zelle.",
+      "sha256": "b1952a4d6bbfa3cade7e109127ef927b719e82cb1e19579f9b4702cc6d6ea462"
+    },
+    "refs/tobias-garb.png": {
+      "source": {
+        "atlas": "server/src/wardrobe/images/character-tobias--sagenhaft.webp",
+        "revision": "docs/design/sagenhaft-creepshow-2026-12-14.json"
+      },
+      "detail": "Alle acht Posen des vorigen Sagenhaft-Entwurfs als Kostümvorlage.",
+      "sha256": "82497cb242c09633d47bbc111c6610a7487a7e0223f8191ce0271a2096bf2699"
+    },
+    "refs/niko-basis.png": {
+      "source": "server/src/wardrobe/images/character-niko.webp",
+      "detail": "Acht Posen der Referenzrolle, vier Spalten und zwei Reihen mit 244 Pixeln pro Zelle.",
+      "sha256": "29a004b9c23e759d807bd5ef415b1bb2836f3675a967060f51d6c08b164b8962"
+    },
+    "refs/niko-wardrobe.png": {
+      "source": {
+        "atlas": "server/src/wardrobe/images/character-niko--sagenhaft.webp",
+        "revision": "docs/design/sagenhaft-creepshow-2026-12-14.json"
+      },
+      "detail": "Kostümausschnitte unterhalb des Gesichts aus Lauf 1, Lauf 3 und Jubel.",
+      "sha256": "a96f40345e1c4971c2c543bb493f738422d29f59c0601130d175e70fcbdd8967"
+    },
+    "refs/lina-basis.png": {
+      "source": "server/src/wardrobe/images/character-lina.webp",
+      "detail": "Acht Posen der Referenzrolle, vier Spalten und zwei Reihen mit 244 Pixeln pro Zelle.",
+      "sha256": "b9dbc65cd18882e1a0f381ec04166d4efec29694dc803d40ee73e21fd690d004"
+    },
+    "refs/lina-wardrobe.png": {
+      "source": {
+        "atlas": "server/src/wardrobe/images/character-lina--sagenhaft.webp",
+        "revision": "docs/design/sagenhaft-creepshow-2026-12-14.json"
+      },
+      "detail": "Kostümausschnitte unterhalb des Gesichts aus Lauf 1, Lauf 3 und Jubel.",
+      "sha256": "29f9f286103649a88135e6111783d4c78a8d9cabb8b0bf6e634cab6bb52dab9d"
+    },
+    "refs/nela-basis.png": {
+      "source": "server/src/wardrobe/images/character-nela.webp",
+      "detail": "Acht Posen der Referenzrolle, vier Spalten und zwei Reihen mit 244 Pixeln pro Zelle.",
+      "sha256": "c1c28133ff9dd4eea6643c2d9743800c017066c95b16274ac41cfd33f6065d29"
+    },
+    "refs/nela-wardrobe.png": {
+      "source": {
+        "atlas": "server/src/wardrobe/images/character-nela--sagenhaft.webp",
+        "revision": "docs/design/sagenhaft-creepshow-2026-12-14.json"
+      },
+      "detail": "Kostümausschnitte unterhalb des Gesichts aus Lauf 1, Lauf 3 und Jubel.",
+      "sha256": "72aec98a1f17aecdc46666f4ac2598a1ac5e23a3895fa20a608637d1f67a05af"
+    },
+    "refs/logge--creepshow-test.png": {
+      "source": "server/src/wardrobe/images/character-logge--creepshow.webp",
+      "detail": "Diener 3 aus Creepshow als zweite Vorlage für die Armbewegung.",
+      "sha256": "ccd58042adf2762767cfc5754b39ba055cecba62aa8773c5fe45be7cdf61785c"
+    },
+    "refs/raphael-form.png": {
+      "source": {
+        "job": "raphael"
+      },
+      "detail": "Erster Entwurf für Raphael mit dem Gesicht und den Proportionen von Hades.",
+      "sha256": "53653b6c2ba71a90eeb5ca07a2e53377285d101b9ec04f468eff49981487ddbf"
+    }
+  },
+  "checks": [
+    "Alle 104 Posen sind neben Referenzrolle und vorigem Entwurf geprüft. Der lokale Flutter-Test mit stagePainterFor hat zusätzlich 104 Ansichten auf der Sagenhaft-Bühne bei 896 × 560 Pixeln erzeugt.",
+    "Vor der WebP-Ausgabe stimmen bei zwölf Figuren in allen vier Laufbildern insgesamt 29.011 vollständig deckende Pixel im Kopfbereich mit der verschobenen Vorlage überein.",
+    "node server/scripts/runner-review.mjs meldet für diese 13 Figuren keine Hinweise. Keine abgeschnittenen Posen oder fremden Bildpunkte zwischen den Zellen. Die Standlinie der vier Laufschritte variiert um höchstens ein Pixel.",
+    "Alle 91 Seilpunkte liegen auf der Figur. Der kleinste Alphawert dort beträgt 252 von 255. Der Katalog weicht vom letzten Entwurf ausschließlich in den Seilpunkten dieser 13 Figuren ab. Porträts, kleine Vorschaubilder und Referenzfiguren sind bytegleich.",
+    "tool/optimize-sprites.py --check für die 13 Sagenhaft-Dateien bestanden. Die WebP-Dateien belegen zusammen 1.172.674 Byte.",
+    "flutter test --no-pub -r expanded test/admin_skin_viewer_test.dart test/stage_runner_test.dart test/runner_wardrobe_test.dart hat alle 171 Tests bestanden.",
+    "Bei npm test im Serverprojekt bestanden 847 Tests. Ein Test für den Firebase-Emulator wurde übersprungen.",
+    "Die eigenständige Vergleichsseite wurde in lokalem Chromium für alle 13 Figuren, acht Posen, drei Spalten, beide Ansichten und den animierten Lauf geprüft. Das Layout wurde bei 1370, 690, 390 und 320 Pixeln Breite geprüft."
+  ],
+  "prompts": {
+    "berthold": {
+      "prompt": "Use case: precise-object-edit. IMAGE 1 is the ORIGINAL artwork to edit. IMAGE 2 is a very exact POSE GUIDE ONLY for these same 2 illustrations, NOT THEIR FACES. Keep the two original faces, hair, body builds, scale, expressions and shading from IMAGE 1. Copy the full body action and limbs from image 2 onto image 1. Output two separate figures on transparent alpha, side by side, uncropped, right-facing, wide 2:1, no drawing in between, no background. Same curly short dark-brown-haired young man in navy cape, beige tabard with dark navy panel, narrow brown belt, dark brown trousers, brown boots, cream sleeves, plated shoulder guards, steel bracers on both forearms, hands bare. LEFT: Fix the runner's anatomy. His camera-facing arm MUST start at the shoulder guard on the LEFT, then with the elbow bent swing FORWARD towards the right across the front of his chest, with clenched fist reaching forward. His far arm extends BEHIND towards the LEFT partly hidden by his torso, in front of cape. Copy image 2 exactly for that. Keep his leg positions from picture 1 for a long stride. RIGHT: Bring his legs close TOGETHER and lift the knees towards his chest. Both knees and both boots must be touching each other next to each other as if seated up in midair, feet straight down below knees. Both open hands reached down and out towards the sides, mouth and eyes open, same surprised expression as in first image. No seat or floor below. Each has exactly two arms, two hands and two legs. Preserve all costume details and colors. Fit each one in its own invisible square with the same transparent padding on the 4 sides. No text. Transparent PNG.",
+      "referenced_image_paths": [
+        "refs/berthold0.png",
+        "refs/berthold1.png"
+      ],
+      "transparent_background": true
+    },
+    "elena": {
+      "prompt": "Use case: identity-preserve. IMAGE 1 is the ORIGINAL artwork to edit from our theatre game. Do very careful limited wardrobe retouching of this exact transparent 4 by 2 sheet. KEEP THE ORIGINAL FACE AND HAIR intact, separately per cel. Do not design a new figure. Keep the drawings aligned as if traced. Each expression, eyes, eyebrows, actual nose shape, mouth, chin, hairline, shoulder width, natural waist, position and size of head, body length, knees, hands and feet must match this original. Preserve the same hand-inked fine linework and subtle soft painterly brush shading from this illustration. Retain the likeness and proportion of the original in each individual panel, no exaggeration, no edge lighting, no glow or new outlines. Never standardize the face. \nLimited edits:\nIMAGE 2 shows the approved replacement CLOTHES ONLY and the two different opposing strides to animate. The original full face and hair are in IMAGE 1.\n1. This is Elena as Johanna. Leave her precise adult face, angular vivid dark eyebrows, expressive eyelids, strong nose and focused mouth exactly like the supplied illustration. Preserve those same VERY DARK brown tightly curled, voluminous, fine, small, overlapping, chestnut ringlets flowing freely. No feathers or clips in her hair. Same long limbs and slender stature.\n2. Dress her in her exact costume from image 2: floor-length near-black dark brown medieval overdress with red center panel and long dark crimson sleeves under black puff sleeves, ornate pale silver-beige embroidered border braid down front and around square neckline, upper arms and waist, brown lace-up boots. Flowing long full skirt. No props. No back harness, feathers or heels, no headdress. Keep hands empty throughout.\n3. First runner's near arm swings behind her to the left, while her far fist punches forward. IMPORTANT third pose is the reverse: her VISIBLE NEAR ARM crosses the waist and its bent forearm and clenched fist thrust forward at chest height, covering the front part of the embroidered bodice, the far arm swings backwards. Bottom row change the arms of the FIRST standing figure to confident smile, both hands resting on hips with elbows out. Second figure hangs suspended surprised, knees pulled close TOGETHER, as if sitting in midair, both arms hanging down. Third flies to right one fist outstretched as before. Fourth asleep prone, eyes closed, arms forward supporting her cheek, one boot up, two small floating dazed stars.\nMatch the CLOTHES in the second picture exactly. Top row columns 1 and 3 must be the two VERY DIFFERENT strides of image 2 with the near and far arms reversed. In 3, the closest fist is bent OVER the clothes reaching FORWARD across the chest and the closest leg trails back. The two middle passing frames, knees and feet stay like IMAGE 1. Remove any hardware at shoulder. No stray props.\nTransparent PNG with an alpha channel. Same wide 2:1 4x2 arrangement and no background. Eight separate full figures, one in each square with clear transparent gutters between, all toes and hair completely inside. Rightward movement as before. No writing, no dividing lines, no shadows on ground, no added border or glow.",
+      "referenced_image_paths": [
+        "refs/elena-basis.png",
+        "refs/elena-wardrobe.png"
+      ],
+      "transparent_background": true
+    },
+    "fernanda": {
+      "prompt": "Use case: identity-preserve. IMAGE 1 is the ORIGINAL artwork to edit from our theatre game. Do very careful limited wardrobe retouching of this exact transparent 4 by 2 sheet. KEEP THE ORIGINAL FACE AND HAIR intact, separately per cel. Do not design a new figure. Keep the drawings aligned as if traced. Each expression, eyes, eyebrows, actual nose shape, mouth, chin, hairline, shoulder width, natural waist, position and size of head, body length, knees, hands and feet must match this original. Preserve the same hand-inked fine linework and subtle soft painterly brush shading from this illustration. Retain the likeness and proportion of the original in each individual panel, no exaggeration, no edge lighting, no glow or new outlines. Never standardize the face. \nLimited edits:\nIMAGE 2 shows the approved replacement CLOTHES ONLY and the two different opposing strides to animate. The original full face and hair are in IMAGE 1.\n1. This is redheaded Fernanda. Leave her existing young adult profile, little freckles, nose and jaw exactly like the supplied illustration. Same finely painted rich copper hair with that short loosely tied low bun and fringe from image 1. Add thin dark round wire spectacles on her nose in ALL eight poses. Keep original proportions, the same shoulder shape and long graceful legs, her original height and small chin.\n2. Dress her in her exact costume from image 2: a rich burgundy wine-red calf-length dress with high neck and small bow tie at collar, long full bishop sleeves buttoned at cuffs, fitted waist and flared skirt. Sturdy dark brown lace-up ankle boots, low heel. No separate blouse or jacket, no scarf, no back harness. Bare empty hands. \n3. STRIDE 3 should be identical to MIDDLE arm position of image 2, the frontmost long red sleeve covering the bodice, fist reaching toward the right. First bottom pose is her joyful arms-raised V pose with BOTH PALMS OPEN fingers spread above her head. Second, keep her sitting in midair with legs together, bent slightly at knees, hands reaching down on either side of her knees, mouth surprised. Third flies like the original reaching with BOTH fists out touching each other. Lie prone eyes shut, arms forward supporting her cheek, two small floating dazed stars.\nMatch the CLOTHES in the second picture exactly. Top row columns 1 and 3 must be the two VERY DIFFERENT strides of image 2 with the near and far arms reversed. In 3, the closest fist is bent OVER the clothes reaching FORWARD across the chest and the closest leg trails back. The two middle passing frames, knees and feet stay like IMAGE 1. Remove any hardware at shoulder. No stray props.\nTransparent PNG with an alpha channel. Same wide 2:1 4x2 arrangement and no background. Eight separate full figures, one in each square with clear transparent gutters between, all toes and hair completely inside. Rightward movement as before. No writing, no dividing lines, no shadows on ground, no added border or glow.",
+      "referenced_image_paths": [
+        "refs/fernanda-basis.png",
+        "refs/fernanda-wardrobe.png"
+      ],
+      "transparent_background": true
+    },
+    "jonas": {
+      "prompt": "Use case: identity-preserve. IMAGE 1 is the ORIGINAL artwork to edit from our theatre game. Do very careful limited wardrobe retouching of this exact transparent 4 by 2 sheet. KEEP THE ORIGINAL FACE AND HAIR intact, separately per cel. Do not design a new figure. Keep the drawings aligned as if traced. Each expression, eyes, eyebrows, actual nose shape, mouth, chin, hairline, shoulder width, natural waist, position and size of head, body length, knees, hands and feet must match this original. Preserve the same hand-inked fine linework and subtle soft painterly brush shading from this illustration. Retain the likeness and proportion of the original in each individual panel, no exaggeration, no edge lighting, no glow or new outlines. Never standardize the face. \nLimited edits:\nIMAGE 2 shows the approved replacement CLOTHES ONLY and the two different opposing strides to animate. The original full face and hair are in IMAGE 1.\n1. This is Jonas. Remove only the silver wig and goggles from his head to show his own short dark chocolate-brown swept up wavy hair with a high wave in front and trimmed sides. Keep the specific young man's profile underneath the wig, especially the natural bridge of the nose, small eyebrows and eyes, subtle confident smile and clean-shaven distinctive jaw like picture 1. Keep his solid broad chest and powerful shoulders, original arm and leg lengths.\n2. Dress in the exact costume in Image 2: dark navy cape, ivory tabard with dark navy vertical center panel, ivory sleeves, steel collar, overlapping plate shoulder guards and bracers, plain brown belt, dark brown trousers tucked into calf-high brown leather boots. Empty BARE hands. No gloves, apron, hammer, prop or hardware on back.\n3. Alternate his arms and legs exactly like the 2 costume examples. First runner sweeps his near fist BACK. Third runner's near fist comes FORWARD over the vest. Bottom left stands smiling proudly with right fist on chest and left hand at belt as in the clothing reference. Bottom second he dangles surprised knees pulled up close TOGETHER and arms slightly apart hands open, then flies horizontally like the original reaching with his leading fist, then sleeps prone eyes shut with one bent knee lifting a boot, two little floating dazed stars.\nMatch the CLOTHES in the second picture exactly. Top row columns 1 and 3 must be the two VERY DIFFERENT strides of image 2 with the near and far arms reversed. In 3, the closest fist is bent OVER the clothes reaching FORWARD across the chest and the closest leg trails back. The two middle passing frames, knees and feet stay like IMAGE 1. Remove any hardware at shoulder. No stray props.\nTransparent PNG with an alpha channel. Same wide 2:1 4x2 arrangement and no background. Eight separate full figures, one in each square with clear transparent gutters between, all toes and hair completely inside. Rightward movement as before. No writing, no dividing lines, no shadows on ground, no added border or glow.",
+      "referenced_image_paths": [
+        "refs/jonas-basis.png",
+        "refs/jonas-wardrobe.png"
+      ],
+      "transparent_background": true
+    },
+    "lina": {
+      "prompt": "Use case: identity-preserve. IMAGE 1 is the ORIGINAL artwork to edit from our theatre game. Do very careful limited wardrobe retouching of this exact transparent 4 by 2 sheet. KEEP THE ORIGINAL FACE AND HAIR intact, separately per cel. Do not design a new figure. Keep the drawings aligned as if traced. Each expression, eyes, eyebrows, actual nose shape, mouth, chin, hairline, shoulder width, natural waist, position and size of head, body length, knees, hands and feet must match this original. Preserve the same hand-inked fine linework and subtle soft painterly brush shading from this illustration. Retain the likeness and proportion of the original in each individual panel, no exaggeration, no edge lighting, no glow or new outlines. Never standardize the face. \nLimited edits:\nIMAGE 2 shows the approved replacement CLOTHES ONLY and the two different opposing strides to animate. The original full face and hair are in IMAGE 1.\n1. This is Lina. Keep that particular child's profile, large warm eyes, young soft cheeks, the same ears, jaw and forehead, small turned-up nose, natural smile, and the same petite build and legs in picture 1. No aging, no adolescent or adult face, no change to the anatomy. Take the goggles off her head, keep her long chestnut brown hair pinned half up, loose soft irregular fine highlighted locks trailing from her temples as in picture 1. Empty hands. Remove large prop altogether.\n2. She wears a high neck white blouse, tiny brown ribbon at throat, full sleeves gathered at cuff, narrow brown belt, ochre-golden tan full skirt to lower calves, little dark brown flat Mary Jane shoes with ankle straps, exactly like the clothing in image 2.\n3. First runner's near arm swings behind her to the left, while her far fist punches forward. IMPORTANT third pose is the reverse: her VISIBLE NEAR ARM crosses the waist, clenched fist thrust forward at chest height, the far arm swings backwards. Bottom row change the arms of the FIRST standing figure to gleeful smile with eyes closed, one arm stretched high waving a fully open hand on her left (viewer left), the other hand lifts her skirt slightly at the side. Second figure hangs suspended surprised, knees pulled close together, as if sitting in midair, BOTH HANDS held up with spread fingers shoulder high, palms towards us. Third flies to right one fist outstretched as before. Fourth asleep prone, eyes closed, arms forward supporting her cheek, two small floating dazed stars. No hand-held items or other objects.\nMatch the CLOTHES in the second picture exactly. Top row columns 1 and 3 must be the two VERY DIFFERENT strides of image 2 with the near and far arms reversed. In 3, the closest fist is bent OVER the clothes reaching FORWARD across the chest and the closest leg trails back. The two middle passing frames, knees and feet stay like IMAGE 1. Remove any hardware at shoulder. No stray props.\nTransparent PNG with an alpha channel. Same wide 2:1 4x2 arrangement and no background. Eight separate full figures, one in each square with clear transparent gutters between, all toes and hair completely inside. Rightward movement as before. No writing, no dividing lines, no shadows on ground, no added border or glow.",
+      "referenced_image_paths": [
+        "refs/lina-basis.png",
+        "refs/lina-wardrobe.png"
+      ],
+      "transparent_background": true
+    },
+    "logge": {
+      "prompt": "Use case: identity-preserve. IMAGE 1 is the ORIGINAL artwork to edit from our theatre game. Do very careful limited wardrobe retouching of this exact transparent 4 by 2 sheet. KEEP THE ORIGINAL FACE AND HAIR intact, separately per cel. Do not design a new figure. Keep the drawings aligned as if traced. Each expression, eyes, eyebrows, actual nose shape, mouth, chin, hairline, shoulder width, natural waist, position and size of head, body length, knees, hands and feet must match this original. Preserve the same hand-inked fine linework and subtle soft painterly brush shading from this illustration. Retain the likeness and proportion of the original in each individual panel, no exaggeration, no edge lighting, no glow or new outlines. Never standardize the face. \nLimited edits:\nIMAGE 2 shows the approved replacement CLOTHES ONLY. IMAGE 3 is the same man from this game, with no objects in his hands. Do not copy any of those clothes or accessories.\n1. This is Logge. Preserve his SAME distinct long face, blue eyes, quirky nose, high cheekbones, smile with dimples, square chin, prominent ears, warm skin and short sandy blond hair. A clean shaven young adult, strong neck, lean build, long legs. Picture 3 is the same man in a separate costume, used only for the shape of the face and poses of the empty hands. The face of picture 1 is the master. No beard or moustache.\n2. Remove all packages! Replace the modern cap with a soft floppy brown RENAISSANCE cap that has a narrow brown visor, a puffed top gathered into band and a narrow ochre trim, same short blond hair visible underneath. Wear the exact clothing of image 2: belted dark chocolate-brown quilted sleeveless tunic with three small brass buckle clasps over a dark navy puff-sleeved shirt, brown leather gloves on both hands, dark trousers and tall dark leather boots. No packages, no objects, no other accessories.\n3. Alternate the poses exactly like the 2 costume examples. First runner sweeps his near fist BACK. Third runner's near fist comes FORWARD over the vest. Bottom left stands smiling one hand tipping the brim of the brown cap, the other at his hip. Bottom second he dangles surprised with boots hanging down and arms slightly apart and hands down. Third flies horizontally on belly BOTH gloved hands outstretched forward. Fourth sleeps prone eyes shut, head resting on forearms and two little stars above.\nMatch the CLOTHES in the second picture exactly. Top row columns 1 and 3 must be the two VERY DIFFERENT strides of image 2 with the near and far arms reversed. In 3, the closest fist is bent OVER the clothes reaching FORWARD across the chest and the closest leg trails back. The two middle passing frames, knees and feet stay like IMAGE 1. Remove any hardware at shoulder. No stray props.\nTransparent PNG with an alpha channel. Same wide 2:1 4x2 arrangement and no background. Eight separate full figures, one in each square with clear transparent gutters between, all toes and hair completely inside. Rightward movement as before. No writing, no dividing lines, no shadows on ground, no added border or glow.",
+      "referenced_image_paths": [
+        "refs/logge-basis.png",
+        "refs/logge-wardrobe.png",
+        "refs/logge--creepshow-test.png"
+      ],
+      "transparent_background": true
+    },
+    "motion": {
+      "prompt": "Use case: precise-object-edit. Picture 1 is the ORIGINAL two separate characters to edit. Picture 2 is pose and proportions only. Keep the faces, expressions, warm colors, handmade dark outlines and painterly soft shading, skin and clothing details of picture 1. Make one small anatomy adjustment per person.\nLEFT: Shorten ONLY THE HORIZONTAL REACH of the runner's stride a little, by bending his knees and pulling his leftmost foot up and slightly in and letting his rightmost boot touch down nearer the ground. Keep natural human proportions and the same pose with the near forearm reaching across his chest, in full stride, leading fist going forward. A long but NOT extremely wide running step. Width of the left character should be very slightly LESS than the height. Keep the brilliant cobalt blue cap with its folded band and dangling flaps as is, blue tunic with a diamond tipped scalloped capelet and gold edging. Brown boots. Keep his focused face.\nRIGHT: KEEP her face, hair, glasses and the shape and clothes of the standing figure in picture one. She must hold her raised hand CLOSER to her shoulder while keeping palm open to the sky facing upward as if telling a story. Keep her other hand against her chest. Draw the same costume with the red cape hanging straight down at the sides and brown skirt draping straight in a narrow silhouette, boots close. Her silhouette should be slender, at most 55% of her height in width. Both feet grounded.\nEach character separately placed in their own invisible square. Transparent 2:1, two isolated complete bodies, side by side, space between them, no part touching the frame, BOTH about the same height, real transparent background. No text.",
+      "referenced_image_paths": [
+        "refs/motion0.png",
+        "refs/motion1.png"
+      ],
+      "transparent_background": true
+    },
+    "nela": {
+      "prompt": "Use case: identity-preserve. IMAGE 1 is the ORIGINAL artwork to edit from our theatre game. Do very careful limited wardrobe retouching of this exact transparent 4 by 2 sheet. KEEP THE ORIGINAL FACE AND HAIR intact, separately per cel. Do not design a new figure. Keep the drawings aligned as if traced. Each expression, eyes, eyebrows, actual nose shape, mouth, chin, hairline, shoulder width, natural waist, position and size of head, body length, knees, hands and feet must match this original. Preserve the same hand-inked fine linework and subtle soft painterly brush shading from this illustration. Retain the likeness and proportion of the original in each individual panel, no exaggeration, no edge lighting, no glow or new outlines. Never standardize the face. \nLimited edits:\nIMAGE 2 shows the approved replacement CLOTHES ONLY and the two different opposing strides to animate. The original full face and hair are in IMAGE 1.\n1. This is Nela as young Marie. This particular young girl's face, the chin, rounded cheeks, little nose, small ears and twinkling eyes as in IMAGE 1. Take off her goggles, keep the same fine, long, dark honey-blonde locks flowing behind her pinned back at temples, little hoop earrings. Keep her youth, small frame and compact proportions. Absolutely no headwear or props. Both hands always empty.\n2. Dress her in her exact costume from image 2: dark wine burgundy sleeveless knee-length pinafore with matching waistband and tie at back over a white blouse with long cuffed sleeves and little white collar, deep charcoal opaque tights, dark Mary Jane shoes. No bare legs, no long boots.\n3. Alternate her stride just as in IMAGE 2 with her closer white sleeve swung BACKWARDS on the LEFT in pose ONE, and the same sleeve bent FORWARD across the FRONT of her chest in pose THREE. First pose on bottom row is standing, smiling and happily clapping with the two hands pressed together at her heart. Second figure hangs suspended, her knees slightly bent, mouth surprised and both arms hanging down. Third flies to right with OPEN hand stretched forward and the other arm straight back. Fourth asleep prone, eyes closed, hands neatly tucked under head, two small floating dazed stars.\nMatch the CLOTHES in the second picture exactly. Top row columns 1 and 3 must be the two VERY DIFFERENT strides of image 2 with the near and far arms reversed. In 3, the closest fist is bent OVER the clothes reaching FORWARD across the chest and the closest leg trails back. The two middle passing frames, knees and feet stay like IMAGE 1. Remove any hardware at shoulder. No stray props.\nTransparent PNG with an alpha channel. Same wide 2:1 4x2 arrangement and no background. Eight separate full figures, one in each square with clear transparent gutters between, all toes and hair completely inside. Rightward movement as before. No writing, no dividing lines, no shadows on ground, no added border or glow.",
+      "referenced_image_paths": [
+        "refs/nela-basis.png",
+        "refs/nela-wardrobe.png"
+      ],
+      "transparent_background": true
+    },
+    "nele-gown": {
+      "prompt": "Use case: identity-preserve. IMAGE 1 is the ORIGINAL artwork to edit from our theatre game. Do very careful limited wardrobe retouching of this exact transparent 4 by 2 sheet. KEEP THE ORIGINAL FACE AND HAIR intact, separately per cel. Do not design a new figure. Keep the drawings aligned as if traced. Each expression, eyes, eyebrows, actual nose shape, mouth, chin, hairline, shoulder width, natural waist, position and size of head, body length, knees, hands and feet must match this original. Preserve the same hand-inked fine linework and subtle soft painterly brush shading from this illustration. Retain the likeness and proportion of the original in each individual panel, no exaggeration, no edge lighting, no glow or new outlines. Never standardize the face. \nLimited edits:\nIMAGE 2 shows the approved replacement CLOTHES ONLY and the two different opposing strides to animate. The original full face and hair are in IMAGE 1.\n1. This is Nele, the young woman in the original illustration. Leave the entire original head, precise profile, nose, high eyebrows and little quiet closed smile EXACTLY as in the actual supplied image. Her hair must be IDENTICAL to the reference, dark walnut brown, sweeping back from her side part, heavy almost straight silky shapes, a slight loose wave near the ends and a few thin copper highlights, NOT curly or regularly crimped. Leave the tiny gold drop earrings.\n2. Replace her white and gold clothes with her long medieval dress. Fitted deep ocean BLUE long sleeves with flared cuffs lined in pale warm cream. Squared low neckline, an uninterrupted pale cream panel from neckline down the center front of bodice all the way to hem with narrow gold crossing side laces along waist, full long rich deep teal blue ankle-length skirt with a wide pale buttercream triangular inset in the front. Little plain brown flats. No fan, ring on back, ornaments, belt, armor or headpiece. Both hands always empty.\n3. Keep all four running strides and the legs of the original. First runner's near arm swings behind her to the left, while her far fist punches forward. IMPORTANT third pose is the reverse: her VISIBLE NEAR ARM crosses the waist and its bent forearm and clenched fist thrust forward at chest height, covering the front part of the blue bodice, the far arm swings backwards. Bottom row change the arms of the FIRST standing figure to smile with her lifted hand at screen left touching her cheek, other hand at her hip as in last crop in image 2. Second figure hangs suspended surprised, knees pulled close together, as if sitting in midair, hands clasped up to chest. Third flies to right one fist outstretched. Fourth asleep prone, eyes closed, arms forward supporting her cheek, two small floating dazed stars.\nMatch the CLOTHES in the second picture exactly. Top row columns 1 and 3 must be the two VERY DIFFERENT strides of image 2 with the near and far arms reversed. In 3, the closest fist is bent OVER the clothes reaching FORWARD across the chest and the closest leg trails back. The two middle passing frames, knees and feet stay like IMAGE 1. Remove any hardware at shoulder. No stray props.\nTransparent PNG with an alpha channel. Same wide 2:1 4x2 arrangement and no background. Eight separate full figures, one in each square with clear transparent gutters between, all toes and hair completely inside. Rightward movement as before. No writing, no dividing lines, no shadows on ground, no added border or glow.",
+      "referenced_image_paths": [
+        "refs/nele-basis.png",
+        "refs/nele-wardrobe.png"
+      ],
+      "transparent_background": true
+    },
+    "nele": {
+      "prompt": "Use case: identity-preserve. IMAGE 1 is the ORIGINAL artwork to edit from our theatre game. Do very careful limited wardrobe retouching of this exact transparent 4 by 2 sheet. KEEP THE ORIGINAL FACE AND HAIR intact, separately per cel. Do not design a new figure. Keep the drawings aligned as if traced. Each expression, eyes, eyebrows, actual nose shape, mouth, chin, hairline, shoulder width, natural waist, position and size of head, body length, knees, hands and feet must match this original. Preserve the same hand-inked fine linework and subtle soft painterly brush shading from this illustration. Retain the likeness and proportion of the original in each individual panel, no exaggeration, no edge lighting, no glow or new outlines. Never standardize the face. \nLimited edits:\n1. This is Nele, the young woman in the original illustration. Leave the entire original head, precise profile, nose, high eyebrows and little quiet closed smile EXACTLY as in the actual supplied image. Her hair must be IDENTICAL to the reference, dark walnut brown, sweeping back from her side part, heavy almost straight silky shapes, a slight loose wave near the ends and a few thin copper highlights, NOT curly or regularly crimped. Leave the tiny gold drop earrings.\n2. Replace her white and gold clothes with her long medieval dress. Fitted dark peacock blue (deep petrol blue) long sleeves with flared cuffs lined in pale warm cream. Squared low neckline, pale cream front panel with narrow gold crossing side laces along waist, full long rich deep teal blue ankle-length skirt with a wide pale buttercream triangular inset in the front. Little plain brown flats. No fan, ring on back, ornaments, belt, armor or headpiece. Both hands always empty.\n3. Keep all four running strides and the legs of the original. First runner's near arm swings behind her to the left, while her far fist punches forward. IMPORTANT third pose is the reverse: her VISIBLE NEAR ARM crosses the waist and its bent forearm and clenched fist thrust forward at chest height, covering the front part of the blue bodice, the far arm swings backwards. Bottom row change the arms of the FIRST standing figure to smile with ONE hand touching her own cheek with index finger, other hand at her hip. Second figure hangs suspended surprised, knees pulled close together, as if sitting in midair, hands clasped up to chest. Third flies to right one fist outstretched. Fourth asleep prone, eyes closed, arms forward supporting her cheek, two small floating dazed stars.\nTransparent PNG with an alpha channel. Same wide 2:1 4x2 arrangement and no background. Eight separate full figures, one in each square with clear transparent gutters between, all toes and hair completely inside. Rightward movement as before. No writing, no dividing lines, no shadows on ground, no added border or glow.",
+      "referenced_image_paths": [
+        "refs/nele-basis.png"
+      ],
+      "transparent_background": true
+    },
+    "niko": {
+      "prompt": "Use case: identity-preserve. IMAGE 1 is the ORIGINAL artwork to edit from our theatre game. Do very careful limited wardrobe retouching of this exact transparent 4 by 2 sheet. KEEP THE ORIGINAL FACE AND HAIR intact, separately per cel. Do not design a new figure. Keep the drawings aligned as if traced. Each expression, eyes, eyebrows, actual nose shape, mouth, chin, hairline, shoulder width, natural waist, position and size of head, body length, knees, hands and feet must match this original. Preserve the same hand-inked fine linework and subtle soft painterly brush shading from this illustration. Retain the likeness and proportion of the original in each individual panel, no exaggeration, no edge lighting, no glow or new outlines. Never standardize the face. \nLimited edits:\nIMAGE 2 shows the approved replacement CLOTHES ONLY and the two different opposing strides to animate. The original full face and hair are in IMAGE 1.\n1. This is Niko. Keep the boyish profile, bright eyes, freckles, small rounded chin, turned up short nose, round cheeks, confident smile, messy chestnut hair with tousled natural fringe, quick compact build of the BOY in picture 1. Keep his existing youth, do not make a teenager or adult face. Remove hat, backpack and hardware.\n2. Change outfit to the warm brown diamond quilted waistcoat with four brown leather toggles, billowy cream long sleeve shirt, sage olive knee breeches and tall brown boots shown in image 2. Hands empty. No other objects.\n3. Alternate his arms and legs exactly like the 2 costume examples. First runner sweeps his near fist BACK. Third runner's near fist comes FORWARD over the vest. Keep his original compact proportions and fast stride, not a long-legged adult. Bottom left stands smiling in a happy shrug, both hands held open in the air near his shoulders palms up as if asking 'who me?'. Bottom second he dangles surprised legs split, both arms reaching down with splayed hands, then flies horizontally like the original reaching with both hands, then sleeps prone eyes shut with two little floating dazed stars.\nMatch the CLOTHES in the second picture exactly. Top row columns 1 and 3 must be the two VERY DIFFERENT strides of image 2 with the near and far arms reversed. In 3, the closest fist is bent OVER the clothes reaching FORWARD across the chest and the closest leg trails back. The two middle passing frames, knees and feet stay like IMAGE 1. Remove any hardware at shoulder. No stray props.\nTransparent PNG with an alpha channel. Same wide 2:1 4x2 arrangement and no background. Eight separate full figures, one in each square with clear transparent gutters between, all toes and hair completely inside. Rightward movement as before. No writing, no dividing lines, no shadows on ground, no added border or glow.",
+      "referenced_image_paths": [
+        "refs/niko-basis.png",
+        "refs/niko-wardrobe.png"
+      ],
+      "transparent_background": true
+    },
+    "nora-moves": {
+      "prompt": "Use case: precise-object-edit. IMAGE 1 is the ORIGINAL artwork to edit. IMAGE 2 is a very exact POSE GUIDE ONLY for these same 2 illustrations, NOT THEIR FACES. Keep the two original faces, hair, body builds, scale, expressions and shading from IMAGE 1. Copy the full body action and limbs from image 2 onto image 1. Output two separate figures on transparent alpha, side by side, uncropped, right-facing, wide 2:1, no drawing in between, no background. The same adult woman Nora with dark little beret, glasses and long flowing golden curls, scarlet cape and dark brown skirt over ankle boots. LEFT: fix the running pose, her visible camera-facing arm MUST start at the shoulder on the LEFT, then with the elbow bent swing FORWARD towards the right across the front of the chest, with her near clenched fist thrust forward. Her far arm extends BEHIND towards the LEFT partly hidden by her torso and cape. Copy image 2 exactly for that. Keep her leg positions from picture 1 for a long stride. RIGHT: She must be HANGING upright VERTICALLY, both boots close together pointing down, ankles almost touching in midair, straight legs and straight long ankle-length skirt. Arms about straight with both open hands hanging limp by her sides. Mouth and eyes open, same surprised expression as in first image. No seat or floor below. No objects. Each has exactly two arms, two hands and two legs. Preserve all costume details and colors. Fit each one in its own invisible square with the same transparent padding on the 4 sides. No text. Transparent PNG.",
+      "referenced_image_paths": [
+        "refs/nora-moves0.png",
+        "refs/nora-moves1.png"
+      ],
+      "transparent_background": true
+    },
+    "nora": {
+      "prompt": "Use case: identity-preserve. IMAGE 1 is the ORIGINAL artwork to edit from our theatre game. Do very careful limited wardrobe retouching of this exact transparent 4 by 2 sheet. KEEP THE ORIGINAL FACE AND HAIR intact, separately per cel. Do not design a new figure. Keep the drawings aligned as if traced. Each expression, eyes, eyebrows, actual nose shape, mouth, chin, hairline, shoulder width, natural waist, position and size of head, body length, knees, hands and feet must match this original. Preserve the same hand-inked fine linework and subtle soft painterly brush shading from this illustration. Retain the likeness and proportion of the original in each individual panel, no exaggeration, no edge lighting, no glow or new outlines. Never standardize the face. \nLimited edits:\nIMAGE 2 shows the approved replacement CLOTHES ONLY and the two different opposing strides to animate. The original full face and hair are in IMAGE 1.\n1. This is Nora. The same adult face with the same warm smile, the delicately rounded chin, dark rectangular reading glasses, little nose, golden curls drawn in a low, loosely tied ponytail. Take off the wide hat and instead put on the little soft, dark brown-black tilted BERET of the chronicler, keep spectacles on nose. Keep her face, hairline, and original adult build and leg lengths.\n2. Wear the exact costume of picture 2: small round clasp secures a full rich scarlet red wool cape with short layered capelet over it, white blouse with long cuffed sleeves, dark fitted laced waist cincher and long full very dark brown skirt to ankles, tall brown leather lace-up boots. No props, no other accessories. Her hands are bare.\n3. Prioritize DIFFERENT arm movements on long strides 1 and 3. Place her camera-facing arm bent FORWARD across the FRONT of her chest in column three, directly as shown by image 2. First bottom pose is a smiling storyteller on her feet, one palm at heart with the other palm held up in a storytelling gesture at shoulder height, just as on the right in image 2. Second she hangs vertically with STRAIGHT legs dangling close to each other, her arms down at the sides, mouth open and eyes wide. Third flies with forward fist, fourth lies flat asleep eyes closed with the beret and glasses intact, two tiny dazed stars.\nMatch the CLOTHES in the second picture exactly. Top row columns 1 and 3 must be the two VERY DIFFERENT strides of image 2 with the near and far arms reversed. In 3, the closest fist is bent OVER the clothes reaching FORWARD across the chest and the closest leg trails back. The two middle passing frames, knees and feet stay like IMAGE 1. Remove any hardware at shoulder. No stray props.\nTransparent PNG with an alpha channel. Same wide 2:1 4x2 arrangement and no background. Eight separate full figures, one in each square with clear transparent gutters between, all toes and hair completely inside. Rightward movement as before. No writing, no dividing lines, no shadows on ground, no added border or glow.",
+      "referenced_image_paths": [
+        "refs/nora-basis.png",
+        "refs/nora-wardrobe.png"
+      ],
+      "transparent_background": true
+    },
+    "raphael-cap": {
+      "prompt": "Use case: precise-object-edit. IMAGE 1 is the ORIGINAL artwork to edit. Keep the faces, expressions, body proportions and brushwork of IMAGE 1. IMAGE 2 is the correct HOOD, and the correct pose in panel 3 only. Edit in place. Transparent 4x2 game sprite layout. Exactly eight separate whole figures in two rows of four on a transparent background. No text. \n1) Change ONLY the blue head covering on all 8 figures in image 1 to match the one in picture 2: completely plain deep blue wrapped hood with a wide diagonal fabric fold above the forehead and a vertical hanging part that covers the ear and falls DOWN EITHER SIDE of his neck. As if a soft folded blue turban over a blue cowl. No gold or trim on the hat. Keep curly chestnut fringe visible, same face of image 1. Do not have a tied knot at back of head. \n2) Make figure 3 at top (third from left in first row) run exactly as the figure in the same position in image 2 with his FOREGROUND ARM thrust FORWARD bent across his torso, silver-blue sleeve covering front of the chest, near leg reaching back and far leg and foot stretching forward for a very long stride. Foreground arm is on the other side in the first running pose. Keep other poses of image 1 intact. Keep all color, lighting and details of image 1, all hands empty.\nOutput wide 2:1 4 by 2 sheet, clear transparent padding between and around each full figure so figures have all extremities and hair, no writing or boxes.",
+      "referenced_image_paths": [
+        "refs/raphael-form.png",
+        "refs/raphael-garb.png"
+      ],
+      "transparent_background": true
+    },
+    "raphael": {
+      "prompt": "Use case: identity-preserve. IMAGE 1 is the ORIGINAL artwork to edit from our theatre game. Do very careful limited wardrobe retouching of this exact transparent 4 by 2 sheet. KEEP THE ORIGINAL FACE AND HAIR intact, separately per cel. Do not design a new figure. Keep the drawings aligned as if traced. Each expression, eyes, eyebrows, actual nose shape, mouth, chin, hairline, shoulder width, natural waist, position and size of head, body length, knees, hands and feet must match this original. Preserve the same hand-inked fine linework and subtle soft painterly brush shading from this illustration. Retain the likeness and proportion of the original in each individual panel, no exaggeration, no edge lighting, no glow or new outlines. Never standardize the face. \nLimited edits:\nIMAGE 2 shows the approved replacement CLOTHES ONLY and the two different opposing strides to animate. The original full face and hair are in IMAGE 1.\n1. This is Raphael. Preserve this slim young man's exact angular profile, his serious, determined smile, small lower jaw, light eyes and tousled brown fringe from the illustration in picture 1. Keep his physique, face size and the flow of his fine locks peeking out beneath his headdress.\n2. Wear the exact costume of image 2: cobalt blue medieval head wrap with a short tail down behind his head, a fold across the top. Cobalt-blue tunic edged with ochre piping, scalloped zigzag blue shoulder capelet trimmed in fine golden tan braid, long slate-blue sleeves, brown belt with buckle and leather pouch, dark brown trousers tucked into dark leather boots, empty bare hands. No other items, no added costumes.\n3. IN LONG STRIDE 3, the visible near arm comes FORWARD across the chest like the second example in image 2. First bottom pose is standing cheering with fists high in the air as in image 1. Second bottom pose is the one in the original with legs splayed and both hands reaching down, surprised mouth. Fly horizontal pointing one fist ahead as hood tail flutters behind. Crash eyes shut leaning on his hands, two little floating dazed stars.\nMatch the CLOTHES in the second picture exactly. Top row columns 1 and 3 must be the two VERY DIFFERENT strides of image 2 with the near and far arms reversed. In 3, the closest fist is bent OVER the clothes reaching FORWARD across the chest and the closest leg trails back. The two middle passing frames, knees and feet stay like IMAGE 1. Remove any hardware at shoulder. No stray props.\nTransparent PNG with an alpha channel. Same wide 2:1 4x2 arrangement and no background. Eight separate full figures, one in each square with clear transparent gutters between, all toes and hair completely inside. Rightward movement as before. No writing, no dividing lines, no shadows on ground, no added border or glow.",
+      "referenced_image_paths": [
+        "refs/raphael-basis.png",
+        "refs/raphael-wardrobe.png"
+      ],
+      "transparent_background": true
+    },
+    "rest": {
+      "prompt": "Use case: precise-object-edit. Make only two very small local corrections in IMAGE 1. IMAGE 1 is the original artwork to edit, absolutely preserve the position, profile, face, hairline, expression, body, clothes, forms, proportions and drawing of each. IMAGE 2 shows the two MISSING DETAILS (boy's open hand and woman's glasses) only, do not use its faces or change the overall artwork in image 1. Wide image, two separate horizontal poses side by side, isolated, transparent background. \nLEFT. The freckled, fluffy-haired brown-haired young boy in quilted vest and olive trousers flying forward on his belly in midair needs to REACH OUT with his OPEN HAND, fingers SPREAD, instead of that fist in front of him. Keep the boy's face and all the rest the same.\nRIGHT. The sleeping auburn-haired woman in the dark red dress with two golden dazed stars circling over her head is lying as before. Add her ROUND THIN DARK EYEGLASSES with two clear circular lenses, temples behind ears, on the bridge of her nose, eyes closed BEHIND her glasses. Make sure she wears the round spectacles. Remove the little dark ring from her back. Keep the rest motionless.\nMaintain two full bodies with generous transparent padding around and between each, no overlap. Do not cut off any toe, hair or fingertip. No text. Transparent PNG.",
+      "referenced_image_paths": [
+        "refs/rest0.png",
+        "refs/rest1.png"
+      ],
+      "transparent_background": true
+    },
+    "stride": {
+      "prompt": "Use case: precise-object-edit. IMAGE 1 is the ORIGINAL artwork to edit. IMAGE 2 is a very exact POSE GUIDE ONLY for these same 2 illustrations, NOT THEIR FACES. Keep the two original faces, hair, body builds, scale, expressions and shading from IMAGE 1. Copy the full body action and limbs from image 2 onto image 1. Output two separate figures on transparent alpha, side by side, uncropped, right-facing, wide 2:1, no drawing in between, no background. Both runners in image 1 are in the wrong phase of their run cycle. Reverse the placement of the arms: reproduce the exact arrangement in image 2 with the camera-facing arm in front, crossing OVER THE BODICE OR VEST towards the RIGHT with the elbow bent, forearm and clenched fist thrust forward at chest height (this is essential). The far-side arm and fist swing BEHIND towards the LEFT, mostly hidden by body, receding and darker than the near arm. Left: woman with flowing tightly curled dark hair, black and crimson long dress with embroidered front border, dark short puff sleeves over deep-red long sleeves, tall lace-up brown boots. Right: small boy with fluffy tousled warm brown hair, natural freckles, quilted waistcoat, loose ivory sleeves, olive knee-length pants, brown boots. Do not age him or stretch his legs. Both running, frontmost leg trailing, knees and foot positions of picture one. The profile faces and their hair stay as in the first image. Each has exactly two arms, two hands and two legs. Preserve all costume details and colors. Fit each one in its own invisible square with the same transparent padding on the 4 sides. No text. Transparent PNG.",
+      "referenced_image_paths": [
+        "refs/stride0.png",
+        "refs/stride1.png"
+      ],
+      "transparent_background": true
+    },
+    "theresa": {
+      "prompt": "Use case: identity-preserve. IMAGE 1 is the ORIGINAL artwork to edit, Clara in our theatre game. Do very careful limited wardrobe retouching of this exact transparent 4 by 2 sheet. KEEP HER ORIGINAL FACE AND HAIR intact, separately per cel. Do not design a new figure. Keep the drawings aligned as if traced. Each expression, the eyes under the glasses, eyebrows, actual nose shape, mouth, chin, hairline, shoulder width, natural waist, position and size of head, body length, knees, hands and feet must match this original. Her hair is very dark chocolate brown, deep shadows, irregular clusters of tiny intricate, wind-tossed, fine natural soft curls exactly as drawn, no regular rows or chunky tubing, no new highlights. Preserve the old-fashioned warm hand-inked fine linework and subtle soft painterly brush shading from this illustration. \nLimited edits:\n1. Take off her spectacles carefully. Keep the precise face behind them. \n2. Replace the patched dress with a sleeveless fitted buttercream linen dress with a modest low round neckline, a row of tiny central buttons and fine crisscross lacing on the fitted bodice, full flowing lower-calf-length ivory cream skirt. No sleeves, no dark straps, no patches or ring on the back. Put flat brown leather criss-cross strap sandals on her feet, toes visible.\n3. Preserve all four running strides literally, left to right, but in stride 3 be sure to show her near forearm thrust forward as in image 1. Bottom row change the arms of the FIRST standing figure to smile with hands clasped over her heart. Second figure hangs upright, legs straight dangling vertically close together and arms loose at sides, shocked. Third flies to right, open hand forward. Fourth asleep prone, eyes closed, arms forward supporting her cheek, two small floating dazed stars.\nTransparent PNG with an alpha channel. Same wide 2:1 4x2 arrangement and no background. Eight separate full figures, one in each square with clear transparent gutters between, all toes and hair completely inside. No writing, no dividing lines, no shadows on ground, no added border or glow.",
+      "referenced_image_paths": [
+        "refs/theresa-basis.png"
+      ],
+      "transparent_background": true
+    },
+    "tobias": {
+      "prompt": "Use case: identity-preserve. IMAGE 1 is the ORIGINAL artwork to edit from our theatre game. Do very careful limited wardrobe retouching of this exact transparent 4 by 2 sheet. KEEP THE ORIGINAL FACE AND HAIR intact, separately per cel. Do not design a new figure. Keep the drawings aligned as if traced. Each expression, eyes, eyebrows, actual nose shape, mouth, chin, hairline, shoulder width, natural waist, position and size of head, body length, knees, hands and feet must match this original. Preserve the same hand-inked fine linework and subtle soft painterly brush shading from this illustration. Retain the likeness and proportion of the original in each individual panel, no exaggeration, no edge lighting, no glow or new outlines. Never standardize the face. \nLimited edits:\nIMAGE 2 shows only the approved replacement suit, bear ears, paws and exact 8 body poses to dress him in. Use the actual original face of the human chef in IMAGE 1 throughout.\n1. This is Tobias. Keep this very distinctive round-cheeked friendly adult man's actual face, little turned-up nose, rosy apples of cheeks, eyes crinkled in a grin, dark ginger neatly trimmed beard and moustache, short hair, ears and little eyebrows unchanged. His skin, expressions and stocky adult body type are all exactly like the supplied illustration. No caricature, do not make skinny. Preserve his original human face fully visible in all poses.\n2. Remove chef's hat and all objects. Dress him in his exact costume from image 2: golden honey-colored bear onesie with integrated hood, two little round bear ears on top, circular opening for the whole human face. Center zipper and big round belly, golden padded mittens for the hands with brown paw pads underneath and two big stuffed gold paw slippers with round dark brown pads beneath. Color it with simple broad areas of soft golden tones and smooth shadows, like the supplied second image. No detailed hairs, no fuzzy texture, no realism, no human hands or human feet visible. No other clothes, no objects, no straps. ZERO beard changes!\n3. First runner sweeps his near paw BACK. Third runner's near paw comes FORWARD over the chest. Bottom left stands smiling with both paws raised, palms showing the darker paw pads. Second he dangles surprised with arms hanging loose at sides and both feet loose hanging underneath him. Third flies horizontally reaching with both mittens. Fourth lies prone sleeping eyes shut with two little floating dazed stars.\nMatch image 2 with the near and far arms reversed in columns 1 and 3 of the running cycle. No clothes from image 1.\nTransparent PNG with an alpha channel. Same wide 2:1 4x2 arrangement and no background. Eight separate full figures, one in each square with clear transparent gutters between, all toes and hair completely inside. Rightward movement as before. No writing, no dividing lines, no shadows on ground, no added border or glow.",
+      "referenced_image_paths": [
+        "refs/tobias-basis.png",
+        "refs/tobias-garb.png"
+      ],
+      "transparent_background": true
+    },
+    "vanessa": {
+      "prompt": "Use case: identity-preserve. IMAGE 1 is the ORIGINAL artwork to edit from our theatre game. Do very careful limited wardrobe retouching of this exact transparent 4 by 2 sheet. KEEP THE ORIGINAL FACE AND HAIR intact, separately per cel. Do not design a new figure. Keep the drawings aligned as if traced. Each expression, eyes, eyebrows, actual nose shape, mouth, chin, hairline, shoulder width, natural waist, position and size of head, body length, knees, hands and feet must match this original. Preserve the same hand-inked fine linework and subtle soft painterly brush shading from this illustration. Retain the likeness and proportion of the original in each individual panel, no exaggeration, no edge lighting, no glow or new outlines. Never standardize the face. \nLimited edits:\nIMAGE 2 shows the approved replacement CLOTHES ONLY and the two different opposing strides to animate. The original full face and hair are in IMAGE 1.\n1. This is Vanessa as a woodland spirit. Preserve the young adult's expressive almond-shaped eyes, slim jaw, nose, raised dark brows with her slightly mischievous smile, warm medium complexion. Keep proportions of her forehead, jaw, cheekbones and hairline as pictured. Untie her high ponytail, letting the same long, very dark coffee-brown hair down in its soft irregular natural waves flowing backward behind her shoulders. Keep her graceful limbs and exact physique. No headband, no apron, harness, gloves or props.\n2. Dress her in her exact costume from image 2: long full charcoal espresso dress, long soft sheer umber bishop sleeves with dark cuffs, ivy garlands of distinct green ivy leaves from both shoulders down bodice, loop on waist and curving onto skirt, brown lace-up boots. Bare hands and no other items. No gloves anywhere!\n3. Make the third runner use the SECOND pose of IMAGE 2 with the camera-facing sleeve OVER the chest, near fist on the RIGHT in front of her. Bottom row change the arms of the FIRST standing pose to knowing smile looking at us both palms open at waist as if presenting like final example in image 2. Second figure hangs suspended surprised, legs splayed, both hands reaching down near the knees as in original. Third flies to right BOTH hands outstretched TOGETHER as before. Fourth asleep prone, eyes closed, arms forward supporting her cheek, two small floating dazed stars.\nMatch the CLOTHES in the second picture exactly. Top row columns 1 and 3 must be the two VERY DIFFERENT strides of image 2 with the near and far arms reversed. In 3, the closest fist is bent OVER the clothes reaching FORWARD across the chest and the closest leg trails back. The two middle passing frames, knees and feet stay like IMAGE 1. Remove any hardware at shoulder. No stray props.\nTransparent PNG with an alpha channel. Same wide 2:1 4x2 arrangement and no background. Eight separate full figures, one in each square with clear transparent gutters between, all toes and hair completely inside. Rightward movement as before. No writing, no dividing lines, no shadows on ground, no added border or glow.",
+      "referenced_image_paths": [
+        "refs/vanessa-basis.png",
+        "refs/vanessa-wardrobe.png"
+      ],
+      "transparent_background": true
+    }
+  }
+}
