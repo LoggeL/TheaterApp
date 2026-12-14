@@ -4,6 +4,8 @@ Stand: 17. November 2026. Alle Uhrzeiten gelten für Europe/Berlin. Die ersten d
 
 Die Freischaltung erfolgt im Server anhand seiner Uhr. Der Mac muss dafür nicht laufen. Neue Figuren eines Packs werden erst sichtbar, wenn das Datum erreicht ist und alle vorgesehenen Figuren ein tatsächlich ausgeliefertes Sprite haben. Ein fehlendes Bild verschiebt das betroffene Pack; es wird nicht durch eine Standardfigur ersetzt. Vor dem Termin sind auch Bildadressen und Kisteninhalte gesperrt. Bereits vorhandene reguläre Figuren bleiben verfügbar.
 
+Die Tabelle nennt die geplanten Termine. Für die tatsächliche Freischaltung haben Änderungen im Release-Zeitplan der App Vorrang.
+
 | Termin, jeweils 18 Uhr | Inhalt | Vorbereitung |
 | --- | --- | --- |
 | 30.10.2026 | Creepshow zu Halloween, Bühne für alle einschließlich vorhandener Kronleuchter | Bestehende Bühne |
@@ -20,6 +22,7 @@ Die Freischaltung erfolgt im Server anhand seiner Uhr. Der Mac muss dafür nicht
 | 28.03.2027 | Sagenhaft, Rollenpaket und Bühnenbild für alle | 13 Figuren nach den Kostümfotos fertig, mit Porträts und je acht Spielposen. Waldkulisse und Stückkiste mit Eichenblattmotiv werden mit dem Rollenpaket freigeschaltet. |
 | 11.04.2027 | Die Geschichte der Black Swan, fehlende Rollen | Quellen und Rollen einzeln prüfen |
 | 25.04.2027 | Anno 1146, fehlende Rollen | Ergänzungen zum bestehenden Set |
+| 07.05.2027 | Probenfreizeit in Falkenstein | Ab Freitagabend zum Probenwochenende vom 7. bis 9. Mai als rote Bühne in den Kisten. |
 | 09.05.2027 | Creepshow, fehlende Rollen | Ergänzungen zum bestehenden Set |
 | 23.05.2027 | Nexus, fehlende Rolle | Ergänzung zum bestehenden Set |
 

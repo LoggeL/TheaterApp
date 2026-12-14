@@ -248,6 +248,7 @@ test('bundled manifest pins the approved Berlin dates and known role pools', () 
     ['dystopia-2027', '2027-02-14T17:00:00.000Z'], ['bluttribut-2027', '2027-02-28T17:00:00.000Z'],
     ['verrat-2027', '2027-03-14T17:00:00.000Z'], ['sagenhaft-2027', '2027-03-28T16:00:00.000Z'],
     ['black-swan-2027', '2027-04-11T16:00:00.000Z'], ['anno-2027', '2027-04-25T16:00:00.000Z'],
+    ['probenfreizeit-falkenstein-2027', '2027-05-07T16:00:00.000Z'],
     ['nexus-2027', '2027-05-23T16:00:00.000Z'],
   ]);
   assert.deepEqual(releases.find(x => x.id === 'anno-2027').itemIds, ['character.logge--anno']);
@@ -257,6 +258,26 @@ test('bundled manifest pins the approved Berlin dates and known role pools', () 
   assert.ok(c.byId.has('backdrop.creepshow'));
   assert.throws(() => parseContentReleases([{ id: 'bad', name: 'Bad', startsAt: '2026-11-08' }]), /Invalid/);
   assert.throws(() => parseContentReleases([releases[1], { ...releases[1], id: 'duplicate-pool' }]), /scheduled twice/);
+});
+
+test('Falkenstein enters the red stage pool only when the rehearsal weekend starts', t => {
+  const { app, clock } = setup(t);
+  const id = 'backdrop.falkenstein';
+  const files = ['backdrop-falkenstein.webp', 'backdrop-falkenstein-portrait.webp', 'collectibles-falkenstein.webp', 'obstacles-falkenstein.webp'];
+  app.runnerCatalog = bundledCatalog();
+  app.runnerReleases = bundledContentReleases();
+  const start = Date.parse('2027-05-07T18:00:00+02:00');
+  clock.at = new Date(start - 1);
+  assert.ok(!JSON.stringify(app.runnerWardrobe('sam', { roles: true })).includes(id));
+  assert.ok(!app.runnerCatalog.collectible.some(x => x.id === id));
+  assert.throws(() => app.runnerOutfit('sam', { kind: 'backdrop', itemId: id }), { status: 404 });
+  for (const name of files) assert.throws(() => app.runnerSkin('sam', name), { status: 404 });
+  clock.at = new Date(start);
+  const wardrobe = app.runnerWardrobe('sam', { roles: true });
+  assert.equal(wardrobe.catalog.items.find(x => x.id === id).rarity, 'rot');
+  assert.ok(app.runnerCatalog.collectible.some(x => x.id === id));
+  assert.ok(!wardrobe.owned.includes(id), 'the stage keeps its normal unlock requirements');
+  for (const name of files) assert.equal(app.runnerSkin('sam', name).mime, 'image/webp');
 });
 
 test('Sagenhaft is free to wear together with its complete March role pack', t => {
