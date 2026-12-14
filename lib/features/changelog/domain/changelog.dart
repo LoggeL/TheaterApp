@@ -30,7 +30,7 @@ const changelog = [
     version: '0.17.14',
     date: '14. Dezember 2026',
     items: [
-      'Für die 13 Figuren aus Sagenhaft im Bühnenlauf haben wir Gesichter, Haare und Körperproportionen überarbeitet. Die Kostüme bleiben gleich.',
+      'Wir haben bei 13 Figuren die Gesichter, Haare und Körperproportionen überarbeitet.',
     ],
   ),
   ChangelogEntry(
