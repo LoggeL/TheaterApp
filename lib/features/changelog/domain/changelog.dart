@@ -27,6 +27,13 @@ class ChangelogEntry {
 /// matches the app version.
 const changelog = [
   ChangelogEntry(
+    version: '0.17.14',
+    date: '14. Dezember 2026',
+    items: [
+      'Wir haben bei 13 Figuren die Gesichter, Haare und Körperproportionen überarbeitet.',
+    ],
+  ),
+  ChangelogEntry(
     version: '0.17.13',
     date: '14. Dezember 2026',
     items: [
