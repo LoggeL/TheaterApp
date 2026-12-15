@@ -260,6 +260,36 @@ test('bundled manifest pins the approved Berlin dates and known role pools', () 
   assert.throws(() => parseContentReleases([releases[1], { ...releases[1], id: 'duplicate-pool' }]), /scheduled twice/);
 });
 
+test('Traum von Freiheit enters regular crates at the play date and stays out of role crates', t => {
+  const { app, clock } = setup(t);
+  app.runnerCatalog = bundledCatalog();
+  app.runnerReleases = bundledContentReleases();
+  const release = app.runnerReleases.find(r => r.id === 'traum-2026');
+  const id = 'backdrop.freiheit';
+  const files = ['backdrop-freiheit.webp', 'backdrop-freiheit-portrait.webp', 'collectibles-freiheit.webp', 'obstacles-freiheit.webp'];
+  assert.ok(release.gatedItemIds.includes(id));
+  assert.ok(!release.itemIds.includes(id), 'the set crate contains roles only');
+  const start = Date.parse(release.startsAt);
+  clock.at = new Date(start - 1);
+  assert.ok(!JSON.stringify(app.runnerWardrobe('sam', { roles: true })).includes(id));
+  assert.ok(!app.runnerCatalog.collectible.some(x => x.id === id));
+  assert.throws(() => app.runnerOutfit('sam', { kind: 'backdrop', itemId: id }), { status: 404 });
+  const preview = app.runnerAdminCatalog('admin').items.find(x => x.id === id);
+  assert.equal(preview.admin.release.id, release.id);
+  for (const name of files) {
+    assert.throws(() => app.runnerSkin('sam', name), { status: 404 });
+    assert.equal(app.runnerAdminSkin('admin', name).mime, 'image/webp');
+  }
+  clock.at = new Date(start);
+  const wardrobe = app.runnerWardrobe('sam', { roles: true });
+  const stage = wardrobe.catalog.items.find(x => x.id === id);
+  assert.equal(stage.rarity, 'rot');
+  assert.deepEqual(stage.collectibleNames, { rose: 'Rumflasche', mask: 'Goldmünze', star: 'Piratentotenkopf' });
+  assert.ok(app.runnerCatalog.collectible.some(x => x.id === id));
+  assert.ok(!wardrobe.owned.includes(id), 'the stage unlocks through normal crates');
+  for (const name of files) assert.equal(app.runnerSkin('sam', name).mime, 'image/webp');
+});
+
 test('Falkenstein enters the red stage pool only when the rehearsal weekend starts', t => {
   const { app, clock } = setup(t);
   const id = 'backdrop.falkenstein';

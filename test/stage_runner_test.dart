@@ -782,6 +782,12 @@ void main() {
     });
   });
 
+  const scenerySets = {
+    'obstacles-creepshow.webp',
+    'obstacles-falkenstein.webp',
+    'obstacles-freiheit.webp',
+  };
+
   group('a pile of its own', () {
     test('without one a pile is crates', () {
       expect(RunnerSprite.ofObstacle(ObstacleKind.pile), RunnerSprite.crate);
@@ -811,6 +817,7 @@ void main() {
             const {
               'obstacles-sagenhaft.webp',
               'obstacles-falkenstein.webp',
+              'obstacles-freiheit.webp',
             }.contains(f.uri.pathSegments.last),
             reason: f.path,
           );
@@ -828,11 +835,7 @@ void main() {
           for (final MapEntry(:key, :value) in found.entries)
             if (value) key,
         },
-        {
-          'obstacles-creepshow.webp',
-          'obstacles-falkenstein.webp',
-          'obstacles-sagenhaft.webp',
-        },
+        {...scenerySets, 'obstacles-sagenhaft.webp'},
       );
     });
 
@@ -1052,13 +1055,10 @@ void main() {
         return out;
       });
       expect(found!.length, greaterThan(5));
-      expect(
-        {
-          for (final MapEntry(:key, :value) in found.entries)
-            if (value) key,
-        },
-        {'obstacles-creepshow.webp', 'obstacles-falkenstein.webp'},
-      );
+      expect({
+        for (final MapEntry(:key, :value) in found.entries)
+          if (value) key,
+      }, scenerySets);
     });
 
     testWidgets('the game’s own art never has one', (tester) async {
@@ -1471,9 +1471,7 @@ void main() {
       expect(old.crashLines(tall: true, gap: true), lines);
     });
 
-    testWidgets('Creepshow and Falkenstein draw every scenery cell', (
-      tester,
-    ) async {
+    testWidgets('each custom set draws every scenery cell', (tester) async {
       final found = await tester.runAsync(() async {
         final out = <String, (bool, List<String>)>{};
         final files = Directory('server/src/wardrobe/images')
@@ -1497,9 +1495,7 @@ void main() {
       });
       expect(found!.length, greaterThan(5));
       for (final MapEntry(:key, :value) in found.entries) {
-        final hasScenery =
-            key == 'obstacles-creepshow.webp' ||
-            key == 'obstacles-falkenstein.webp';
+        final hasScenery = scenerySets.contains(key);
         expect(value.$1, hasScenery, reason: key);
         expect(
           value.$2,

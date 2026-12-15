@@ -163,7 +163,7 @@
       "character.luisa--freiheit",
       "character.franek--freiheit"
     ],
-    "gatedItemIds": []
+    "gatedItemIds": ["backdrop.freiheit"]
   },
   {
     "id": "kristall-2027",

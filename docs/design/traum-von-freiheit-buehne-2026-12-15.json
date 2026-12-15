@@ -1,0 +1,472 @@
+{
+  "date": "2026-12-15",
+  "baseline": "92a9a0a",
+  "scope": "Bühnenlauf, Bühnenbild und Requisiten für Traum von Freiheit, Open Air 2023 in Ramsen",
+  "imageTool": "Eingebautes ImageGen (image_gen). Sharp für Referenzraster, Zuschnitt, Alphakanal, Skalierung und WebP-Export. tool/optimize-sprites.py prüft die Spielgrafiken und erzeugt das quadratische Vorschaubild.",
+  "stage": {
+    "item": "backdrop.freiheit",
+    "name": "Traum von Freiheit",
+    "rarity": "rot",
+    "music": "music-standard.m4a",
+    "choices": "Die rote Fassade mit Treppe, Gitterfenster und Efeu steht links. Rechts steht der helle Turm mit zwei Spitzbogenfenstern und freiliegenden Ziegeln. Zwischen beiden sieht man das Steuerrad vor blauem Stoff. Die Hafenbucht mit einem Segelschiff im Abendlicht ist eine freie Ergänzung für den Schauplatz Hispaniola im Jahr 1715. Keine Personen oder Bühnenvorhänge in der Hintergrundgrafik.",
+    "references": {
+      "gallery": "https://kolpingtheater-ramsen.de/gallery/freiheit",
+      "photos": "23 Galeriebilder aus dem Website-Projekt sowie 48 Einträge aus dem lokalen Referenzarchiv der Aufführung. Die folgenden Bezeichnungen beziehen sich auf das lokale Arbeitsverzeichnis. Die Fotos bleiben außerhalb der Spielgrafiken und des Grafikpakets.",
+      "refs/web-19.jpg": "Bühnenaufteilung, Bild 19 der offiziellen Galerie",
+      "refs/web-2.jpg": "Turm und Fenster, Bild 2 der offiziellen Galerie",
+      "refs/web-1.jpg": "Bühnendekoration und Pflanzen, Bild 1 der offiziellen Galerie",
+      "refs/szene-44.jpg": "Archiv der Aufführung, linke Fassade und Außentreppe",
+      "refs/szene-15.jpg": "Archiv der Aufführung, Steuerrad und dunkelblauer Stoff",
+      "refs/deko.png": "Ausschnitt der Bühnenrequisite aus der Aufführung",
+      "refs/rad.png": "Ausschnitt der Schiffsszene mit dem großen Steuerrad",
+      "refs/icons.png": "Vergleich der vorhandenen Bühnenlauf-Sammelobjekte",
+      "refs/backdrop-sagenhaft.png": "server/src/wardrobe/images/backdrop-sagenhaft.webp",
+      "refs/obstacles-sagenhaft.png": "server/src/wardrobe/images/obstacles-sagenhaft.webp",
+      "refs/obstacles-black-swan.png": "server/src/wardrobe/images/obstacles-black-swan.webp",
+      "refs/collectibles-black-swan.png": "server/src/wardrobe/images/collectibles-black-swan.webp"
+    },
+    "release": {
+      "id": "traum-2026",
+      "bundledStartsAt": "2027-01-17T18:00:00+01:00",
+      "policy": "Rote Bühne in den regulären Kisten ab dem eingetragenen Stücktermin, über gatedItemIds. Änderungen des Termins im Admin-Bereich haben Vorrang. Die Bühne ist kein Rollenpreis und keine automatische Gratisfreigabe. Die 27 deaktivierten Figuren und die übrigen Termine bleiben unverändert."
+    },
+    "collectibleNames": {
+      "rose": "Rumflasche",
+      "mask": "Goldmünze",
+      "star": "Piratentotenkopf"
+    },
+    "obstacles": {
+      "crate": "Bühnenkanone für die niedrige Kiste",
+      "twoCrates": "Palme im Holzfass für die hohe Kiste",
+      "threeCrates": "Drei Schatztruhen für den Kistenstapel",
+      "lamp": "Schiffslaterne am Seil",
+      "drum": "Rollendes Steuerrad",
+      "trussAssembly": "Segel mit Rah an beiden Seilen der Lichttraverse",
+      "drop": "Hängende Piratenflagge als beweglicher Prospekt",
+      "sandbag": "Fallendes Rumfass im Netz",
+      "flat": "Glockenturm mit zwei Spitzbogenfenstern und wiederholbaren Mauerstücken",
+      "guillotine": "Pfosten und Holzplanken der Hafeneinfahrt",
+      "guillotineBlade": "Schild mit Anker an der oberen Kante der Durchfahrt",
+      "guillotineBlock": "Holzbalken an der unteren Kante der Durchfahrt",
+      "tallCrate": "Palme für ältere App-Versionen",
+      "pile": "Schatztruhen für ältere App-Versionen",
+      "truss": "Rah für ältere App-Versionen"
+    },
+    "packing": {
+      "layout": "RunnerSprite in lib/features/games/ui/stage_runner_art.dart. Alle Rechtecke stehen für x, y, Breite, Höhe in Pixeln. Sammelobjekte und Hindernisse liegen auf verschiedenen Atlanten.",
+      "cells": {
+        "rose": [
+          376,
+          208,
+          89,
+          120
+        ],
+        "mask": [
+          469,
+          208,
+          120,
+          87
+        ],
+        "star": [
+          593,
+          208,
+          116,
+          120
+        ],
+        "crate": [
+          4,
+          208,
+          150,
+          147
+        ],
+        "twoCrates": [
+          4,
+          4,
+          126,
+          200
+        ],
+        "threeCrates": [
+          134,
+          4,
+          190,
+          196
+        ],
+        "lamp": [
+          158,
+          208,
+          92,
+          170
+        ],
+        "sandbag": [
+          254,
+          208,
+          118,
+          140
+        ],
+        "drum": [
+          713,
+          208,
+          150,
+          150
+        ],
+        "flat": [
+          961,
+          4,
+          159,
+          360
+        ],
+        "trussAssembly": [
+          364,
+          456,
+          204,
+          96
+        ],
+        "drop": [
+          479,
+          4,
+          128,
+          176
+        ],
+        "guillotine": [
+          330,
+          4,
+          130,
+          196
+        ],
+        "guillotineBlade": [
+          621,
+          4,
+          170,
+          113
+        ],
+        "guillotineBlock": [
+          621,
+          121,
+          170,
+          85
+        ],
+        "tallCrate": [
+          4,
+          360,
+          136,
+          214
+        ],
+        "pile": [
+          966,
+          386,
+          154,
+          150
+        ],
+        "truss": [
+          152,
+          386,
+          420,
+          64
+        ]
+      },
+      "crops": {
+        "crate": [
+          "requisiten",
+          0,
+          0,
+          512,
+          497
+        ],
+        "drum": [
+          "requisiten",
+          512,
+          0,
+          512,
+          497
+        ],
+        "lamp": [
+          "requisiten",
+          1024,
+          0,
+          512,
+          497
+        ],
+        "twoCrates": [
+          "requisiten",
+          0,
+          497,
+          512,
+          527
+        ],
+        "threeCrates": [
+          "requisiten",
+          512,
+          497,
+          512,
+          527
+        ],
+        "sandbag": [
+          "requisiten",
+          1024,
+          497,
+          512,
+          527
+        ],
+        "drop": [
+          "segel",
+          667,
+          0,
+          587,
+          619
+        ],
+        "trussAssembly": [
+          "segel",
+          0,
+          0,
+          667,
+          619
+        ],
+        "guillotineBlade": [
+          "segel",
+          0,
+          619,
+          667,
+          635
+        ],
+        "guillotine": [
+          "segel",
+          667,
+          619,
+          587,
+          635
+        ],
+        "guillotineBlock": [
+          "segel",
+          699,
+          653,
+          499,
+          222
+        ],
+        "truss": [
+          "segel",
+          15,
+          176,
+          627,
+          46
+        ],
+        "rose": [
+          "beute",
+          0,
+          0,
+          724,
+          724
+        ],
+        "mask": [
+          "beute",
+          724,
+          0,
+          724,
+          724
+        ],
+        "star": [
+          "beute",
+          1448,
+          0,
+          724,
+          724
+        ]
+      },
+      "tower": {
+        "cropX": 95,
+        "width": 530,
+        "rowsStartEndHeight": [
+          [
+            31,
+            700,
+            125
+          ],
+          [
+            700,
+            1100,
+            65
+          ],
+          [
+            1100,
+            1460,
+            65
+          ],
+          [
+            1460,
+            1820,
+            65
+          ],
+          [
+            1820,
+            2141,
+            40
+          ]
+        ]
+      },
+      "resizing": "Objekte ab Alpha 23 zuschneiden. Sammelobjekte mit festem Seitenverhältnis einpassen. Hindernisse auf Zellengröße bringen. Ringsum 2 px Platz, für die durchgehenden Pfosten und den Turm ohne Abstand, für das Ankerschild nur seitlich 2 px. Alpha bis 5 auf 0 und ab 246 auf 255 setzen. Hintergrund auf 1024 × 603 verkleinern.",
+      "webpQuality": {
+        "backdrop": 70,
+        "collectibles": 96,
+        "obstacles": 78
+      }
+    },
+    "masters": {
+      "gen/hafen.png": {
+        "width": 1635,
+        "height": 962,
+        "sha256": "5c2a782794015ad6f6bf4620aa9fb352b62dc891e1af34330401eb20e45506e0"
+      },
+      "gen/beute.png": {
+        "width": 2172,
+        "height": 724,
+        "sha256": "d9a4779ef22dc8d38a3a7d466c7e05b59a446277b25804ee0b5319e0ae38fdc2"
+      },
+      "gen/requisiten.png": {
+        "width": 1536,
+        "height": 1024,
+        "sha256": "22dc709f7b0615eceeff0cd8c99e7c460aea9de7fd178c2586c46d3f329e4fdd"
+      },
+      "gen/segel.png": {
+        "width": 1254,
+        "height": 1254,
+        "sha256": "57d094b991432df59f35737846b774d59f3b3ff9b980359fd8f0bbd6b3e406e8"
+      },
+      "gen/turm.png": {
+        "width": 724,
+        "height": 2172,
+        "sha256": "c5d4de09afa7c7e0110d8330aed865eac036dc5b1e015b1c4efcab51fb47d50d"
+      }
+    },
+    "files": {
+      "server/src/wardrobe/images/backdrop-freiheit.webp": {
+        "width": 1024,
+        "height": 603,
+        "bytes": 63474,
+        "sha256": "a8bc6995a4eefd8d82b2c0c49b960fd17ba0ef2b3188f6c7cfda84073b8267aa"
+      },
+      "server/src/wardrobe/images/backdrop-freiheit-portrait.webp": {
+        "width": 384,
+        "height": 384,
+        "bytes": 16252,
+        "sha256": "20b520e23c450f1c6b0d9732017062742ef8f58387655f3e38ff483ddcef5860"
+      },
+      "server/src/wardrobe/images/obstacles-freiheit.webp": {
+        "width": 1124,
+        "height": 577,
+        "bytes": 122404,
+        "sha256": "7fbb4ff42cc9542ccdcedd9cb561fe862ac53f8de777e3abf4ee312f060889c5",
+        "pixelsOutsideCells": 0,
+        "paintedPixels": {
+          "crate": 12779,
+          "twoCrates": 11298,
+          "threeCrates": 26980,
+          "lamp": 8114,
+          "sandbag": 8598,
+          "drum": 8830,
+          "flat": 48574,
+          "trussAssembly": 16072,
+          "drop": 15559,
+          "guillotine": 23773,
+          "guillotineBlade": 18612,
+          "guillotineBlock": 13013,
+          "tallCrate": 13081,
+          "pile": 16617,
+          "truss": 20052
+        }
+      },
+      "server/src/wardrobe/images/collectibles-freiheit.webp": {
+        "width": 1124,
+        "height": 577,
+        "bytes": 23640,
+        "sha256": "adb6f8c01839fb217ca753bc9eaec34e2ef4759f975636804817c9b1dda8b100",
+        "pixelsOutsideCells": 0,
+        "paintedPixels": {
+          "rose": 6037,
+          "mask": 6701,
+          "star": 8113
+        }
+      }
+    }
+  },
+  "changedFiles": [
+    "docs/design/traum-von-freiheit-buehne-2026-12-15.json",
+    "docs/content-release-plan.md",
+    "docs/runner-review.html",
+    "server/src/wardrobe/catalog.json",
+    "server/src/wardrobe/releases.json",
+    "server/src/wardrobe/images/backdrop-freiheit.webp",
+    "server/src/wardrobe/images/backdrop-freiheit-portrait.webp",
+    "server/src/wardrobe/images/obstacles-freiheit.webp",
+    "server/src/wardrobe/images/collectibles-freiheit.webp",
+    "tool/optimize-sprites.json",
+    "server/test/runner-content-releases.test.mjs",
+    "server/test/runner-thumbs.test.mjs",
+    "test/stage_runner_test.dart",
+    "test/runner_wardrobe_test.dart"
+  ],
+  "validation": [
+    "tool/optimize-sprites.py --check bestanden. Abmessungen, Metadaten und Dateigrößen aller vier Grafiken geprüft. Alle 15 Hindernisfelder und drei Sammelobjekte belegt. Keine bemalten Pixel außerhalb der vorgesehenen Felder.",
+    "node server/scripts/runner-review.mjs aktualisiert die Übersicht. Für backdrop.freiheit keine Warnungen. Infohinweise an den Rändern der durchgehenden Bauteile sind beabsichtigt.",
+    "npm test im Serverprojekt mit 848 bestandenen Tests. Der Firebase-Emulatortest wurde übersprungen. Spielerzugriff eine Millisekunde vor dem Termin gesperrt, Admin-Vorschau möglich. Genau zum Termin in regulären Kisten, ohne automatischen Besitz.",
+    "188 bestandene Flutter-Tests, davon 186 aus admin_skin_viewer_test, stage_runner_test, runner_wardrobe_test, runner_decoration_test, sprite_assets_test und runner_role_figures_test sowie zwei lokale Prüfungen für Standbilder und Probelauf. dart analyze für beide geänderten Testdateien ohne Befund.",
+    "Der lokale Probelauf mit Blackbeard zeigt einen eigens angeordneten Parcours mit normalen Kollisionen. StageRunner.update berechnet die Bewegung in 120 Schritten pro Sekunde. Alle neun Hindernisarten passiert, je acht Flaschen, Münzen und Totenköpfe eingesammelt. FFmpeg hat 390 Einzelbilder ohne Ton als H.264 kodiert. Für die Punktzahlen verwendet die lokale Aufnahme die Roboto-Schrift der Webversion anstelle der Flutter-Testschrift.",
+    "Sechs Ansichten und zwölf Vergrößerungen der lokalen HTML-Vorschau in stummem Chromium geprüft. Keine Laufzeitfehler. Desktop, Tablet, 390 und 320 Pixel Breite sowie Punktanzeige im Video visuell geprüft."
+  ],
+  "artifacts": {
+    "staging": "artifacts/traum-von-freiheit-buehne-2026-12-15",
+    "preview": [
+      "Traum-von-Freiheit.html",
+      "Traum-von-Freiheit.mp4",
+      "Traum-von-Freiheit.png",
+      "Traum-von-Freiheit-Uebersicht.png",
+      "Traum-von-Freiheit-Kulisse.png",
+      "Traum-von-Freiheit-Grafiken.zip"
+    ]
+  },
+  "prompts": {
+    "hafen": {
+      "prompt": "Use case: original game environment art, background only. Make ONE gorgeous full-bleed, horizontal 1.7:1 illustration of the very specific Ramsen pirate play set, as a hand-painted theatrical scenery panorama for our 2D sidescrolling game. Paint it as a place that has come to life, in a 1715 Caribbean harbor on Hispaniola at a luminous blue and coral dusk. Straight on, camera facing the set frontally, all in one continuous image, generous sky. No real people, no audience, no front curtains, no visible lights or performance infrastructure. \nREFERENCE ROLES. Photos 1-4 are our local outdoor theater production. Image 1: ONLY spatial arrangement, the relative spacing of the two facades with the gap between them. Image 2: left architectural design, burnt sienna adobe facade with a shallow notched parapet, green trailing ivy, one very small window with pale vertical bars and a high ochre arched wooden door on the right, dark exterior wood staircase climbing up from left to right with simple wood rail, broad leaf banana plants, small warm hanging barrel lantern. Image 3: architecture at right, a local landmark, a tall slim simple square off-white plaster tower with two adjacent tall pointed-arch dark openings outlined by cream stone blocks high up side by side, a single small open bell arch on its roof, the big irregular patch of exposed coral red brick in the white wall below them. These two shapes MUST be recognisable. Image 4: center stage wooden helm and blue cloth motif. Image 5 is ONLY the quality and hand-painted brush style reference from our existing game, do not depict that castle, those trees or mountains.\nComposition: left inner third at x=24% is the modest vegetation-covered terracotta stage building on an old Spanish harbor quay. Its wood stair starts near center-left, tropical foliage and two old jars. At x=72% the slender twin-window tower and low whitewashed harbor wall, a few trailing vines. Keep BOTH buildings modest in scale, sunlit edges, with sky visible above their tops. An open view through the middle to luminous turquoise sea with a narrow trail of copper light and a distant island softened by sea haze. One beautifully silhouetted small-to-medium wooden two-masted sailing brig in the middle DISTANCE, warm ivory square sails catching the last apricot glints of sunlight, a tiny dark flag and fine ropes, fully visible against the light sky through the gap. Small tropical birds far off. A subtle central lower helm in warm wood against a low folded navy-blue fabric-draped ship's rail. Gentle theatrical interplay of moonlit teal shadows and warm amber light glancing on the two façades. Rich sweeping dark palm fronds and shaded tropical foliage at both outer edges to frame the stage and soften mirrored seams. Painterly, charming, authentic scenic painting: gouache with individual deliberate brushwork, a sky layered with softly lit clouds and cool deep indigo above. Warm terracotta and deep sea green. Keep important detail within the middle 70% vertically. The lower quarter MUST be very quiet and dark cool desaturated teal with broad shadows, sparse leaf silhouettes, dark side of the wooden dock falling away into shadow at bottom; it is behind small brightly colored moving sprites. No high-contrast elements along the bottom. \nNO characters, silhouettes of people, text, letters, UI, borders, extra towers, European castle, extra boats, sandy beaches, treasure piles, flags in foreground, spotlights, auditorium, modern objects, weapons, flying debris, deck view filling the picture, shiny toy 3D or photorealism. Full bleed landscape about 1700 by 1000.",
+      "transparent_background": false,
+      "referenced_image_paths": [
+        "refs/web-19.jpg",
+        "refs/szene-44.jpg",
+        "refs/web-2.jpg",
+        "refs/szene-15.jpg",
+        "refs/backdrop-sagenhaft.png"
+      ]
+    },
+    "beute": {
+      "prompt": "Use case: game asset. DRAW a new transparent horizontal sprite strip of EXACTLY THREE different illustrated pirate collectibles for our original 2D theatrical runner, ONE ROW of THREE centered isolated sprites with lots of completely transparent space separating them. Reference images 1 and 2 are our own game's pickup icons: style reference only. The new objects replace these. Not a whole canvas atlas: make each object LARGE within its own third, centered at x=17%,50%,83% of canvas, y=50%, entirely separate, each fitting into an imaginary square. Wide landscape 3:1. Fully visible, clear transparent edges all around. NO text, no labels with words, no shelf, ground or background. Shape language: bold DARK WARM INK outer outlines, a fine sunlit rim painted INSIDE the silhouette, rich luminous colors, cel-painted highlights, warm shadow shapes and a few small glints directly touching the objects. Silhouettes must read at VERY SMALL mobile game sizes. Intentionally clean shapes. All three are strictly frontal game icons, no sticker border, no external glow.\nLEFT third: one short stout, slightly right tilted translucent emerald-teal glass RUM bottle, cork and warm red neck wrap, golden amber rum inside, generous ivory parchment label with just a bold, big black anchor icon for a maritime tavern, green glass rim and crisp aqua reflections. Pear-shaped, short neck and wide body with width to height ratio 0.72. No letters, no skull on bottle.\nMIDDLE third: one oversized very bright shimmering gold doubloon, tipped just enough that the top makes a slightly foreshortened wide oval (ratio 1.35:1) and the thick reeded bottom edge shows, beaded rim around a single prominent raised bas-relief eight-point compass rose in gold catching the sun, crisp highlights and warm orange edge. No numbers, no text, no swan. No other coins.\nRIGHT third: a single stylized playful smiling ivory pirate skull with one large dark eye socket, a black eye patch over the other eye, tied scarlet bandanna with one little knot at the right and a small gold hoop earring. Simple rounded white silhouette about as wide as tall. Chunky teeth and black nose. No hat, no body, no crossed bones or swords. White cheekbones against bold contour. Keep these full-color vibrant theatre-game prizes consistent in scale and delightful. No glow outside the colored objects. Transparent PNG.",
+      "transparent_background": true,
+      "referenced_image_paths": [
+        "refs/icons.png",
+        "refs/collectibles-black-swan.png"
+      ]
+    },
+    "requisiten": {
+      "prompt": "Use case: original game asset. Draw a new transparent 2D theatrical PROP SPRITE SHEET. Exactly SIX different free-standing theatrical game obstacle illustrations in an evenly spaced REGULAR GRID of 3 columns by 2 rows on a landscape 3:2 TRANSPARENT canvas. Think of SIX invisible square cells, one self contained item centered per cell. Fully separate clear margins, no overlaps, no touching edges anywhere, backgrounds are completely transparent between props and through the openings. Each object occupies most of the height of its cell, generous clear gutters. No words or markings.\nImage 1 = only STYLE, material and dark painterly outlines of our existing game props, NOT layout. The visual target is the hand-inked high-end 2D storybook prop art from that sheet with rich warm wood gradations, touches of polished brass, deep shaded edges, deliberate silhouette, warm top-left highlights. Crisp, charming, painterly against transparency, readable small. No 3D toy plastic, no neon, no white contour. Images 2 through 4 are theatrical prop references ONLY; omit all people, hands and scenery. \nRead positions exactly. TOP ROW LEFT: a compact stage play mock cannon prop inspired by photo 2, dark charcoal-black painted tube with subtle pewter glints and a flared end, angled diagonally upwards a little, seen from side and slightly from front with circular end on the LEFT, resting on a sturdy chunky rustic brown painted wooden theatre cart with two small wooden wheels on the visible side, brass studs and a small touch of red. Compact silhouette, grounded, roughly as tall as wide, visible rounded end. A harmless inert wooden stage prop, no fire, no smoke, no explosion, no particles.\nTOP ROW MIDDLE: one upright wood ship's steering wheel from photo 3. Direct front view, circle with EIGHT evenly spaced turned spokes with projecting rounded wooden hand grips and clear openings between. Medium warm honey oak and chestnut finish, brass bands and central round brass cap. Perfectly circular. Wheel ONLY, no post, no stand or background.\nTOP ROW RIGHT: one tall glowing suspended brass ship lantern at rest. A ring at top, verdigris green conical roof, big warm yellow luminous glass panes, dark brass cage around glowing amber glass, elegant finial at the bottom. Height nearly twice its width, with no external light effect and no chain above.\nBOTTOM ROW LEFT: a single tight group of banana palm leaves from photo 4 growing on a slender brown trunk in a squat old dark oak half-barrel planter. Lush saturated green leaves in a full crown. The plant plus barrel silhouette must be tall, circa 1.65 times its width. No added ground.\nBOTTOM ROW MIDDLE: three closed reddish chestnut pirate treasure chests with domed top, brass lock plates with black keyholes, gold and black iron banding. STACKED as one stable triangular pile of EXACTLY THREE closed chests. Two chests on the ground side by side, a third one centered on top of them. No loose coins, no gems, no floor.\nBOTTOM ROW RIGHT: one squat oak rum cask in a natural rope cargo sling for hoisting, centered hanging loop and taut natural rope diamond netting, two dark iron hoops, width about 80 percent of height. \nNo other decorations, shadows outside shapes, labels, treasure map, UI, floor, walls, figures or background. Traditional lively, bold outlines, transparent alpha PNG.",
+      "transparent_background": true,
+      "referenced_image_paths": [
+        "refs/obstacles-sagenhaft.png",
+        "refs/deko.png",
+        "refs/rad.png",
+        "refs/web-1.jpg"
+      ]
+    },
+    "segel": {
+      "prompt": "Use case: new original pirate stage obstacles for a 2D game. Output a square transparent PNG of FOUR hand-inked pirate theater props isolated in a carefully specified 2 rows by 2 columns grid. The two art sample pictures are strictly STYLE references, not layout, do not draw swans or copy existing assets. Rich, warm hand-painted pirate storybook graphics, confident dark outlines and contact shading, sunlit honey wood and verdigris, carved wood texture, readable at tiny scale, no photorealism. Each prop floats alone with lots of clear room around it. True transparent background, no cast shadows, no sparkles, no lettering. \nTOP LEFT cell: One HORIZONTAL WOODEN YARDARM with a warm ivory FULL SAIL hanging unfurled BELOW it, like an old square-rigged ship. Direct frontal view, symmetrical, WIDTH ABOUT TWICE THE HEIGHT. A broad low rectangle of WIND FILLED CANVAS with a shallow curved lower edge, vertical seams and two wide faded brick-red vertical bands running down the sides, plain cream middle, some small repaired patches and fine stitching. On the top edge of the canvas is ONE almost perfectly straight wooden spar with rope lashings near the ends, and NOTHING ABOVE IT. No mast! Wooden tips stick out only slightly on either side. No ship hull, no horizon, no flags or skull on the sail.\nTOP RIGHT cell: One BLACK PIRATE FLAG hanging vertically DOWN from a short straight horizontal wooden pole at top, attached by loops. Height 1.4 times its width. Big very clear simple emblem of one warm white skull ABOVE crossed white bones printed on an almost black navy fabric. A scarlet narrow sewn stripe by the bottom. A gently fluttering ragged lower edge. This traditional rectangular black cloth pirate banner is on a single horizontal pole ONLY, no vertical pole. No text.\nBOTTOM LEFT cell: One horizontal rectangular carved teak nautical transom panel, width about twice height, with a large ORNAMENTAL ANCHOR in brass as central crest on richly painted dark turquoisewooden planks, warmly lit gold scrollwork on either side and gilded wooden trim. Flat perfectly horizontal upper and lower edges. No ropes above. A solid compact rectangle.\nBOTTOM RIGHT cell: One rectangular wooden DOCK or GATE PANEL seen exactly head-on. A solid block made out of weathered medium-colored brown HORIZONTAL timber planks with two broad vertical dark wood pilings one on each side framing them and rope wrappings. Width about .7 times its height. Full even flat rectangular edges on all four sides. No perspective, no emblem, no slant. Uniform and simple nautical wooden texture with large shapes, dark outline, readable at distance. Only this ONE rectangle in this cell.\nExactly four disconnected objects, two rows of two, each 100% inside its own quadrant, no other parts, no overlapping midlines, clear gutters, transparent PNG.",
+      "transparent_background": true,
+      "referenced_image_paths": [
+        "refs/obstacles-sagenhaft.png",
+        "refs/obstacles-black-swan.png"
+      ]
+    },
+    "turm": {
+      "prompt": "Use case: game asset. Create one tall isolated original 2D theatrical set piece for our pirate runner game, a freestanding front-on tall rectangular section of an old Caribbean harbor bell tower. Transparent background. Image 1: the tower in our stage play as DESIGN REFERENCE ONLY, omitting all people and everything else. Image 2: the shading, solid dark outlines and hand-inked theater-game brush style of our other stage props. Portrait canvas. The tower is a slim SHEER RECTANGLE about 3.6 times as tall as it is wide. Orthographic front elevation, completely vertical parallel sides, no visible side, flat. Entire object in frame with air around it on all four sides. \nOn its flat roof a single very small open curved stone bell arch with one hanging glinting gold bell inside it. Just below that two dark narrow POINTED GOTHIC arch windows side by side exactly like on the reference, outlined with individual pale sandstone blocks and a joint stone sill, warm amber light inside the dark windows. All of these features are confined to the TOP THIRD of this tall tower, the openings in the tower itself are only the two windows. For the remaining TWO THIRDS of this long thin tower just a continuous antique plastered wall cream with warm light, showing large attractive irregular patched areas of exposed terracotta red bricks in the middle as in the actual set photo, solid pale cornerstones along either edge, hints of trailing green ivy along one side. At very bottom a low flat foundation plinth with a couple dark sea green leaves on either side. Plain straight edges with solid dark outlines; the shape must be clear when only 50 pixels wide. No base landscape, ground, floor, trees, sky, doors, flags, text, people, animals, other buildings, weapons, curtains, grids, icons, UI or shadows cast outside. Golden warm directional light from upper left, teal shadows. Painterly, dramatic, stylized small-scale hand-painted game sprite. Tall and slim. True transparent background with alpha.",
+      "transparent_background": true,
+      "referenced_image_paths": [
+        "refs/web-2.jpg",
+        "refs/obstacles-sagenhaft.png"
+      ]
+    }
+  }
+}
