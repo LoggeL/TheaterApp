@@ -930,40 +930,68 @@ void main() {
       expect(fetched, 1);
     });
 
+    Future<RunnerArt> loadStage(String id) async {
+      const source = 'server/src/wardrobe';
+      final catalog = jsonDecode(
+        File('$source/catalog.json').readAsStringSync(),
+      );
+      final stage = Map<String, dynamic>.from(
+        catalog['items'].firstWhere((e) => e['id'] == id),
+      );
+      for (final key in ['image', 'obstacles', 'collectibles']) {
+        final name = stage[key];
+        final path = '/games/runner/skins/$name';
+        WardrobePictures.keepFileForTest(
+          path,
+          File('$source/images/$name').readAsBytesSync(),
+        );
+        stage[key] = path;
+      }
+      final controller = TestServer().controller();
+      addTearDown(controller.dispose);
+      final atlas = await createTestImage(width: 1124, height: 577);
+      final wall = await createTestImage(width: 64, height: 32);
+      addTearDown(atlas.dispose);
+      addTearDown(wall.dispose);
+      final art = await loadRunnerLook(
+        RunnerArt.test(atlas, wall),
+        controller,
+        backdrop: WardrobeItem.fromJson(stage),
+      );
+      expect(art.backdrop, isNot(wall));
+      expect(art.ownScenery, isTrue);
+      expect(art.ownTruss, isTrue);
+      expect(art.pickupAtlas, isNot(atlas));
+      return art;
+    }
+
+    test(
+      'Traum von Freiheit loads the harbour, sail and pirate loot',
+      () async {
+        final art = await loadStage('backdrop.freiheit');
+        expect(art.pickupNames, {
+          PickupKind.rose: 'Rumflasche',
+          PickupKind.mask: 'Goldmünze',
+          PickupKind.star: 'Piratentotenkopf',
+        });
+        final lines = art.crashLines(tall: false);
+        expect(lines[ObstacleKind.crate], contains('Bühnenkanone'));
+        expect(lines[ObstacleKind.pile], contains('Truhen'));
+        expect(lines[ObstacleKind.drum], contains('Steuerrad'));
+        expect(lines[ObstacleKind.lamp], contains('Schiffslaterne'));
+        expect(lines[ObstacleKind.truss], contains('Rah'));
+        expect(lines[ObstacleKind.drop], contains('Piratenflagge'));
+        expect(
+          art.crashLines(tall: true)[ObstacleKind.crate],
+          contains('Palmen'),
+        );
+      },
+    );
+
     test(
       'Falkenstein loads the bar passage, bench and theatre pickups',
       () async {
-        const source = 'server/src/wardrobe';
-        final catalog = jsonDecode(
-          File('$source/catalog.json').readAsStringSync(),
-        );
-        final stage = Map<String, dynamic>.from(
-          catalog['items'].firstWhere((e) => e['id'] == 'backdrop.falkenstein'),
-        );
-        for (final key in ['image', 'obstacles', 'collectibles']) {
-          final name = stage[key];
-          final path = '/games/runner/skins/$name';
-          WardrobePictures.keepFileForTest(
-            path,
-            File('$source/images/$name').readAsBytesSync(),
-          );
-          stage[key] = path;
-        }
-        final controller = TestServer().controller();
-        addTearDown(controller.dispose);
-        final atlas = await createTestImage(width: 1124, height: 577);
-        final wall = await createTestImage(width: 64, height: 32);
-        addTearDown(atlas.dispose);
-        addTearDown(wall.dispose);
-        final art = await loadRunnerLook(
-          RunnerArt.test(atlas, wall),
-          controller,
-          backdrop: WardrobeItem.fromJson(stage),
-        );
-        expect(art.backdrop, isNot(wall));
-        expect(art.ownScenery, isTrue);
-        expect(art.ownTruss, isTrue);
-        expect(art.pickupAtlas, isNot(atlas));
+        final art = await loadStage('backdrop.falkenstein');
         expect(art.pickupNames, {
           PickupKind.rose: 'Stift',
           PickupKind.mask: 'Drehbuch',
