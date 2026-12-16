@@ -15,6 +15,7 @@ class ReaderPreferences {
     required this.mode,
     required this.fontScale,
     required this.contextLines,
+    required this.showActorNames,
     required this.showDirections,
     required this.showTechnical,
     required this.bookmarks,
@@ -49,6 +50,7 @@ class ReaderPreferences {
         1.6,
       ),
       contextLines: ((value('contextLines') as num?)?.toInt() ?? 2).clamp(0, 6),
+      showActorNames: value('showActorNames') == true,
       showDirections: value('showDirections') != false,
       showTechnical: value('showTechnical') == true,
       bookmarks: (value('bookmarks') as List? ?? [])
@@ -74,6 +76,7 @@ class ReaderPreferences {
   final ReaderMode mode;
   final double fontScale;
   final int contextLines;
+  final bool showActorNames;
   final bool showDirections, showTechnical;
   final Set<String> bookmarks;
   final String? lastCueId;

@@ -1,5 +1,6 @@
 import '../../../core/models.dart';
 import 'cue_category.dart';
+import 'script_roles.dart';
 
 /// Pure view derivation: context stays in its scene and canonical order is kept.
 /// The original document is never altered by display preferences.
@@ -7,6 +8,7 @@ List<ScriptCue> visibleScriptCues(
   ScriptDocument document, {
   String role = '',
   Set<String> roles = const {},
+  ReaderCast? cast,
   String mode = 'read',
   int contextLines = 2,
   bool showDirections = true,
@@ -16,12 +18,11 @@ List<ScriptCue> visibleScriptCues(
   Map<String, int> categoryContext = const {},
 }) {
   final all = document.cues;
-  final selected = {
-    ...roles,
-    if (role.isNotEmpty) role,
-  }.map((r) => r.trim().toUpperCase()).toSet();
+  final selected = {...roles, if (role.isNotEmpty) role};
   final included = <int>{};
-  final actor = mode == 'actor' && selected.isNotEmpty;
+  final actor = mode == 'actor' && selected.isNotEmpty
+      ? cast ?? ReaderCast(document, selected)
+      : null;
   final technicalOnly = mode == 'technical' && !technicalFullText;
   void includeContext(int index, int count) {
     final start = (index - count).clamp(0, all.length),
@@ -33,8 +34,8 @@ List<ScriptCue> visibleScriptCues(
 
   for (var index = 0; index < all.length; index++) {
     final cue = all[index], key = cueCategory(all[index]);
-    // A cue spoken together counts for each of its roles.
-    if (actor && cue.kind == 'dialogue' && cue.spokenByNormalized(selected)) {
+    if (actor != null &&
+        (actor.ownsLine(cue) || actor.silentCueIds.contains(cue.id))) {
       includeContext(index, contextLines);
     }
     if (technicalOnly &&
@@ -45,7 +46,7 @@ List<ScriptCue> visibleScriptCues(
   }
   return [
     for (var index = 0; index < all.length; index++)
-      if ((!actor && !technicalOnly || included.contains(index)) &&
+      if ((actor == null && !technicalOnly || included.contains(index)) &&
           (showDirections || all[index].kind != 'direction') &&
           (showTechnical || !isTechnicalCue(all[index])) &&
           (categories == null ||

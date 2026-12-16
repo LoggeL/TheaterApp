@@ -95,16 +95,22 @@ class _ScriptReaderScreenState extends State<ScriptReaderScreen>
   Set<String> _bookmarks = {};
   String _role = '';
   Set<String> _roles = {};
-  Set<String> _normalizedRoles = const {};
+  late ReaderCast _cast;
   final Set<String> _revealed = {};
   Set<String> _categories = {'direction'};
   Map<String, int> _categoryContext = {};
   JsonMap _notes = {};
   bool _assignedRoles = true;
-  // Shared cues ("ROMEO & JULIA") are own text for every role speaking them.
-  bool _own(ScriptCue cue) =>
-      cue.kind == 'dialogue' && cue.spokenByNormalized(_normalizedRoles);
+  bool _own(ScriptCue cue) => _cast.ownsLine(cue);
   bool get _hasRoles => _roles.isNotEmpty;
+  Widget? _sceneParticipation(String sceneId) =>
+      switch (_cast.lineCount(sceneId)) {
+        null => null,
+        0 => const Text(SceneHeading.silentLabel),
+        1 => const Text('1 eigener Einsatz'),
+        final count => Text('$count eigene Einsätze'),
+      };
+
   ReaderMode _mode = ReaderMode.read;
   String? _activeCueId;
   String? _firstVisibleCueId;
@@ -118,6 +124,7 @@ class _ScriptReaderScreenState extends State<ScriptReaderScreen>
   double _fontScale = 1;
   int _contextLines = 2;
   int _searchResultIndex = 0;
+  bool _showActorNames = false;
   bool _showDirections = true;
   bool _showTechnical = true;
   bool _loading = true;
@@ -153,6 +160,7 @@ class _ScriptReaderScreenState extends State<ScriptReaderScreen>
     _mode = saved.mode;
     _fontScale = saved.fontScale;
     _contextLines = saved.contextLines;
+    _showActorNames = saved.showActorNames;
     _showDirections = saved.showDirections;
     _showTechnical = saved.showTechnical;
     _bookmarks = saved.bookmarks;
@@ -174,7 +182,7 @@ class _ScriptReaderScreenState extends State<ScriptReaderScreen>
     widget.controller.addListener(_stampChanged);
     _document = widget.controller.scripts[widget.productionId];
     _loading = _document == null;
-    _selectAssignedRoles();
+    _resolveCast();
     _rebuildEntries();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
@@ -268,7 +276,7 @@ class _ScriptReaderScreenState extends State<ScriptReaderScreen>
       final loaded = widget.controller.scripts[widget.productionId];
       setState(() {
         _document = loaded;
-        _selectAssignedRoles();
+        _resolveCast();
         _loading = false;
         if (loaded == null) {
           _loadError =
@@ -316,7 +324,7 @@ class _ScriptReaderScreenState extends State<ScriptReaderScreen>
     final anchor = _firstVisibleCueId;
     setState(() {
       _document = loaded;
-      _selectAssignedRoles();
+      _resolveCast();
       _rebuildEntries();
     });
     await WidgetsBinding.instance.endOfFrame;
@@ -327,14 +335,12 @@ class _ScriptReaderScreenState extends State<ScriptReaderScreen>
   }
 
   void _rebuildEntries() {
-    _normalizedRoles = _roles.isEmpty
-        ? const {}
-        : {for (final r in _roles) r.trim().toUpperCase()};
     final doc = _document;
     if (doc == null) return;
     final cues = visibleScriptCues(
       doc,
       roles: _roles,
+      cast: _cast,
       mode: _mode == ReaderMode.cues ? 'technical' : _mode.code,
       technicalFullText: _mode == ReaderMode.technical,
       categories: _categories,
@@ -343,7 +349,13 @@ class _ScriptReaderScreenState extends State<ScriptReaderScreen>
       showDirections: _showDirections,
       showTechnical: _showTechnical || _mode.technicalFocus,
     );
-    final entries = readerEntries(doc, cues);
+    final entries = readerEntries(
+      doc,
+      cues,
+      keepHeadings: _mode == ReaderMode.cues
+          ? const []
+          : doc.scenes.where((scene) => _cast.isSilent(scene.id)),
+    );
     _entries = entries;
     _cueIndices = {
       for (var i = 0; i < entries.length; i++)
@@ -559,13 +571,14 @@ class _ScriptReaderScreenState extends State<ScriptReaderScreen>
     _preference('bookmarks', _bookmarks.toList(), notify: false);
   }
 
-  void _selectAssignedRoles() {
-    if (!_assignedRoles || _document == null) return;
-    _roles = assignedRoleIds(
-      _document!.roles,
-      widget.controller.user?.personId,
-    );
-    _role = _roles.firstOrNull ?? '';
+  void _resolveCast() {
+    final doc = _document;
+    if (doc == null) return;
+    if (_assignedRoles) {
+      _roles = assignedRoleIds(doc.roles, widget.controller.user?.personId);
+      _role = _roles.firstOrNull ?? '';
+    }
+    _cast = ReaderCast(doc, _roles);
   }
 
   void _changeMode(ReaderMode mode) {
@@ -872,6 +885,7 @@ class _ScriptReaderScreenState extends State<ScriptReaderScreen>
           return SceneHeading(
             key: ValueKey('scene-${entry.scene!.id}'),
             scene: entry.scene!,
+            silent: _cast.isSilent(entry.scene!.id),
           );
         }
         final cue = entry.cue!;
@@ -879,7 +893,8 @@ class _ScriptReaderScreenState extends State<ScriptReaderScreen>
         return CueCard(
           key: ValueKey(cue.id),
           cue: cue,
-          own: own,
+          speakerLabel: _showActorNames ? _cast.speakerLabel(cue) : null,
+          own: own || _cast.silentCueIds.contains(cue.id),
           hidden:
               _mode == ReaderMode.practice &&
               own &&
