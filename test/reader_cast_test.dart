@@ -52,6 +52,53 @@ final document = ScriptDocument(
 );
 
 void main() {
+  test('Graf identifies Paris in directions only for the configured cast', () {
+    final play = ScriptDocument.fromJson({
+      'productionId': 'winter',
+      'roles': [
+        {
+          'id': 'PARIS',
+          'name': 'Paris',
+          'directionAliases': ['Graf', 'Grafen'],
+        },
+      ],
+      'scenes': [
+        {'id': '1'},
+        {'id': '2'},
+        {'id': '3'},
+      ],
+      'cues': [
+        cue('line', '1', 'dialogue', 'Lebt wohl!', role: 'PARIS').toJson(),
+        cue('exit', '1', 'direction', 'Der Graf verneigt sich.').toJson(),
+        cue('silent', '2', 'direction', 'Sie begrüßt den GRAFEN.').toJson(),
+        cue('other', '3', 'direction', 'Eine Grafik erscheint.').toJson(),
+        cue(
+          'mention',
+          '3',
+          'dialogue',
+          'Wo ist der Graf?',
+          role: 'JULIA',
+        ).toJson(),
+      ],
+    });
+    final cached = ScriptDocument.fromJson(play.toJson());
+    final cast = ReaderCast(cached, {'PARIS'});
+    expect(cast.lineCount('1'), 1);
+    expect(cast.lineCount('2'), 0);
+    expect(cast.lineCount('3'), isNull);
+    expect(cast.directionCueIds, {'exit', 'silent'});
+    expect(cast.silentCueIds, {'silent'});
+    expect(cast.ownsLine(cached.cues[1]), isFalse);
+    final other = ScriptDocument(
+      productionId: 'other',
+      revision: '1',
+      scenes: cached.scenes,
+      cues: cached.cues,
+      roles: const [ScriptRole(id: 'PARIS', name: 'Paris')],
+    );
+    expect(ReaderCast(other, {'PARIS'}).directionCueIds, isEmpty);
+  });
+
   test('each speaker gets their own actor without changing the script', () {
     final cast = ReaderCast(document, {});
     final duet = document.cues.firstWhere((c) => c.id == 'duet');

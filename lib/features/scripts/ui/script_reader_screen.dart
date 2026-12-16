@@ -894,7 +894,10 @@ class _ScriptReaderScreenState extends State<ScriptReaderScreen>
           key: ValueKey(cue.id),
           cue: cue,
           speakerLabel: _showActorNames ? _cast.speakerLabel(cue) : null,
-          own: own || _cast.silentCueIds.contains(cue.id),
+          own:
+              own ||
+              _cast.silentCueIds.contains(cue.id) ||
+              _cast.directionCueIds.contains(cue.id),
           hidden:
               _mode == ReaderMode.practice &&
               own &&
