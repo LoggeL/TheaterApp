@@ -23,16 +23,29 @@ String sceneTitle(ScriptDocument document, String sceneId) =>
 /// Interleaves scene headings with [cues], which keep their order.
 List<ReaderEntry> readerEntries(
   ScriptDocument document,
-  Iterable<ScriptCue> cues,
-) {
+  Iterable<ScriptCue> cues, {
+  Iterable<ScriptScene> keepHeadings = const [],
+}) {
   final entries = <ReaderEntry>[];
+  final missing = {for (final scene in keepHeadings) scene.id: scene};
   String? previousScene;
   for (final cue in cues) {
     if (cue.sceneId != previousScene) {
       entries.add(ReaderEntry.scene(sceneOf(document, cue.sceneId)));
+      missing.remove(cue.sceneId);
       previousScene = cue.sceneId;
     }
     entries.add(ReaderEntry.cue(cue));
+  }
+  // Keep silent appearances navigable even if their only direction is hidden.
+  for (final scene in missing.values) {
+    final index = entries.indexWhere(
+      (entry) => entry.scene != null && entry.scene!.ordinal > scene.ordinal,
+    );
+    entries.insert(
+      index < 0 ? entries.length : index,
+      ReaderEntry.scene(scene),
+    );
   }
   return entries;
 }

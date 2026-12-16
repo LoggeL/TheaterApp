@@ -27,6 +27,14 @@ class ChangelogEntry {
 /// matches the app version.
 const changelog = [
   ChangelogEntry(
+    version: '0.17.16',
+    date: '16. Dezember 2026',
+    items: [
+      'In den Leseeinstellungen kannst du die echten Namen in Klammern hinter den Rollennamen einblenden.',
+      'Die Szenenübersicht markiert jetzt auch deine Einsätze ohne Text. Im Drehbuch steht der Hinweis direkt unter der Szenenüberschrift.',
+    ],
+  ),
+  ChangelogEntry(
     version: '0.17.15',
     date: '15. Dezember 2026',
     items: [

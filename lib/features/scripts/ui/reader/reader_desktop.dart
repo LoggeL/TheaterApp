@@ -61,9 +61,13 @@ extension _ReaderDesktop on _ScriptReaderScreenState {
                           borderRadius: BorderRadius.circular(12),
                         ),
                         title: Text(scene.title),
+                        subtitle: _sceneParticipation(scene.id),
+                        tileColor: _cast.lineCount(scene.id) == null
+                            ? null
+                            : readerAccent.withValues(alpha: 0.08),
                         selected: _visibleSceneId == scene.id,
                         selectedColor: readerAccentText(context),
-                        selectedTileColor: readerAccent.withValues(alpha: 0.1),
+                        selectedTileColor: readerAccent.withValues(alpha: 0.18),
                         onTap: () => _jumpToScene(scene.id),
                       ),
                     ),

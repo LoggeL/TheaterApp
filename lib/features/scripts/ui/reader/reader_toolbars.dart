@@ -194,11 +194,22 @@ extension _ReaderToolbars on _ScriptReaderScreenState {
   );
 
   void _jumpOwn(int direction) {
-    final cues = _entries
-        .where((e) => e.cue != null && _own(e.cue!))
-        .map((e) => e.cue!)
-        .toList();
-    if (cues.isEmpty) {
+    // If the directions are hidden, jump to the marked scene heading instead.
+    final visibleActions = {
+      for (final entry in _entries)
+        if (_cast.silentCueIds.contains(entry.cue?.id)) entry.cue!.sceneId,
+    };
+    final stops = <int>[];
+    for (final (index, entry) in _entries.indexed) {
+      final cue = entry.cue;
+      if (cue != null) {
+        if (_own(cue) || _cast.silentCueIds.contains(cue.id)) stops.add(index);
+      } else if (_cast.isSilent(entry.scene!.id) &&
+          !visibleActions.contains(entry.scene!.id)) {
+        stops.add(index);
+      }
+    }
+    if (stops.isEmpty) {
       if (_hasRoles) {
         _notice('In dieser Ansicht gibt es keine Einsätze deiner Rollen.');
       } else {
@@ -206,18 +217,18 @@ extension _ReaderToolbars on _ScriptReaderScreenState {
       }
       return;
     }
-    final current = _cueIndices[_firstVisibleCueId] ?? 0;
-    final options = cues
-        .where(
-          (c) => direction > 0
-              ? (_cueIndices[c.id] ?? 0) > current
-              : (_cueIndices[c.id] ?? 0) < current,
-        )
-        .toList();
-    final cue = options.isEmpty
-        ? (direction > 0 ? cues.first : cues.last)
-        : (direction > 0 ? options.first : options.last);
-    _jumpToCue(cue.id);
+    final current =
+        _cueIndices[_firstVisibleCueId] ??
+        _entries.indexWhere((e) => e.scene?.id == _visibleSceneId);
+    final target = direction > 0
+        ? stops.firstWhere((i) => i > current, orElse: () => stops.first)
+        : stops.lastWhere((i) => i < current, orElse: () => stops.last);
+    final entry = _entries[target];
+    if (entry.cue != null) {
+      _jumpToCue(entry.cue!.id);
+    } else {
+      _jumpToScene(entry.scene!.id);
+    }
   }
 
   Widget _buildBottomBar(BuildContext context) => SafeArea(

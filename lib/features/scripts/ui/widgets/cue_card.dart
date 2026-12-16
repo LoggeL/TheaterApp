@@ -21,6 +21,7 @@ class CueCard extends StatefulWidget {
   const CueCard({
     super.key,
     required this.cue,
+    this.speakerLabel,
     required this.own,
     required this.active,
     required this.bookmarked,
@@ -38,6 +39,7 @@ class CueCard extends StatefulWidget {
     this.showActionsButton = false,
   });
   final ScriptCue cue;
+  final String? speakerLabel;
   final bool own, active, bookmarked, dark, hidden, hasNote, showActionsButton;
   final int commentCount;
   final double fontScale;
@@ -54,6 +56,7 @@ class _CueCardState extends State<CueCard> {
   @override
   Widget build(BuildContext context) {
     final cue = widget.cue;
+    final speaker = widget.speakerLabel ?? cue.role;
     final theme = Theme.of(context),
         direction = cue.kind == 'direction',
         technical = cue.isTechnical,
@@ -83,7 +86,7 @@ class _CueCardState extends State<CueCard> {
                   children: [
                     if (!direction)
                       Text(
-                        technical ? category.label.toUpperCase() : cue.role,
+                        technical ? category.label.toUpperCase() : speaker,
                         style: TextStyle(
                           fontSize: 12 * widget.fontScale,
                           fontWeight: FontWeight.w800,
@@ -175,7 +178,7 @@ class _CueCardState extends State<CueCard> {
               ),
             ),
             semanticsLabel:
-                '${cue.role.isNotEmpty ? '${cue.role}: ' : ''}${cue.text}',
+                '${speaker.isNotEmpty ? '$speaker: ' : ''}${cue.text}',
           ),
       ],
     );

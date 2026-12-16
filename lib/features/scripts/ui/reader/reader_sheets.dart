@@ -22,37 +22,29 @@ extension _ReaderSheets on _ScriptReaderScreenState {
           itemCount: doc.scenes.length,
           itemBuilder: (context, index) {
             final scene = doc.scenes[index];
-            ScriptCue? first;
-            var ownCount = 0;
-            for (final cue in doc.cues) {
-              if (cue.sceneId != scene.id || !isReadableCue(cue)) continue;
-              first ??= cue;
-              if (_own(cue)) ownCount++;
-            }
-            final firstCue = first;
+            final count = _cast.lineCount(scene.id);
+            final hasContent =
+                count != null ||
+                doc.cues.any(
+                  (cue) => cue.sceneId == scene.id && isReadableCue(cue),
+                );
             return ListTile(
-              selected: ownCount > 0,
+              selected: count != null,
               selectedTileColor: readerAccent.withValues(alpha: 0.08),
               selectedColor: readerAccentText(context),
               leading: ExcludeSemantics(
                 child: CircleAvatar(
                   backgroundColor: readerAccent.withValues(
-                    alpha: ownCount > 0 ? 0.25 : 0.06,
+                    alpha: count != null ? 0.25 : 0.06,
                   ),
                   foregroundColor: readerAccentText(context),
                   child: Text('${index + 1}'),
                 ),
               ),
               title: Text(scene.title),
-              subtitle: ownCount == 0
-                  ? null
-                  : Text(
-                      ownCount == 1
-                          ? '1 eigener Einsatz'
-                          : '$ownCount eigene Einsätze',
-                    ),
+              subtitle: _sceneParticipation(scene.id),
               trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14),
-              onTap: firstCue == null
+              onTap: !hasContent
                   ? null
                   : () {
                       Navigator.pop(context);
@@ -172,6 +164,7 @@ extension _ReaderSheets on _ScriptReaderScreenState {
       _roles = result;
       _role = result.firstOrNull ?? '';
       _assignedRoles = assigned;
+      _resolveCast();
       _revealed.clear();
       if (!_hasRoles && _mode.needsRoles) _mode = ReaderMode.read;
       _rebuildEntries();
@@ -233,6 +226,17 @@ extension _ReaderSheets on _ScriptReaderScreenState {
                     onChangeEnd: (v) => _preference('contextLines', v.round()),
                   ),
                   const SizedBox(height: 20),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Echte Namen anzeigen'),
+                    subtitle: const Text('In Klammern hinter dem Rollennamen'),
+                    value: _showActorNames,
+                    onChanged: (enabled) {
+                      _update(() => _showActorNames = enabled);
+                      update(() {});
+                      _preference('showActorNames', enabled, notify: false);
+                    },
+                  ),
                   for (final category in cueCategories.entries)
                     Column(
                       children: [

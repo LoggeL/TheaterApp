@@ -137,6 +137,7 @@ void main() {
       expect(legacy.mode, ReaderMode.actor);
       expect(legacy.roles, {'LENA'});
       expect(legacy.assignedRoles, isFalse);
+      expect(legacy.showActorNames, isFalse);
       expect(
         ReaderPreferences.read({'reader.x.mode': 'bogus'}, 'x').mode,
         ReaderMode.read,
@@ -152,6 +153,128 @@ void main() {
       expect(ReaderPreferences.key('x', 'mode'), 'reader.x.mode');
     });
   });
+
+  testWidgets('actor names can be toggled and remembered per script', (
+    tester,
+  ) async {
+    final controller = await _demo(tester);
+    Future<void> toggle() async {
+      await tester.tap(find.byTooltip('Weitere Aktionen'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Leseeinstellungen'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Echte Namen anzeigen'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Fertig'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Fertig'));
+      await tester.pumpAndSettle();
+    }
+
+    await _open(tester, controller);
+    const label = 'LENA (Alex Bühnenfreund)';
+    expect(find.text('LENA'), findsWidgets);
+    expect(find.text(label), findsNothing);
+    await toggle();
+    expect(find.text(label), findsWidgets);
+    await tester.drag(find.text(_lenaText).first, const Offset(0, -250));
+    await tester.pumpAndSettle();
+    expect(find.text('OSKAR (Robin Spielmann)'), findsWidgets);
+    expect(
+      controller.preferences['reader.$_productionId.showActorNames'],
+      true,
+    );
+    expect(
+      ReaderPreferences.read(controller.preferences, 'other').showActorNames,
+      false,
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+    await _open(tester, controller);
+    expect(find.text(label), findsWidgets);
+    await toggle();
+    expect(find.text(label), findsNothing);
+    expect(find.text('LENA'), findsWidgets);
+    await _close(tester, controller);
+  });
+
+  testWidgets(
+    'silent scenes stay marked on phone and desktop with directions hidden',
+    (tester) async {
+      _phone(tester);
+      final server = TestServer();
+      server.override = (request) {
+        if (!request.url.path.endsWith('/script/')) return null;
+        return Future.value(
+          jsonResponse({
+            'productionId': _productionId,
+            'revision': 'silent',
+            'roles': [
+              {'id': 'MIRA', 'name': 'Mira', 'actor': 'Sam Vorhang'},
+              {'id': 'LENA', 'name': 'Lena', 'actor': 'Alex Bühnenfreund'},
+            ],
+            'scenes': [
+              {'id': '1', 'title': 'Auftakt', 'ordinal': 0},
+              {'id': '2', 'title': 'Auftritt', 'ordinal': 1},
+            ],
+            'cues': [
+              {
+                'id': '1a',
+                'sceneId': '1',
+                'ordinal': 0,
+                'category': 'dialogue',
+                'role': 'LENA',
+                'text': 'Wo ist Mira?',
+              },
+              {
+                'id': '2a',
+                'sceneId': '2',
+                'ordinal': 1,
+                'category': 'direction',
+                'text': 'MIRA kommt von links.',
+              },
+            ],
+          }),
+        );
+      };
+      final controller = server.controller();
+      await signIn(controller);
+      await controller.loadScript(_productionId);
+      await _prefs(controller, {
+        'roles': ['MIRA'],
+        'categories': <String>[],
+        'showDirections': false,
+        'mode': 'actor',
+      });
+      await _open(tester, controller);
+      expect(find.text('Einsatz ohne Text'), findsOneWidget);
+      expect(find.text('MIRA kommt von links.'), findsNothing);
+      await tester.tap(find.byTooltip('Nächster Einsatz'));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(AppBar, 'Auftritt'), findsOneWidget);
+      await tester.tap(find.text('Szenen'));
+      await tester.pumpAndSettle();
+      final silent = find.widgetWithText(ListTile, 'Auftritt');
+      expect(tester.widget<ListTile>(silent).selected, isTrue);
+      expect(
+        tester
+            .widget<ListTile>(find.widgetWithText(ListTile, 'Auftakt'))
+            .selected,
+        isFalse,
+      );
+      await tester.tap(silent);
+      await tester.pumpAndSettle();
+      expect(controller.preferences['reader.$_productionId.mode'], 'actor');
+      tester.view.physicalSize = const Size(1440, 900);
+      await tester.pumpAndSettle();
+      final tile = tester.widget<ListTile>(
+        find.byKey(const ValueKey('reader-scene-2')),
+      );
+      expect((tile.subtitle as Text).data, 'Einsatz ohne Text');
+      expect(tile.tileColor, isNotNull);
+      expect(tester.takeException(), isNull);
+      await _close(tester, controller);
+    },
+  );
 
   testWidgets('a scene click in "Meine Texte" keeps the mode on desktop', (
     tester,
