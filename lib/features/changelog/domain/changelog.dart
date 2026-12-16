@@ -27,6 +27,15 @@ class ChangelogEntry {
 /// matches the app version.
 const changelog = [
   ChangelogEntry(
+    version: '0.17.17',
+    date: '16. Dezember 2026',
+    items: [
+      'Das Drehbuch hebt deine Regieanweisungen auch in Szenen hervor, in denen du sprichst. Bei Romeo und Julia erkennt es Paris auch als Graf.',
+      'Bei Romeo und Julia stehen die Mikrofonnummern jetzt an den Dialogen und in den Ein- und Ausschalthinweisen.',
+      'Ein Fehler bei der Anmeldung mit Passkey wurde behoben.',
+    ],
+  ),
+  ChangelogEntry(
     version: '0.17.16',
     date: '16. Dezember 2026',
     items: [

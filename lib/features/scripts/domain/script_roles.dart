@@ -18,6 +18,9 @@ class ReaderCast {
         // A direction may say LAURENTIA where the cast lists Schwester Laurentia.
         if (name.isNotEmpty) names.add(name);
         if (id.isNotEmpty && int.tryParse(id) == null) names.add(id);
+        names.addAll(
+          role.directionAliases.map(_key).where((s) => s.isNotEmpty),
+        );
       }
     }
     _selected.addAll(keys);
@@ -55,6 +58,7 @@ class ReaderCast {
       if (cue.spokenByNormalized(_selected) ||
           (instruction && mention?.hasMatch(cue.text) == true)) {
         _lines[cue.sceneId] ??= 0;
+        if (cue.kind == 'direction') directionCueIds.add(cue.id);
         appearances.add(cue);
       }
     }
@@ -68,6 +72,9 @@ class ReaderCast {
   final _actors = <String, String>{};
   final _lines = <String, int>{};
   final silentCueIds = <String>{};
+  // A named action can follow the last spoken line in the same scene.
+  // Mark it without counting it as dialogue or hiding it in practice mode.
+  final directionCueIds = <String>{};
 
   bool ownsLine(ScriptCue cue) =>
       cue.kind == 'dialogue' &&

@@ -7,19 +7,27 @@ class ScriptRole {
     required this.name,
     this.actor = '',
     this.personId,
+    this.directionAliases = const [],
   });
   final String id, name, actor;
   final int? personId;
+
+  /// Alternate names in this production's instructions, never extra speakers.
+  final List<String> directionAliases;
   factory ScriptRole.fromJson(JsonMap json) => ScriptRole(
     id: textValue(json['id']),
     name: textValue(json['name']),
     actor: textValue(json['actor']),
+    directionAliases: jsonList(
+      json['directionAliases'],
+    ).whereType<String>().toList(),
     personId: json['personId'] == null ? null : intValue(json['personId']),
   );
   JsonMap toJson() => {
     'id': id,
     'name': name,
     'actor': actor,
+    if (directionAliases.isNotEmpty) 'directionAliases': directionAliases,
     'personId': personId,
   };
 }
