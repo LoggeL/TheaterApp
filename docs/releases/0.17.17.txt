@@ -1,1 +1,1 @@
-Bei Romeo und Julia siehst du die Mikrofonnummern im Drehbuch. Die App erkennt Paris auch als Graf und markiert deine Regieanweisungen auch in Szenen mit eigenem Text.
+Bei Romeo und Julia siehst du die Mikrofonnummern im Drehbuch. Die App erkennt Paris auch als Graf und markiert deine Regieanweisungen auch in Szenen mit eigenem Text. Ein Fehler bei der Passkey-Anmeldung wurde behoben.

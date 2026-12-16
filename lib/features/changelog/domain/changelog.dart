@@ -32,6 +32,7 @@ const changelog = [
     items: [
       'Das Drehbuch hebt deine Regieanweisungen auch in Szenen hervor, in denen du sprichst. Bei Romeo und Julia erkennt es Paris auch als Graf.',
       'Bei Romeo und Julia stehen die Mikrofonnummern jetzt an den Dialogen und in den Ein- und Ausschalthinweisen.',
+      'Ein Fehler bei der Anmeldung mit Passkey wurde behoben.',
     ],
   ),
   ChangelogEntry(
