@@ -6,81 +6,28 @@ import 'package:flutter/foundation.dart' show ValueNotifier, VoidCallback;
 import '../../../core/app_controller.dart';
 import '../../../core/models.dart';
 import '../domain/stage_runner.dart';
+import 'game_features.dart';
 import 'missions_api.dart';
+import 'request_keys.dart';
 import 'stage_calendar_api.dart';
-import 'weekly_api.dart' show WeeklyTrophies, weeklyAvailable;
+import 'weekly_api.dart' show WeeklyTrophies;
 
-/// Whether the "Garderobe" (costume crates for the metres run) is offered:
-/// the server must announce it. The demo has no server and no wardrobe: the
-/// catalog and its pictures live on the server.
-bool wardrobeAvailable(AppController controller) =>
-    !controller.isDemo &&
-    controller.supports('stageRunner') &&
-    controller.supports('runnerUnlocks');
-
-/// Duplicates, shine, gage, trades and purchases (`runnerDupes`).
-bool dupesAvailable(AppController controller) =>
-    wardrobeAvailable(controller) && controller.supports('runnerDupes');
-
-/// The shared "Ensemble-Strecke" of all players (`runnerEnsemble`).
-bool ensembleAvailable(AppController controller) =>
-    wardrobeAvailable(controller) && controller.supports('runnerEnsemble');
-
-/// The Tagesbonus (`runnerDailyBonus`): the first run of a Berlin calendar
-/// day counts twice for the crates. The server always credits it; the app
-/// only shows it when the server announces the feature.
-bool dailyBonusAvailable(AppController controller) =>
-    wardrobeAvailable(controller) && controller.supports('runnerDailyBonus');
-
-/// The private "Termin-Kiste" for an own commitment to an event
-/// (`runnerEventCrates`); it opens with duplicates, like the Missionskiste.
-bool eventCratesAvailable(AppController controller) =>
-    dupesAvailable(controller) && controller.supports('runnerEventCrates');
-
-/// Set-specific crates earned by contributing to a released skin pack.
-bool packGoalsAvailable(AppController controller) =>
-    dupesAvailable(controller) && controller.supports('runnerPackGoals');
-
-/// Role figures (`runnerRoleFigures`): every stage role is a figure of its
-/// own with its own rarity, no role variants. The app asks for them with
-/// `roles`; older servers keep sending a figure per person with variants.
-bool roleFiguresAvailable(AppController controller) =>
-    wardrobeAvailable(controller) && controller.supports('runnerRoleFigures');
-
-/// Unique figures (`runnerUniqueFigures`): one non-human character per play,
-/// unlocked by owning all of its role figures. The app asks for them with
-/// `unique`; without it the server leaves them out entirely.
-bool uniqueFiguresAvailable(AppController controller) =>
-    roleFiguresAvailable(controller) &&
-    controller.supports('runnerUniqueFigures');
-
-/// Crate points (`runnerCratePoints`): the own crates count the runs'
-/// points, not their metres. The app reads the unit from each progress
-/// (`unit: points`), so this only says whether the server announced it.
-bool cratePointsAvailable(AppController controller) =>
-    wardrobeAvailable(controller) && controller.supports('runnerCratePoints');
-
-/// Crate targets (`runnerCrateTargets`): a crate of the own runs opens as
-/// the Zufallskiste or aimed at a play or the Technik-Kiste.
-bool crateTargetsAvailable(AppController controller) =>
-    dupesAvailable(controller) && controller.supports('runnerCrateTargets');
-
-/// The Monatsgala (`runnerMonthlyGala`): prizes from the Monatsrangliste, the
-/// Gala-Kisten (they open with duplicates) and the masks of the winners.
-bool monthlyGalaAvailable(AppController controller) =>
-    dupesAvailable(controller) && controller.supports('runnerMonthlyGala');
-
-/// The rewards of the Wochenprobe (`runnerWeeklyRewards`): a Wochenkiste
-/// for every ranked week (they open with duplicates) and the Pokale of the
-/// places 1 to 3.
-bool weeklyRewardsAvailable(AppController controller) =>
-    dupesAvailable(controller) &&
-    weeklyAvailable(controller) &&
-    controller.supports('runnerWeeklyRewards');
-
-/// Crates bought with gage and opened at once (`runnerGageCrates`).
-bool gageCratesAvailable(AppController controller) =>
-    dupesAvailable(controller) && controller.supports('runnerGageCrates');
+export 'game_features.dart'
+    show
+        cratePointsAvailable,
+        crateTargetsAvailable,
+        dailyBonusAvailable,
+        dupesAvailable,
+        ensembleAvailable,
+        eventCratesAvailable,
+        gageCratesAvailable,
+        monthlyGalaAvailable,
+        packGoalsAvailable,
+        roleFiguresAvailable,
+        uniqueFiguresAvailable,
+        wardrobeAvailable,
+        weeklyRewardsAvailable;
+export 'request_keys.dart' show crateKey;
 
 /// What the app tells the server it knows, for every wardrobe request.
 Map<String, Object> _wardrobeFlags(AppController controller) => {
@@ -2542,16 +2489,6 @@ Future<Wardrobe> loadWardrobe(AppController controller) => _fetchWardrobe(
       : '/games/runner/wardrobe',
 );
 
-/// A fresh key per opening: a repeated request (after a lost reply) returns
-/// the same crate instead of opening another one.
-String crateKey([Random? random]) {
-  final r = random ?? Random.secure();
-  return List.generate(
-    16,
-    (_) => r.nextInt(256).toRadixString(16).padLeft(2, '0'),
-  ).join();
-}
-
 /// Opens a crate of the own metres, or an Ensemble-Kiste with [ensemble].
 /// With [dupes] (`runnerDupes`) the server may answer with a duplicate.
 /// [event] opens a Termin-Kiste: the one of [eventId], else the earliest.
@@ -2700,3 +2637,11 @@ Future<Wardrobe> markUniqueSeen(
   method: 'PUT',
   body: {'itemIds': itemIds, ..._wardrobeFlags(controller)},
 );
+
+/// The figure behind a door of the stage calendar.
+extension StageCalendarDoorItem on StageCalendarDoor {
+  /// Looks up the corresponding [WardrobeItem] when [itemId] and [wardrobe]
+  /// are available.
+  WardrobeItem? resolveItem(Wardrobe? wardrobe) =>
+      itemId == null || wardrobe == null ? null : wardrobe.catalog.item(itemId!);
+}

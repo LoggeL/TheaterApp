@@ -3,14 +3,10 @@ import 'package:intl/intl.dart';
 import '../../../core/app_controller.dart';
 import '../../../core/models.dart';
 import '../domain/stage_runner.dart';
+import 'request_keys.dart';
 import 'stage_calendar_api.dart';
-import 'wardrobe_api.dart';
 
-/// The "Tagesmissionen" (`runnerMissions`): three missions a day, measured
-/// on the own runs. The server picks them, sets the targets, checks the runs
-/// and pays out; the app shows them and tells live when a run makes one.
-bool missionsAvailable(AppController controller) =>
-    wardrobeAvailable(controller) && controller.supports('runnerMissions');
+export 'game_features.dart' show missionsAvailable;
 
 /// Plurals of the pickups' names, the plain ones and those of the backdrops
 /// (`collectibleNames` in the catalog, singular there).

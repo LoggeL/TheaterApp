@@ -5,14 +5,9 @@ import 'package:flutter/foundation.dart';
 import '../../../app/shell/server_notices.dart' show ServerNotice;
 import '../../../core/app_controller.dart';
 import '../../../core/models.dart';
-import 'wardrobe_api.dart';
+import 'game_features.dart';
 
-/// Whether the server announces the visual daily stage calendar
-/// (`runnerCalendar`). Parsing embedded calendar payloads works regardless
-/// so forward-compatible responses and tests render cleanly; this flag guards
-/// dedicated endpoint calls to avoid 404s on older servers.
-bool stageCalendarAvailable(AppController controller) =>
-    wardrobeAvailable(controller) && controller.supports('runnerCalendar');
+export 'game_features.dart' show stageCalendarAvailable;
 
 /// State of one day in [StageCalendar].
 enum StageCalendarDoorStatus {
@@ -264,11 +259,6 @@ class StageCalendarDoor {
 
   /// Best portrait asset path for tile rendering (only on collected doors).
   String? get previewImage => isCollected ? (thumb ?? portrait) : null;
-
-  /// Looks up the corresponding [WardrobeItem] when [itemId] and [wardrobe]
-  /// are available.
-  WardrobeItem? resolveItem(Wardrobe? wardrobe) =>
-      itemId == null || wardrobe == null ? null : wardrobe.catalog.item(itemId!);
 
   /// Parses one door entry while enforcing client-side spoiler boundaries:
   /// locked and uncollected doors strip any unexpected reward metadata.
