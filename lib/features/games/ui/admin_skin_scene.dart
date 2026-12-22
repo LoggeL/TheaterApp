@@ -5,9 +5,9 @@ import 'package:flutter/material.dart';
 import '../../../core/app_controller.dart';
 import '../data/admin_skins_api.dart';
 import '../domain/stage_runner.dart';
+import 'runner/runner_painter.dart';
 import 'stage_runner_art.dart';
 import 'stage_runner_look.dart';
-import 'stage_runner_screen.dart' show StageRunnerPainter, stagePainterFor;
 
 /// A still from the actual stage, with the same course for each skin.
 class AdminSkinScene extends StatelessWidget {
