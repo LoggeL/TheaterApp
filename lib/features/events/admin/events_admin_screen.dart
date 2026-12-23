@@ -1,14 +1,15 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
 import '../../../core/account_permissions.dart';
 import '../../../core/app_controller.dart';
 import '../../../core/models.dart';
 import '../../../shared/navigation.dart';
-import '../../../shared/widgets/admin_page.dart';
-import '../../../shared/widgets/page_header.dart';
+import '../../../shared/widgets.dart';
+import '../../../shared/widgets/one_line_segmented_button.dart';
+import '../../../shared/widgets/visible_listenable_builder.dart';
 import '../domain/event_dates.dart';
 import '../domain/event_format.dart';
+import '../domain/event_types.dart';
 import '../ui/event_card.dart';
 import '../ui/event_style.dart';
 import '../ui/rehearsal_calendar.dart';
@@ -21,187 +22,229 @@ class EventsAdminScreen extends StatefulWidget {
   State<EventsAdminScreen> createState() => _EventsAdminScreenState();
 }
 
-class _EventsAdminScreenState extends State<EventsAdminScreen> {
-  static final _monthFormat = DateFormat('MMMM yyyy', 'de');
-  static final _dayButtonFormat = DateFormat('d. MMMM', 'de');
-  static final _selectedDayFormat = DateFormat.yMMMMEEEEd('de');
+/// One row of the list.
+sealed class _Entry {
+  const _Entry();
+}
 
-  bool _calendar = false, _showPast = false;
+class _Single extends _Entry {
+  const _Single(this.event, {required this.past});
+  final TheaterEvent event;
+  final bool past;
+}
+
+/// A day of the calendar without events.
+class _EmptyDay extends _Entry {
+  const _EmptyDay(this.day);
+  final DateTime day;
+}
+
+class _EventsAdminScreenState extends State<EventsAdminScreen> {
+  static const _rehearsals = {
+    'rehearsal',
+    'readthrough',
+    'technical',
+    'costume',
+    'dress',
+  };
+  static bool _ahead(_Entry entry, [bool Function(String kind)? kind]) =>
+      entry is _Single &&
+      !entry.past &&
+      (kind == null || kind(entry.event.kind));
+  static final _filters = [
+    const ListFilter<_Entry>('Kommend', _ahead),
+    ListFilter<_Entry>('Proben', (e) => _ahead(e, _rehearsals.contains)),
+    ListFilter<_Entry>(
+      'Aufführungen',
+      (e) => _ahead(e, (kind) => kind == 'performance'),
+    ),
+    ListFilter<_Entry>('Abgesagt', (e) => e is _Single && e.event.cancelled),
+    ListFilter<_Entry>('Vergangen', (e) => e is _Single && e.past),
+  ];
+
+  bool _calendar = false;
   late DateTime _day = DateUtils.dateOnly(widget.controller.now);
 
-  /// Cards with a heading whenever the month changes.
-  List<Widget> _months(
-    BuildContext context,
-    List<TheaterEvent> events, {
-    bool past = false,
-  }) {
-    String? month;
+  // The rows are worked out again only for a new plan, day or minute.
+  List<TheaterEvent>? _events;
+  Object? _builtFor;
+  List<_Entry> _entries = const [];
+
+  List<_Entry> _items() {
+    final events = widget.controller.events, now = widget.controller.now;
+    final view = _calendar
+        ? _day
+        : DateTime(now.year, now.month, now.day, now.hour, now.minute);
+    if (!identical(events, _events) || _builtFor != (_calendar, view)) {
+      _events = events;
+      _builtFor = (_calendar, view);
+      _entries = _calendar ? _onDay(events, now) : _all(events, now);
+    }
+    return _entries;
+  }
+
+  static int _byStart(TheaterEvent a, TheaterEvent b) =>
+      (a.startsAt ?? DateTime(9999)).compareTo(b.startsAt ?? DateTime(9999));
+
+  /// What is ahead from now on, then what is over, the most recent first.
+  static List<_Entry> _all(List<TheaterEvent> events, DateTime now) {
+    final sorted = [...events]..sort(_byStart);
     return [
-      for (final e in events) ...[
-        if (_monthLabel(e) != month) ...[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 6, 4, 10),
-            child: Eyebrow(
-              month = _monthLabel(e),
-              color: past
-                  ? Theme.of(context).colorScheme.onSurfaceVariant
-                  : null,
-            ),
-          ),
-        ],
-        past
-            ? Opacity(opacity: .6, child: _event(context, e))
-            : _event(context, e),
-      ],
+      for (final e in sorted)
+        if (!eventIsPast(e, now)) _Single(e, past: false),
+      for (final e in sorted.reversed)
+        if (eventIsPast(e, now)) _Single(e, past: true),
     ];
   }
 
-  String _monthLabel(TheaterEvent e) => e.startsAt == null
-      ? 'Ohne Datum'
-      : _monthFormat.format(e.startsAt!.toLocal());
+  List<_Entry> _onDay(List<TheaterEvent> events, DateTime now) {
+    final entries = <_Entry>[
+      for (final e in events)
+        if (eventOnDay(e, _day)) _Single(e, past: eventIsPast(e, now)),
+    ];
+    return entries.isEmpty ? [_EmptyDay(_day)] : entries;
+  }
 
-  Widget _event(BuildContext context, TheaterEvent e) => Padding(
-    padding: const EdgeInsets.only(bottom: 10),
-    child: Card(
-      child: ListTile(
-        title: Row(
-          children: [
-            Flexible(child: Text(e.title, style: cancelledTitle(e, null))),
-            if (e.inSeries)
-              const Padding(
-                padding: EdgeInsets.only(left: 6),
-                child: Tooltip(
-                  message: 'Serientermin',
-                  child: Icon(Icons.repeat, size: 16),
-                ),
-              ),
-          ],
-        ),
-        subtitle: Text(
-          '${eventDate(e)} · ${eventTime(e)}'
-          '${e.fromSlotPool ? ' · Terminfinder' : ''}'
-          '${e.cancelled ? ' · Abgesagt' : ''}',
-        ),
-        // Slot pool events follow their bookings and are edited in the pool.
-        trailing: IconButton(
-          tooltip: e.fromSlotPool
-              ? 'Im Terminfinder öffnen'
-              : 'Termin bearbeiten',
-          onPressed: () => editEvent(context, widget.controller, e),
-          icon: Icon(
-            e.fromSlotPool ? Icons.edit_calendar_outlined : Icons.edit_outlined,
-          ),
-        ),
-        onTap: () => openEvent(context, widget.controller, e.id),
-      ),
+  String _month(_Entry entry) => switch (entry) {
+    _Single(:final event) when event.startsAt != null => Fmt.monthYear.format(
+      event.startsAt!.toLocal(),
     ),
-  );
+    _ => 'Ohne Datum',
+  };
 
-  int _byStart(TheaterEvent a, TheaterEvent b) =>
-      (a.startsAt ?? DateTime(9999)).compareTo(b.startsAt ?? DateTime(9999));
+  String _searchText(_Entry entry) => switch (entry) {
+    _Single(:final event) => [
+      event.title,
+      event.place,
+      eventTypeLabel(event.kind),
+      for (final p in widget.controller.productions)
+        if (p.id == event.productionId) p.title,
+    ].join(' '),
+    _EmptyDay() => '',
+  };
+
+  Widget _row(BuildContext context, _Entry entry) => switch (entry) {
+    _Single(:final event, :final past) => _EventRow(
+      key: ValueKey(event.id),
+      controller: widget.controller,
+      event: event,
+      past: past,
+    ),
+    _EmptyDay(:final day) => Padding(
+      padding: const EdgeInsets.symmetric(horizontal: StageSpace.l),
+      child: EmptyRow(nothingPlannedOn(day)),
+    ),
+  };
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    // The one way to create an event; in the calendar on the selected day.
-    floatingActionButton: widget.controller.user?.canManageEvents == true
-        ? FloatingActionButton.extended(
-            onPressed: () => openPage(
-              context,
-              EventEditorScreen(
-                controller: widget.controller,
-                initialDay: _calendar ? _day : null,
-              ),
-            ),
-            icon: const Icon(Icons.add),
-            label: Text(
-              _calendar
-                  ? 'Termin am ${_dayButtonFormat.format(_day)} anlegen'
-                  : 'Termin anlegen',
-            ),
-          )
-        : null,
-    body: AdminPage(
+  Widget build(BuildContext context) => VisibleListenableBuilder(
+    listenable: widget.controller,
+    builder: (context, _) => AdminListPage<_Entry>(
+      // The calendar has neither a search nor filters that could carry over.
+      key: ValueKey(_calendar),
       controller: widget.controller,
       permission: eventsPermission,
       title: 'Termine verwalten',
-      children: (context) {
-        final day = widget.controller.events
-            .where((e) => eventOnDay(e, _day))
-            .toList();
-        final now = widget.controller.now;
-        final upcoming = [
-          for (final e in widget.controller.events)
-            if (!eventIsPast(e, now)) e,
-        ]..sort(_byStart);
-        // The most recent past events first.
-        final past = [
-          for (final e in widget.controller.events)
-            if (eventIsPast(e, now)) e,
-        ]..sort((a, b) => _byStart(b, a));
-        return [
-          SegmentedButton<bool>(
-            segments: const [
-              ButtonSegment(
-                value: false,
-                label: Text('Liste'),
-                icon: Icon(Icons.view_agenda_outlined),
-              ),
-              ButtonSegment(
-                value: true,
-                label: Text('Kalender'),
-                icon: Icon(Icons.calendar_month_outlined),
-              ),
-            ],
-            selected: {_calendar},
-            onSelectionChanged: (value) =>
-                setState(() => _calendar = value.first),
-          ),
-          const SizedBox(height: 16),
-          if (_calendar) ...[
-            RehearsalCalendar(
-              selected: _day,
-              onSelected: (value) => setState(() => _day = value),
-              events: widget.controller.events,
-              today: now,
+      header: [
+        OneLineSegmentedButton<bool>(
+          segments: const [
+            ButtonSegment(
+              value: false,
+              label: Text('Liste'),
+              icon: Icon(Icons.view_agenda_outlined),
             ),
-            const SizedBox(height: 12),
-            Text(
-              _selectedDayFormat.format(_day),
-              style: Theme.of(context).textTheme.titleMedium,
+            ButtonSegment(
+              value: true,
+              label: Text('Kalender'),
+              icon: Icon(Icons.calendar_month_outlined),
             ),
-            const SizedBox(height: 12),
-            if (day.isEmpty)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: Text(
-                  nothingPlannedOn(_day),
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ),
-            for (final e in day) _event(context, e),
-          ] else ...[
-            SectionTitle('Kommend (${upcoming.length})'),
-            if (upcoming.isEmpty)
-              Text(
-                'Keine kommenden Termine.',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ..._months(context, upcoming),
-            if (past.isNotEmpty) ...[
-              SectionTitle(
-                'Vergangen (${past.length})',
-                trailing: TextButton(
-                  onPressed: () => setState(() => _showPast = !_showPast),
-                  child: Text(_showPast ? 'Ausblenden' : 'Einblenden'),
-                ),
-              ),
-              if (_showPast) ..._months(context, past, past: true),
-            ],
           ],
-          // Room for the button so it never covers the last entry.
-          const SizedBox(height: 72),
-        ];
-      },
+          selected: {_calendar},
+          onSelectionChanged: (value) =>
+              setState(() => _calendar = value.single),
+        ),
+        if (_calendar)
+          RehearsalCalendar(
+            selected: _day,
+            onSelected: (value) => setState(() => _day = value),
+            events: widget.controller.events,
+            today: widget.controller.now,
+          ),
+      ],
+      items: _items(),
+      row: _row,
+      searchText: _calendar ? null : _searchText,
+      searchHint: 'Titel, Ort oder Stück suchen',
+      filters: _calendar ? const [] : _filters,
+      sectionOf: _calendar ? (_) => Fmt.weekdayDateYear.format(_day) : _month,
+      emptyTitle: 'Keine kommenden Termine',
+      emptyIcon: Icons.event_outlined,
+      // The one way to create an event; in the calendar on the selected day.
+      createLabel: _calendar
+          ? 'Termin am ${Fmt.dayMonth.format(_day)} anlegen'
+          : 'Termin anlegen',
+      onCreate: () => openPage(
+        context,
+        EventEditorScreen(
+          controller: widget.controller,
+          initialDay: _calendar ? _day : null,
+        ),
+      ),
     ),
   );
+}
+
+/// One event: a tap opens it, the button its editor.
+class _EventRow extends StatelessWidget {
+  const _EventRow({
+    super.key,
+    required this.controller,
+    required this.event,
+    required this.past,
+  });
+  final AppController controller;
+  final TheaterEvent event;
+  final bool past;
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    // Steps back in colour only: a translucent layer per row is expensive.
+    final quiet = past || event.cancelled;
+    return SheetRow(
+      leading: EventDateBlock(event, quiet: quiet),
+      title: event.title,
+      strong: true,
+      titleStyle: quiet ? cancelledTitle(event, TextStyle(color: muted)) : null,
+      subtitle: [
+        eventTimeShort(event),
+        if (event.place.isNotEmpty) event.place,
+        if (event.fromSlotPool) 'Terminfinder',
+        if (event.cancelled) 'Abgesagt',
+      ].join(' · '),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (event.inSeries)
+            Tooltip(
+              message: 'Serientermin',
+              child: Icon(Icons.repeat, size: 18, color: muted),
+            ),
+          // Slot pool events follow their bookings and are edited in the pool.
+          IconButton(
+            tooltip: event.fromSlotPool
+                ? 'Im Terminfinder öffnen'
+                : 'Termin bearbeiten',
+            onPressed: () => editEvent(context, controller, event),
+            icon: Icon(
+              event.fromSlotPool
+                  ? Icons.edit_calendar_outlined
+                  : Icons.edit_outlined,
+            ),
+          ),
+        ],
+      ),
+      onTap: () => openEvent(context, controller, event.id),
+    );
+  }
 }

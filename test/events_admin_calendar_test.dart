@@ -139,75 +139,105 @@ void main() {
     }
   });
 
-  testWidgets('event management lists upcoming first and the past collapsed', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(800, 900);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    final server = TestServer();
-    String at(int days) =>
-        fixedNow.add(Duration(days: days)).toUtc().toIso8601String();
-    server.data['events'] = [
-      for (final (title, days) in [
-        ('Premiere', 40),
-        ('Altprobe', -60),
-        ('Leseprobe', 3),
-        ('Abbau', -5),
-        for (var i = 0; i < 8; i++) ('Frühere Probe $i', -100 - i * 7),
-      ])
-        {
-          'id': title,
-          'title': title,
-          'startsAt': at(days),
-          'endsAt': fixedNow
-              .add(Duration(days: days, hours: 2))
-              .toUtc()
-              .toIso8601String(),
-        },
-    ];
-    final controller = server.controller();
-    await signIn(controller);
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: StageTheme.build(Brightness.light),
-        home: EventsAdminScreen(controller: controller),
-      ),
-    );
-    await tester.pumpAndSettle();
-    // Opens at the upcoming events; the past waits collapsed below them.
-    expect(find.text('Kommend (2)'), findsOneWidget);
-    expect(
-      tester.getTopLeft(find.text('Kommend (2)')).dy,
-      lessThan(tester.getTopLeft(find.text('Leseprobe')).dy),
-    );
-    expect(find.text('Leseprobe').hitTestable(), findsOneWidget);
-    double y(String title) =>
-        tester.getTopLeft(find.text(title, skipOffstage: false)).dy;
-    expect(y('Leseprobe'), lessThan(y('Premiere')));
-    expect(find.text('OKTOBER 2026', skipOffstage: false), findsOneWidget);
-    expect(y('Premiere'), lessThan(y('Vergangen (10)')));
-    expect(find.text('Abbau', skipOffstage: false), findsNothing);
-    expect(find.byType(FloatingActionButton), findsOneWidget);
-    expect(find.byTooltip('Termin anlegen'), findsNothing);
-    await tester.ensureVisible(find.text('Einblenden', skipOffstage: false));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Einblenden'));
-    await tester.pumpAndSettle();
-    // The most recent past events come first.
-    expect(y('Abbau'), lessThan(y('Altprobe')));
-    expect(y('Vergangen (10)'), lessThan(y('Abbau')));
-    expect(find.text('JUNI 2026', skipOffstage: false), findsOneWidget);
-    await tester.ensureVisible(find.text('Ausblenden', skipOffstage: false));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Ausblenden'));
-    await tester.pumpAndSettle();
-    expect(find.text('Abbau'), findsNothing);
-    expect(find.text('Einblenden'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-    await tester.pumpWidget(const SizedBox());
-    controller.dispose();
-  });
+  testWidgets(
+    'event management starts with what is ahead and filters the rest',
+    (tester) async {
+      tester.view.physicalSize = const Size(800, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final server = TestServer();
+      String at(int days) =>
+          fixedNow.add(Duration(days: days)).toUtc().toIso8601String();
+      server.data['events'] = [
+        for (final (title, days) in [
+          ('Premiere', 40),
+          ('Altprobe', -60),
+          ('Leseprobe', 3),
+          ('Abbau', -5),
+          ('Abgesagte Probe', 9),
+          for (var i = 0; i < 8; i++) ('Frühere Probe $i', -100 - i * 7),
+        ])
+          {
+            'id': title,
+            'title': title,
+            'place': title == 'Leseprobe' ? 'Pfarrsaal' : 'Kolpingheim',
+            'type': title == 'Premiere' ? 'performance' : 'rehearsal',
+            if (title == 'Abgesagte Probe') 'cancelledAt': at(-1),
+            'startsAt': at(days),
+            'endsAt': fixedNow
+                .add(Duration(days: days, hours: 2))
+                .toUtc()
+                .toIso8601String(),
+          },
+      ];
+      final controller = server.controller();
+      await signIn(controller);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: StageTheme.build(Brightness.light),
+          home: EventsAdminScreen(controller: controller),
+        ),
+      );
+      await tester.pumpAndSettle();
+      double y(String title) => tester.getTopLeft(find.text(title)).dy;
+      Finder chip(String label) => find.widgetWithText(ChoiceChip, label);
+      Finder count(String label, int count) =>
+          find.descendant(of: chip(label), matching: find.text(' $count'));
+      Future<void> choose(String label) async {
+        await tester.ensureVisible(chip(label));
+        await tester.pumpAndSettle();
+        await tester.tap(chip(label));
+        await tester.pumpAndSettle();
+      }
+
+      // Opens at what is ahead, month by month; the past has its own filter.
+      expect(count('Kommend', 3), findsOneWidget);
+      expect(count('Vergangen', 10), findsOneWidget);
+      expect(y('September 2026'), lessThan(y('Leseprobe')));
+      expect(y('Leseprobe'), lessThan(y('Abgesagte Probe')));
+      expect(y('Abgesagte Probe'), lessThan(y('Oktober 2026')));
+      expect(y('Oktober 2026'), lessThan(y('Premiere')));
+      expect(find.text('Abbau'), findsNothing);
+      expect(find.byType(FloatingActionButton), findsOneWidget);
+      expect(find.byTooltip('Termin anlegen'), findsNothing);
+      expect(find.byTooltip('Termin bearbeiten'), findsNWidgets(3));
+
+      await choose('Proben');
+      expect(find.text('Leseprobe'), findsOneWidget);
+      expect(find.text('Premiere'), findsNothing);
+      await choose('Aufführungen');
+      expect(find.text('Premiere'), findsOneWidget);
+      expect(find.text('Leseprobe'), findsNothing);
+      await choose('Abgesagt');
+      expect(find.text('Abgesagte Probe'), findsOneWidget);
+      expect(find.textContaining('Kolpingheim · Abgesagt'), findsOneWidget);
+
+      await choose('Vergangen');
+      // The most recent past events come first.
+      expect(y('Abbau'), lessThan(y('Altprobe')));
+      expect(find.text('Juli 2026'), findsOneWidget);
+      expect(find.text('Leseprobe'), findsNothing);
+      await tester.tap(find.text('Zurücksetzen'));
+      await tester.pumpAndSettle();
+      expect(find.text('Abbau'), findsNothing);
+
+      // The search looks through title and place.
+      await tester.enterText(find.byType(TextField), 'pfarr');
+      await tester.pumpAndSettle();
+      expect(find.text('Leseprobe'), findsOneWidget);
+      expect(find.text('Premiere'), findsNothing);
+
+      // Going to the calendar leaves search and filter behind.
+      await tester.tap(find.text('Kalender'));
+      await tester.pumpAndSettle();
+      expect(find.byType(TextField), findsNothing);
+      expect(find.byType(ChoiceChip), findsNothing);
+      expect(find.textContaining('ist nichts geplant.'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      controller.dispose();
+    },
+  );
 
   testWidgets('the event editor invites the ensemble of a production', (
     tester,
