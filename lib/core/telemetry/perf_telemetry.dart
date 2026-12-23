@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../data/api_client.dart';
 import '../app_version.dart';
+import '../frame_pacing.dart';
 import 'perf_platform.dart' as platform;
 import 'perf_stats.dart';
 
@@ -133,6 +134,7 @@ class PerfRunRecorder {
         at: seconds,
         meters: meters,
         events: PerfRunEvent.describe(_events),
+        shaders: owner?._newShaders(),
       );
       _worst.offer(worst);
       if (owner != null) {
@@ -491,6 +493,8 @@ class PerfTelemetry {
       _queueRead = true;
       if (available && !_active) {
         _activate();
+        // What was compiled while it was off is not sent later.
+        _shaders = _shaderStats() ?? _shaders;
         _resetWindow();
         if (_device.isEmpty && !_testing) unawaited(_probeDevice());
       }
@@ -755,34 +759,72 @@ class PerfTelemetry {
   /// The renderer's memory as of the last frame, in bytes; tests can
   /// replace where it comes from.
   int? _heapBytes;
-  int _lastHeapCheckUs = -1;
-  static const _heapCheckIntervalUs = 500000;
+  int _lastRendererLookUs = -1;
+  static const _rendererLookIntervalUs = 500000;
   @visibleForTesting
   int? Function()? heapClock;
+
+  /// The renderer's shader programs as of the last look and as last sent;
+  /// tests can replace where they come from.
+  ShaderStats? _shaders, _shadersSent;
+  @visibleForTesting
+  ShaderStats? Function()? shaderClock;
+  ShaderStats? _shaderStats() => shaderClock != null
+      ? shaderClock!()
+      : _testing
+      ? null
+      : platform.shaderStats();
+
+  /// Programs new since the last look at the renderer, which is at most
+  /// [_rendererLookIntervalUs] before a frame, and the wait for them.
+  (int, double)? _newShaders([ShaderStats? stats]) {
+    stats ??= _shaderStats();
+    if (stats == null) return null;
+    final last = _shaders ?? ShaderStats.none;
+    final count = stats.programs - last.programs;
+    return count <= 0 ? null : (count, max(0, stats.waitMs - last.waitMs));
+  }
+
+  /// Marks `shader` when the page compiled programs since the last look: a
+  /// slow frame then lists it. Returns how many and how long it waited.
+  (int, double)? _watchShaders(int nowUs) {
+    final stats = _shaderStats();
+    if (stats == null) return null;
+    final found = _newShaders(stats);
+    _shaders = stats;
+    if (found != null) _eventAt['shader'] = nowUs;
+    return found;
+  }
 
   /// Marks `grow` when the renderer's WebAssembly memory grew since the
   /// last check: a slow frame then lists it. Where the browser cannot grow
   /// that memory in place (Safari on iOS), growing copies all of it.
-  ///
-  /// In production we only cross JS interop on slow frames or periodically
-  /// every 500 ms so smooth 60 Hz frames pay zero JS interop overhead.
-  void _watchHeap(int nowUs, {bool force = false}) {
+  void _watchHeap(int nowUs) {
     final custom = heapClock;
-    if (custom == null) {
-      if (_testing) return;
-      if (!force &&
-          _heapBytes != null &&
-          _lastHeapCheckUs >= 0 &&
-          nowUs - _lastHeapCheckUs < _heapCheckIntervalUs) {
-        return;
-      }
-      _lastHeapCheckUs = nowUs;
-    }
-    final heap = custom?.call() ?? platform.rendererHeapBytes();
+    if (custom == null && _testing) return;
+    final heap = custom != null ? custom() : platform.rendererHeapBytes();
     if (heap == null) return;
     final last = _heapBytes;
     _heapBytes = heap;
     if (last != null && heap > last) _eventAt['grow'] = nowUs;
+  }
+
+  /// Looks at what the renderer counts itself, its memory and its shader
+  /// programs; returns the new programs.
+  ///
+  /// In production we only cross JS interop on slow frames or periodically
+  /// every 500 ms so smooth 60 Hz frames pay zero JS interop overhead.
+  (int, double)? _watchRenderer(int nowUs, {bool force = false}) {
+    if (!kIsWeb && !_testing) return null;
+    if (!force &&
+        !_testing &&
+        _lastRendererLookUs >= 0 &&
+        nowUs - _lastRendererLookUs < _rendererLookIntervalUs) {
+      return null;
+    }
+    _lastRendererLookUs = nowUs;
+    _watchHeap(nowUs);
+    return _watchShaders(nowUs);
   }
 
   /// Watches the main thread between frames, so a slow frame can say
@@ -850,12 +892,16 @@ class PerfTelemetry {
   int _moves = 0;
   bool _dragged = false;
 
-  void _watchDrag(int nowUs) {
+  ///
+  /// Returns whether the frame at [nowUs] was one of them.
+  bool _watchDrag(int nowUs) {
     final moves = _moves, last = _lastFrameUs;
     _moves = 0;
     final gap = nowUs - last;
     // Further apart, the finger rested.
-    if (moves > 0 && _dragged && !_suspended && last >= 0 && gap < 100000) {
+    final counted =
+        moves > 0 && _dragged && !_suspended && last >= 0 && gap < 100000;
+    if (counted) {
       final late = gap > 25000;
       _drag[0]++;
       if (late) _drag[1]++;
@@ -863,6 +909,19 @@ class PerfTelemetry {
       if (moves > 1 && late) _drag[3]++;
     }
     _dragged = moves > 0;
+    return counted;
+  }
+
+  /// Distances between frames that followed each other, as the browser
+  /// stamped them ([FramePacing.rawInterval], Safari only). Throttled to
+  /// 30 Hz (low power mode, heat) even the shortest are about 33 ms; an app
+  /// too slow for 60 Hz has shorter ones among them.
+  final _raw = TimingStats();
+  static const _rawMinFrames = 30;
+
+  void _watchRaw() {
+    final ms = (FramePacing.rawInterval?.inMicroseconds ?? 0) / 1000;
+    if (ms > 0 && ms < 100) _raw.add(ms);
   }
 
   /// A frame was built at [nowUs]. While frames follow each other (an
@@ -871,12 +930,13 @@ class PerfTelemetry {
   /// the input. Other frames (after idle pauses) are not sampled.
   @visibleForTesting
   void frameEnded(int nowUs, {required bool nextScheduled}) {
-    _watchDrag(nowUs);
+    final dragged = _watchDrag(nowUs);
     final gap = _probe.take();
     double? sample;
     String? input;
     ThreadGap? thread;
     if (!_suspended) {
+      if (dragged || _continuous && _lastFrameUs >= 0) _watchRaw();
       if (_continuous && _lastFrameUs >= 0) {
         sample = (nowUs - _lastFrameUs) / 1000;
         thread = gap;
@@ -885,19 +945,25 @@ class PerfTelemetry {
         input = _lastInput;
       }
     }
-    _watchHeap(nowUs, force: sample != null && sample > 25);
+    final shaders = _watchRenderer(nowUs, force: sample != null && sample > 25);
     _lastFrameUs = nowUs;
     _inputAt = -1;
     _continuous = nextScheduled;
     // Longer gaps are suspended pages (e.g. a locked screen), not frames.
     if (sample != null && sample >= 0 && sample < 5000) {
-      _record(sample, nowUs, input, thread);
+      _record(sample, nowUs, input, thread, shaders);
     }
     _lastFrame = _frameNumberNow();
     _watchThread(nowUs, nextScheduled: nextScheduled);
   }
 
-  void _record(double ms, int nowUs, String? input, ThreadGap? thread) {
+  void _record(
+    double ms,
+    int nowUs,
+    String? input,
+    ThreadGap? thread,
+    (int, double)? shaders,
+  ) {
     _commitHeld();
     final route = _currentRoute();
     WorstFrame? worst;
@@ -909,6 +975,7 @@ class PerfTelemetry {
         input: input ?? (_lastInputUs > nowUs - 1000000 ? _lastInput : null),
         events: _eventsBefore(nowUs),
         thread: thread,
+        shaders: shaders,
       );
       // Measured at the end of each frame's build: this frame's raster only
       // follows, the previous frame's lies in between. After an input the
@@ -1185,6 +1252,7 @@ class PerfTelemetry {
     final api = _api.entries.toList()
       ..sort((a, b) => b.value.count.compareTo(a.value.count));
     final startup = _startup;
+    _shaders = _shaderStats() ?? _shaders;
     return {
       ..._header('app'),
       'span': (_now() - _windowStartUs) ~/ 1000,
@@ -1209,6 +1277,13 @@ class PerfTelemetry {
       if (!_worst.isEmpty) 'worst': _worst.toJson(),
       if (_drag[0] > 0)
         'drag': {'n': _drag[0], 'g': _drag[1], 'd': _drag[2], 'gd': _drag[3]},
+      if (_raw.count >= _rawMinFrames)
+        'raw': {
+          'n': _raw.count,
+          for (final (key, q) in [('p10', 0.1), ('p50', 0.5)])
+            key: ((_raw.quantile(q) ?? 0) * 10).round() / 10,
+        },
+      'shader': ?_shaders?.since(_shadersSent ?? ShaderStats.none),
       'api': [
         for (final e in api)
           e.value.toJson(e.key.split(' ').first, e.key.split(' ').last),
@@ -1246,6 +1321,8 @@ class PerfTelemetry {
     _timings = 0;
     _worst.reset();
     _drag.fillRange(0, _drag.length, 0);
+    _raw.reset();
+    _shadersSent = _shaders;
     for (final r in _routes.values) {
       r.reset();
     }

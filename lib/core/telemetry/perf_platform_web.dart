@@ -49,6 +49,10 @@ extension type _Skwasm(JSObject _) implements JSObject {
   external _MemoryView? get wasmMemory;
 }
 
+extension type _Shaders(JSObject _) implements JSObject {
+  external JSAny? operator [](String name);
+}
+
 _Navigator get _navigator => _Navigator(web.window.navigator);
 
 /// Milliseconds since the page started loading (`performance.now()`).
@@ -67,6 +71,46 @@ int? rendererHeapBytes() {
   try {
     final memory = _canvasKit?.HEAPU8 ?? _skwasm?.wasmMemory;
     return memory?.buffer?.byteLength?.toDartInt;
+  } catch (_) {
+    return null;
+  }
+}
+
+@JS('window.theaterShaders')
+external _Shaders? get _shaders;
+
+/// The numbers of web/flutter_bootstrap.js on the shader programs of this
+/// page; null where it counts none (every browser but Safari).
+ShaderStats? shaderStats() {
+  try {
+    final shaders = _shaders;
+    if (shaders == null) return null;
+    double number(String name) {
+      final value = shaders[name];
+      if (value == null || !value.isA<JSNumber>()) return 0;
+      final number = (value as JSNumber).toDartDouble;
+      return number.isFinite && number > 0 ? number : 0;
+    }
+
+    final state = shaders['state'];
+    return ShaderStats(
+      state: state != null && state.isA<JSString>()
+          ? (state as JSString).toDart
+          : '',
+      programs: number('programs').round(),
+      waitMs: number('waitMs'),
+      maxWaitMs: number('maxWaitMs'),
+      seed: number('seed').round(),
+      seedMs: number('seedMs'),
+      learned: number('learned').round(),
+      learnedMs: number('learnedMs'),
+      unknown: number('unknown').round(),
+      unknownMs: number('unknownMs'),
+      warmed: number('warmed').round(),
+      startMs: number('startMs'),
+      restMs: number('restMs'),
+      contextsLost: number('contextsLost').round(),
+    );
   } catch (_) {
     return null;
   }

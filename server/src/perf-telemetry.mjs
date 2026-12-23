@@ -76,12 +76,27 @@ const events = v => str(v, 64, /[^\w,.:-]/g);
 // `b`/`ra`: the longest build and raster time (FrameTiming) of the frames around the jank (`r` is
 // the screen). `sy`/`bs`/`wt`/`pn` (web): what the main thread did between the frame before and this
 // one: busy right after that frame, busy in all, free and waiting for the browser to begin the
-// frame, and how often the app asked (every 10 ms).
-const worst = v => isObject(v) && ms(v.ms) !== undefined ? compact({ ms: ms(v.ms), r: route(v.r), t: num(v.t, 1e7), in: str(v.in, 12, /[^\w-]/g), ev: events(v.ev), m: int(v.m, 1e7), b: ms(v.b), ra: ms(v.ra), sy: ms(v.sy), bs: ms(v.bs), wt: ms(v.wt), pn: int(v.pn, 1000) }) : undefined;
+// frame, and how often the app asked (every 10 ms). `sn`/`sw` (Safari): shader programs new in this
+// frame and how long the page waited for them.
+const worst = v => isObject(v) && ms(v.ms) !== undefined ? compact({ ms: ms(v.ms), r: route(v.r), t: num(v.t, 1e7), in: str(v.in, 12, /[^\w-]/g), ev: events(v.ev), m: int(v.m, 1e7), b: ms(v.b), ra: ms(v.ra), sy: ms(v.sy), bs: ms(v.bs), wt: ms(v.wt), pn: int(v.pn, 1000), sn: int(v.sn, 1000), sw: ms(v.sw) }) : undefined;
 const drag = v => {
   const n = isObject(v) ? int(v.n, 1e7) : undefined;
   return n ? compact({ n, g: int(v.g, n), d: int(v.d, n), gd: int(v.gd, n) }) : undefined;
 };
+// Distances between frames as Safari stamped them; `p10` tells a display throttled to 30 Hz from an
+// app too slow for 60 Hz (perf-report.mjs).
+const raw = v => {
+  const n = isObject(v) ? int(v.n, 1e7) : undefined;
+  return n ? compact({ n, p10: ms(v.p10), p50: ms(v.p50) }) : undefined;
+};
+// Shader programs new since the report before (`n`) and the wait for them (`ms`), split by where they
+// were known from: the shipped list (`s`), learned on this device (`l`) or nowhere (`u`). As of now:
+// the longest wait (`mx`), the state of the warming (`st`), the programs it compiled (`w`) and how
+// long that took before and after the first frame (`a`/`r`). `lost`: lost WebGL contexts.
+const shader = v => isObject(v) ? compact({
+  st: str(v.st, 16, /[^\w-]/g), n: int(v.n, 1e4), ms: num(v.ms, 6e5), mx: ms(v.mx), s: int(v.s, 1e4), sm: num(v.sm, 6e5), l: int(v.l, 1e4), lm: num(v.lm, 6e5),
+  u: int(v.u, 1e4), um: num(v.um, 6e5), w: int(v.w, 1e4), a: int(v.a, 6e5), r: int(v.r, 6e5), lost: int(v.lost, 1000),
+}) : undefined;
 const api = v => {
   if (!isObject(v)) return undefined;
   const m = oneOf(v.m, methods), p = str(v.p, 80, /[^\w/:.-]/g), n = int(v.n, 1e6);
@@ -120,6 +135,8 @@ export function sanitizePerfReport(body) {
     // Frames drawn while dragging, each right after another: all, those more than 25 ms after the
     // one before, those with two or more moves at once, and those with both.
     drag: drag(body.drag),
+    raw: raw(body.raw),
+    shader: shader(body.shader),
     api: list(body.api, perfTelemetry.maxApi, api),
     // `snd`: sound on; `f0`: the first step of the run in ms.
     run: kind === 'stageRunner' ? compact({ ms: int(r.ms, 864e5), m: int(r.m, 1e7), score: int(r.score, 1e8), character: route(r.character), backdrop: route(r.backdrop), fx: route(r.fx), end: str(r.end, 16, /[^\w-]/g), snd: bool(r.snd), f0: ms(r.f0) }) : undefined,

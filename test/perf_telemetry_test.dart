@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:theater_app/core/frame_pacing.dart';
 import 'package:theater_app/core/telemetry/perf_stats.dart';
 import 'package:theater_app/core/device_services.dart';
 import 'package:theater_app/core/telemetry/perf_telemetry.dart';
@@ -390,6 +391,132 @@ void main() {
         (t.buildReport()['worst']! as List).single,
         containsPair('ev', 'route,skin,img'),
       );
+    });
+
+    group('shader programs', () {
+      late ShaderStats stats;
+      setUp(() {
+        stats = const ShaderStats(state: 'start', programs: 8, waitMs: 40);
+        t.shaderClock = () => stats;
+      });
+
+      test('a slow frame lists the new ones and the wait for them', () {
+        animate(t, 1000000, [16.7]);
+        stats = const ShaderStats(state: 'rest', programs: 14, waitMs: 852);
+        t.frameEnded(1916700, nextScheduled: true);
+        t.frameEnded(1933400, nextScheduled: false);
+        animate(t, 5000000, [60]);
+        final worst = (t.buildReport()['worst']! as List).cast<Map>();
+        expect(worst.first, containsPair('ev', 'shader'));
+        expect(worst.first, containsPair('sn', 6));
+        expect(worst.first, containsPair('sw', 812));
+        // An hour later nothing was new.
+        expect(worst.last['ev'], isNull);
+        expect(worst.last, isNot(contains('sn')));
+      });
+
+      test('a report carries what is new since the one before', () {
+        stats = const ShaderStats(
+          state: 'rest',
+          programs: 9,
+          waitMs: 1500.04,
+          maxWaitMs: 1200,
+          seed: 6,
+          seedMs: 60,
+          warmed: 9,
+          startMs: 240,
+        );
+        animate(t, 1000000, [16.7]);
+        t.closeWindow();
+        expect(t.queue.last['shader'], {
+          'st': 'rest',
+          'n': 9,
+          's': 6,
+          'ms': 1500,
+          'sm': 60,
+          'mx': 1200,
+          'w': 9,
+          'a': 240,
+        });
+        animate(t, 3000000, [16.7]);
+        t.closeWindow();
+        expect(t.queue.last, isNot(contains('shader')));
+        stats = const ShaderStats(
+          state: 'done',
+          programs: 10,
+          waitMs: 1530,
+          maxWaitMs: 1200,
+          seed: 6,
+          seedMs: 60,
+          unknown: 4,
+          unknownMs: 1470,
+          warmed: 70,
+          startMs: 240,
+          restMs: 5000,
+        );
+        animate(t, 5000000, [16.7]);
+        t.closeWindow();
+        expect(t.queue.last['shader'], {
+          'st': 'done',
+          'n': 1,
+          'u': 4,
+          'ms': 30,
+          'um': 1470,
+          'w': 70,
+          'r': 5000,
+        });
+      });
+
+      test('a run lists them in its slow steps', () {
+        final run = t.beginRun();
+        animate(t, 1000000, [16.7]);
+        stats = const ShaderStats(state: 'done', programs: 10, waitMs: 440);
+        run
+          ..frame(16.7, seconds: 1, meters: 5)
+          ..frame(420, seconds: 1.4, meters: 5)
+          ..finish(duration: const Duration(seconds: 2), meters: 9);
+        final report = t.queue.lastWhere((r) => r.containsKey('run'));
+        final worst = (report['worst']! as List).single as Map;
+        expect(worst['sn'], 2);
+        expect(worst['sw'], 400);
+      });
+
+      test('nothing happens where no browser counts them', () {
+        t.shaderClock = () => null;
+        animate(t, 1000000, [16.7, 90]);
+        final report = t.buildReport();
+        expect(report, isNot(contains('shader')));
+        expect((report['worst']! as List).single, isNot(contains('sn')));
+      });
+    });
+
+    test('the raw frame distances tell a display throttled to 30 Hz', () {
+      addTearDown(() => FramePacing.rawInterval = null);
+      var at = 1000000;
+      void frame(int rawUs) {
+        FramePacing.rawInterval = Duration(microseconds: rawUs);
+        t.frameEnded(at += 16700, nextScheduled: true);
+      }
+
+      frame(33000);
+      for (var i = 0; i < 29; i++) {
+        frame(33000);
+      }
+      expect(t.buildReport(), isNot(contains('raw')), reason: 'too few');
+      frame(34000);
+      // A hitch or a pause says nothing about the display.
+      frame(420000);
+      expect(t.buildReport()['raw'], {'n': 30, 'p10': 33.1, 'p50': 33.3});
+      // Dragging counts as well, although no frame asks for the next one.
+      t.closeWindow();
+      for (var i = 0; i < 40; i++) {
+        FramePacing.rawInterval = const Duration(microseconds: 16700);
+        t.inputArrived(at + 1000, 'drag', requestedFrame: true);
+        t.frameEnded(at += 16700, nextScheduled: false);
+      }
+      final raw = t.buildReport()['raw']! as Map;
+      expect(raw['n'], greaterThan(30));
+      expect(raw['p50'], closeTo(16.7, .3));
     });
 
     test('a slow frame lists that the renderer\'s memory grew', () {
