@@ -20,7 +20,7 @@ extension _ReaderLive on _ScriptReaderScreenState {
                 ? 'Mit dem Skript-Browser verbunden. Folge der gemeinsamen Textstelle.'
                 : 'Folge derselben Textstelle auf Handy, Tablet und in der Web-App.',
             child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+              padding: ReaderSheetFrame.padding,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [

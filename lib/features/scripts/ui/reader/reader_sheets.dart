@@ -99,15 +99,9 @@ extension _ReaderSheets on _ScriptReaderScreenState {
           return ReaderSheetFrame(
             title: 'Rollen auswählen',
             subtitle: 'Deine Rollen werden im Text hervorgehoben.',
-            footer: Padding(
-              padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
-              child: SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: () => Navigator.pop(sheet, chosen),
-                  child: const Text('Übernehmen'),
-                ),
-              ),
+            footer: FilledButton(
+              onPressed: () => Navigator.pop(sheet, chosen),
+              child: const Text('Übernehmen'),
             ),
             child: ListView(
               shrinkWrap: true,
@@ -185,7 +179,7 @@ extension _ReaderSheets on _ScriptReaderScreenState {
           title: 'Leseeinstellungen',
           child: SingleChildScrollView(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+              padding: ReaderSheetFrame.padding,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [

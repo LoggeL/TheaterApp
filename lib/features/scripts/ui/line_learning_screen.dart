@@ -230,15 +230,9 @@ class _LineLearningScreenState extends State<LineLearningScreen> {
         builder: (sheet, update) => ReaderSheetFrame(
           title: 'Rolle wählen',
           subtitle: 'Du lernst die Repliken der gewählten Rollen.',
-          footer: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
-            child: SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                onPressed: () => Navigator.pop(sheet, chosen),
-                child: const Text('Übernehmen'),
-              ),
-            ),
+          footer: FilledButton(
+            onPressed: () => Navigator.pop(sheet, chosen),
+            child: const Text('Übernehmen'),
           ),
           child: ListView(
             shrinkWrap: true,
