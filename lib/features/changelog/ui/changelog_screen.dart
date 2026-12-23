@@ -6,7 +6,6 @@ import '../../../core/app_controller.dart';
 import '../../../core/app_version.dart';
 import '../../../shared/navigation.dart';
 import '../../../shared/widgets.dart';
-import '../../me/ui/widgets/page_list.dart';
 import '../domain/changelog.dart';
 
 /// Preference key storing the newest app version whose changelog was opened.
@@ -96,7 +95,7 @@ class _ChangelogScreenState extends State<ChangelogScreen> {
         : _initialChangelogCount;
     final hiddenOlder = visible.length - shown;
     return Scaffold(
-      appBar: AppBar(title: const Text('Was ist neu')),
+      appBar: AppBar(title: const Text('Was ist neu?')),
       body: PageSlivers(
         slivers: (margin) => [
           if (!_isAdmin && _hasAdminItems)

@@ -59,7 +59,7 @@ Future<SlotChoice?> showSlotSheet(
           children: [
             Semantics(
               header: true,
-              child: Text(
+              child: WholeText(
                 slotLabel(slot),
                 style: StageText.section.copyWith(color: scheme.onSurface),
               ),

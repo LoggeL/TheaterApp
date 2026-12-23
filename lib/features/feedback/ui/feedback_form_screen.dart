@@ -6,7 +6,6 @@ import '../../../shared/navigation.dart';
 import '../../../shared/widgets.dart';
 import '../../../shared/widgets/one_line_segmented_button.dart';
 import '../../../shared/widgets/visible_listenable_builder.dart';
-import '../../me/ui/widgets/page_list.dart';
 import '../data/feedback_api.dart';
 import '../domain/feedback_ticket.dart';
 import 'feedback_category_icon.dart';

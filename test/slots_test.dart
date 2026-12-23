@@ -122,7 +122,7 @@ void main() {
     await tester.pumpWidget(
       screen(SlotPoolScreen(controller: controller, poolId: 'pool-1')),
     );
-    expect(find.text('Noch kein Slot gewählt'), findsOneWidget);
+    expect(find.text('Noch kein Zeitfenster gewählt'), findsOneWidget);
     expect(find.text('Eingeladen: Alle'), findsOneWidget);
     expect(find.text('Samstag, 19. September'), findsOneWidget);
     expect(find.text('1 frei'), findsOneWidget);
@@ -163,7 +163,7 @@ void main() {
       screen(SlotPoolScreen(controller: controller, poolId: 'pool-1')),
     );
     expect(find.text('deine'), findsOneWidget);
-    expect(find.textContaining('Dein Slot: $firstSlot'), findsOne);
+    expect(find.textContaining('Dein Zeitfenster: $firstSlot'), findsOne);
     expect(find.text('Freigeben'), findsOneWidget);
     // Another time with room can be taken instead; a second tap on it goes
     // back to the own one.
@@ -476,10 +476,13 @@ void main() {
     }
     await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(screen(SlotPoolsScreen(controller: controller)));
-    expect(find.text('Noch kein Slot gewählt'), findsOneWidget);
-    expect(find.text('Dein Slot: $firstSlot'), findsOneWidget);
+    expect(find.text('Noch kein Zeitfenster gewählt'), findsOneWidget);
+    expect(find.text('Dein Zeitfenster: $firstSlot'), findsOneWidget);
     expect(find.text('Geschlossen'), findsOneWidget);
-    expect(find.byTooltip('Terminfinder anlegen'), findsOneWidget);
+    expect(
+      find.widgetWithText(FloatingActionButton, 'Terminfinder anlegen'),
+      findsOneWidget,
+    );
     expect(
       find.textContaining(
         'Sa 19.9., ${hm('2026-09-19T08:00:00Z')}–${hm('2026-09-19T08:45:00Z')}',

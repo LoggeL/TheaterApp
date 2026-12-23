@@ -58,9 +58,7 @@ class ManagementScreen extends StatelessWidget {
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
           constraints: BoxConstraints(
-            maxWidth: columns
-                ? Breakpoints.wideWidth
-                : Breakpoints.readableWidth,
+            maxWidth: columns ? Breakpoints.widePage : Breakpoints.readablePage,
           ),
           child: RefreshIndicator(
             onRefresh: () => refreshWithFeedback(context, controller),

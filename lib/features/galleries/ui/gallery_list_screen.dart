@@ -7,7 +7,6 @@ import '../../../shared/feedback.dart';
 import '../../../shared/layout/breakpoints.dart';
 import '../../../shared/navigation.dart';
 import '../../../shared/widgets.dart';
-import '../../me/ui/widgets/page_list.dart';
 import 'gallery_editor_screen.dart';
 import 'gallery_screen.dart';
 import 'widgets/gallery_picture.dart';
@@ -22,7 +21,6 @@ class GalleryListScreen extends StatefulWidget {
 class _GalleryListScreenState extends State<GalleryListScreen> {
   // Null in the demo: galleries live on the theatre's server only.
   Future<JsonMap>? _data;
-  late final _covers = PictureQueue(widget.controller);
 
   bool get _admin =>
       widget.controller.user?.isAdmin == true && !widget.controller.isDemo;
@@ -70,54 +68,61 @@ class _GalleryListScreenState extends State<GalleryListScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Galerien')),
-    floatingActionButton: _admin
-        ? FloatingActionButton.extended(
-            onPressed: () => _edit(),
-            icon: const Icon(Icons.add_photo_alternate_outlined),
-            label: const Text('Album anlegen'),
+  Widget build(BuildContext context) {
+    final create = _admin
+        ? CreateAction(
+            'Album anlegen',
+            icon: Icons.add_photo_alternate_outlined,
+            onPressed: _edit,
           )
-        : null,
-    body: _data == null
-        ? const Center(
-            child: SingleChildScrollView(
-              child: EmptyState(
-                icon: Icons.photo_library_outlined,
-                title: 'Galerien nur mit Theaterkonto',
-                message:
-                    'Die Fotoalben liegen auf dem Server deines Theaters. In der Demo gibt es keine Bilder.',
+        : null;
+    final button = create?.button(context);
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Galerien'),
+        actions: create?.actions(context),
+      ),
+      floatingActionButton: button,
+      body: _data == null
+          ? const Center(
+              child: SingleChildScrollView(
+                child: EmptyState(
+                  icon: Icons.photo_library_outlined,
+                  title: 'Galerien nur mit Theaterkonto',
+                  message:
+                      'Die Fotoalben liegen auf dem Server deines Theaters. In der Demo gibt es keine Bilder.',
+                ),
               ),
+            )
+          : FutureBuilder<JsonMap>(
+              future: _data,
+              builder: (context, state) {
+                final galleries = state.hasData
+                    ? jsonList(state.data!['galleries']).map(jsonMap).toList()
+                    : const <JsonMap>[];
+                return PageSlivers(
+                  maxWidth: Breakpoints.wideWidth,
+                  onRefresh: state.hasData ? _pullToRefresh : null,
+                  slivers: (margin) => [
+                    if (galleries.isEmpty)
+                      SliverPadding(
+                        padding: margin,
+                        sliver: SliverToBoxAdapter(child: _placeholder(state)),
+                      )
+                    else
+                      SliverPadding(
+                        padding: margin,
+                        sliver: _albums(context, galleries),
+                      ),
+                    // Room for the button that adds an album.
+                    if (button != null)
+                      const SliverToBoxAdapter(child: SizedBox(height: 72)),
+                  ],
+                );
+              },
             ),
-          )
-        : FutureBuilder<JsonMap>(
-            future: _data,
-            builder: (context, state) {
-              final galleries = state.hasData
-                  ? jsonList(state.data!['galleries']).map(jsonMap).toList()
-                  : const <JsonMap>[];
-              return PageSlivers(
-                maxWidth: Breakpoints.wideWidth,
-                onRefresh: state.hasData ? _pullToRefresh : null,
-                slivers: (margin) => [
-                  if (galleries.isEmpty)
-                    SliverPadding(
-                      padding: margin,
-                      sliver: SliverToBoxAdapter(child: _placeholder(state)),
-                    )
-                  else
-                    SliverPadding(
-                      padding: margin,
-                      sliver: _albums(context, galleries),
-                    ),
-                  // Room for the button that adds an album.
-                  if (_admin)
-                    const SliverToBoxAdapter(child: SizedBox(height: 72)),
-                ],
-              );
-            },
-          ),
-  );
+    );
+  }
 
   Widget _placeholder(AsyncSnapshot<JsonMap> state) => state.hasData
       ? EmptyState(
@@ -167,7 +172,6 @@ class _GalleryListScreenState extends State<GalleryListScreen> {
 
   Widget _album(JsonMap gallery, double width) => _Album(
     controller: widget.controller,
-    covers: _covers,
     gallery: gallery,
     width: width,
     onTap: () async {
@@ -184,13 +188,11 @@ class _GalleryListScreenState extends State<GalleryListScreen> {
 class _Album extends StatelessWidget {
   const _Album({
     required this.controller,
-    required this.covers,
     required this.gallery,
     required this.width,
     required this.onTap,
   });
   final AppController controller;
-  final PictureQueue covers;
   final JsonMap gallery;
   final double width;
   final VoidCallback onTap;
@@ -237,7 +239,6 @@ class _Album extends StatelessWidget {
                       )
                     : GalleryPicture(
                         controller: controller,
-                        queue: covers,
                         path: cover,
                         decodeWidth:
                             (width * MediaQuery.devicePixelRatioOf(context))

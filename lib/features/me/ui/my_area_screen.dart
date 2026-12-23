@@ -19,7 +19,6 @@ import '../../galleries/ui/gallery_list_screen.dart';
 import '../../games/games.dart';
 import '../../participation/ui/participation_screen.dart';
 import '../../profile/ui/profile_screen.dart';
-import '../../settings/ui/privacy_page.dart';
 import '../../settings/ui/settings_screen.dart';
 import '../../sync/ui/sync_screen.dart';
 import '../domain/absence_summary.dart';
@@ -279,7 +278,7 @@ class _ProfileHead extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
+                    WholeText(
                       user?.name ?? 'Ensemble',
                       style: StageText.section.copyWith(
                         fontSize: 20,
@@ -296,9 +295,13 @@ class _ProfileHead extends StatelessWidget {
                     if (user?.isAdmin == true)
                       const Padding(
                         padding: EdgeInsets.only(top: StageSpace.s),
-                        child: StatePill(
-                          'Administration',
-                          color: StageTheme.violet,
+                        child: WholeWords(
+                          texts: [('Administration', StageText.small)],
+                          inset: 20,
+                          child: StatePill(
+                            'Administration',
+                            color: StageTheme.violet,
+                          ),
                         ),
                       )
                     else if (user?.canManageEvents == true)
@@ -317,14 +320,16 @@ class _ProfileHead extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(width: StageSpace.s),
-              Icon(
-                Icons.chevron_right,
-                size: 22,
-                color: scheme.onSurfaceVariant,
-              ),
-              // Lines up with the arrows of the rows below.
-              const SizedBox(width: StageSpace.m),
+              if (!rowsWithoutIcons(context)) ...[
+                const SizedBox(width: StageSpace.s),
+                Icon(
+                  Icons.chevron_right,
+                  size: 22,
+                  color: scheme.onSurfaceVariant,
+                ),
+                // Lines up with the arrows of the rows below.
+                const SizedBox(width: StageSpace.m),
+              ],
             ],
           ),
         ),

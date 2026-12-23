@@ -388,7 +388,7 @@ class _SlotPoolScreenState extends State<SlotPoolScreen> {
           children: [
             Semantics(
               header: true,
-              child: Text(
+              child: WholeText(
                 pool.title,
                 style: StageText.detail.copyWith(color: scheme.onSurface),
               ),
@@ -576,7 +576,7 @@ class _SlotPoolScreenState extends State<SlotPoolScreen> {
       (true, final TimeSlot slot) => (
         NoticeTone.accent,
         Icons.event_available_outlined,
-        'Dein Slot: ${slotLabel(slot)}',
+        'Dein Zeitfenster: ${slotLabel(slot)}',
         pool.closed || slot.startedAt(now)
             ? 'Der Termin steht in deinem Kalender.'
             : 'Der Termin steht in deinem Kalender. Du kannst umbuchen oder freigeben.',
@@ -596,7 +596,7 @@ class _SlotPoolScreenState extends State<SlotPoolScreen> {
       (true, null) => (
         NoticeTone.accent,
         Icons.touch_app_outlined,
-        'Noch kein Slot gewählt',
+        'Noch kein Zeitfenster gewählt',
         'Tippe unten auf eine freie Uhrzeit.',
       ),
       _ => (

@@ -39,7 +39,7 @@ import '../features/feedback/ui/my_feedback_screen.dart' show MyFeedbackScreen;
 import '../features/forms/ui/form_editor_screen.dart' show FormEditorScreen;
 import '../features/forms/ui/form_response_screen.dart' show FormResponseScreen;
 import '../features/forms/ui/form_submissions_screen.dart'
-    show FormSubmissionsScreen;
+    show FormSubmissionsScreen, SubmissionReceiptScreen;
 import '../features/forms/ui/forms_admin_screen.dart' show FormsAdminScreen;
 import '../features/galleries/ui/gallery_editor_screen.dart' show GalleryEditor;
 import '../features/galleries/ui/gallery_lightbox.dart' show GalleryLightbox;
@@ -152,5 +152,6 @@ const Map<Type, String> perfScreenNames = {
   SlotPoolEditorScreen: 'SlotPoolEditorScreen',
   SlotPoolScreen: 'SlotPoolScreen',
   SlotPoolsScreen: 'SlotPoolsScreen',
+  SubmissionReceiptScreen: 'SubmissionReceiptScreen',
   SyncScreen: 'SyncScreen',
 };

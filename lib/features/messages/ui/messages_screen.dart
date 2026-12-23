@@ -4,7 +4,6 @@ import '../../../core/app_controller.dart';
 import '../../../shared/feedback.dart';
 import '../../../shared/navigation.dart';
 import '../../../shared/widgets.dart';
-import '../../polls/ui/widgets/list_page.dart';
 import '../../polls/ui/widgets/poll_updates.dart';
 import 'message_composer_screen.dart';
 import 'post_filter.dart';
@@ -105,11 +104,22 @@ class _MessagesScreenState extends State<MessagesScreen> {
     if (widget.head != null) {
       return ListPage(controller: c, head: widget.head, slivers: slivers);
     }
+    final create = messages.admin
+        ? CreateAction(
+            'Mitteilung schreiben',
+            icon: Icons.edit_outlined,
+            onPressed: () =>
+                openPage(context, MessageComposerScreen(controller: c)),
+          )
+        : null;
     return ListPage(
       controller: c,
       appBar: AppBar(
         title: const Text('Mitteilungen'),
-        actions: [if (messages.unread > 0) ReadAllButton(controller: c)],
+        actions: [
+          if (messages.unread > 0) ReadAllButton(controller: c),
+          ...?create?.actions(context),
+        ],
       ),
       head: messages.entries.isEmpty
           ? null
@@ -130,15 +140,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
               selected: filter,
               onSelected: (value) => setState(() => _ownFilter = value),
             ),
-      floatingActionButton: messages.admin
-          ? FloatingActionButton.extended(
-              tooltip: 'Mitteilung schreiben',
-              onPressed: () =>
-                  openPage(context, MessageComposerScreen(controller: c)),
-              icon: const Icon(Icons.edit_outlined),
-              label: const Text('Schreiben'),
-            )
-          : null,
+      floatingActionButton: create?.button(context),
       slivers: slivers,
     );
   }

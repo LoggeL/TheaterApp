@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/models.dart';
-import '../../../events/admin/editor_parts.dart';
+import '../../../../shared/widgets.dart';
 
 /// The kinds of questions, by their name on the server.
 const formFieldNames = {

@@ -160,7 +160,7 @@ class _ProductionEditorScreenState extends State<ProductionEditorScreen> {
           context,
           title: 'Ins Archiv verschieben?',
           message:
-              '„$title“ verschwindet für alle aus dem Reiter „Skript“ und '
+              '„$title“ verschwindet für alle aus dem Reiter „Drehbuch“ und '
               'steht danach im Drehbucharchiv.'
               '${_dirty ? ' Ungespeicherte Änderungen gehen dabei verloren.' : ''}',
           confirmLabel: 'Archivieren',
@@ -342,8 +342,8 @@ class _ProductionEditorScreenState extends State<ProductionEditorScreen> {
               : Icons.inventory_2_outlined,
           title: archived ? 'Aus Archiv zurückholen' : 'Ins Archiv verschieben',
           subtitle: archived
-              ? 'Steht danach wieder für alle im Reiter „Skript“.'
-              : 'Verschwindet für alle aus dem Reiter „Skript“.',
+              ? 'Steht danach wieder für alle im Reiter „Drehbuch“.'
+              : 'Verschwindet für alle aus dem Reiter „Drehbuch“.',
           trailing: const SizedBox.shrink(),
           onTap: _busy ? null : _archive,
         ),

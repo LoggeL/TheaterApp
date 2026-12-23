@@ -6,6 +6,7 @@ import '../../../core/app_controller.dart';
 import '../../../core/models.dart';
 import '../../../shared/feedback.dart';
 import '../../../shared/layout/breakpoints.dart';
+import '../../../shared/layout/content_width.dart';
 import '../../../shared/widgets.dart';
 import '../../casting/domain/casting.dart' show normalizeName;
 import '../../events/domain/event_types.dart';
@@ -117,7 +118,7 @@ class _AttendanceViewState extends State<AttendanceView> {
       builder: (context, constraints) {
         final columns = constraints.maxWidth >= Breakpoints.editorTwoColumn;
         final width = columns
-            ? (constraints.maxWidth.clamp(0, Breakpoints.wideWidth)) / 2
+            ? (constraints.maxWidth.clamp(0, Breakpoints.widePage)) / 2
             : constraints.maxWidth;
         // Below this the buttons leave too little room for a surname.
         final stacked = StageText.isLarge(context) || width < 356;
@@ -126,8 +127,8 @@ class _AttendanceViewState extends State<AttendanceView> {
           child: ConstrainedBox(
             constraints: BoxConstraints(
               maxWidth: columns
-                  ? Breakpoints.wideWidth
-                  : Breakpoints.readableWidth,
+                  ? Breakpoints.widePage
+                  : Breakpoints.readablePage,
             ),
             child: RefreshIndicator(
               onRefresh: () async {
@@ -222,12 +223,9 @@ class _AttendanceViewState extends State<AttendanceView> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (widget.showTitle) ...[
-          WholeWords(
-            texts: [(event.title, StageText.detail)],
-            child: Text(
-              event.title,
-              style: StageText.detail.copyWith(color: scheme.onSurface),
-            ),
+          WholeText(
+            event.title,
+            style: StageText.detail.copyWith(color: scheme.onSurface),
           ),
           const SizedBox(height: StageSpace.xs),
         ],
@@ -565,9 +563,9 @@ class AttendanceBar extends StatelessWidget {
       final unsaved = totals.unsaved;
       return BottomActionBar(
         key: const ValueKey('attendance-save-bar'),
-        maxWidth: MediaQuery.sizeOf(context).width >= Breakpoints.wideWidth
-            ? Breakpoints.wideWidth
-            : Breakpoints.readableWidth,
+        maxWidth: pageWidth(context) >= Breakpoints.editorTwoColumn
+            ? Breakpoints.widePage
+            : Breakpoints.readablePage,
         message:
             '${totals.here} da · ${totals.away == 1 ? '1 fehlt' : '${totals.away} fehlen'} · '
             '${totals.unrecorded} nicht erfasst',

@@ -25,8 +25,9 @@ Der Workflow und `server/scripts/play-release.mjs` sind vertrauenswürdiger Rele
 ## Prüferzugang und Datenschutz
 
 Die öffentliche Datenschutzerklärung liegt unter `/privacy.html`, der Löschweg unter
-`/privacy.html#konto-loeschen`. Anmeldung, Freigabewartebildschirm und „Mein Bereich“
-verlinken beide Seiten. Löschanfragen werden manuell über die veröffentlichte
+`/privacy.html#konto-loeschen`. Anmeldung und Freigabewartebildschirm verlinken
+beide Seiten; angemeldet führen „Ich → Über die App → Datenschutz“ und
+„Ich → Einstellungen → Konto und Daten löschen“ dorthin. Löschanfragen werden manuell über die veröffentlichte
 Kontaktadresse bearbeitet; es gibt keine automatische serverseitige Kontolöschung.
 
 Für Google Play gibt es einen getrennten Datenbestand. Die serverseitige Datei

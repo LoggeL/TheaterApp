@@ -132,7 +132,7 @@ extension _ReaderText on _ScriptReaderScreenState {
     hidden: own && _mode == ReaderMode.practice && !_revealed.contains(cue.id),
     bookmarked: _bookmarks.contains(cue.id),
     hasNote: _notes.containsKey(cue.id),
-    comments: _commentCounts[cue.id] ??= _comments.countFor(cue.id),
+    comments: _comments.countFor(cue.id),
   );
 
   /// Remembers [cue] as the current place, uncovers it when learning and

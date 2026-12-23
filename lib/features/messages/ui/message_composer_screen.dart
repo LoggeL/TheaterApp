@@ -8,7 +8,6 @@ import '../../../core/models.dart';
 import '../../../shared/feedback.dart';
 import '../../../shared/navigation.dart';
 import '../../../shared/widgets.dart';
-import '../../events/admin/editor_parts.dart';
 import '../../forms/ui/forms_admin_screen.dart';
 
 /// Writes a message that stays in the Mitteilungen tab. Pops `true` once
@@ -104,6 +103,7 @@ class _MessageComposerScreenState extends State<MessageComposerScreen> {
     dirty: _dirty && !_busy,
     isNew: true,
     saving: _busy,
+    sends: true,
     missing: _title.text.trim().isEmpty
         ? EditorGap('Betreff', focus: _titleFocus)
         : _body.text.trim().isEmpty

@@ -4,7 +4,6 @@ import '../../../core/app_controller.dart';
 import '../../../shared/navigation.dart';
 import '../../../shared/widgets.dart';
 import 'poll_editor_screen.dart';
-import 'widgets/list_page.dart';
 import 'widgets/poll_list.dart';
 import 'widgets/poll_updates.dart';
 
@@ -35,19 +34,23 @@ class PollsScreen extends StatelessWidget {
       controller: controller,
       entry: entry,
     );
+    final create = head == null && controller.user?.isAdmin == true
+        ? CreateAction(
+            'Abstimmung erstellen',
+            onPressed: () =>
+                openPage(context, PollEditorScreen(controller: controller)),
+          )
+        : null;
     return ListPage(
       controller: controller,
-      appBar: head == null ? AppBar(title: const Text('Abstimmungen')) : null,
-      head: head,
-      floatingActionButton: head == null && controller.user?.isAdmin == true
-          ? FloatingActionButton.extended(
-              tooltip: 'Abstimmung erstellen',
-              onPressed: () =>
-                  openPage(context, PollEditorScreen(controller: controller)),
-              icon: const Icon(Icons.add),
-              label: const Text('Neue Abstimmung'),
+      appBar: head == null
+          ? AppBar(
+              title: const Text('Abstimmungen'),
+              actions: create?.actions(context),
             )
           : null,
+      head: head,
+      floatingActionButton: create?.button(context),
       slivers: [
         if (digest.isEmpty)
           ListBox(

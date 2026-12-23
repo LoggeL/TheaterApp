@@ -4,7 +4,6 @@ import '../../../core/app_controller.dart';
 import '../../../shared/feedback.dart';
 import '../../../shared/navigation.dart';
 import '../../../shared/widgets.dart';
-import '../../me/ui/widgets/page_list.dart';
 import '../../messages/ui/messages_screen.dart' show messageTime;
 import '../data/feedback_api.dart';
 import '../domain/feedback_ticket.dart';
@@ -172,7 +171,10 @@ class _FeedbackAdminScreenState extends State<FeedbackAdminScreen> {
               ),
             ),
             SliverPadding(
-              padding: const EdgeInsets.only(bottom: StageSpace.m),
+              padding: EdgeInsets.only(
+                top: FilterChips.runSpacing(context),
+                bottom: StageSpace.m,
+              ),
               sliver: SliverToBoxAdapter(
                 child: FilterChips<String?>(
                   scroll: true,

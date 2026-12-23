@@ -44,12 +44,21 @@ class _ProtectedImageState extends State<ProtectedImage> {
   void _syncOrLoad() {
     final hit = widget.controller.cachedMedia(widget.path);
     _cached = hit;
-    _image = hit == null ? widget.controller.mediaBytes(widget.path) : null;
+    _image = hit == null ? _load() : null;
   }
 
   void _reload() {
     _cached = null;
-    _image = widget.controller.mediaBytes(widget.path);
+    _image = _load();
+  }
+
+  /// A picture swiped past before its turn makes room for those in view.
+  Future<MediaData> _load() {
+    final path = widget.path;
+    return widget.controller.mediaBytes(
+      path,
+      wanted: () => mounted && widget.path == path,
+    );
   }
 
   @override

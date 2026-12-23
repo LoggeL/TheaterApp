@@ -169,8 +169,26 @@ class LiveFocusController extends ChangeNotifier {
     _changed();
   }
 
+  /// What the listeners heard last. A poll every few seconds mostly brings
+  /// the same answer, for which nothing has to be built again.
+  Object? _told;
+
   void _changed() {
-    if (!_disposed) notifyListeners();
+    if (_disposed) return;
+    final focus = _focus;
+    final now = (
+      focus?.cueId,
+      focus?.revision,
+      focus?.sequence,
+      focus?.canDirect,
+      focus?.source,
+      _error,
+      _following,
+      _directing,
+    );
+    if (now == _told) return;
+    _told = now;
+    notifyListeners();
   }
 
   @override

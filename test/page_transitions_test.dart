@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:theater_app/app/page_transitions.dart';
 import 'package:theater_app/app/theme/stage_theme.dart';
 
 void main() {
@@ -15,7 +14,7 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       MaterialApp(
-        theme: withStagePageTransitions(StageTheme.build(Brightness.light)),
+        theme: StageTheme.build(Brightness.light),
         home: const Scaffold(body: Text('Start')),
       ),
     );

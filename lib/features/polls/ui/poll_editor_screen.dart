@@ -6,7 +6,6 @@ import '../../../core/models.dart';
 import '../../../shared/feedback.dart';
 import '../../../shared/widgets.dart';
 import '../../../shared/widgets/one_line_segmented_button.dart';
-import '../../events/admin/editor_parts.dart';
 
 class PollEditorScreen extends StatefulWidget {
   const PollEditorScreen({super.key, required this.controller, this.poll});

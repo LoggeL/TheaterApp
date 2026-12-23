@@ -7,7 +7,6 @@ import '../../../shared/feedback.dart';
 import '../../../shared/navigation.dart';
 import '../../../shared/widgets.dart';
 import '../../casting/ui/production_overview_screen.dart';
-import '../../me/ui/widgets/page_list.dart';
 import '../../profile/ui/profile_screen.dart';
 import '../data/website_profiles.dart';
 import '../domain/website_profile.dart';
@@ -142,7 +141,7 @@ class _MemberProfileScreenState extends State<MemberProfileScreen> {
           radius: 48,
         ),
         const SizedBox(height: StageSpace.m),
-        Text(
+        WholeText(
           member.name,
           textAlign: TextAlign.center,
           style: StageText.detail.copyWith(color: scheme.onSurface),

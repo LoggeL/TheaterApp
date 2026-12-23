@@ -412,7 +412,7 @@ class _LineLearningScreenState extends State<LineLearningScreen> {
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(
-                  maxWidth: Breakpoints.readableWidth,
+                  maxWidth: Breakpoints.readablePage,
                 ),
                 child: CustomScrollView(
                   key: scrollKey,
@@ -569,56 +569,60 @@ class _LineLearningScreenState extends State<LineLearningScreen> {
   }
 
   /// How the lines are asked.
-  List<Widget> _buildOptions() => [
-    const SectionHead('Abfrage'),
-    OneLineSegmentedButton<LearnOrder>(
-      segments: [
-        for (final order in LearnOrder.values)
-          ButtonSegment(value: order, label: Text(order.label)),
-      ],
-      selected: {_order},
-      onSelectionChanged: (value) {
-        setState(() => _order = value.single);
-        _save('order', _order.code);
-      },
-    ),
-    const SizedBox(height: StageSpace.m),
-    SheetTileTheme(
-      child: RowSheet(
+  List<Widget> _buildOptions() {
+    final groups = hasGroupLines(_document!);
+    return [
+      const SectionHead('Abfrage'),
+      OneLineSegmentedButton<LearnOrder>(
+        segments: [
+          for (final order in LearnOrder.values)
+            ButtonSegment(value: order, label: Text(order.label)),
+        ],
+        selected: {_order},
+        onSelectionChanged: (value) {
+          setState(() => _order = value.single);
+          _save('order', _order.code);
+        },
+      ),
+      const SizedBox(height: StageSpace.m),
+      RowSheet(
         leading: false,
         children: [
-          SwitchListTile(
+          SwitchRow(
+            first: true,
+            title: 'Sichere Repliken auslassen',
+            subtitle: 'Was du dreimal in Folge konntest',
             value: _skipMastered,
             onChanged: (value) {
               setState(() => _skipMastered = value);
               _save('skipMastered', value);
             },
-            title: const Text('Sichere Repliken auslassen'),
-            subtitle: const Text('Was du dreimal in Folge konntest'),
           ),
-          SwitchListTile(
+          SwitchRow(
+            last: !groups,
+            title: 'Regieanweisungen zeigen',
+            subtitle: 'Als Hinweis zwischen Stichwort und Text',
             value: _directions,
             onChanged: (value) {
               setState(() => _directions = value);
               _save('directions', value);
             },
-            title: const Text('Regieanweisungen zeigen'),
-            subtitle: const Text('Als Hinweis zwischen Stichwort und Text'),
           ),
-          if (hasGroupLines(_document!))
-            SwitchListTile(
+          if (groups)
+            SwitchRow(
+              last: true,
+              title: 'Gruppenrepliken mitlernen',
+              subtitle: 'Zum Beispiel „ALLE“ oder „CHOR“',
               value: _groups,
               onChanged: (value) {
                 setState(() => _groups = value);
                 _save('groups', value);
               },
-              title: const Text('Gruppenrepliken mitlernen'),
-              subtitle: const Text('Zum Beispiel „ALLE“ oder „CHOR“'),
             ),
         ],
       ),
-    ),
-  ];
+    ];
+  }
 
   String _sceneProgress(List<LearnCard> cards) {
     final summary = _progress.summary(cards);

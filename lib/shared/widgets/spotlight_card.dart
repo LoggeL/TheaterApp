@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../app/theme/stage_theme.dart';
 import '../../app/theme/stage_tokens.dart';
+import 'whole_words.dart';
 
 enum SpotlightTone { ink, brown }
 
@@ -81,7 +82,7 @@ class SpotlightCard extends StatelessWidget {
                   ),
                   const SizedBox(height: StageSpace.xs),
                 ],
-                Text(
+                WholeText(
                   title,
                   style: StageText.spotlight
                       .copyWith(color: Colors.white)

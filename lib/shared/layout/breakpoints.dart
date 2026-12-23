@@ -19,4 +19,9 @@ abstract final class Breakpoints {
   /// Widest text and form column, and widest page with two columns.
   static const double readableWidth = 720;
   static const double wideWidth = 1080;
+
+  /// The same columns together with the page's margins (`StageSpace.xl` at
+  /// these widths), for a box that lays its margins out inside.
+  static const double readablePage = readableWidth + 48;
+  static const double widePage = wideWidth + 48;
 }

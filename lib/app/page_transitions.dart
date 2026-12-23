@@ -21,13 +21,6 @@ const stagePageTransitions = PageTransitionsTheme(
   },
 );
 
-final _themes = Expando<ThemeData>('stagePageTransitions');
-
-/// [theme] with the [stagePageTransitions]; the same one every time, as the
-/// whole app depends on it.
-ThemeData withStagePageTransitions(ThemeData theme) => _themes[theme] ??= theme
-    .copyWith(pageTransitionsTheme: stagePageTransitions);
-
 class StagePageTransitionsBuilder extends PageTransitionsBuilder {
   const StagePageTransitionsBuilder();
 

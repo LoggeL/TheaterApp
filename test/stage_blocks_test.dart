@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:theater_app/app/theme/stage_theme.dart';
 import 'package:theater_app/core/ids.dart';
+import 'package:theater_app/shared/layout/breakpoints.dart';
+import 'package:theater_app/shared/layout/content_width.dart';
 import 'package:theater_app/shared/widgets.dart';
 
 /// Pumps [child] at the width of the smallest phone.
@@ -194,6 +196,24 @@ void main() {
     );
   });
 
+  testWidgets('without a logo the title starts at the edge of the page', (
+    tester,
+  ) async {
+    await pumpBlock(
+      tester,
+      const StageHeaderScope(
+        showLogo: false,
+        child: Column(children: [StageHeader('Termine.')]),
+      ),
+      width: 390,
+    );
+    expect(find.byType(BrandLogo), findsNothing);
+    expect(
+      tester.getTopLeft(find.text('Termine.')).dx,
+      tester.getTopLeft(find.byType(StageHeader)).dx,
+    );
+  });
+
   testWidgets('headings are announced as such, rows as buttons', (
     tester,
   ) async {
@@ -352,6 +372,84 @@ void main() {
       tester.getBottomLeft(find.text('Keine Änderungen')).dy,
       lessThan(tester.getTopLeft(button).dy),
     );
+  });
+
+  testWidgets('one button fills the bar of a phone, not that of a window', (
+    tester,
+  ) async {
+    Widget bar() => BottomActionBar(
+      action: FilledButton(onPressed: () {}, child: const Text('Speichern')),
+    );
+    final button = find.byType(FilledButton);
+    await pumpBlock(tester, bar(), width: 430);
+    expect(tester.getTopLeft(button).dx, StageSpace.pageForWidth(430));
+    expect(tester.getTopRight(button).dx, 430 - StageSpace.pageForWidth(430));
+    await pumpBlock(tester, bar(), width: 1280);
+    expect(tester.getSize(button).width, 320);
+    // In line with the right edge of the page's column.
+    expect(
+      tester.getTopRight(button).dx,
+      (1280 + Breakpoints.readableWidth) / 2,
+    );
+  });
+
+  testWidgets('a page is as wide and as centred as its bar, rail or not', (
+    tester,
+  ) async {
+    const rail = 221.0;
+    for (final (width, inset) in [
+      (390.0, 0.0),
+      (1000.0, 0.0),
+      (1280.0, rail),
+    ]) {
+      await pumpBlock(
+        tester,
+        Row(
+          children: [
+            SizedBox(width: inset),
+            Expanded(
+              child: RailInset(
+                width: inset,
+                child: Column(
+                  children: [
+                    Builder(
+                      builder: (context) => Padding(
+                        padding: pagePadding(context),
+                        child: const SizedBox(
+                          key: ValueKey('column'),
+                          width: double.infinity,
+                          height: 40,
+                        ),
+                      ),
+                    ),
+                    BottomActionBar(
+                      message: 'Keine Änderungen',
+                      action: FilledButton(
+                        onPressed: () {},
+                        child: const Text('Speichern'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+        width: width,
+      );
+      final column = tester.getRect(find.byKey(const ValueKey('column')));
+      expect(
+        column.right,
+        tester.getTopRight(find.byType(FilledButton)).dx,
+        reason: '$width',
+      );
+      expect(
+        column.left,
+        tester.getTopLeft(find.text('Keine Änderungen')).dx,
+        reason: '$width',
+      );
+      if (width > 800) expect(column.width, Breakpoints.readableWidth);
+    }
   });
 
   for (final brightness in Brightness.values) {

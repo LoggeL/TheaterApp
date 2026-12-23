@@ -135,7 +135,7 @@ class _AccountProvidersScreenState extends State<AccountProvidersScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Anmeldearten')),
       body: ContentWidth(
-        maxWidth: Breakpoints.readableWidth,
+        maxWidth: Breakpoints.readablePage,
         child: ListView(
           padding: EdgeInsets.fromLTRB(
             StageSpace.page(context),

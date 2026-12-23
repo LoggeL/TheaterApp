@@ -11,8 +11,6 @@ import '../../../shared/widgets.dart';
 import '../../../shared/widgets/visible_listenable_builder.dart';
 import '../../forms/ui/form_response_screen.dart';
 import '../../forms/ui/form_submissions_screen.dart';
-import '../../polls/ui/widgets/linked_text.dart';
-import '../../polls/ui/widgets/share_bar.dart';
 import '../domain/message_selectors.dart';
 import 'widgets/message_audience.dart';
 import 'widgets/message_author.dart';
@@ -221,9 +219,12 @@ class _MessageDetailScreenState extends State<MessageDetailScreen> {
           ],
         ),
         body: ListView(
-          padding: pagePadding(context, maxWidth: 760, top: StageSpace.s),
+          padding: pagePadding(context, top: StageSpace.s),
           children: [
-            Text(textValue(m['title']), style: theme.textTheme.headlineMedium),
+            WholeText(
+              textValue(m['title']),
+              style: theme.textTheme.headlineMedium!,
+            ),
             const SizedBox(height: StageSpace.l),
             Row(
               children: [
@@ -508,25 +509,35 @@ class _NamesState extends State<_Names> {
   late bool _open = widget.initiallyOpen;
 
   @override
-  Widget build(BuildContext context) => SheetRow(
-    title: '${widget.title} (${widget.names.length})',
-    expanded: _open,
-    trailing: Icon(
-      _open ? Icons.expand_less : Icons.expand_more,
-      color: Theme.of(context).colorScheme.onSurfaceVariant,
-    ),
-    subtitleWidget: _open && widget.names.isNotEmpty
-        ? Padding(
-            padding: const EdgeInsets.only(top: StageSpace.xs),
-            child: Wrap(
-              spacing: StageSpace.s,
-              children: [
-                for (final name in widget.names)
-                  Chip(label: Text(name), visualDensity: VisualDensity.compact),
-              ],
-            ),
-          )
-        : null,
-    onTap: () => setState(() => _open = !_open),
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      SheetRow(
+        title: '${widget.title} (${widget.names.length})',
+        expanded: _open,
+        trailing: Icon(
+          _open ? Icons.expand_less : Icons.expand_more,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+        onTap: () => setState(() => _open = !_open),
+      ),
+      if (_open && widget.names.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            StageSpace.l,
+            0,
+            StageSpace.l,
+            StageSpace.m,
+          ),
+          child: Wrap(
+            spacing: StageSpace.s,
+            runSpacing: FilterChips.runSpacing(context),
+            children: [
+              for (final name in widget.names)
+                Chip(label: Text(name), visualDensity: VisualDensity.compact),
+            ],
+          ),
+        ),
+    ],
   );
 }

@@ -6,6 +6,7 @@ import '../../core/app_controller.dart';
 import '../../features/games/games.dart';
 import '../../shared/feedback.dart';
 import '../../shared/layout/breakpoints.dart';
+import '../../shared/layout/content_width.dart';
 import '../brand.dart';
 import '../theme/stage_theme.dart';
 import '../theme/stage_tokens.dart';
@@ -321,11 +322,19 @@ class AppNavigationRail extends StatelessWidget {
     );
   }
 
+  static const double _extendedWidth = 220;
+
+  static bool _extended(BuildContext context) =>
+      MediaQuery.sizeOf(context).width >= Breakpoints.extendedRail;
+
+  /// What the rail takes from the window, with the line beside it.
+  static double widthOf(BuildContext context) =>
+      (_extended(context) ? _extendedWidth : 80) + 1;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context), scheme = theme.colorScheme;
-    final extended =
-        MediaQuery.sizeOf(context).width >= Breakpoints.extendedRail;
+    final extended = _extended(context);
     final sections = appNavigationDestinations(controller);
     final game = gameEntryShown(controller);
     final slot = _gameSlot;
@@ -341,7 +350,7 @@ class AppNavigationRail extends StatelessWidget {
     ];
     final section = selectedIndex.clamp(0, sections.length - 1);
     return NavigationRail(
-      minExtendedWidth: 220,
+      minExtendedWidth: _extendedWidth,
       extended: extended,
       // Low windows (a phone on its side) scroll the entries.
       scrollable: true,
@@ -423,13 +432,15 @@ class DesktopRouteFrame extends StatefulWidget {
   const DesktopRouteFrame({
     super.key,
     required this.controller,
-    required this.selectedIndex,
+    this.selectedIndex,
     required this.child,
     this.enabled = true,
     this.pageType,
   });
   final AppController controller;
-  final int selectedIndex;
+
+  /// The section the rail marks; the selected one when not set.
+  final int? selectedIndex;
   final Widget child;
   final bool enabled;
   final Type? pageType;
@@ -528,7 +539,7 @@ class _DesktopRouteFrameState extends State<DesktopRouteFrame> {
             AppNavigationRail(
               key: const ValueKey('desktop-route-frame'),
               controller: widget.controller,
-              selectedIndex: widget.selectedIndex,
+              selectedIndex: widget.selectedIndex ?? selection.value,
               gameOpen: inGame,
               onSelected: (index) async {
                 // Unsaved input asks first; staying keeps the section.
@@ -557,7 +568,13 @@ class _DesktopRouteFrameState extends State<DesktopRouteFrame> {
           ],
           Expanded(
             key: const ValueKey('route-frame-page'),
-            child: _RouteFrameScope(frame: this, child: widget.child),
+            child: _RouteFrameScope(
+              frame: this,
+              child: RailInset(
+                width: rail ? AppNavigationRail.widthOf(context) : 0,
+                child: widget.child,
+              ),
+            ),
           ),
         ],
       ),

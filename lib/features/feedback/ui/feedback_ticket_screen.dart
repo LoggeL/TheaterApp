@@ -6,7 +6,6 @@ import '../../../data/api_client.dart';
 import '../../../shared/feedback.dart';
 import '../../../shared/widgets.dart';
 import '../../../shared/widgets/visible_listenable_builder.dart';
-import '../../me/ui/widgets/page_list.dart';
 import '../../messages/ui/messages_screen.dart' show messageTime;
 import '../data/feedback_api.dart';
 import '../domain/feedback_ticket.dart';

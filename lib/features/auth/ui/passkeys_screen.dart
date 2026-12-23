@@ -145,7 +145,7 @@ class _PasskeysScreenState extends State<PasskeysScreen> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Passkeys')),
     body: ContentWidth(
-      maxWidth: Breakpoints.readableWidth,
+      maxWidth: Breakpoints.readablePage,
       child: ListView(
         padding: EdgeInsets.fromLTRB(
           StageSpace.page(context),

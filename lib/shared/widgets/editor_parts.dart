@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../../../app/theme/stage_theme.dart';
-import '../../../app/theme/stage_tokens.dart';
+import '../../app/theme/stage_theme.dart';
+import '../../app/theme/stage_tokens.dart';
 
 /// Small parts the editors share on top of `EditorPage`.
 

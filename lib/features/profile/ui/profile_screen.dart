@@ -9,8 +9,6 @@ import '../../../core/models.dart';
 import '../../../data/api_client.dart';
 import '../../../shared/feedback.dart';
 import '../../../shared/widgets.dart';
-import '../../me/ui/widgets/page_list.dart';
-import '../../settings/ui/widgets/switch_row.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key, required this.controller});
@@ -239,7 +237,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ],
       Center(child: _picture(context)),
       const SizedBox(height: StageSpace.m),
-      Text(
+      WholeText(
         user?.name ?? '',
         textAlign: TextAlign.center,
         style: StageText.detail.copyWith(color: scheme.onSurface),

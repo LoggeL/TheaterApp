@@ -11,7 +11,6 @@ import '../../slots/ui/slot_pools_screen.dart';
 import '../domain/event_places.dart';
 import '../domain/event_series.dart';
 import '../domain/event_types.dart';
-import 'editor_parts.dart';
 import 'event_cancel.dart';
 import 'event_place_field.dart';
 import 'event_time_fields.dart';

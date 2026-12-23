@@ -7,7 +7,6 @@ import '../../../core/models.dart';
 import '../../../shared/feedback.dart';
 import '../../../shared/navigation.dart';
 import '../../../shared/widgets.dart';
-import '../../events/admin/editor_parts.dart';
 import 'message_composer_screen.dart';
 import 'messages_screen.dart';
 
@@ -81,6 +80,7 @@ class _PushAdminScreenState extends State<PushAdminScreen> {
     dirty: _dirty && !_busy,
     isNew: true,
     saving: _busy,
+    sends: true,
     missing: _title.text.trim().isEmpty
         ? EditorGap('Titel', focus: _titleFocus)
         : _body.text.trim().isEmpty

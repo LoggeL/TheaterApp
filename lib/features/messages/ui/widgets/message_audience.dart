@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/app_controller.dart';
 import '../../../../core/models.dart';
-import '../../../../shared/audience/audience_pickers.dart';
+import '../../../../shared/audience/audience_badge.dart';
 
 Widget messageAudience(AppController controller, JsonMap m) => AudienceBadge(
   controller: controller,

@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../app/theme/stage_theme.dart';
 import '../../../core/app_controller.dart';
 import '../../../core/models.dart';
-import '../../../shared/audience/audience_pickers.dart';
+import '../../../shared/audience/audience_badge.dart';
 import '../../../shared/feedback.dart';
 import '../../../shared/layout/content_width.dart';
 import '../../../shared/navigation.dart';
@@ -13,9 +13,7 @@ import '../../../shared/nudges.dart';
 import '../../../shared/widgets.dart';
 import '../domain/poll_selectors.dart';
 import 'poll_editor_screen.dart';
-import 'widgets/linked_text.dart';
 import 'widgets/poll_updates.dart';
-import 'widgets/share_bar.dart';
 
 class PollDetailScreen extends StatefulWidget {
   const PollDetailScreen({
@@ -291,7 +289,7 @@ class _PollDetailScreenState extends State<PollDetailScreen> {
           action.payload['pollId'] == poll.id,
     );
     return [
-      Text(poll.title, style: Theme.of(context).textTheme.headlineMedium),
+      WholeText(poll.title, style: Theme.of(context).textTheme.headlineMedium!),
       const SizedBox(height: StageSpace.m),
       _Fact(
         poll.privacyLabel,

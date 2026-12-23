@@ -4,7 +4,6 @@ import '../../../core/app_controller.dart';
 import '../../../core/models.dart';
 import '../../../shared/feedback.dart';
 import '../../../shared/widgets.dart';
-import '../../me/ui/widgets/page_list.dart';
 
 /// Response and attendance counts of the last six months. Members see their
 /// own numbers, admins see everyone alphabetically. Deliberately no ranking,
@@ -307,11 +306,17 @@ class _Ring extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final muted = StageText.note.copyWith(color: scheme.onSurfaceVariant);
     final size = MediaQuery.textScalerOf(context).scale(84).clamp(84.0, 140.0);
+    final large = StageText.isLarge(context);
     return Semantics(
       container: true,
       label: of == 0 ? '$label: $empty' : '$label: $value von $of',
       excludeSemantics: true,
-      child: Row(
+      // Large text needs the width for itself.
+      child: Flex(
+        direction: large ? Axis.vertical : Axis.horizontal,
+        crossAxisAlignment: large
+            ? CrossAxisAlignment.start
+            : CrossAxisAlignment.center,
         mainAxisSize: MainAxisSize.min,
         children: [
           SizedBox.square(
@@ -344,7 +349,7 @@ class _Ring extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(width: StageSpace.m),
+          const SizedBox(width: StageSpace.m, height: StageSpace.s),
           Flexible(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

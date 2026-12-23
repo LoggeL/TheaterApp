@@ -68,9 +68,8 @@ class _EnsemblesAdminScreenState extends State<EnsemblesAdminScreen> {
         for (final p in _choices)
           (
             id: textValue(p['id']),
-            label:
-                '${textValue(p['title'])} '
-                '(${ProductionCast.fromRecord(p).ensemble.length})',
+            label: textValue(p['title']),
+            people: ProductionCast.fromRecord(p).ensemble.length,
           ),
       ],
     );
@@ -299,23 +298,23 @@ class _EnsemblesAdminScreenState extends State<EnsemblesAdminScreen> {
         _box(
           Padding(
             padding: const EdgeInsets.only(bottom: StageSpace.m),
-            child: Wrap(
-              spacing: StageSpace.s,
-              runSpacing: StageSpace.xs,
-              children: [
+            child: FilterChips(
+              options: [
                 for (final p in view.choices)
-                  ChoiceChip(
+                  FilterOption(
+                    p.id,
+                    p.label,
+                    count: p.people,
                     key: ValueKey('ensemble-production-${p.id}'),
-                    label: Text(p.label, overflow: TextOverflow.ellipsis),
-                    selected: p.id == cast.id,
-                    onSelected: (_) => setState(() => _selected = p.id),
                   ),
               ],
+              selected: cast.id,
+              onSelected: (id) => setState(() => _selected = id),
             ),
           ),
         ),
       _box(_summary(context, view)),
-      _box(SectionHead('Weitere Mitwirkende (${byHand.length})')),
+      _box(SectionHead('Weitere Mitwirkende', count: byHand.length)),
       _note(
         context,
         'Von Hand hinzugefügt, ohne Rolle im Drehbuch – z. B. Technik, '
@@ -334,7 +333,7 @@ class _EnsemblesAdminScreenState extends State<EnsemblesAdminScreen> {
                 onTap: () => _add(cast),
               ),
       ),
-      _box(SectionHead('Über Rollen & Regie (${viaCasting.length})')),
+      _box(SectionHead('Über Rollen & Regie', count: viaCasting.length)),
       _note(
         context,
         'Gehören über die Rollenbesetzung oder die Regie automatisch '
@@ -371,7 +370,7 @@ class _EnsemblesAdminScreenState extends State<EnsemblesAdminScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
+              WholeText(
                 view.cast.title,
                 style: StageText.section.copyWith(color: scheme.onSurface),
               ),
@@ -462,5 +461,5 @@ typedef _View = ({
 
   /// Upcoming events limited to this ensemble.
   int events,
-  List<({String id, String label})> choices,
+  List<({String id, String label, int people})> choices,
 });

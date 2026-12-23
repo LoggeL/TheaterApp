@@ -4,12 +4,26 @@ import '../../app/theme/stage_tokens.dart';
 import '../layout/breakpoints.dart';
 import 'whole_words.dart';
 
+/// Keeps [child] above the keyboard as `Scaffold.bottomNavigationBar`, which
+/// the keyboard covers otherwise. Snack bars then float above it, whereas they
+/// cover a bar at the end of the page's body.
+class AboveKeyboard extends StatelessWidget {
+  const AboveKeyboard({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+    child: child,
+  );
+}
+
 /// The bar at the bottom of a page: its state on the left, the page's main
 /// [action] on the right; below each other when the text is large or the
 /// screen small. Without a [message] the actions share the whole width.
 ///
-/// Use it as `Scaffold.bottomNavigationBar`, or as the last child of the
-/// page's column where it has to stay above the keyboard (an editor).
+/// Use it as `Scaffold.bottomNavigationBar`, within [AboveKeyboard] where it
+/// has to stay above the keyboard (an editor).
 class BottomActionBar extends StatelessWidget {
   const BottomActionBar({
     super.key,
@@ -19,7 +33,7 @@ class BottomActionBar extends StatelessWidget {
     this.onMessageTap,
     this.secondary,
     required this.action,
-    this.maxWidth = Breakpoints.readableWidth,
+    this.maxWidth = Breakpoints.readablePage,
   });
   final String? message, detail;
   final IconData? icon;
@@ -33,7 +47,8 @@ class BottomActionBar extends StatelessWidget {
   /// Usually a [FilledButton].
   final Widget action;
 
-  /// Width of the page's content, which the bar lines up with.
+  /// Width of the page's column with its margins, which the bar lines up
+  /// with.
   final double maxWidth;
 
   /// Buttons do not grow beyond this on wide screens.
@@ -87,14 +102,18 @@ class BottomActionBar extends StatelessWidget {
       );
     }
     if (message == null) {
+      final fill = constraints.maxWidth < Breakpoints.compact;
       return Row(
         mainAxisAlignment: MainAxisAlignment.end,
         children: [
           for (final (i, button) in buttons.indexed) ...[
             if (i > 0) const SizedBox(width: StageSpace.m),
-            Flexible(
-              child: SizedBox(width: _maxButtonWidth, child: button),
-            ),
+            if (fill)
+              Expanded(child: button)
+            else
+              Flexible(
+                child: SizedBox(width: _maxButtonWidth, child: button),
+              ),
           ],
         ],
       );

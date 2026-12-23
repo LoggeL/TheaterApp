@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../../shared/widgets.dart';
-import '../../events/admin/editor_parts.dart';
 import '../domain/slot_pool.dart';
 import 'draft_slots.dart';
 

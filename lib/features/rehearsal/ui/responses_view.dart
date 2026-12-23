@@ -209,8 +209,8 @@ class _ResponsesViewState extends State<ResponsesView> {
           child: ConstrainedBox(
             constraints: BoxConstraints(
               maxWidth: columns
-                  ? Breakpoints.wideWidth
-                  : Breakpoints.readableWidth,
+                  ? Breakpoints.widePage
+                  : Breakpoints.readablePage,
             ),
             child: RefreshIndicator(
               onRefresh: _refresh,

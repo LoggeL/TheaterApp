@@ -6,7 +6,6 @@ import '../../../shared/navigation.dart';
 import '../../../shared/widgets.dart';
 import '../../../shared/widgets/visible_listenable_builder.dart';
 import '../../accounts/ui/accounts_admin_screen.dart';
-import '../../me/ui/widgets/page_list.dart';
 import 'member_profile_screen.dart';
 
 /// Everybody active in the ensemble, by name or role and filtered by task.
