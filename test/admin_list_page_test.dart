@@ -29,6 +29,11 @@ void main() {
     VoidCallback? onCreate,
     String? staleNote,
     String Function(_Item)? sectionOf,
+    int initialFilter = 0,
+    int moreFiltersActive = 0,
+    int? total,
+    VoidCallback? onResetMore,
+    EdgeInsets padding = EdgeInsets.zero,
     void Function(String name)? onBuilt,
   }) async {
     tester.view.physicalSize = size;
@@ -40,9 +45,11 @@ void main() {
       MaterialApp(
         theme: StageTheme.build(brightness),
         builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(
-            context,
-          ).copyWith(textScaler: TextScaler.linear(scale)),
+          data: MediaQuery.of(context).copyWith(
+            textScaler: TextScaler.linear(scale),
+            padding: padding,
+            viewPadding: padding,
+          ),
           child: child!,
         ),
         home: AdminListPage<_Item>(
@@ -57,6 +64,11 @@ void main() {
             ListFilter('Archiviert', (item) => !item.active),
           ],
           sectionOf: sectionOf,
+          initialFilter: initialFilter,
+          moreFilters: moreFiltersActive > 0 ? () {} : null,
+          moreFiltersActive: moreFiltersActive,
+          onResetMore: onResetMore,
+          total: total,
           createLabel: 'Neues Formular',
           onCreate: onCreate,
           emptyTitle: 'Noch keine Formulare',
@@ -120,6 +132,101 @@ void main() {
     await tester.tap(find.widgetWithText(OutlinedButton, 'Zurücksetzen'));
     await tester.pumpAndSettle();
     expect(find.text('Übung 0'), findsOneWidget);
+    await finish(tester);
+  });
+
+  testWidgets('„Alle“ counts nothing where the page starts with less', (
+    tester,
+  ) async {
+    await pump(tester, _items(12), initialFilter: 1);
+    expect(find.textContaining(' von '), findsNothing);
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Alle'));
+    await tester.pumpAndSettle();
+    expect(find.text('Übung 1'), findsOneWidget);
+    expect(find.textContaining(' von '), findsNothing);
+    expect(find.text('Zurücksetzen'), findsNothing);
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Archiviert'));
+    await tester.pumpAndSettle();
+    expect(find.text('6 von 12'), findsOneWidget);
+    await finish(tester);
+  });
+
+  testWidgets('filters of the caller count towards the whole', (tester) async {
+    var reset = 0;
+    await pump(
+      tester,
+      _items(4),
+      moreFiltersActive: 1,
+      total: 40,
+      onResetMore: () => reset++,
+    );
+    expect(find.text('4 von 40'), findsOneWidget);
+    // Searching goes on although only four are left.
+    expect(find.byType(TextField), findsOneWidget);
+    await finish(tester);
+    // With nothing left the filters stay, and there is a way back.
+    await pump(
+      tester,
+      const [],
+      moreFiltersActive: 1,
+      total: 40,
+      onResetMore: () => reset++,
+    );
+    expect(find.text('Filter (1)'), findsOneWidget);
+    expect(find.byType(ChoiceChip), findsNWidgets(3));
+    expect(find.text('Noch keine Formulare'), findsNothing);
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Zurücksetzen'));
+    expect(reset, 1);
+    await finish(tester);
+  });
+
+  testWidgets('the create button clears the last row above a gesture bar', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      _items(30),
+      onCreate: () {},
+      padding: const EdgeInsets.only(bottom: 34),
+    );
+    await tester.scrollUntilVisible(
+      find.text('Übung 29'),
+      400,
+      scrollable: find
+          .descendant(
+            of: find.byType(CustomScrollView),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -2000));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getBottomLeft(find.byKey(const ValueKey('Übung 29'))).dy,
+      lessThan(tester.getTopLeft(find.byType(FloatingActionButton)).dy),
+    );
+    await finish(tester);
+  });
+
+  testWidgets('a create button as wide as the phone shows its icon only', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await pump(
+      tester,
+      _items(3),
+      onCreate: () {},
+      size: const Size(320, 640),
+      scale: 2,
+    );
+    final button = find.byType(FloatingActionButton);
+    expect(find.text('Neues Formular'), findsNothing);
+    expect(tester.getSize(button).width, lessThan(80));
+    expect(
+      tester.getSemantics(button),
+      isSemantics(label: 'Neues Formular', isButton: true, hasTapAction: true),
+    );
+    semantics.dispose();
     await finish(tester);
   });
 
