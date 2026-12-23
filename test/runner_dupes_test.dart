@@ -21,6 +21,7 @@ import 'package:theater_app/features/games/ui/wardrobe_cards.dart';
 import 'package:theater_app/features/games/ui/wardrobe_screen.dart';
 
 import 'app_controller_test.dart' show TestServer, jsonResponse, signIn;
+import 'wardrobe_tester.dart';
 
 class _Sound implements RunnerSound {
   final played = <RunnerSfx>[];
@@ -548,6 +549,7 @@ void main() {
         WardrobeScreen(controller: controller, sound: _Sound()),
       );
       await _settle(tester);
+      await groupByRarity(tester);
       // The gage stands in the header; what it buys is with the crates.
       expect(find.byKey(const ValueKey('wardrobe-gage')), findsNothing);
       expect(
@@ -632,6 +634,7 @@ void main() {
         WardrobeScreen(controller: controller, sound: _Sound()),
       );
       await _settle(tester);
+      await groupByRarity(tester);
       await tester.tap(find.byKey(const ValueKey('wardrobe-p1')));
       await _settle(tester);
       expect(find.byKey(const ValueKey('wardrobe-buy')), findsNothing);

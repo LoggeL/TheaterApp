@@ -427,10 +427,16 @@ void main() {
     tester,
   ) async {
     const size = Size(430, 1400);
-    final head = find.byKey(const ValueKey('wardrobe-group-gold'));
-    final grid = find.byKey(const ValueKey('wardrobe-grid-gold'));
+    const id = 'play-Creepshow 2026';
+    final head = find.byKey(const ValueKey('wardrobe-group-$id'));
+    final grid = find.byKey(const ValueKey('wardrobe-grid-$id'));
     await pumpLayoutWardrobe(tester, layoutWardrobe(), size: size);
+    // The newest play, which is also what is worn.
     expect(grid, findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('wardrobe-grid-play-Nexus 2025')),
+      findsNothing,
+    );
     await tester.tap(head);
     await tester.pump();
     expect(grid, findsNothing);
@@ -446,6 +452,41 @@ void main() {
     await tester.tap(head);
     await tester.pump();
     expect(grid, findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('what a play lacks is one line until asked for', (tester) async {
+    await pumpLayoutWardrobe(
+      tester,
+      layoutWardrobe(),
+      size: const Size(430, 2400),
+    );
+    await toggleGroup(tester, 'play-Creepshow 2026');
+    await toggleGroup(tester, 'play-Anno 1146 2024');
+    const id = 'missing-play-Anno 1146 2024';
+    final line = find.byKey(const ValueKey('wardrobe-$id'));
+    final cards = find.byKey(const ValueKey('wardrobe-grid-$id'));
+    expect(
+      tester.getSemantics(line),
+      isSemantics(
+        label: 'Fehlt noch: 1 Gold, 4 Rot, 1 Pink, 3 Blau, 3 Legacy, zeigen',
+        isButton: true,
+        hasTapAction: true,
+      ),
+    );
+    expect(cards, findsNothing);
+    await tester.tap(line);
+    await tester.pump();
+    expect(cards, findsOneWidget);
+    expect(
+      find.descendant(of: line, matching: find.text('Ausblenden')),
+      findsOneWidget,
+    );
+    // The play stands above: its cards say who, not where from.
+    expect(find.byKey(const ValueKey('card-where')), findsNothing);
+    expect(find.textContaining('als Rolle'), findsWidgets);
+    expect(find.textContaining(RegExp('als Rolle.*1146')), findsNothing);
+    expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
 

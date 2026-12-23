@@ -484,7 +484,10 @@ class _CollectionTabState extends State<CollectionTab> {
               ),
             ),
             // A closed group builds no card and loads no picture.
-            if (_isOpen(group, selection, filter.narrows)) _grid(group, side),
+            if (_isOpen(group, selection, filter.narrows)) ...[
+              if (group.items.isNotEmpty) _grid(group, side),
+              if (group.missing.isNotEmpty) ..._missing(group, side),
+            ],
           ],
       ],
     );
@@ -514,13 +517,38 @@ class _CollectionTabState extends State<CollectionTab> {
     ],
   );
 
-  Widget _grid(WardrobeGroup group, EdgeInsets padding) {
-    final items = group.items;
+  /// What a play still lacks: one line, whose cards come when asked for.
+  List<Widget> _missing(WardrobeGroup group, EdgeInsets side) {
+    final id = 'missing-${group.id}';
+    final open = widget.preferences[id] ?? false;
+    return [
+      SliverPadding(
+        padding: side.copyWith(top: StageSpace.s),
+        sliver: SliverToBoxAdapter(
+          child: _MissingLine(
+            key: ValueKey('wardrobe-$id'),
+            catalog: w.catalog,
+            items: group.missing,
+            open: open,
+            onTap: () => widget.preferences.setOpen(id, !open),
+          ),
+        ),
+      ),
+      if (open) _grid(group, side.copyWith(top: StageSpace.s), missing: true),
+    ];
+  }
+
+  Widget _grid(
+    WardrobeGroup group,
+    EdgeInsets padding, {
+    bool missing = false,
+  }) {
+    final items = missing ? group.missing : group.items;
     final scale = wardrobeScale(context);
     return SliverPadding(
       padding: padding,
       sliver: SliverGrid.builder(
-        key: ValueKey('wardrobe-grid-${group.id}'),
+        key: ValueKey('wardrobe-grid-${missing ? 'missing-' : ''}${group.id}'),
         // Larger text gets wider cards, so the picture still has room.
         gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
           maxCrossAxisExtent: 132 * scale,
@@ -883,6 +911,99 @@ class _GroupHead extends StatelessWidget {
                   color: scheme.onSurfaceVariant,
                 ),
               ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// "Fehlt noch: 6 Gold · 4 Rot", and whether their cards show.
+class _MissingLine extends StatelessWidget {
+  const _MissingLine({
+    super.key,
+    required this.catalog,
+    required this.items,
+    required this.open,
+    required this.onTap,
+  });
+  final WardrobeCatalog catalog;
+  final List<WardrobeItem> items;
+  final bool open;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final colors = choiceColors(context, selected: false);
+    final quiet = StageText.note.copyWith(color: scheme.onSurfaceVariant);
+    final counts = <String, int>{};
+    for (final i in items) {
+      counts[i.rarity] = (counts[i.rarity] ?? 0) + 1;
+    }
+    final rarities = [
+      for (final r in catalog.rarities.reversed)
+        if (counts[r.id] case final n?) (r, n),
+    ];
+    final words = Wrap(
+      spacing: StageSpace.m,
+      runSpacing: 2,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text('Fehlt noch:', style: quiet),
+        for (final (rarity, n) in rarities)
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: StageSpace.xs,
+            children: [
+              FlatBox(
+                color: rarity.color,
+                radius: 4,
+                child: const SizedBox.square(dimension: 8),
+              ),
+              Text('$n ${rarity.name}', style: quiet),
+            ],
+          ),
+      ],
+    );
+    final action = Text(
+      open ? 'Ausblenden' : 'Zeigen',
+      style: StageText.chip.copyWith(color: scheme.primary),
+    );
+    return Semantics(
+      container: true,
+      button: true,
+      expanded: open,
+      label:
+          'Fehlt noch: ${rarities.map((r) => '${r.$2} ${r.$1.name}').join(', ')}, ${open ? 'ausblenden' : 'zeigen'}',
+      excludeSemantics: true,
+      onTap: onTap,
+      child: FlatTap(
+        onTap: onTap,
+        child: FlatBox(
+          color: colors.fill,
+          border: colors.border,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 44),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: StageSpace.m,
+                vertical: StageSpace.s,
+              ),
+              child: StageText.isLarge(context)
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: StageSpace.xs,
+                      children: [words, action],
+                    )
+                  : Row(
+                      spacing: StageSpace.m,
+                      children: [
+                        Expanded(child: words),
+                        action,
+                      ],
+                    ),
             ),
           ),
         ),

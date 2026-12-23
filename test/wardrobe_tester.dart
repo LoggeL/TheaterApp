@@ -70,3 +70,19 @@ Future<void> scrollProgressTo(WidgetTester tester, Finder target) =>
           )
           .first,
     );
+
+/// Groups the figures by rarity: every group is open, and the missing
+/// figures show as cards.
+Future<void> groupByRarity(WidgetTester tester) =>
+    filterWardrobe(tester, chips: ['wardrobe-sort-rarity']);
+
+/// Opens or closes the group [id], or with `missing-play-…` what it lacks.
+Future<void> toggleGroup(WidgetTester tester, String id) async {
+  final head = find.byKey(
+    ValueKey(id.startsWith('missing-') ? 'wardrobe-$id' : 'wardrobe-group-$id'),
+  );
+  await tester.ensureVisible(head);
+  await tester.pump();
+  await tester.tap(head);
+  await tester.pump();
+}

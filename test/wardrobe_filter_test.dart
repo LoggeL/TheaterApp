@@ -131,10 +131,57 @@ void main() {
 
     test('a group says how far it is, whatever is filtered', () {
       final gold = select(
-        const WardrobeFilter(ownership: WardrobeOwnership.missing),
+        const WardrobeFilter(
+          ownership: WardrobeOwnership.missing,
+          sort: WardrobeSort.rarity,
+        ),
       ).groups.firstWhere((g) => g.id == 'gold');
       expect(gold.items, hasLength(4));
       expect((gold.owned, gold.total), (2, 6));
+    });
+
+    test('by play the missing figures are counted, a filter shows them', () {
+      const byPlay = WardrobeFilter(sort: WardrobeSort.playYear);
+      final nexus = select(
+        byPlay,
+      ).groups.firstWhere((g) => g.id == 'play-Nexus 2025');
+      expect(nexus.items, hasLength(nexus.owned));
+      expect(nexus.items.every(w.owns), isTrue);
+      expect(nexus.missing, hasLength(nexus.total - nexus.owned));
+      expect(nexus.missing.any(w.owns), isFalse);
+      // The rarest first.
+      final ranks = [for (final i in nexus.missing) w.catalog.rarityOf(i).rank];
+      expect(ranks, orderedEquals([...ranks]..sort((a, b) => b - a)));
+      expect(select(byPlay).shown, 97 + 4);
+      final found = select(byPlay.copyWith(play: 'Nexus 2025')).groups;
+      expect(found.singleWhere((g) => g.play).items, hasLength(22));
+      expect(found.singleWhere((g) => g.play).missing, isEmpty);
+    });
+
+    test('open are the newest play and what is worn or new', () {
+      const byPlay = WardrobeFilter(sort: WardrobeSort.playYear);
+      Set<String> open(String worn, {Set<String> fresh = const {}}) {
+        final json = layoutWardrobe();
+        (json['selected'] as Map)['character'] = worn;
+        return WardrobeSorter()
+            .select(Wardrobe.fromJson(json), byPlay, fresh: fresh)
+            .open;
+      }
+
+      expect(open('character.f0'), {'play-Creepshow 2026'});
+      expect(open('character.t2'), {'play-Creepshow 2026', 'play-Technik'});
+      expect(open('character.f0', fresh: {'character.f27'}), {
+        'play-Creepshow 2026',
+        'play-Nexus 2025',
+      });
+      // With a filter or in another order every group is open.
+      for (final filter in [
+        byPlay.copyWith(ownership: WardrobeOwnership.missing),
+        const WardrobeFilter(sort: WardrobeSort.rarity),
+      ]) {
+        final s = select(filter);
+        expect(s.open, {for (final g in s.groups) g.id});
+      }
     });
 
     test('the selection is kept until something changes', () {

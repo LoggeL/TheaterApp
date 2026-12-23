@@ -98,14 +98,15 @@ class _FilterSheet extends StatelessWidget {
             StageSpace.m,
             StageSpace.s,
           ),
-          child: Row(
+          // Below each other where large text leaves no room.
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Expanded(
-                child: Text(
-                  'Filter',
-                  style: StageText.section.copyWith(
-                    color: theme.colorScheme.onSurface,
-                  ),
+              Text(
+                'Filter',
+                style: StageText.section.copyWith(
+                  color: theme.colorScheme.onSurface,
                 ),
               ),
               TextButton(
@@ -189,7 +190,7 @@ class _FilterSheet extends StatelessWidget {
                       WardrobeChip(
                         key: ValueKey('wardrobe-sort-${sort.name}'),
                         label: sort.label,
-                        selected: filter.sort == sort,
+                        selected: filter.sort.of(filter.kind) == sort,
                         onTap: () => onChanged(filter.copyWith(sort: sort)),
                       ),
                 ]),

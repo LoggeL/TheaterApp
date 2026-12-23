@@ -281,6 +281,7 @@ void main() {
         WardrobeScreen(controller: controller, sound: _Sound()),
       );
       await tester.pump(const Duration(milliseconds: 200));
+      await groupByRarity(tester);
 
       final pinkCard = find.byKey(const ValueKey('wardrobe-character.special-pink'));
       expect(pinkCard, findsOneWidget);
@@ -334,6 +335,7 @@ void main() {
         WardrobeScreen(controller: controller, sound: _Sound()),
       );
       await tester.pump(const Duration(milliseconds: 200));
+      await groupByRarity(tester);
 
       // Both regular (100 G) and unlocked special-pink (400 G) are affordable with 500 G.
       expect(wardrobeChip(tester, 'wardrobe-buyable-only').count, 2);

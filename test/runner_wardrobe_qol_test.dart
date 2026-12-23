@@ -530,6 +530,7 @@ void main() {
         WardrobeScreen(controller: controller, sound: _Sound()),
       );
       await _settle(tester);
+      await groupByRarity(tester);
 
       // Search finds owned Elena without leaking unowned secret name "Geheime Goldfigur".
       await tester.enterText(
@@ -698,6 +699,7 @@ void main() {
         WardrobeScreen(controller: controller, sound: _Sound()),
       );
       await _settle(tester);
+      await groupByRarity(tester);
 
       // Overview attaches multi-play unique to both Creepshow 2026 and Nexus 2024.
       final overview = WardrobeOverview.of(Wardrobe.fromJson(_qolWardrobe()));
@@ -927,6 +929,7 @@ void main() {
         WardrobeScreen(controller: controller, sound: _Sound()),
       );
       await _settle(tester);
+      await groupByRarity(tester);
 
       // The fields of the kinds say what is worn.
       final saysWorn = find.bySemanticsLabel;
@@ -1009,6 +1012,7 @@ void main() {
         WardrobeScreen(controller: controller, sound: _Sound()),
       );
       await _settle(tester);
+      await groupByRarity(tester);
 
       // Locked rarity hint in CollectionSummaryCard shows 1/2 progress.
       await tester.tap(find.byKey(const ValueKey('wardrobe-tab-stats')));
@@ -1268,6 +1272,7 @@ void main() {
         textScale: 2.0,
       );
       await _settle(tester);
+      await groupByRarity(tester);
       expect(tester.takeException(), isNull);
 
       final scrollable = find

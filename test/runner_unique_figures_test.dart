@@ -17,6 +17,7 @@ import 'package:theater_app/features/games/ui/wardrobe_cards.dart';
 import 'package:theater_app/features/games/ui/wardrobe_screen.dart';
 
 import 'app_controller_test.dart' show TestServer, jsonResponse, signIn;
+import 'wardrobe_tester.dart';
 
 // Unique figures (`runnerUniqueFigures`): one non-human character per play,
 // unlocked by all of the play's role figures; "???" with the play's progress
@@ -479,6 +480,7 @@ void main() {
       tester,
     ) async {
       await open(tester, _json);
+      await groupByRarity(tester);
       expect(
         find.byKey(const ValueKey('wardrobe-group-unique')),
         findsOneWidget,
@@ -521,6 +523,7 @@ void main() {
       tester,
     ) async {
       await open(tester, () => _withAcross(_json()));
+      await toggleGroup(tester, 'unique');
       const across = ValueKey('wardrobe-unique-hidden:Creepshow und Nexus');
       final card = find.byKey(across);
       expect(card, findsOneWidget);
@@ -574,6 +577,7 @@ void main() {
           };
           return json;
         });
+        await toggleGroup(tester, 'unique');
         final card = find.byKey(
           const ValueKey('wardrobe-unique-hidden:Technik'),
         );
@@ -649,6 +653,7 @@ void main() {
         'unique': true,
       });
       // The card itself now, with its name.
+      await toggleGroup(tester, 'unique');
       expect(
         find.byKey(const ValueKey('wardrobe-character.unique-captain-kuschel')),
         findsOneWidget,

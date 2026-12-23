@@ -499,6 +499,7 @@ void main() {
       tester,
     ) async {
       await open(tester, _json());
+      await groupByRarity(tester);
       // The present is marked, Engel Logge is not in the collection.
       expect(
         find.byKey(const ValueKey('wardrobe-character.engel-logge')),
@@ -698,6 +699,7 @@ void main() {
       tester,
     ) async {
       await open(tester, _json());
+      await toggleGroup(tester, 'missing-play-Creepshow 2026');
       await tester.tap(find.byKey(const ValueKey('wardrobe-character.elena')));
       await _settle(tester);
       expect(find.byType(FigureDetailPage), findsNothing);

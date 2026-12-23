@@ -10,15 +10,19 @@ enum WardrobeShine { all, shiny, plain }
 
 /// How the collection is ordered, which is also how it is grouped.
 enum WardrobeSort {
+  playYear('Stück & Jahr'),
   rarity('Seltenheit'),
   ownedFirst('Besessen zuerst'),
-  playYear('Stück & Jahr'),
   alpha('Name A–Z');
 
   const WardrobeSort(this.label);
   final String label;
 
-  static const standard = rarity;
+  static const standard = playYear;
+
+  /// The order that holds for [kind]: only figures belong to plays.
+  WardrobeSort of(WardrobeKind kind) =>
+      this == playYear && kind != WardrobeKind.character ? rarity : this;
 }
 
 /// The technicians in place of a play.
@@ -119,6 +123,7 @@ class WardrobeGroup {
     required this.id,
     required this.title,
     required this.items,
+    this.missing = const [],
     this.rarity,
     this.unique = false,
     this.play = false,
@@ -133,6 +138,9 @@ class WardrobeGroup {
 
   /// What shows, in order.
   final List<WardrobeItem> items;
+
+  /// What is still to be found and only counted until somebody asks for it.
+  final List<WardrobeItem> missing;
 
   /// The rarity all items share, if that is what groups them.
   final WardrobeRarity? rarity;
@@ -332,6 +340,7 @@ class WardrobeSorter {
   ) {
     final catalog = w.catalog;
     final figures = f.kind == WardrobeKind.character;
+    final worn = w.worn(f.kind)?.id;
     final defaults = <WardrobeItem>[], all = <WardrobeItem>[];
     for (final i in catalog.items) {
       if (i.kind != f.kind || i.unique) continue;
@@ -436,12 +445,27 @@ class WardrobeSorter {
       fresh: isNew,
       buyable: buyable,
       shiny: shiny,
-      shown: groups.fold(0, (sum, g) => sum + g.items.length),
+      shown: groups.fold(
+        0,
+        (sum, g) => sum + g.items.length + g.missing.length,
+      ),
       plays: figures ? _plays(all, person) : const [],
       persons: figures ? _persons(all, (i) => inPlay(i, play)) : const [],
       play: play,
       person: person,
-      open: {for (final g in groups) g.id},
+      open: {
+        for (final (i, g) in groups.indexed)
+          if (f.narrows ||
+              !figures ||
+              f.sort != WardrobeSort.playYear ||
+              // The newest play, whose way starts here, and what is worn.
+              (g.play && !groups.take(i).any((g) => g.play)) ||
+              g.id == 'basic' ||
+              g.items.any(
+                (i) => i.id == worn || !g.unique && fresh.contains(i.id),
+              ))
+            g.id,
+      },
     );
   }
 
@@ -622,7 +646,23 @@ class WardrobeSorter {
                 id: 'play-$title',
                 title: title,
                 play: true,
-                items: sorted(items, [owned, rank, weight]),
+                items: sorted(
+                  [
+                    for (final i in items)
+                      if (f.narrows || w.owns(i)) i,
+                  ],
+                  [owned, rank, weight],
+                ),
+                // A filter shows what it finds.
+                missing: f.narrows
+                    ? const []
+                    : sorted(
+                        [
+                          for (final i in items)
+                            if (!w.owns(i)) i,
+                        ],
+                        [rank, weight],
+                      ),
                 owned: have,
                 total: total,
               ),

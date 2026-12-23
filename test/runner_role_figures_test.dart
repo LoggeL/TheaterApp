@@ -366,6 +366,7 @@ void main() {
       tester,
     ) async {
       await open(tester);
+      await groupByRarity(tester);
       for (final f in _figures) {
         expect(find.byKey(ValueKey('wardrobe-${f['id']}')), findsOneWidget);
       }
@@ -427,6 +428,7 @@ void main() {
       tester,
     ) async {
       final bodies = await open(tester);
+      await groupByRarity(tester);
       await tester.tap(
         find.byKey(const ValueKey('wardrobe-character.elena--anno')),
       );

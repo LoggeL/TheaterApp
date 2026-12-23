@@ -1162,6 +1162,7 @@ void main() {
         WardrobeScreen(controller: controller, sound: _Sound()),
       );
       await tester.pump(const Duration(milliseconds: 100));
+      await groupByRarity(tester);
       expect(
         find.descendant(
           of: find.byKey(const ValueKey('wardrobe-group-legacy')),
