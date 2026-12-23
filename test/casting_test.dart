@@ -6,6 +6,7 @@ import 'package:theater_app/app/theme/stage_theme.dart';
 import 'package:theater_app/core/models.dart';
 import 'package:theater_app/data/demo_data.dart';
 import 'package:theater_app/features/casting/casting.dart';
+import 'package:theater_app/shared/widgets.dart';
 
 import 'app_controller_test.dart' show TestServer, jsonResponse, signIn;
 
@@ -110,8 +111,21 @@ Future<void> pumpCasting(
   await tester.pumpAndSettle();
 }
 
-Future<void> tapVisible(WidgetTester tester, Finder finder) async {
+/// The page builds only what is on the screen: goes down until [finder] is.
+Future<void> scrollTo(WidgetTester tester, Finder finder) async {
+  if (finder.evaluate().isEmpty) {
+    await tester.dragUntilVisible(
+      finder,
+      find.byType(CustomScrollView),
+      const Offset(0, -200),
+    );
+  }
   await tester.ensureVisible(finder);
+  await tester.pumpAndSettle();
+}
+
+Future<void> tapVisible(WidgetTester tester, Finder finder) async {
+  await scrollTo(tester, finder);
   await tester.pumpAndSettle();
   await tester.tap(finder);
   await tester.pumpAndSettle();
@@ -240,7 +254,7 @@ void main() {
     tester,
   ) async {
     final server = castingServer();
-    await pumpCasting(tester, server);
+    await pumpCasting(tester, server, size: const Size(412, 2400));
 
     expect(find.text('0 von 3 Rollen besetzt'), findsOneWidget);
     expect(find.text('Noch nicht besetzt'), findsNWidgets(3));
@@ -279,7 +293,7 @@ void main() {
 
     // The overview says who does what.
     final toni = find.byKey(const ValueKey('casting-ensemble-3'));
-    await tester.ensureVisible(toni);
+    await scrollTo(tester, toni);
     expect(
       find.descendant(of: toni, matching: find.text('Licht')),
       findsOneWidget,
@@ -287,7 +301,7 @@ void main() {
     expect(find.text('Ensemble (4)'), findsOneWidget);
   });
 
-  testWidgets('a role is recast through the searchable person sheet', (
+  testWidgets('a role is recast through the searchable person picker', (
     tester,
   ) async {
     final server = castingServer();
@@ -295,19 +309,16 @@ void main() {
 
     await tapVisible(tester, find.byKey(const ValueKey('casting-role-MIRA')));
     // The suggestion is listed first and explained.
+    expect(find.text('Rolle „Mira“ besetzen'), findsOneWidget);
+    expect(find.text('Vorschlag'), findsOneWidget);
     expect(
-      find.textContaining(
-        'Vorschlag: spielte die Rolle in „Fünf Minuten im Foyer“',
-      ),
+      find.textContaining('spielte die Rolle in „Fünf Minuten im Foyer“'),
       findsOneWidget,
     );
-    await tester.enterText(
-      find.byKey(const ValueKey('casting-person-search')),
-      'kul',
-    );
+    await tester.enterText(find.byType(TextField), 'kul');
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('casting-person-1')), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('casting-person-4')));
+    expect(find.text('Alex Bühnenfreund'), findsNothing);
+    await tester.tap(find.text('Kim Kulisse'));
     await tester.pumpAndSettle();
     expect(castChanges(server).single, {
       'kind': 'role',
@@ -321,10 +332,23 @@ void main() {
       findsOneWidget,
     );
 
-    // Removing the casting opens the role again.
-    await tapVisible(tester, mira);
-    await tester.tap(find.text('Besetzung entfernen'));
+    // Removing the casting opens the role again and can be undone.
+    await tapVisible(tester, find.byTooltip('Mira: Besetzung entfernen'));
+    expect(castChanges(server).last, {
+      'kind': 'role',
+      'roleId': 'MIRA',
+      'personId': null,
+      'previous': 4,
+    });
+    await tester.tap(find.text('Rückgängig'));
     await tester.pumpAndSettle();
+    expect(castChanges(server).last, {
+      'kind': 'role',
+      'roleId': 'MIRA',
+      'personId': 4,
+      'previous': null,
+    });
+    await tapVisible(tester, find.byTooltip('Mira: Besetzung entfernen'));
     expect(castChanges(server).last, {
       'kind': 'role',
       'roleId': 'MIRA',
@@ -369,15 +393,16 @@ void main() {
           'casting-role-MIRA',
           'casting-add-director',
           'casting-team-3',
-          'casting-ensemble-3',
         ]) {
-          await tester.ensureVisible(find.byKey(ValueKey(key)));
-          await tester.pumpAndSettle();
+          await scrollTo(tester, find.byKey(ValueKey(key)));
           expect(tester.takeException(), isNull, reason: key);
         }
-        await tapVisible(
+        await tapVisible(tester, find.byKey(const ValueKey('casting-team-3')));
+        expect(tester.takeException(), isNull);
+        await tapVisible(tester, find.text('Abbrechen'));
+        await scrollTo(
           tester,
-          find.byKey(const ValueKey('casting-role-MIRA')),
+          find.byKey(const ValueKey('casting-ensemble-3')),
         );
         expect(tester.takeException(), isNull);
       },
@@ -405,11 +430,14 @@ void main() {
     await pumpCasting(tester, server);
     final context = tester.element(find.byType(CastingScreen));
     final scheme = Theme.of(context).colorScheme;
-    final openRole = tester.widget<Card>(
-      find.byKey(const ValueKey('casting-role-MIRA')),
-    );
-    expect(openRole.color, isNot(scheme.errorContainer.withValues(alpha: .4)));
+    // Red is kept for the summary.
     expect(find.text('3 Rollen offen'), findsOneWidget);
+    await scrollTo(tester, find.byKey(const ValueKey('casting-role-MIRA')));
+    for (final text in tester.widgetList<Text>(
+      find.text('Noch nicht besetzt'),
+    )) {
+      expect(text.style?.color, scheme.onSurfaceVariant);
+    }
 
     await tapVisible(
       tester,
@@ -435,6 +463,27 @@ void main() {
     });
     final toni = find.byKey(const ValueKey('casting-team-3'));
     expect(find.descendant(of: toni, matching: find.text('Licht')), findsOne);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a long cast only builds the rows on the screen', (tester) async {
+    final server = castingServer();
+    server.data['productions'] = [
+      for (final p in jsonList(server.data['productions']).map(jsonMap))
+        if (p['id'] == mainId)
+          {
+            ...p,
+            'roles': [
+              for (var i = 0; i < 60; i++)
+                {'id': 'R$i', 'name': 'Rolle $i', 'actor': ''},
+            ],
+          },
+    ];
+    await pumpCasting(tester, server);
+    expect(find.text('0 von 60 Rollen besetzt'), findsOneWidget);
+    expect(find.byType(SheetRow).evaluate().length, lessThan(25));
+    await tapVisible(tester, find.byKey(const ValueKey('casting-team-3')));
+    expect(find.text('Funktion von Toni Lichtblick'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

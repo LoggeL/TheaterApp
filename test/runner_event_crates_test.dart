@@ -15,6 +15,7 @@ import 'package:theater_app/features/games/ui/event_crates_card.dart';
 import 'package:theater_app/features/games/ui/stage_runner_sound.dart';
 import 'package:theater_app/features/games/ui/wardrobe_screen.dart';
 import 'package:theater_app/features/rehearsal/rehearsal.dart';
+import 'package:theater_app/features/rehearsal/ui/attendance_view.dart';
 import 'package:theater_app/features/today/today.dart';
 
 import 'app_controller_test.dart'
@@ -493,7 +494,7 @@ void main() {
       expect(find.byKey(const ValueKey('attendance-auto')), findsOneWidget);
       final robin = find.ancestor(
         of: find.text('Robin Spielmann'),
-        matching: find.byType(Card),
+        matching: find.byType(AttendanceRow),
       );
       expect(
         find.descendant(
@@ -505,20 +506,12 @@ void main() {
       expect(find.textContaining('automatisch übernommen'), findsOneWidget);
       // Corrected by hand: no longer adopted.
       await tester.tap(
-        find.descendant(
-          of: find.descendant(
-            of: robin,
-            matching: find.byType(SegmentedButton<bool>),
-          ),
-          matching: find.text('Fehlt'),
-        ),
+        find.descendant(of: robin, matching: find.text('Fehlt')),
       );
       await tester.pumpAndSettle();
       expect(find.textContaining('automatisch übernommen'), findsNothing);
       server.offline = true;
-      await tester.tap(
-        find.widgetWithText(FilledButton, 'Änderungen speichern'),
-      );
+      await tester.tap(find.widgetWithText(FilledButton, 'Speichern'));
       await tester.pumpAndSettle();
       expect(server.actionBodies.last['action'], 'checkin.save');
       // Waiting in the outbox, the correction already counts as recorded.

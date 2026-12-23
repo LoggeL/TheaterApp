@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/app_controller.dart';
 import '../../../shared/feedback.dart';
+import '../../../shared/widgets.dart';
 import '../data/website_profiles.dart';
 import '../domain/website_profile.dart';
 
@@ -106,23 +107,26 @@ class _WebsiteProfileLinkState extends State<WebsiteProfileLink> {
         final linked = profiles
             .where((p) => p.personId == widget.personId)
             .firstOrNull;
-        return ListTile(
-          key: const ValueKey('member-editor-website'),
-          leading: const Icon(Icons.public),
-          title: const Text('Website-Profil'),
-          subtitle: Text(
-            state.hasError
-                ? 'Gerade nicht erreichbar'
-                : !state.hasData
-                ? 'Wird geladen …'
-                : linked == null
-                ? 'Nicht zugeordnet'
-                : '${linked.name} · ${linked.personLink == 'manual' ? 'von Hand zugeordnet' : 'automatisch zugeordnet'}'
-                      '${linked.hidden ? ' · von der Person ausgeblendet' : ''}',
+        return Padding(
+          padding: const EdgeInsets.only(top: StageSpace.m),
+          child: RowSheet(
+            children: [
+              SheetRow(
+                key: const ValueKey('member-editor-website'),
+                icon: Icons.public,
+                title: 'Website-Profil',
+                subtitle: state.hasError
+                    ? 'Gerade nicht erreichbar'
+                    : !state.hasData
+                    ? 'Wird geladen …'
+                    : linked == null
+                    ? 'Nicht zugeordnet'
+                    : '${linked.name} · ${linked.personLink == 'manual' ? 'von Hand zugeordnet' : 'automatisch zugeordnet'}'
+                          '${linked.hidden ? ' · von der Person ausgeblendet' : ''}',
+                onTap: !_busy && state.hasData ? () => _choose(profiles) : null,
+              ),
+            ],
           ),
-          trailing: const Icon(Icons.chevron_right),
-          enabled: !_busy && state.hasData,
-          onTap: () => _choose(profiles),
         );
       },
     );

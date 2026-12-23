@@ -1,18 +1,17 @@
 import 'package:flutter/material.dart';
 
-import '../../../app/theme/stage_theme.dart';
 import '../../../core/account_permissions.dart';
 import '../../../core/app_controller.dart';
 import '../../../core/models.dart';
 import '../../../shared/feedback.dart';
+import '../../../shared/layout/breakpoints.dart';
 import '../../../shared/navigation.dart';
-import '../../../shared/widgets/admin_page.dart';
-import '../../../shared/widgets/page_header.dart';
-import '../../../shared/widgets/state_pill.dart';
+import '../../../shared/widgets.dart';
 import '../../auth/ui/sign_in_providers.dart';
 import '../../casting/domain/casting.dart';
 import '../../ensemble/admin/member_editor_screen.dart';
 import '../domain/account_roster.dart';
+import 'access_row.dart';
 import 'access_widgets.dart';
 
 /// Where an account's name comes from when the person did not supply one,
@@ -58,6 +57,9 @@ String _botTrapNotice(JsonMap a) =>
     'Das spricht für ein automatisiertes Programm, deshalb kam keine '
     'Push-Nachricht. Bitte prüfe die Anfrage besonders sorgfältig.';
 
+/// Links a registration to a person and lets it in: who it is and what to
+/// watch out for first, then the people with a matching name, then the
+/// rights. The bar at the bottom says who gets which rights.
 class AccountApprovalScreen extends StatefulWidget {
   const AccountApprovalScreen({
     super.key,
@@ -76,7 +78,11 @@ class AccountApprovalScreen extends StatefulWidget {
 
 class _AccountApprovalScreenState extends State<AccountApprovalScreen> {
   int? _person;
-  String _search = '', _role = 'member';
+  String _role = 'member';
+
+  /// People chosen without a matching name; they stay on offer.
+  final _chosen = <int>{};
+  bool _showLinked = false;
 
   /// The right "Termine verwalten" for a member (servers with
   /// `accountPermissions`); admins have it anyway.
@@ -90,11 +96,18 @@ class _AccountApprovalScreenState extends State<AccountApprovalScreen> {
     super.initState();
     _person = widget.initialPersonId;
     _suggested = _person != null;
+    _choose(_person);
     // Refreshing notifies listeners, which must not happen during build.
     WidgetsBinding.instance.addPostFrameCallback((_) => _refreshPeople());
   }
 
   String get _accountName => textValue(widget.account['name']);
+
+  void _choose(int? id) {
+    if (id == null) return;
+    _person = id;
+    _chosen.add(id);
+  }
 
   Set<int> get _linked => widget.accounts
       .where((x) => x['personId'] != null)
@@ -130,9 +143,29 @@ class _AccountApprovalScreenState extends State<AccountApprovalScreen> {
       ),
     );
     if (!mounted) return;
-    setState(() {
-      if (id != null) _person = id;
-    });
+    setState(() => _choose(id));
+  }
+
+  /// Everyone who has no account yet, best name match first.
+  Future<void> _pickPerson() async {
+    final linked = _linked;
+    final free = rankApprovalCandidates(
+      _accountName,
+      widget.controller.members.where(
+        (m) => m.active && !linked.contains(m.id),
+      ),
+    );
+    final person = await pickPerson(
+      context,
+      widget.controller,
+      people: free,
+      suggested: {
+        for (final m in free)
+          if (nameMatchScore(_accountName, m.name) > 0) m.id,
+      },
+    );
+    if (!mounted) return;
+    setState(() => _choose(person?.id));
   }
 
   Future<void> _save(bool approve) async {
@@ -207,191 +240,256 @@ class _AccountApprovalScreenState extends State<AccountApprovalScreen> {
     return text.isEmpty ? null : Text(text);
   }
 
+  /// What an admin should know before deciding.
+  List<String> _warnings(JsonMap a) => [
+    if (a['identityReady'] != true)
+      'Die E-Mail-Adresse muss zuerst bestätigt werden.',
+    if (caughtByBotTrap(a)) _botTrapNotice(a),
+    if (withoutBotCheck(a))
+      'Bei dieser Registrierung wurde die Botschutz-Frage nicht '
+          'beantwortet, etwa mit einer älteren App-Version. Deshalb kam '
+          'keine Push-Nachricht. Bitte prüfe die Anfrage besonders '
+          'sorgfältig.',
+    if (a['nameProvided'] == false)
+      'Der Name stammt vom ${accountNameSource(a['provider'])} und '
+          'wurde nicht selbst angegeben. Bitte prüfe die Zuordnung '
+          'anhand der E-Mail-Adresse.',
+  ];
+
+  Widget _header(BuildContext context) {
+    final a = widget.account;
+    final scheme = Theme.of(context).colorScheme;
+    final note = StageText.note.copyWith(color: scheme.onSurfaceVariant);
+    return RowSheet(
+      children: [
+        SheetRow(
+          leading: const IconBlock(Icons.person_add_alt),
+          title: textValue(a['name']),
+          strong: true,
+          subtitleWidget: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                a['nameProvided'] == false
+                    ? 'Name laut ${accountNameSource(a['provider'])}'
+                    : 'Name zur Zuordnung des Kontos',
+                style: note,
+              ),
+              SelectableText(textValue(a['email']), style: note),
+            ],
+          ),
+          below: Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              StatePill(
+                a['emailVerified'] == true
+                    ? 'E-Mail bestätigt'
+                    : 'Identität prüfen',
+                icon: a['emailVerified'] == true
+                    ? Icons.check
+                    : Icons.info_outline,
+              ),
+              AccessStatusPill(accountStatusKey(a)),
+              ...suspicionPills(a),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _people(BuildContext context) {
+    final linked = _linked;
+    final suggestion = _suggestion;
+    final offered = rankApprovalCandidates(
+      _accountName,
+      widget.controller.members.where(
+        (m) =>
+            m.active &&
+            !linked.contains(m.id) &&
+            (_chosen.contains(m.id) ||
+                nameMatchScore(_accountName, m.name) > 0),
+      ),
+    );
+    return RadioGroup<int>(
+      groupValue: _person,
+      onChanged: (id) {
+        if (!_busy) setState(() => _person = id);
+      },
+      child: RowSheet(
+        children: [
+          for (final m in offered)
+            RadioListTile<int>(
+              key: ValueKey('approval-person-${m.id}'),
+              value: m.id,
+              title: Text(m.name),
+              subtitle: _subtitle(m),
+              secondary: m.id == suggestion?.id
+                  ? const StatePill('Vorschlag', icon: Icons.auto_awesome)
+                  : null,
+            ),
+          SheetRow(
+            key: const ValueKey('approval-pick-person'),
+            icon: Icons.person_search_outlined,
+            title: 'Andere Person wählen …',
+            subtitle: offered.isEmpty
+                ? 'Niemand ohne Konto heißt ähnlich.'
+                : null,
+            onTap: _busy ? null : _pickPerson,
+          ),
+          SheetRow(
+            icon: Icons.person_add_outlined,
+            title: 'Person anlegen',
+            onTap: _busy ? null : _createPerson,
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Why somebody is missing above: they have an account already.
+  Widget? _linkedPeople() {
+    final linked = _linked;
+    final names = [
+      for (final m in widget.controller.members)
+        if (m.active && linked.contains(m.id)) m.name,
+    ]..sort((a, b) => normalizeName(a).compareTo(normalizeName(b)));
+    if (names.isEmpty) return null;
+    return RowSheet(
+      children: [
+        SheetRow(
+          key: const ValueKey('approval-linked-people'),
+          icon: Icons.link,
+          title: 'Bereits verknüpft (${names.length})',
+          trailing: Icon(_showLinked ? Icons.expand_less : Icons.expand_more),
+          expanded: _showLinked,
+          onTap: () => setState(() => _showLinked = !_showLinked),
+          below: _showLinked ? Text(names.join(', ')) : null,
+        ),
+      ],
+    );
+  }
+
+  Widget _bar() {
+    final ready = widget.account['identityReady'] == true;
+    final person = _person == null
+        ? null
+        : widget.controller.memberById(_person!);
+    final rights = [
+      _role == 'admin' ? 'Admin' : 'Mitglied',
+      if (_role == 'member' && _events)
+        accountPermissionLabels[eventsPermission]!.$1,
+    ].join(' · ');
+    return BottomActionBar(
+      message: _busy
+          ? 'Wird gesendet …'
+          : !ready
+          ? 'E-Mail-Adresse noch nicht bestätigt'
+          : _person == null
+          ? 'Noch fehlt: Person'
+          : person?.name ?? 'Person gewählt',
+      detail: _busy || !ready
+          ? null
+          : _person == null
+          ? 'Antippen öffnet die Auswahl'
+          : rights,
+      onMessageTap: _busy || !ready || _person != null ? null : _pickPerson,
+      action: FilledButton(
+        onPressed: _busy || _person == null || !ready
+            ? null
+            : () => _save(true),
+        child: const Text('Verknüpfen & freigeben'),
+      ),
+    );
+  }
+
   @override
-  Widget build(BuildContext context) => AdminPage(
+  Widget build(BuildContext context) => AdminScaffold(
     controller: widget.controller,
     title: 'Konto freigeben',
-    children: (context) {
-      final a = widget.account;
-      final linked = _linked;
-      final needle = normalizeName(_search);
-      final ranked = rankApprovalCandidates(
-        _accountName,
-        widget.controller.members.where(
-          (m) => m.active && normalizeName(m.name).contains(needle),
-        ),
-      );
-      final free = ranked.where((m) => !linked.contains(m.id)).toList();
-      final taken = ranked.where((m) => linked.contains(m.id)).toList();
-      final suggestion = _suggestion;
-      return [
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  textValue(a['name']),
-                  style: Theme.of(context).textTheme.titleLarge,
+    body: (context) {
+      final side = StageSpace.page(context);
+      return Column(
+        children: [
+          Expanded(
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: Breakpoints.readableWidth,
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  a['nameProvided'] == false
-                      ? 'Name laut ${accountNameSource(a['provider'])}'
-                      : 'Name zur Zuordnung des Kontos',
-                ),
-                const SizedBox(height: 8),
-                Text(textValue(a['email'])),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
+                child: ListView(
+                  padding: EdgeInsets.fromLTRB(
+                    side,
+                    StageSpace.m,
+                    side,
+                    StageSpace.xxl,
+                  ),
                   children: [
-                    StatePill(
-                      a['emailVerified'] == true
-                          ? 'E-Mail bestätigt'
-                          : 'Identität prüfen',
-                      icon: a['emailVerified'] == true
-                          ? Icons.check
-                          : Icons.info_outline,
+                    _header(context),
+                    for (final warning in _warnings(widget.account))
+                      Padding(
+                        padding: const EdgeInsets.only(top: StageSpace.m),
+                        child: NoticeBar(
+                          warning,
+                          icon: Icons.warning_amber_outlined,
+                        ),
+                      ),
+                    const SectionHead('Person zuordnen'),
+                    _people(context),
+                    if (_linkedPeople() case final linked?) ...[
+                      const SizedBox(height: StageSpace.m),
+                      linked,
+                    ],
+                    const SectionHead('Zugriff'),
+                    DropdownButtonFormField<String>(
+                      initialValue: _role,
+                      isExpanded: true,
+                      decoration: const InputDecoration(labelText: 'Rechte'),
+                      items: const [
+                        DropdownMenuItem(
+                          value: 'member',
+                          child: Text('Mitglied'),
+                        ),
+                        DropdownMenuItem(value: 'admin', child: Text('Admin')),
+                      ],
+                      onChanged: (s) => setState(() => _role = s!),
                     ),
-                    AccessStatusPill(accountStatusKey(a)),
-                    if (withoutBotCheck(a))
-                      const StatePill(
-                        'Ohne Botschutz',
-                        color: StageTheme.amber,
-                        icon: Icons.shield_outlined,
+                    if (_role == 'member' &&
+                        widget.controller.supports('accountPermissions'))
+                      SwitchListTile(
+                        key: const ValueKey('approval-permission-events'),
+                        contentPadding: EdgeInsets.zero,
+                        value: _events,
+                        onChanged: _busy
+                            ? null
+                            : (v) => setState(() => _events = v),
+                        title: Text(
+                          accountPermissionLabels[eventsPermission]!.$1,
+                        ),
+                        subtitle: Text(
+                          accountPermissionLabels[eventsPermission]!.$2,
+                        ),
                       ),
-                    if (caughtByBotTrap(a))
-                      const StatePill(
-                        'Verdacht: Bot-Falle',
-                        color: StageTheme.amber,
-                        icon: Icons.smart_toy_outlined,
+                    const SizedBox(height: StageSpace.xl),
+                    Center(
+                      child: TextButton(
+                        style: TextButton.styleFrom(
+                          foregroundColor: Theme.of(context).colorScheme.error,
+                        ),
+                        onPressed: _busy ? null : () => _save(false),
+                        child: const Text('Anfrage ablehnen'),
                       ),
+                    ),
                   ],
                 ),
-              ],
+              ),
             ),
           ),
-        ),
-        const SectionTitle('Person zuordnen'),
-        TextField(
-          decoration: const InputDecoration(
-            prefixIcon: Icon(Icons.search),
-            hintText: 'Person suchen',
-          ),
-          onChanged: (s) => setState(() => _search = s),
-        ),
-        const SizedBox(height: 14),
-        if (free.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 8),
-            child: Text('Keine freie Person gefunden.'),
-          ),
-        RadioGroup<int>(
-          groupValue: _person,
-          onChanged: (id) {
-            if (!_busy) setState(() => _person = id);
-          },
-          child: Column(
-            children: [
-              for (final m in free)
-                Card(
-                  child: RadioListTile<int>(
-                    value: m.id,
-                    title: Text(m.name),
-                    subtitle: _subtitle(m),
-                    secondary: m.id == suggestion?.id
-                        ? const StatePill('Vorschlag', icon: Icons.auto_awesome)
-                        : null,
-                  ),
-                ),
-            ],
-          ),
-        ),
-        if (taken.isNotEmpty)
-          ExpansionTile(
-            key: const ValueKey('approval-linked-people'),
-            tilePadding: const EdgeInsets.symmetric(horizontal: 4),
-            title: Text('Bereits verknüpft (${taken.length})'),
-            children: [
-              for (final m in taken)
-                ListTile(
-                  enabled: false,
-                  leading: const Icon(Icons.link),
-                  title: Text(m.name),
-                  subtitle: const Text('Bereits mit einem Konto verknüpft'),
-                ),
-            ],
-          ),
-        TextButton.icon(
-          onPressed: _busy ? null : _createPerson,
-          icon: const Icon(Icons.person_add_outlined),
-          label: const Text('Person anlegen'),
-        ),
-        const SectionTitle('Zugriff'),
-        DropdownButtonFormField<String>(
-          initialValue: _role,
-          decoration: const InputDecoration(labelText: 'Rechte'),
-          items: const [
-            DropdownMenuItem(value: 'member', child: Text('Mitglied')),
-            DropdownMenuItem(value: 'admin', child: Text('Admin')),
-          ],
-          onChanged: (s) => setState(() => _role = s!),
-        ),
-        if (_role == 'member' &&
-            widget.controller.supports('accountPermissions'))
-          SwitchListTile(
-            key: const ValueKey('approval-permission-events'),
-            contentPadding: EdgeInsets.zero,
-            value: _events,
-            onChanged: _busy ? null : (v) => setState(() => _events = v),
-            title: Text(accountPermissionLabels[eventsPermission]!.$1),
-            subtitle: Text(accountPermissionLabels[eventsPermission]!.$2),
-          ),
-        const SizedBox(height: 28),
-        if (a['identityReady'] != true)
-          const Padding(
-            padding: EdgeInsets.only(bottom: 16),
-            child: Text('Die E-Mail-Adresse muss zuerst bestätigt werden.'),
-          ),
-        if (withoutBotCheck(a))
-          const Padding(
-            padding: EdgeInsets.only(bottom: 16),
-            child: Text(
-              'Bei dieser Registrierung wurde die Botschutz-Frage nicht '
-              'beantwortet, etwa mit einer älteren App-Version. Deshalb kam '
-              'keine Push-Nachricht. Bitte prüfe die Anfrage besonders '
-              'sorgfältig.',
-            ),
-          ),
-        if (caughtByBotTrap(a))
-          Padding(
-            padding: const EdgeInsets.only(bottom: 16),
-            child: Text(_botTrapNotice(a)),
-          ),
-        if (a['nameProvided'] == false)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 16),
-            child: Text(
-              'Der Name stammt vom ${accountNameSource(a['provider'])} und '
-              'wurde nicht selbst angegeben. Bitte prüfe die Zuordnung '
-              'anhand der E-Mail-Adresse.',
-            ),
-          ),
-        FilledButton(
-          onPressed: _busy || _person == null || a['identityReady'] != true
-              ? null
-              : () => _save(true),
-          child: const Text('Verknüpfen & freigeben'),
-        ),
-        const SizedBox(height: 12),
-        TextButton(
-          onPressed: _busy ? null : () => _save(false),
-          child: const Text('Anfrage ablehnen'),
-        ),
-      ];
+          _bar(),
+        ],
+      );
     },
   );
 }

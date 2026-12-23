@@ -409,7 +409,7 @@ void main() {
     );
     expect(find.text('automatisch'), findsNWidgets(2));
     expect(find.text('Noch keine Rückmeldung'), findsNothing);
-    expect(find.text('Offene erinnern'), findsNothing);
+    expect(find.byKey(const ValueKey('responses-remind')), findsNothing);
     expect(
       find.text('Eingeplante werden zwei Tage vorher automatisch erinnert.'),
       findsOneWidget,

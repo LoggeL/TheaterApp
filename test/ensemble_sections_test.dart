@@ -31,18 +31,15 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        final section = find.text('Nicht aktiv (1)');
-        expect(find.text('Kim'), findsNothing);
+        final section = find.text('Nicht aktiv');
         if (admin) {
-          expect(section, findsOneWidget);
-          // Collapsed in the admin list until opened.
-          await tester.tap(section);
-          await tester.pumpAndSettle();
+          // At the end of the admin list, under a heading of their own.
           double top(Finder f) => tester.getTopLeft(f).dy;
           expect(top(find.text('Sam')), lessThan(top(section)));
           expect(top(find.text('Kim')), greaterThan(top(section)));
         } else {
           expect(section, findsNothing);
+          expect(find.text('Kim'), findsNothing);
           expect(find.text('Sam'), findsOneWidget);
         }
         expect(find.text('Inaktiv'), findsNothing);

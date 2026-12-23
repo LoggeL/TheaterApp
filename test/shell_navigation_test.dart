@@ -9,6 +9,7 @@ import 'package:theater_app/core/app_controller.dart';
 import 'package:theater_app/core/device_services.dart';
 import 'package:theater_app/core/models.dart';
 import 'package:theater_app/data/local_store.dart';
+import 'package:theater_app/features/admin/admin.dart';
 import 'package:theater_app/features/events/events.dart';
 import 'package:theater_app/features/me/me.dart';
 import 'package:theater_app/features/messages/messages.dart';
@@ -113,7 +114,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.byType(SyncScreen), findsNothing);
-      expect(find.text('Mitteilungen.'), findsOneWidget);
+      expect(find.text('Post.'), findsOneWidget);
       await finish(tester, c);
     });
   }
@@ -195,7 +196,7 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.tap(find.byTooltip('Admin'));
       await tester.pumpAndSettle();
-      expect(find.text('Administration.'), findsOneWidget);
+      expect(find.byType(ManagementScreen), findsOneWidget);
       expect(tester.takeException(), isNull);
       await finish(tester, c);
     });
@@ -329,7 +330,7 @@ void main() {
     await finish(tester, c);
   });
 
-  testWidgets('links from Heute open the matching Mitteilungen segment', (
+  testWidgets('links from Heute open the matching filter of the Post tab', (
     tester,
   ) async {
     setWidth(tester, 390);
@@ -338,8 +339,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(
       find.descendant(
-        of: find.byType(SegmentedButton<bool>),
-        matching: find.textContaining('Abstimmungen'),
+        of: find.byType(ChoiceChip),
+        matching: find.text('Abstimmungen'),
       ),
     );
     await tester.pumpAndSettle();

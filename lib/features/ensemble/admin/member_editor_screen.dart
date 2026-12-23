@@ -4,10 +4,10 @@ import '../../../core/app_controller.dart';
 import '../../../core/models.dart';
 import '../../../shared/feedback.dart';
 import '../../../shared/navigation.dart';
-import '../../../shared/widgets/admin_page.dart';
-import '../../../shared/widgets/page_header.dart';
+import '../../../shared/widgets.dart';
 import '../../accounts/data/accounts_api.dart';
 import '../../accounts/ui/person_access_section.dart';
+import '../../casting/domain/casting.dart';
 import '../../casting/ui/person_productions.dart';
 import 'roles_admin_screen.dart';
 import 'website_profile_link.dart';
@@ -37,17 +37,25 @@ class _MemberEditorScreenState extends State<MemberEditorScreen> {
   late final String _initialName;
   late final bool _initialActive;
   late final Set<String> _initialRoles;
-  bool _busy = false, _saved = false, _touched = false;
+  final _nameField = GlobalKey();
+  final _nameFocus = FocusNode();
+  bool _busy = false, _saving = false, _saved = false, _touched = false;
+
+  /// Why the server refused to save; shown in the bar until the next try.
+  String? _error;
+
+  /// The person's productions, read once per data version.
+  List<ProductionCredit> _credits = const [];
+  int? _creditsVersion;
   @override
   void initState() {
     super.initState();
     _initialName = widget.member == null
         ? (widget.initialName ?? '').trim()
         : textValue(widget.member?['name']);
+    // Typing builds only the field and the bar again.
     _name = TextEditingController(text: _initialName)
-      ..addListener(
-        () => setState(() => _touched |= _name.text != _initialName),
-      );
+      ..addListener(() => _touched |= _name.text != _initialName);
     _active = _initialActive = widget.member?['active'] != false;
     _initialRoles = jsonList(
       widget.member?['roleIds'],
@@ -67,14 +75,18 @@ class _MemberEditorScreenState extends State<MemberEditorScreen> {
   @override
   void dispose() {
     _name.dispose();
+    _nameFocus.dispose();
     super.dispose();
   }
 
   Future<void> _save() async {
-    if (_nameMissing) return;
+    if (_nameMissing || _busy) return;
     final messenger = ScaffoldMessenger.of(context);
     final known = widget.controller.members.map((m) => m.id).toSet();
-    setState(() => _busy = true);
+    setState(() {
+      _busy = _saving = true;
+      _error = null;
+    });
     try {
       final outcome = await widget.controller.performAction({
         'action': 'member.save',
@@ -109,9 +121,9 @@ class _MemberEditorScreenState extends State<MemberEditorScreen> {
         ),
       );
     } catch (e) {
-      if (mounted) showProblem(context, e);
+      if (mounted) setState(() => _error = userMessage(e));
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _busy = _saving = false);
     }
   }
 
@@ -150,7 +162,10 @@ class _MemberEditorScreenState extends State<MemberEditorScreen> {
       );
       if (!mounted || choice == null) return;
       if (choice == 'deactivate') {
-        setState(() => _active = false);
+        setState(() {
+          _active = false;
+          _busy = false;
+        });
         await _save();
         return;
       }
@@ -201,73 +216,92 @@ class _MemberEditorScreenState extends State<MemberEditorScreen> {
           );
     const icon = Icon(Icons.delete_forever_outlined);
     const label = Text('Person löschen');
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        border: Border.all(color: scheme.error.withValues(alpha: .6)),
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Gefahrenbereich',
-            style: Theme.of(
-              context,
-            ).textTheme.titleSmall?.copyWith(color: scheme.error),
+    return RowSheet(
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(StageSpace.l),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Gefahrenbereich',
+                style: StageText.rowStrong.copyWith(color: scheme.error),
+              ),
+              const SizedBox(height: StageSpace.xs),
+              Text(
+                inactive
+                    ? 'Diese Person ist nicht mehr aktiv. Hat sie das Theater '
+                          'dauerhaft verlassen, kannst du sie mit allen ihren '
+                          'Daten endgültig löschen.'
+                    : 'Wer nur pausiert, wird besser deaktiviert. Löschen '
+                          'entfernt die Person mit allen ihren Daten '
+                          'endgültig.',
+              ),
+              const SizedBox(height: StageSpace.m),
+              inactive
+                  ? FilledButton.icon(
+                      style: style,
+                      onPressed: _busy ? null : _delete,
+                      icon: icon,
+                      label: label,
+                    )
+                  : OutlinedButton.icon(
+                      style: style,
+                      onPressed: _busy ? null : _delete,
+                      icon: icon,
+                      label: label,
+                    ),
+            ],
           ),
-          const SizedBox(height: 8),
-          Text(
-            inactive
-                ? 'Diese Person ist nicht mehr aktiv. Hat sie das Theater '
-                      'dauerhaft verlassen, kannst du sie mit allen ihren Daten '
-                      'endgültig löschen.'
-                : 'Wer nur pausiert, wird besser deaktiviert. Löschen entfernt '
-                      'die Person mit allen ihren Daten endgültig.',
-          ),
-          const SizedBox(height: 12),
-          inactive
-              ? FilledButton.icon(
-                  style: style,
-                  onPressed: _busy ? null : _delete,
-                  icon: icon,
-                  label: label,
-                )
-              : OutlinedButton.icon(
-                  style: style,
-                  onPressed: _busy ? null : _delete,
-                  icon: icon,
-                  label: label,
-                ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
   @override
-  Widget build(BuildContext context) => DiscardGuard(
-    dirty: _dirty && !_busy,
-    child: AdminPage(
-      controller: widget.controller,
-      title: widget.member == null ? 'Person anlegen' : 'Person bearbeiten',
+  Widget build(BuildContext context) {
+    final c = widget.controller, member = widget.member;
+    return EditorPage(
+      controller: c,
+      title: member == null ? 'Person anlegen' : 'Person bearbeiten',
+      listenable: _name,
+      status: () => EditorStatus(
+        dirty: _dirty && !_busy,
+        isNew: member == null,
+        saving: _saving,
+        missing: _nameMissing
+            ? EditorGap('Name', field: _nameField, focus: _nameFocus)
+            : null,
+        error: _error,
+      ),
+      saveLabel: 'Speichern',
+      onSave: _save,
       children: (context) => [
-        TextFormField(
-          controller: _name,
-          decoration: InputDecoration(
-            labelText: 'Name',
-            errorText: _nameMissing && _touched
-                ? 'Bitte einen Namen eingeben.'
-                : null,
+        ListenableBuilder(
+          key: _nameField,
+          listenable: _name,
+          builder: (context, _) => TextField(
+            controller: _name,
+            focusNode: _nameFocus,
+            decoration: InputDecoration(
+              labelText: 'Name',
+              errorText: _nameMissing && _touched
+                  ? 'Bitte einen Namen eingeben.'
+                  : null,
+            ),
+            textCapitalization: TextCapitalization.words,
           ),
-          textCapitalization: TextCapitalization.words,
         ),
-        const SizedBox(height: 20),
-        const SectionTitle('Rollen'),
+        SectionHead(
+          'Rollen',
+          action: 'Rollen anpassen',
+          onAction: () => openPage(context, RolesAdminScreen(controller: c)),
+        ),
         Wrap(
-          spacing: 8,
-          runSpacing: 8,
+          spacing: StageSpace.s,
+          runSpacing: StageSpace.xs,
           children: [
-            for (final r in widget.controller.personRoles)
+            for (final r in c.personRoles)
               FilterChip(
                 label: Text(textValue(r['name'])),
                 selected: _roles.contains(r['id']),
@@ -283,45 +317,48 @@ class _MemberEditorScreenState extends State<MemberEditorScreen> {
               ),
           ],
         ),
-        TextButton.icon(
-          onPressed: () => openPage(
-            context,
-            RolesAdminScreen(controller: widget.controller),
-          ),
-          icon: const Icon(Icons.edit_outlined),
-          label: const Text('Rollen anpassen'),
-        ),
-        const SizedBox(height: 16),
-        SwitchListTile(
-          value: _active,
-          onChanged: (v) => setState(() => _active = v),
-          title: const Text('Aktives Mitglied'),
+        const SizedBox(height: StageSpace.l),
+        RowSheet(
+          leading: false,
+          children: [
+            SwitchListTile(
+              value: _active,
+              onChanged: (v) => setState(() => _active = v),
+              title: const Text('Aktives Mitglied'),
+              subtitle: const Text(
+                'Wer pausiert, fehlt in Auswahllisten und kommt nicht in die '
+                'App.',
+              ),
+            ),
+          ],
         ),
         // Everything about the person's app access in one place.
-        if (widget.member != null && widget.controller.user?.isAdmin == true)
-          PersonAccessSection(
-            controller: widget.controller,
-            member: widget.member!,
-          ),
-        if (widget.member != null)
-          WebsiteProfileLink(
-            controller: widget.controller,
-            personId: intValue(widget.member!['id']),
-          ),
-        if (widget.member != null)
-          PersonProductions(
-            controller: widget.controller,
-            personId: intValue(widget.member!['id']),
-          ),
-        const SizedBox(height: 28),
-        FilledButton(
-          onPressed: _busy || _nameMissing ? null : _save,
-          child: const Text('Speichern'),
-        ),
-        if (_deletable) ...[const SizedBox(height: 48), _dangerZone(context)],
+        if (member != null && c.user?.isAdmin == true)
+          PersonAccessSection(controller: c, member: member),
+        if (member != null) ...[
+          EditorDetails(children: [_productions(intValue(member['id']))]),
+          WebsiteProfileLink(controller: c, personId: intValue(member['id'])),
+        ],
       ],
-    ),
-  );
+      aside: _deletable ? (context) => [_dangerZone(context)] : null,
+    );
+  }
+
+  EditorDetail _productions(int personId) {
+    if (_creditsVersion != widget.controller.dataVersion) {
+      _creditsVersion = widget.controller.dataVersion;
+      _credits = PersonProductions.creditsIn(widget.controller, personId);
+    }
+    return EditorDetail(
+      icon: Icons.theater_comedy_outlined,
+      title: 'Produktionen',
+      value: () => PersonProductions.summary(_credits),
+      child: PersonProductions(
+        controller: widget.controller,
+        credits: _credits,
+      ),
+    );
+  }
 }
 
 /// Asks for the person's name before deleting; offers deactivation instead.
