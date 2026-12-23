@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/app_controller.dart';
 import '../../../shared/navigation.dart';
-import '../../../shared/widgets/page_header.dart';
+import '../../../shared/widgets.dart';
 import '../domain/casting.dart';
 import 'casting_screen.dart';
 
@@ -12,51 +12,46 @@ class PersonProductions extends StatelessWidget {
   const PersonProductions({
     super.key,
     required this.controller,
-    required this.personId,
+    required this.credits,
   });
   final AppController controller;
-  final int personId;
+  final List<ProductionCredit> credits;
+
+  static List<ProductionCredit> creditsIn(
+    AppController controller,
+    int personId,
+  ) => creditsOf(
+    controller.productionRecords.map(ProductionCast.fromRecord),
+    personId,
+  );
+
+  /// The titles in one line, for a collapsed row.
+  static String summary(List<ProductionCredit> credits) => credits.isEmpty
+      ? 'Noch in keiner Produktion besetzt'
+      : credits.map((c) => c.production.title).join(' · ');
+
   @override
-  Widget build(BuildContext context) {
-    final credits = creditsOf(
-      controller.productionRecords.map(ProductionCast.fromRecord),
-      personId,
-    );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const SectionTitle('Produktionen'),
-        if (credits.isEmpty)
-          Text(
-            'Noch in keiner Produktion besetzt.',
-            style: Theme.of(context).textTheme.bodyMedium,
-          )
-        else
-          Card(
-            clipBehavior: Clip.antiAlias,
-            child: Column(
-              children: [
-                for (final (i, credit) in credits.indexed) ...[
-                  if (i > 0) const Divider(height: 1),
-                  ListTile(
-                    key: ValueKey('person-production-${credit.production.id}'),
-                    leading: const Icon(Icons.theater_comedy_outlined),
-                    title: Text(credit.production.title),
-                    subtitle: Text(credit.duties.join(' · ')),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => openPage(
-                      context,
-                      CastingScreen(
-                        controller: controller,
-                        productionId: credit.production.id,
-                      ),
-                    ),
-                  ),
-                ],
-              ],
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      if (credits.isEmpty)
+        const Text(
+          'Rollen, Regie und Team vergibst du unter '
+          '„Produktionen & Besetzung“.',
+        ),
+      for (final credit in credits)
+        SheetRow(
+          key: ValueKey('person-production-${credit.production.id}'),
+          title: credit.production.title,
+          subtitle: credit.duties.join(' · '),
+          onTap: () => openPage(
+            context,
+            CastingScreen(
+              controller: controller,
+              productionId: credit.production.id,
             ),
           ),
-      ],
-    );
-  }
+        ),
+    ],
+  );
 }
