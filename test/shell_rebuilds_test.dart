@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:theater_app/app/shell/app_navigation.dart';
+import 'package:theater_app/app/shell/section_stack.dart';
 import 'package:theater_app/core/app_controller.dart';
 import 'package:theater_app/core/models.dart';
 import 'package:theater_app/features/events/events.dart';
@@ -119,6 +120,7 @@ void main() {
         if (index == i || index == previous) continue;
         expect(counts['$screen'], isNull, reason: '$screen is hidden');
       }
+      expect(_sum(counts), lessThan(450), reason: _labels[i]);
       previous = i;
     }
     await tester.pumpWidget(const SizedBox());
@@ -177,6 +179,8 @@ void main() {
       for (final screen in _screens) {
         expect(counts['$screen'], isNull, reason: '$screen, $where');
       }
+      // Five steps of the scaffold that has the keyboard, no page content.
+      expect(_sum(counts), lessThan(200), reason: where);
     }
 
     for (var i = 0; i < _labels.length; i++) {
@@ -200,9 +204,42 @@ void main() {
     for (final open in [true, false]) {
       final counts = await _built(tester, () => keyboard(open));
       nothingBuilt('Seite ${open ? 'auf' : 'zu'}', counts);
-      // Five steps of the page's own scaffold.
-      expect(_sum(counts), lessThan(200));
     }
+    await tester.pumpWidget(const SizedBox());
+    c.dispose();
+  });
+
+  testWidgets('a section makes room for the keyboard of its own field only', (
+    tester,
+  ) async {
+    final c = await pumpVisited(tester);
+    double height() => tester.getSize(find.byType(SectionStack)).height;
+    final full = height();
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await tester.pumpAndSettle();
+    expect(height(), full);
+
+    // Anything focused within the section stands for a field.
+    final focused = Focus.of(
+      tester.element(
+        find
+            .descendant(
+              of: find.descendant(
+                of: find.byType(SectionStack),
+                matching: find.byType(InkWell),
+              ),
+              matching: find.byType(Text),
+            )
+            .first,
+      ),
+    );
+    expect(focused.canRequestFocus, isTrue);
+    focused.requestFocus();
+    await tester.pumpAndSettle();
+    expect(height(), 844 - 300);
+    focused.unfocus();
+    await tester.pumpAndSettle();
+    expect(height(), full);
     await tester.pumpWidget(const SizedBox());
     c.dispose();
   });

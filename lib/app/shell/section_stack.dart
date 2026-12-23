@@ -113,7 +113,8 @@ class QuietMediaQuery extends StatefulWidget {
   });
   final Widget child;
 
-  /// Below [child] stands something that covers the system's bottom inset.
+  /// Whatever takes the bottom, the system's inset or the keyboard, is dealt
+  /// with around [child].
   final bool removeBottom;
 
   /// Air above [child] beside the system's top inset.
@@ -131,7 +132,9 @@ class _QuietMediaQueryState extends State<QuietMediaQuery> {
     final data = MediaQuery.of(context);
     if (_data == null || TickerMode.valuesOf(context).enabled) {
       _data = widget.removeBottom
-          ? data.removeViewPadding(removeBottom: true)
+          ? data
+                .removeViewInsets(removeBottom: true)
+                .removeViewPadding(removeBottom: true)
           : data;
       if (widget.addTop > 0) {
         _data = _data!.copyWith(

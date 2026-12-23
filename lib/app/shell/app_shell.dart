@@ -50,6 +50,11 @@ class _AppShellState extends State<AppShell> {
   final _ownSelection = ValueNotifier(0);
   final _startupDialogs = Completer<void>();
 
+  /// Something within the sections has the focus. Only then the keyboard is
+  /// theirs and they make room for it: below a sheet with a field they stay
+  /// as they are.
+  bool _focused = false;
+
   ValueNotifier<int> get _selection =>
       AppNavigationScope.selectionOf(context) ?? _ownSelection;
 
@@ -140,6 +145,7 @@ class _AppShellState extends State<AppShell> {
         beforeCheck: () => _startupDialogs.future,
         child: QuietMediaQuery(
           child: Scaffold(
+            resizeToAvoidBottomInset: _focused,
             body: Row(
               children: [
                 if (wide) ...[
@@ -164,15 +170,22 @@ class _AppShellState extends State<AppShell> {
                           wide: wide,
                           onAdmin: _openAdmin,
                           child: QuietMediaQuery(
-                            // The bar below covers the bottom inset.
+                            // The bar below covers the inset, the scaffold
+                            // makes room for the keyboard.
                             removeBottom: true,
                             // Level with the logo on the rail.
                             addTop: wide ? StageSpace.m : 0,
-                            child: _ShellSections(
-                              controller: c,
-                              selection: _selection,
-                              wide: wide,
-                              sections: _sections,
+                            child: Focus(
+                              canRequestFocus: false,
+                              skipTraversal: true,
+                              onFocusChange: (focused) =>
+                                  setState(() => _focused = focused),
+                              child: _ShellSections(
+                                controller: c,
+                                selection: _selection,
+                                wide: wide,
+                                sections: _sections,
+                              ),
                             ),
                           ),
                         ),
