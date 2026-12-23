@@ -72,7 +72,7 @@ void main() {
   ) async {
     final controller = await pump(tester, TestServer());
     expect(find.text('Termine.'), findsOneWidget);
-    final create = find.widgetWithText(FloatingActionButton, 'Termin anlegen');
+    final create = find.byTooltip('Termin anlegen');
     expect(create, findsOneWidget);
     await tester.tap(find.byTooltip('Kalender'));
     await tester.pumpAndSettle();
@@ -97,7 +97,7 @@ void main() {
 
   testWidgets('members get no create button', (tester) async {
     final controller = await pump(tester, _MemberServer());
-    expect(find.byType(FloatingActionButton), findsNothing);
+    expect(find.byTooltip('Termin anlegen'), findsNothing);
     await finish(tester, controller);
   });
 

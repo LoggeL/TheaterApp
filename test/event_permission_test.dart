@@ -144,10 +144,7 @@ void main() {
       _holder(),
       (c) => ScheduleScreen(controller: c),
     );
-    expect(
-      find.widgetWithText(FloatingActionButton, 'Termin anlegen'),
-      findsOneWidget,
-    );
+    expect(find.byTooltip('Termin anlegen'), findsOneWidget);
     await tester.tap(find.byTooltip('Weitere Optionen'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Termine verwalten'));
@@ -170,7 +167,7 @@ void main() {
       server,
       (c) => ScheduleScreen(controller: c),
     );
-    expect(find.byType(FloatingActionButton), findsNothing);
+    expect(find.byTooltip('Termin anlegen'), findsNothing);
     await tester.tap(find.byTooltip('Weitere Optionen'));
     await tester.pumpAndSettle();
     expect(find.text('Termine verwalten'), findsNothing);
@@ -211,11 +208,7 @@ void main() {
     expect(find.byTooltip('Termin bearbeiten'), findsOneWidget);
     expect(find.text('Probenleitung'), findsOneWidget);
     expect(find.text('Zuletzt geändert von Robin Spielmann'), findsOneWidget);
-    for (final label in [
-      'Rückmeldungen',
-      'Anwesenheit',
-      'Szenen planen',
-    ]) {
+    for (final label in ['Rückmeldungen', 'Anwesenheit', 'Szenen planen']) {
       expect(find.text(label), findsOneWidget, reason: label);
     }
     await finish(tester, controller);

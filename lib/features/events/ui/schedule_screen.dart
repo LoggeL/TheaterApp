@@ -77,24 +77,12 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       final plan = _currentPlan();
       return BuildOnChange(
         on: (plan, _revision),
-        builder: (context) => Scaffold(
-          backgroundColor: Colors.transparent,
-          floatingActionButton: _canManage
-              ? FloatingActionButton.extended(
-                  // Other tabs of the shell have buttons of their own.
-                  heroTag: 'schedule-create-event',
-                  onPressed: _create,
-                  icon: const Icon(Icons.add),
-                  label: const Text('Termin anlegen'),
-                )
-              : null,
-          body: LayoutBuilder(
-            builder: (context, constraints) =>
-                constraints.maxWidth >= Breakpoints.scheduleMasterDetail &&
-                    MediaQuery.textScalerOf(context).scale(14) <= 21
-                ? _wide(context, plan)
-                : _narrow(context, plan),
-          ),
+        builder: (context) => LayoutBuilder(
+          builder: (context, constraints) =>
+              constraints.maxWidth >= Breakpoints.scheduleMasterDetail &&
+                  MediaQuery.textScalerOf(context).scale(14) <= 21
+              ? _wide(context, plan)
+              : _narrow(context, plan),
         ),
       );
     },
@@ -123,7 +111,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   });
 
   Widget _header() => BuildOnChange(
-    on: _calendar,
+    on: (_calendar, _canManage),
     builder: (_) => StageHeader(
       'Termine.',
       actions: [
@@ -136,6 +124,12 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                 : Icons.calendar_month_outlined,
           ),
         ),
+        if (_canManage)
+          IconButton(
+            tooltip: 'Termin anlegen',
+            onPressed: _create,
+            icon: const Icon(Icons.add),
+          ),
         _moreMenu(),
       ],
     ),
@@ -391,10 +385,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               onAnswered: (event) => _answering = event,
             ),
           ),
-          // Room for the create button below the last row.
-          SliverToBoxAdapter(
-            child: SizedBox(height: _canManage ? 88 : StageSpace.xl),
-          ),
+          const SliverToBoxAdapter(child: SizedBox(height: StageSpace.xl)),
         ],
       ),
     );
@@ -461,10 +452,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                         onSelect: (event) =>
                             _update(() => _selectedId = event.id),
                       ),
-                      SliverToBoxAdapter(
-                        child: SizedBox(
-                          height: _canManage ? 88 : StageSpace.xl,
-                        ),
+                      const SliverToBoxAdapter(
+                        child: SizedBox(height: StageSpace.xl),
                       ),
                     ],
                   ),
