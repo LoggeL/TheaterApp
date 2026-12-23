@@ -4,12 +4,10 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/app_controller.dart';
 import '../../../core/models.dart';
 import '../../../shared/feedback.dart';
-import '../../../shared/layout/content_width.dart';
 import '../../../shared/navigation.dart';
-import '../../../shared/widgets/empty_state.dart';
-import '../../../shared/widgets/member_avatar.dart';
-import '../../../shared/widgets/page_header.dart';
+import '../../../shared/widgets.dart';
 import '../../casting/ui/production_overview_screen.dart';
+import '../../me/ui/widgets/page_list.dart';
 import '../../profile/ui/profile_screen.dart';
 import '../data/website_profiles.dart';
 import '../domain/website_profile.dart';
@@ -66,7 +64,7 @@ class _MemberProfileScreenState extends State<MemberProfileScreen> {
     }
     return Scaffold(
       appBar: AppBar(
-        title: Text(member.name),
+        title: const Text('Profil'),
         actions: [
           if (_own)
             IconButton(
@@ -84,30 +82,39 @@ class _MemberProfileScreenState extends State<MemberProfileScreen> {
           final website = member.websiteHidden
               ? null
               : websiteProfileOf(profiles, member.id);
-          return RefreshIndicator(
+          final credits = mergeProfileCredits(
+            personId: member.id,
+            productionRecords: widget.controller.productionRecords,
+            website: website,
+          );
+          return PageList(
             onRefresh: _refresh,
-            child: ListView(
-              padding: pagePadding(context),
-              children: [
-                _header(context, member, website),
-                ..._about(context, member),
-                ..._credits(context, member, website),
-                ..._jobs(context, website),
-                if (state.hasError && profiles.isEmpty)
-                  _note(
-                    context,
+            children: [
+              _header(context, member, website, credits.length),
+              ..._season(website),
+              ..._about(context, member),
+              ..._credits(context, credits),
+              ..._jobs(website),
+              if (state.hasError && profiles.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.only(top: StageSpace.l),
+                  child: NoticeBar(
                     'Die Angaben der Website sind gerade nicht erreichbar. '
                     'Zum erneuten Laden nach unten ziehen.',
+                    icon: Icons.cloud_off_outlined,
+                    tone: NoticeTone.neutral,
                   ),
-                if (website != null) _source(context, website),
-                if (_own && member.websiteHidden)
-                  _note(
-                    context,
+                ),
+              if (website != null) _source(context, website),
+              if (_own && member.websiteHidden)
+                const Padding(
+                  padding: EdgeInsets.only(top: StageSpace.l),
+                  child: PageNote(
                     'Du hast die Angaben der Website in deinem Profil '
                     'ausgeblendet.',
                   ),
-              ],
-            ),
+                ),
+            ],
           );
         },
       ),
@@ -118,99 +125,49 @@ class _MemberProfileScreenState extends State<MemberProfileScreen> {
     BuildContext context,
     TheaterMember member,
     WebsiteProfile? website,
+    int count,
   ) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    // Only an own profile picture; website photos are not used.
-    final picture = MemberAvatar(
-      controller: widget.controller,
-      avatarId: member.avatarId,
-      initials: member.initials.isEmpty
-          ? _initialsOf(member.name)
-          : member.initials,
-      radius: 56,
-    );
-    final current = website?.current;
-    final count = mergeProfileCredits(
-      personId: member.id,
-      productionRecords: widget.controller.productionRecords,
-      website: website,
-    ).length;
+    final scheme = Theme.of(context).colorScheme;
+    final note = StageText.note.copyWith(color: scheme.onSurfaceVariant);
     final roles = widget.controller.roleNames(member.roleIds);
     return Column(
       children: [
-        const SizedBox(height: 8),
-        Center(child: picture),
-        const SizedBox(height: 18),
+        // Only an own profile picture; website photos are not used.
+        MemberAvatar(
+          controller: widget.controller,
+          avatarId: member.avatarId,
+          initials: member.initials.isEmpty
+              ? _initialsOf(member.name)
+              : member.initials,
+          radius: 48,
+        ),
+        const SizedBox(height: StageSpace.m),
         Text(
           member.name,
           textAlign: TextAlign.center,
-          style: theme.textTheme.headlineSmall,
+          style: StageText.detail.copyWith(color: scheme.onSurface),
         ),
         if (roles.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Text(
-              roles,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
-            ),
-          ),
-        if (!member.active)
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Text(
-              'Nicht aktiv',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
-            ),
-          ),
-        if (current != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 16),
-            child: Column(
-              children: [
-                Eyebrow(
-                  current.year == null
-                      ? 'Diese Saison'
-                      : 'Diese Saison · ${current.year}',
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  current.role,
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.titleMedium,
-                ),
-                Text(
-                  [current.title, ?current.location].join(' · '),
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodySmall,
-                ),
-              ],
-            ),
-          ),
+          Text(roles, textAlign: TextAlign.center, style: note),
         if (count > 0 || website?.since != null)
           Padding(
-            padding: const EdgeInsets.only(top: 14),
+            padding: const EdgeInsets.only(top: StageSpace.m),
             child: Wrap(
               alignment: WrapAlignment.center,
-              spacing: 8,
-              runSpacing: 8,
+              spacing: StageSpace.s,
+              runSpacing: StageSpace.s,
               children: [
                 if (count > 0)
-                  Chip(
-                    avatar: const Icon(Icons.theater_comedy_outlined, size: 18),
-                    label: Text(
-                      count == 1 ? '1 Produktion' : '$count Produktionen',
-                    ),
+                  StatePill(
+                    count == 1 ? '1 Produktion' : '$count Produktionen',
+                    icon: Icons.theater_comedy_outlined,
+                    color: scheme.primary,
                   ),
                 if (website?.since != null)
-                  Chip(
-                    avatar: const Icon(Icons.event_outlined, size: 18),
-                    label: Text('Dabei seit ${website!.since}'),
+                  StatePill(
+                    'Dabei seit ${website!.since}',
+                    icon: Icons.event_outlined,
+                    color: scheme.onSurfaceVariant,
                   ),
               ],
             ),
@@ -219,69 +176,80 @@ class _MemberProfileScreenState extends State<MemberProfileScreen> {
     );
   }
 
-  List<Widget> _about(BuildContext context, TheaterMember member) {
-    final text = member.about.trim();
-    if (text.isEmpty && !_own) return const [];
+  /// What the person plays this season, according to the website.
+  List<Widget> _season(WebsiteProfile? website) {
+    final current = website?.current;
+    if (current == null) return const [];
     return [
-      const SectionTitle('Über mich'),
-      Card(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: text.isNotEmpty
-              ? SelectableText(
-                  text,
-                  style: Theme.of(context).textTheme.bodyLarge,
-                )
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Noch kein Text. Erzähl dem Ensemble in ein paar Sätzen, '
-                      'wer du bist und was du am Theater magst.',
-                      style: Theme.of(context).textTheme.bodyMedium,
-                    ),
-                    const SizedBox(height: 8),
-                    TextButton.icon(
-                      onPressed: _editOwn,
-                      icon: const Icon(Icons.edit_outlined),
-                      label: const Text('Text schreiben'),
-                    ),
-                  ],
-                ),
-        ),
+      const SizedBox(height: StageSpace.l),
+      RowSheet(
+        children: [
+          SheetRow(
+            icon: Icons.theater_comedy_outlined,
+            title: current.role,
+            strong: true,
+            subtitle: [
+              current.year == null
+                  ? 'Diese Saison'
+                  : 'Diese Saison · ${current.year}',
+              [current.title, ?current.location].join(' · '),
+            ].join('\n'),
+          ),
+        ],
       ),
     ];
   }
 
-  List<Widget> _credits(
-    BuildContext context,
-    TheaterMember member,
-    WebsiteProfile? website,
-  ) {
-    final credits = mergeProfileCredits(
-      personId: member.id,
-      productionRecords: widget.controller.productionRecords,
-      website: website,
-    );
+  List<Widget> _about(BuildContext context, TheaterMember member) {
+    final text = member.about.trim();
+    if (text.isEmpty && !_own) return const [];
+    return [
+      const SectionHead('Über mich'),
+      RowSheet(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(StageSpace.l),
+            child: text.isNotEmpty
+                ? SelectableText(
+                    text,
+                    style: Theme.of(context).textTheme.bodyLarge,
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Noch kein Text. Erzähl dem Ensemble in ein paar Sätzen, '
+                        'wer du bist und was du am Theater magst.',
+                      ),
+                      TextButton.icon(
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                            vertical: StageSpace.s,
+                          ),
+                        ),
+                        onPressed: _editOwn,
+                        icon: const Icon(Icons.edit_outlined),
+                        label: const Text('Text schreiben'),
+                      ),
+                    ],
+                  ),
+          ),
+        ],
+      ),
+    ];
+  }
+
+  List<Widget> _credits(BuildContext context, List<ProfileCredit> credits) {
     final known = widget.controller.productions.map((p) => p.id).toSet();
     return [
-      const SectionTitle('Rollen und Mitwirkung'),
+      const SectionHead('Rollen und Mitwirkung'),
       if (credits.isEmpty)
-        Text(
-          'Noch keine Rollen eingetragen.',
-          style: Theme.of(context).textTheme.bodyMedium,
-        )
+        const EmptyRow('Noch keine Rollen eingetragen.')
       else
-        Card(
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            children: [
-              for (final (i, credit) in credits.indexed) ...[
-                if (i > 0) const Divider(height: 1),
-                _credit(context, credit, known),
-              ],
-            ],
-          ),
+        RowSheet(
+          children: [
+            for (final credit in credits) _credit(context, credit, known),
+          ],
         ),
     ];
   }
@@ -294,27 +262,19 @@ class _MemberProfileScreenState extends State<MemberProfileScreen> {
     final scheme = Theme.of(context).colorScheme;
     final productionId = credit.productionId;
     final opens = productionId != null && known.contains(productionId);
-    return ListTile(
+    return SheetRow(
       key: ValueKey('profile-credit-${credit.title}'),
-      leading: SizedBox(
-        width: 48,
+      leading: FittedBox(
         child: Text(
           credit.year?.toString() ?? 'Neu',
-          textAlign: TextAlign.center,
-          style: Theme.of(
-            context,
-          ).textTheme.titleSmall?.copyWith(color: scheme.primary),
+          style: StageText.rowStrong.copyWith(color: scheme.primary),
         ),
       ),
-      title: Text(credit.title),
-      subtitle: Text(
-        [
-          credit.duties.join(' · '),
-          if (credit.location != null) credit.location!,
-        ].join('\n'),
-      ),
-      isThreeLine: credit.location != null,
-      trailing: opens ? const Icon(Icons.chevron_right) : null,
+      title: credit.title,
+      subtitle: [
+        credit.duties.join(' · '),
+        if (credit.location != null) credit.location!,
+      ].join('\n'),
       onTap: opens
           ? () => openPage(
               context,
@@ -327,27 +287,20 @@ class _MemberProfileScreenState extends State<MemberProfileScreen> {
     );
   }
 
-  List<Widget> _jobs(BuildContext context, WebsiteProfile? website) {
+  List<Widget> _jobs(WebsiteProfile? website) {
     final jobs = website?.jobs ?? const <WebsiteJob>[];
     if (jobs.isEmpty) return const [];
     return [
-      const SectionTitle('Hinter den Kulissen'),
-      Card(
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          children: [
-            for (final (i, job) in jobs.indexed) ...[
-              if (i > 0) const Divider(height: 1),
-              ListTile(
-                leading: const Icon(Icons.handyman_outlined),
-                title: Text(job.job),
-                subtitle: job.description.isEmpty
-                    ? null
-                    : Text(job.description),
-              ),
-            ],
-          ],
-        ),
+      const SectionHead('Hinter den Kulissen'),
+      RowSheet(
+        children: [
+          for (final job in jobs)
+            SheetRow(
+              icon: Icons.handyman_outlined,
+              title: job.job,
+              subtitle: job.description.isEmpty ? null : job.description,
+            ),
+        ],
       ),
     ];
   }
@@ -355,17 +308,22 @@ class _MemberProfileScreenState extends State<MemberProfileScreen> {
   Widget _source(BuildContext context, WebsiteProfile website) {
     final uri = website.url == null ? null : Uri.tryParse(website.url!);
     return Padding(
-      padding: const EdgeInsets.only(top: 24),
+      padding: const EdgeInsets.only(top: StageSpace.l),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
+          PageNote(
             'Rollen und Aufgaben stammen von der öffentlichen Website '
             'kolpingtheater-ramsen.de.${_own ? ' Du kannst sie unter „Profil bearbeiten“ in der App ausblenden.' : ''}',
-            style: Theme.of(context).textTheme.bodySmall,
           ),
           if (uri != null)
             TextButton.icon(
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 2,
+                  vertical: StageSpace.s,
+                ),
+              ),
               onPressed: () async {
                 final opened = await launchUrl(
                   uri,
@@ -385,11 +343,6 @@ class _MemberProfileScreenState extends State<MemberProfileScreen> {
       ),
     );
   }
-
-  Widget _note(BuildContext context, String text) => Padding(
-    padding: const EdgeInsets.only(top: 20),
-    child: Text(text, style: Theme.of(context).textTheme.bodySmall),
-  );
 }
 
 String _initialsOf(String name) => name
