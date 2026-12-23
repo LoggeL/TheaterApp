@@ -25,20 +25,24 @@ async function fixture(t, releaseState = state) {
 }
 
 test('prepare binds a new release to the closed track and allocates a higher version code', async t => {
-  const setup = await fixture(t);
-  const requests = [];
-  await runRelease({ ...setup, mode: 'prepare', request: async (url, method = 'GET') => {
-    requests.push([url, method]);
-    if (url === `${base}/edits` && method === 'POST') return { id: 'new-edit' };
-    if (url === `${base}/edits/new-edit/bundles`) return { bundles: [{ versionCode: 100 }] };
-    throw new Error(`Unexpected request: ${method} ${url}`);
-  } });
-  const prepared = JSON.parse(await readFile(setup.statePath, 'utf8'));
-  assert.equal(prepared.track, 'alpha');
-  assert.equal(prepared.versionCode, 101);
-  assert.equal(prepared.commit, 'test-commit');
-  assert.equal(prepared.editId, 'new-edit');
-  assert.equal(requests.length, 2);
+  // The code in pubspec.yaml rises with every release, so what is on Google Play is set relative to it.
+  const own = Number((await readFile(new URL('../../pubspec.yaml', import.meta.url), 'utf8')).match(/^version:.*\+(\d+)\s*$/m)[1]);
+  for (const [uploaded, expected] of [[own + 5, own + 6], [own, own + 1], [own - 1, own]]) {
+    const setup = await fixture(t);
+    const requests = [];
+    await runRelease({ ...setup, mode: 'prepare', request: async (url, method = 'GET') => {
+      requests.push([url, method]);
+      if (url === `${base}/edits` && method === 'POST') return { id: 'new-edit' };
+      if (url === `${base}/edits/new-edit/bundles`) return { bundles: [{ versionCode: uploaded }] };
+      throw new Error(`Unexpected request: ${method} ${url}`);
+    } });
+    const prepared = JSON.parse(await readFile(setup.statePath, 'utf8'));
+    assert.equal(prepared.track, 'alpha');
+    assert.equal(prepared.versionCode, expected);
+    assert.equal(prepared.commit, 'test-commit');
+    assert.equal(prepared.editId, 'new-edit');
+    assert.equal(requests.length, 2);
+  }
 });
 
 test('publish sends the bundle only to alpha and reports submission instead of availability', async t => {

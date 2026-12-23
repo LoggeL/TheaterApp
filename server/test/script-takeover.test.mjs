@@ -173,7 +173,8 @@ test('without an answer of the old service nothing changes, and nothing else dep
 
 test('the rows come fresh from the service, not from its cache', async () => {
   let rows = plainTable(), asked = 0;
-  const service = createScriptService({ baseUrl: 'https://skript.example', cacheDir: false, fetch: async url => { asked++; return Response.json(url.pathname.endsWith('/plays') ? [{ id: 'garten', name: 'Garten' }] : rows); } });
+  // The clock stands still: both fetches may fall into the same millisecond.
+  const service = createScriptService({ baseUrl: 'https://skript.example', cacheDir: false, now: () => 1766500000000, fetch: async url => { asked++; return Response.json(url.pathname.endsWith('/plays') ? [{ id: 'garten', name: 'Garten' }] : rows); } });
   await service.getScript('garten');
   rows = rows.slice(0, -1);
   assert.equal((await service.getScript('garten')).revision, toScriptDocument('garten', plainTable()).revision, 'the reader gets the cached version');
