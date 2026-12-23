@@ -10,18 +10,20 @@ const settle = async (rounds = 12) => { for (let i = 0; i < rounds; i++) await n
 
 // --- The page: flutter_bootstrap.js ---
 
-/** Safari with a recorded worker, manual timers and a WebGL prototype the script can wrap. */
-async function page({ vendor = 'Apple Computer, Inc.', offscreen = true, webgl = true, storage = {}, wait = 0, visibility = 'visible' } = {}) {
+const MAC = { platform: 'MacIntel', maxTouchPoints: 0 }, IPHONE = { platform: 'iPhone', maxTouchPoints: 5 }, IPAD = { platform: 'MacIntel', maxTouchPoints: 5 };
+/** Safari with a recorded worker, manual timers and WebGL prototypes the script can wrap. `draws`: the version Flutter takes. */
+async function page({ vendor = 'Apple Computer, Inc.', offscreen = true, webgl = true, storage = {}, wait = 0, visibility = 'visible', device = MAC, draws = 2 } = {}) {
   const listeners = {}, timers = [], workers = [], saved = new Map(Object.entries(storage));
   let clock = 1000;
-  class WebGL2RenderingContext {
+  const contextType = () => class {
     constructor() { this.canvas = { events: {}, addEventListener: (type, handler) => { this.canvas.events[type] = handler; } }; }
     getAttachedShaders(program) { return program.shaders; }
     getShaderSource(shader) { return shader; }
     linkProgram(program) { program.linked = true; }
     getProgramParameter(program, name) { clock += wait; return [program, name]; }
-  }
-  const original = { linkProgram: WebGL2RenderingContext.prototype.linkProgram, getProgramParameter: WebGL2RenderingContext.prototype.getProgramParameter };
+  };
+  const WebGLRenderingContext = contextType(), WebGL2RenderingContext = contextType(), prototypes = [WebGLRenderingContext.prototype, WebGL2RenderingContext.prototype];
+  const functions = () => prototypes.flatMap(({ linkProgram, getProgramParameter }) => [linkProgram, getProgramParameter]), original = functions();
   class Worker {
     constructor(url) { Object.assign(this, { url, messages: [], terminated: false }); workers.push(this); }
     postMessage(message) { this.messages.push(message); }
@@ -29,17 +31,17 @@ async function page({ vendor = 'Apple Computer, Inc.', offscreen = true, webgl =
   }
   const add = (type, handler) => { (listeners[type] ??= []).push(handler); };
   const localStorage = { getItem: key => saved.get(key) ?? null, setItem: (key, value) => { saved.set(key, String(value)); }, removeItem: key => { saved.delete(key); } };
-  const window = { innerWidth: 390, innerHeight: 844, devicePixelRatio: 2, addEventListener: add, matchMedia: () => ({ matches: false }), Worker, ...(webgl ? { WebGL2RenderingContext } : {}), ...(offscreen ? { OffscreenCanvas: class {} } : {}) };
+  const window = { innerWidth: 390, innerHeight: 844, devicePixelRatio: 2, addEventListener: add, matchMedia: () => ({ matches: false }), Worker, WebGLRenderingContext, ...(webgl ? { WebGL2RenderingContext } : {}), ...(offscreen ? { OffscreenCanvas: class {} } : {}) };
   const document = { get visibilityState() { return visibility; }, addEventListener: add, documentElement: { clientWidth: 390, clientHeight: 844 } };
   let loaded = 0;
   runInNewContext((await source('flutter_bootstrap.js')).replace(/\{\{\w+\}\}/g, ''), {
-    window, document, localStorage, Worker, navigator: { vendor, userAgent: 'Safari' }, performance: { now: () => clock },
+    window, document, localStorage, Worker, navigator: { vendor, userAgent: 'Safari', ...device }, performance: { now: () => clock },
     setTimeout: (callback, ms) => { timers.push({ callback, ms }); return timers.length; }, clearTimeout: id => { timers[id - 1].callback = () => {}; },
     _flutter: { buildConfig: { engineRevision: ENGINE }, loader: { load: () => { loaded++; } } },
   });
-  const context = new WebGL2RenderingContext();
+  const context = draws === 1 ? new WebGLRenderingContext() : new WebGL2RenderingContext();
   return {
-    window, workers, saved, context, original, prototype: WebGL2RenderingContext.prototype, loaded: () => loaded,
+    window, workers, saved, context, untouched: () => functions().every((f, i) => f === original[i]), loaded: () => loaded,
     fire: type => { for (const handler of listeners[type] ?? []) handler({}); },
     show: state => { visibility = state; for (const handler of listeners.visibilitychange ?? []) handler({}); },
     /** Runs the pending timers of [ms]. */
@@ -55,7 +57,45 @@ test('the shader warm-up stays away where it cannot help, and the app starts as 
   for (const options of [{ vendor: 'Google Inc.' }, { offscreen: false }, { webgl: false }]) {
     const app = await page(options);
     assert.equal(app.loaded(), 1); assert.equal(app.workers.length, 0); assert.equal(app.window.theaterShaders, undefined);
-    assert.equal(app.prototype.linkProgram, app.original.linkProgram); assert.equal(app.prototype.getProgramParameter, app.original.getProgramParameter);
+    assert(app.untouched());
+  }
+});
+
+test('iPhone and iPad prepare and count the programs for WebGL 1, a Mac those for WebGL 2', async () => {
+  for (const [device, draws, list] of [[IPHONE, 1, 'shader-seed-webgl1.json'], [{ platform: 'iPad', maxTouchPoints: 5 }, 1, 'shader-seed-webgl1.json'], [IPAD, 1, 'shader-seed-webgl1.json'], [MAC, 2, 'shader-seed.json']]) {
+    const app = await page({ device, draws, wait: 30 }), [worker] = app.workers;
+    assert.equal(worker.messages[0].seed, list); assert.equal(app.stats().webgl, draws);
+    worker.onmessage({ data: { type: 'known', seed: [fnv({ v: 'gl_Position a', f: 'one' })], learned: [] } });
+    app.draw('a', 'one'); app.draw('a', 'two'); app.time(4000);
+    const { programs, waitMs, seed, unknown } = app.stats();
+    assert.deepEqual({ programs, waitMs, seed, unknown }, { programs: 2, waitMs: 60, seed: 1, unknown: 1 });
+    // The first program confirmed the list; the worker goes on, the second one is only there to save.
+    assert(!worker.terminated); assert.deepEqual(app.workers.map(w => w.messages[0].type), ['start', 'save']);
+    app.context.canvas.events.webglcontextlost();
+    assert.equal(app.stats().state, 'lost');
+  }
+});
+
+test('the version the page really draws with decides about the list', async () => {
+  for (const [device, draws, list] of [[IPHONE, 2, 'shader-seed.json'], [MAC, 1, 'shader-seed-webgl1.json']]) {
+    const app = await page({ device, draws }), [guess] = app.workers;
+    assert.notEqual(guess.messages[0].seed, list);
+    guess.onmessage({ data: { type: 'known', seed: [1], learned: [] } });
+    app.draw('a', 'one');
+    assert(guess.terminated); assert.equal(app.workers.length, 2);
+    const [, worker] = app.workers;
+    assert.deepEqual(JSON.parse(JSON.stringify(worker.messages)), [{ type: 'start', seed: list, engine: ENGINE, warm: true }]);
+    assert.equal(app.stats().webgl, draws); assert.equal(app.saved.get('theaterShaderWarmup'), 'running');
+    worker.onmessage({ data: { type: 'known', seed: [fnv({ v: 'gl_Position a', f: 'one' })], learned: [] } });
+    app.fire('flutter-first-frame'); app.time(1500); app.time(4000);
+    assert.equal(worker.messages.at(-1).type, 'rest'); assert.equal(guess.messages.length, 1);
+    app.draw('a', 'one'); assert.equal(app.workers.length, 2, 'only once');
+    assert.equal(app.stats().seed, 1);
+    // Switched off or sitting out one start: nothing begins because of it.
+    const quiet = await page({ device, draws, storage: { theaterShaderWarmup: 'skip' } });
+    quiet.draw('a', 'one'); assert.equal(quiet.workers.length, 0);
+    quiet.fire('flutter-first-frame'); quiet.time(1500);
+    assert.deepEqual([quiet.workers[0].messages[0].seed, quiet.workers[0].messages[0].warm], [list, false]);
   }
 });
 
@@ -99,8 +139,8 @@ test('new programs are counted by origin, unknown ones are kept once for the nex
 });
 
 test('a device that draws with none of the listed programs says so', async () => {
-  for (const [seed, foreign] of [[[1, 2, 3], 'shader-seed.json'], [[], null]]) {
-    const app = await page();
+  for (const [seed, foreign, device, draws] of [[[1, 2, 3], 'shader-seed.json', MAC, 2], [[1, 2, 3], 'shader-seed-webgl1.json', IPHONE, 1], [[], null, MAC, 2]]) {
+    const app = await page({ device, draws });
     app.workers[0].onmessage({ data: { type: 'known', seed, learned: [] } });
     for (let i = 0; i < 8; i++) app.draw('a', 'own ' + i);
     app.time(4000);
@@ -119,7 +159,7 @@ test('an error, a missing browser feature or an empty list ends the worker', asy
     const app = await page();
     app.workers[0].onmessage({ data: { type } });
     assert(app.workers[0].terminated); assert.equal(app.stats().state, type);
-    assert.equal(app.prototype.linkProgram, app.original.linkProgram); assert.equal(app.prototype.getProgramParameter, app.original.getProgramParameter);
+    assert(app.untouched());
     assert.equal(app.saved.has('theaterShaderWarmup'), false);
   }
 });
@@ -205,8 +245,13 @@ const fragment = name => `#version 300 es\nout mediump vec4 sk_FragColor;\nvoid 
 const layouts = { 'vec2 position,vec4 color': [[2, 5126, 0, 12, 0, 0, 0], [4, 5121, 1, 12, 8, 0, 0]] };
 const list = (count, first) => ({ engine: ENGINE, first, layouts, sources: [vertex('v'), ...Array.from({ length: count }, (_, i) => fragment(i))], programs: Array.from({ length: count }, (_, i) => ({ v: 0, f: i + 1 })) });
 
+// The same for WebGL 1, as it is on iPhone and iPad.
+const vertex1 = name => `#version 100\nattribute highp vec2 position;\nattribute mediump vec4 color;\nvoid main() { gl_Position = vec4(position, 0., 1.); } // ${name}`;
+const fragment1 = name => `#version 100\nvoid main() { gl_FragColor = vec4(1.); } // ${name}`;
+const list1 = (count, first) => ({ webgl: 1, ...list(count, first), sources: [vertex1('v'), ...Array.from({ length: count }, (_, i) => fragment1(i))] });
+
 /** Runs the worker with a WebGL context that finishes each program after `slow` questions. */
-async function worker({ seed, extension = true, webgl = true, slow = 2, learned, loseAfter = Infinity } = {}) {
+async function worker({ seed, extension = true, instancing = true, webgl = true, slow = 2, learned, loseAfter = Infinity } = {}) {
   const messages = [], calls = [], open = new Map(), records = new Map(learned ? [['current', learned]] : []);
   let peak = 0, lost = false;
   const gl = new Proxy({ COMPLETION_STATUS_KHR: 0x91B1 }, { get: (own, name) => {
@@ -215,6 +260,8 @@ async function worker({ seed, extension = true, webgl = true, slow = 2, learned,
     if (/^[A-Z]/.test(name)) return name;
     return (...args) => {
       calls.push([name, ...args]);
+      if (name === 'getSupportedExtensions') return ['OES_standard_derivatives', 'WEBGL_debug_shaders', 'WEBGL_lose_context'];
+      if (name === 'getExtension' && args[0] === 'ANGLE_instanced_arrays') return instancing ? { vertexAttribDivisorANGLE: (...a) => { calls.push(['vertexAttribDivisorANGLE', ...a]); }, drawArraysInstancedANGLE: (...a) => { calls.push(['drawArraysInstancedANGLE', ...a]); } } : null;
       if (name === 'getExtension') return extension ? { COMPLETION_STATUS_KHR: 'done?' } : null;
       if (name === 'createProgram') { const program = { shaders: [] }; return program; }
       if (name === 'createShader') return {};
@@ -233,7 +280,7 @@ async function worker({ seed, extension = true, webgl = true, slow = 2, learned,
       return {};
     };
   } });
-  const drawn = () => { const result = []; let current; for (const [name, first] of calls) { if (name === 'useProgram') current = first; if (name === 'drawArraysInstanced') result.push(current.shaders[1].split('// ')[1]); } return result; };
+  const drawn = () => { const result = []; let current; for (const [name, first] of calls) { if (name === 'useProgram') current = first; if (/^drawArrays/.test(name)) result.push(current.shaders[1].split('// ')[1]); } return result; };
   const later = action => { setImmediate(action); };
   const indexedDB = { open: () => {
     const request = {};
@@ -247,7 +294,7 @@ async function worker({ seed, extension = true, webgl = true, slow = 2, learned,
     });
     return request;
   } };
-  const self = {}, context = { self, indexedDB, console, performance: { now: () => 0 }, setTimeout: (callback, ms) => ms < 1000 && setImmediate(callback), postMessage: message => { messages.push(JSON.parse(JSON.stringify(message))); }, OffscreenCanvas: class { getContext() { return webgl ? gl : null; } }, fetch: async () => ({ ok: true, json: async () => seed }) };
+  const self = {}, context = { self, indexedDB, console, performance: { now: () => 0 }, setTimeout: (callback, ms) => ms < 1000 && setImmediate(callback), postMessage: message => { messages.push(JSON.parse(JSON.stringify(message))); }, OffscreenCanvas: class { getContext(kind) { calls.push(['getContext', kind]); return webgl ? gl : null; } }, fetch: async () => ({ ok: true, json: async () => seed }) };
   runInNewContext(await source('shader-warmup.js'), context);
   return { messages, calls, drawn, records, peak: () => peak, post: async (data, rounds) => { self.onmessage({ data }); await settle(rounds); }, start: { type: 'start', seed: 'shader-seed.json', engine: ENGINE, warm: true } };
 }
@@ -272,6 +319,28 @@ test('the rest leaves room for the app: few programs at a time and none in the b
   assert.equal(w.drawn().length, 1);
   await w.post({ type: 'resume' }, 400);
   assert.equal(w.drawn().length, 30); assert(w.peak() <= 4, `${w.peak()} at once`);
+});
+
+test('for the WebGL 1 list the worker draws the way CanvasKit does on an iPhone', async () => {
+  const programs = [{ v: 0, f: 1 }, { v: 0, f: 2, o: 1 }, { v: 0, f: 3, b: null }];
+  for (const instancing of [true, false]) {
+    const w = await worker({ seed: { ...list1(3, 1), programs }, instancing });
+    await w.post(w.start, 60); await w.post({ type: 'rest' }, 60);
+    assert.deepEqual(w.messages.map(m => m.type), ['known', 'start', 'done']); assert.deepEqual(w.drawn(), ['0', '1', '2']);
+    const named = name => w.calls.filter(call => call[0] === name).map(call => call.slice(1));
+    assert.deepEqual(named('getContext'), [['webgl']]);
+    // Inputs are numbered as in WebGL 2, and what version 1 has not is never asked for.
+    assert.deepEqual(named('bindAttribLocation').slice(0, 2).map(call => call.slice(1)), [[0, 'position'], [1, 'color']]);
+    for (const missing of ['texStorage2D', 'drawArraysInstanced', 'vertexAttribDivisor', 'vertexAttribIPointer']) assert.deepEqual(named(missing), [], missing);
+    assert.equal(named('texImage2D').length, 1, 'the picture for programs that draw into one');
+    assert.equal(named(instancing ? 'drawArraysInstancedANGLE' : 'drawArrays').length, 3);
+    // Shaders may name an extension; these two are none of the app's business.
+    const extensions = named('getExtension').flat();
+    assert(extensions.includes('OES_standard_derivatives')); assert(!extensions.some(name => /lose_context|debug/.test(name)));
+    assert(named('colorMask').every(mask => mask.every(Boolean)));
+  }
+  const two = await worker({ seed: list(1, 1) }); await two.post(two.start, 60);
+  assert.deepEqual(two.calls[0], ['getContext', 'webgl2']); assert.equal(two.calls.some(([name]) => name === 'getSupportedExtensions'), false);
 });
 
 test('missing browser features and the empty list end the worker without any work', async () => {
@@ -328,14 +397,18 @@ test('the device keeps a bounded number of programs, the used ones longest', asy
 
 // --- The list and its tool ---
 
-test('the shipped list is complete', async () => {
-  assert.deepEqual(seedProblems(JSON.parse(await source('shader-seed.json'))), []);
+test('the shipped lists are complete and each is for its WebGL version', async () => {
+  const [mac, ios] = await Promise.all(['shader-seed.json', 'shader-seed-webgl1.json'].map(async name => JSON.parse(await source(name))));
+  assert.deepEqual(seedProblems(mac), []); assert.deepEqual(seedProblems(ios), []);
+  assert.equal(mac.webgl ?? 2, 2); assert.equal(ios.webgl, 1);
   assert.deepEqual(seedProblems(emptySeed, ENGINE), [], 'an empty list is the off switch');
 });
 
 test('a list of another engine version, missing sources and odd counts are found', () => {
   assert.deepEqual(seedProblems(list(3, 1), ENGINE), []);
   assert.match(seedProblems(list(3, 1), 'f'.repeat(40))[0], /Engine/);
+  assert.deepEqual(seedProblems(list1(3, 1), ENGINE), []);
+  assert.equal(seedProblems({ ...list(3, 1), webgl: 1 }).length, 3, 'shaders of the other WebGL version'); assert.equal(seedProblems({ ...list1(3, 1), webgl: 2 }).length, 3);
   assert.equal(seedProblems({ ...list(3, 0) }).length, 1);
   assert(seedProblems({ ...list(3, 1), sources: [vertex('v')] }).length > 0);
   assert(seedProblems({ ...list(3, 1), layouts: {} }).length > 0);
@@ -348,4 +421,7 @@ test('recorded programs become a list without duplicates', () => {
   assert.deepEqual(warnings, []);
   assert.deepEqual(seed, { engine: ENGINE, first: 1, layouts, sources: [vertex('v'), fragment('a'), fragment('b'), fragment('c')], programs: [{ v: 0, f: 1 }, { v: 0, f: 2, b: null, o: 1 }, { v: 0, f: 3, b: [32774, 1, 1, 1, 1] }] });
   assert.deepEqual(JSON.parse(formatSeed(seed)), seed); assert.deepEqual(JSON.parse(formatSeed(emptySeed)), emptySeed);
+  const ios = buildSeed(recorded.map(p => ({ ...p, v: vertex1('v'), f: p.f.replace(fragment('').split('//')[0], fragment1('').split('//')[0]) })), { engine: ENGINE, first: 2, webgl: 1 });
+  assert.deepEqual(ios.warnings, []); assert.equal(ios.seed.webgl, 1); assert.deepEqual(ios.seed.layouts, layouts); assert.deepEqual(ios.seed.programs, seed.programs);
+  assert.deepEqual(JSON.parse(formatSeed(ios.seed)), ios.seed); assert.deepEqual(seedProblems(ios.seed, ENGINE), []);
 });

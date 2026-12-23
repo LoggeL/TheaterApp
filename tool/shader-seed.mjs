@@ -1,16 +1,19 @@
-// Records the list of shader programs the web app draws with (web/shader-seed.json) and checks it.
+// Records the lists of shader programs the web app draws with and checks them. There is one per WebGL version:
+// web/shader-seed.json for Safari on a Mac, web/shader-seed-webgl1.json for iPhone and iPad.
 // Usage and background: docs/shader-warmup.md
-//   node tool/shader-seed.mjs record [--url http://127.0.0.1:8787] [--accounts member=mail,admin=mail] [--out list.json]
-//   node tool/shader-seed.mjs add programs.json      programs of another recording (this list or what tool/shader-recorder.js notes)
-//   node tool/shader-seed.mjs check                  shape, size and engine version of the list
-//   node tool/shader-seed.mjs off                    an empty list switches the warm-up off everywhere
+//   node tool/shader-seed.mjs record [--webgl 1] [--url http://127.0.0.1:8787] [--accounts member=mail,admin=mail] [--out list.json]
+//   node tool/shader-seed.mjs add programs.json      programs of another recording (a list or what tool/shader-recorder.js notes)
+//   node tool/shader-seed.mjs check                  shape, size and engine version of the lists
+//   node tool/shader-seed.mjs off                    empty lists switch the warm-up off everywhere
 import { readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 
-export const seedFile = new URL('../web/shader-seed.json', import.meta.url);
+/** The shipped lists by WebGL version. A list names version 1 (`webgl`); one without a version is for WebGL 2. */
+export const seedFiles = { 2: new URL('../web/shader-seed.json', import.meta.url), 1: new URL('../web/shader-seed-webgl1.json', import.meta.url) };
 export const emptySeed = { engine: '', first: 0, layouts: {}, sources: [], programs: [] };
+const HEADERS = { 2: '#version 300 es', 1: '#version 100' }, versionOf = source => source?.startsWith(HEADERS[1]) ? 1 : 2;
 const SRC_OVER = JSON.stringify([32774, 1, 771, 1, 771]);
-const inputs = source => [...source.matchAll(/^(?:flat )?in (?:highp |mediump |lowp )?(\w+) (\w+);/gm)].map(([, type, name]) => `${type} ${name}`);
+const inputs = source => [...source.matchAll(/^(?:flat )?(?:in|attribute) (?:highp |mediump |lowp )?(\w+) (\w+);/gm)].map(([, type, name]) => `${type} ${name}`);
 
 /**
  * The shipped list from recorded programs in the order of their first use: `sources` holds every
@@ -18,8 +21,8 @@ const inputs = source => [...source.matchAll(/^(?:flat )?in (?:highp |mediump |l
  * blend mode (`b`; absent: source over, null: none) and `o: 1` for one drawn into a texture.
  * The first `first` programs belong to the start screen.
  */
-export function buildSeed(recorded, { engine, first }) {
-  const seed = { engine, first: 0, layouts: {}, sources: [], programs: [] }, index = new Map(), seen = new Set(), warnings = [];
+export function buildSeed(recorded, { engine, first, webgl = 2 }) {
+  const seed = { ...(webgl === 1 ? { webgl } : {}), engine, first: 0, layouts: {}, sources: [], programs: [] }, index = new Map(), seen = new Set(), warnings = [];
   const source = text => { if (!index.has(text)) { index.set(text, seed.sources.length); seed.sources.push(text); } return index.get(text); };
   recorded.forEach((p, position) => {
     const key = `${p.v}\n${p.f}`;
@@ -39,7 +42,7 @@ export function buildSeed(recorded, { engine, first }) {
   return { seed, warnings };
 }
 /** One program and one source per line, so a new recording leaves a readable difference. */
-export const formatSeed = seed => `{"engine":${JSON.stringify(seed.engine)},"first":${seed.first},\n"layouts":{${Object.entries(seed.layouts).map(([k, v]) => `\n${JSON.stringify(k)}:${JSON.stringify(v)}`).join()}},\n"sources":[${seed.sources.map(s => `\n${JSON.stringify(s)}`).join()}],\n"programs":[${seed.programs.map(p => `\n${JSON.stringify(p)}`).join()}]}\n`;
+export const formatSeed = seed => `{${seed.webgl ? `"webgl":${seed.webgl},` : ''}"engine":${JSON.stringify(seed.engine)},"first":${seed.first},\n"layouts":{${Object.entries(seed.layouts).map(([k, v]) => `\n${JSON.stringify(k)}:${JSON.stringify(v)}`).join()}},\n"sources":[${seed.sources.map(s => `\n${JSON.stringify(s)}`).join()}],\n"programs":[${seed.programs.map(p => `\n${JSON.stringify(p)}`).join()}]}\n`;
 
 /** What is wrong with the list, for the engine this build uses ('' leaves the version out). */
 export function seedProblems(seed, engine = '') {
@@ -51,7 +54,7 @@ export function seedProblems(seed, engine = '') {
   const used = new Set();
   for (const [i, { v, f }] of seed.programs.entries()) {
     used.add(v).add(f);
-    if (!seed.sources[v]?.includes('gl_Position') || !seed.sources[f]?.startsWith('#version 300 es')) { problems.push(`Programm ${i} ist unvollständig.`); continue; }
+    if (!seed.sources[v]?.includes('gl_Position') || ![v, f].every(i => seed.sources[i]?.startsWith(HEADERS[seed.webgl ?? 2]))) { problems.push(`Programm ${i} ist unvollständig.`); continue; }
     if (!seed.layouts[inputs(seed.sources[v]).join()]) problems.push(`Programm ${i} hat kein Eingabeformat.`);
   }
   if (used.size !== seed.sources.length) problems.push('Es gibt unbenutzte Quelltexte.');
@@ -63,37 +66,45 @@ const recordedFrom = seed => seed.programs.map(({ v, f, b, o }) => ({ v: seed.so
 
 async function main([command, ...rest]) {
   const option = name => { const i = rest.indexOf('--' + name); return i < 0 ? undefined : rest[i + 1]; };
-  const current = async () => JSON.parse(await readFile(seedFile, 'utf8'));
+  const name = webgl => 'web/' + seedFiles[webgl].pathname.split('/').at(-1), current = async webgl => JSON.parse(await readFile(seedFiles[webgl], 'utf8'));
   const write = async (recorded, options) => {
     const { seed, warnings } = buildSeed(recorded, options);
     for (const warning of warnings) console.warn(warning);
-    const out = option('out') ?? seedFile;
-    await writeFile(out, formatSeed(seed));
-    console.log(`${out === seedFile ? 'web/shader-seed.json' : out}: ${seed.programs.length} Programme, davon ${seed.first} für den Start, Engine ${seed.engine}`);
+    const out = option('out');
+    await writeFile(out ?? seedFiles[options.webgl], formatSeed(seed));
+    console.log(`${out ?? name(options.webgl)}: ${seed.programs.length} Programme, davon ${seed.first} für den Start, Engine ${seed.engine}`);
   };
-  if (command === 'off') { await writeFile(seedFile, formatSeed(emptySeed)); console.log('Leere Liste geschrieben: Vorwärmen ist ab der nächsten Auslieferung aus.'); return; }
-  if (command === 'check') { const problems = seedProblems(await current(), option('engine')); console.log(problems.join('\n') || 'Die Liste ist in Ordnung.'); process.exitCode = problems.length ? 1 : 0; return; }
-  if (command === 'add') { const seed = await current(), more = JSON.parse(await readFile(rest[0], 'utf8')); await write([...recordedFrom(seed), ...(Array.isArray(more) ? more : recordedFrom(more))], seed); return; }
+  if (command === 'off') { for (const webgl of [2, 1]) await writeFile(seedFiles[webgl], formatSeed(webgl === 1 ? { webgl, ...emptySeed } : emptySeed)); console.log('Leere Listen geschrieben: Vorwärmen ist ab der nächsten Auslieferung aus.'); return; }
+  if (command === 'check') {
+    for (const webgl of [2, 1]) { const problems = seedProblems(await current(webgl), option('engine')); console.log(`${name(webgl)}: ${problems.join('\n') || 'in Ordnung.'}`); if (problems.length) process.exitCode = 1; }
+    return;
+  }
+  if (command === 'add') {
+    const file = JSON.parse(await readFile(rest[0], 'utf8')), more = Array.isArray(file) ? file : recordedFrom(file), webgl = versionOf(more[0]?.v), seed = await current(webgl);
+    if (more.some(program => versionOf(program.v) !== webgl)) throw new Error('Die Datei mischt Programme für WebGL 1 und 2.');
+    await write([...recordedFrom(seed), ...more], { ...seed, webgl }); return;
+  }
   if (command !== 'record') throw new Error('Aufruf: node tool/shader-seed.mjs record|add|check|off (docs/shader-warmup.md)');
+  const webgl = Number(option('webgl') ?? 2);
+  if (!seedFiles[webgl]) throw new Error('--webgl 1 (iPhone, iPad) oder 2 (Mac).');
   const { walk } = await import('./shader-walk.mjs');
   const password = process.env.DEV_ADMIN_PASSWORD ?? (await readFile(new URL('../server/scripts/dev-seed.mjs', import.meta.url), 'utf8')).match(/DEV_ADMIN_PASSWORD \?\? '([^']+)'/)[1];
   const accounts = Object.fromEntries((option('accounts') ?? 'admin=admin@theater.test').split(',').map(pair => pair.split('=')));
   accounts.writer ??= 'sam@theater.test';
   // Without a member account the admin sees the member screens as well.
   for (const name of ['member', 'player', 'admin']) accounts[name] ??= accounts.admin ?? accounts.member;
-  const jobs = await walk({ url: option('url') ?? 'http://127.0.0.1:8787', auth: option('auth') ?? '127.0.0.1:9099', accounts, password, only: option('only')?.split(','), variants: Number(option('variants') ?? 5), parallel: Number(option('parallel') ?? 3), shots: option('shots') });
-  const done = jobs.filter(job => job.result.programs), engine = done[0]?.result.engine, known = new Set(), start = [], later = [], fresh = {};
+  const jobs = await walk({ url: option('url') ?? 'http://127.0.0.1:8787', auth: option('auth') ?? '127.0.0.1:9099', accounts, password, webgl, only: option('only')?.split(','), variants: Number(option('variants') ?? Infinity), parallel: Number(option('parallel') ?? 3), shots: option('shots') });
+  const done = jobs.filter(job => job.result.programs), engine = done[0]?.result.engine, known = new Set(), start = [], later = [], fresh = {}, zeros = () => Array(Math.max(...done.map(job => job.k)) + 1).fill(0);
   if (!engine) throw new Error('Nichts aufgenommen.');
   // The start screen in both themes first, then every screen in the order of the walk.
   for (const { screen: [name], variant, k, result } of done) for (const program of result.programs) {
     const key = program.v + program.f;
     if (known.has(key)) continue;
-    known.add(key); (fresh[name] ??= VARIANT_ZEROS())[k]++;
+    known.add(key); (fresh[name] ??= zeros())[k]++;
     (name === 'heute' && k < 2 && program.t < result.firstFrame + 1500 ? start : later).push(program);
   }
   console.log('Neue Programme je Bildschirm (Spalten: Größe und Farbschema):'); for (const [name, counts] of Object.entries(fresh)) console.log(`  ${name.padEnd(22)}${counts.join('  ')}`);
   const missing = done.filter(job => job.result.missing); if (missing.length) console.log('Nicht gefundene Ziele (Beschriftung in tool/shader-walk.mjs ergänzen):\n' + missing.filter((job, i) => missing.findIndex(other => other.screen === job.screen) === i).map(job => `  ${job.screen[0]}: ${job.result.missing}\n    sichtbar: ${job.result.visible.join(' | ').slice(0, 900)}`).join('\n'));
-  await write([...start, ...later], { engine, first: start.length });
+  await write([...start, ...later], { engine, first: start.length, webgl });
 }
-const VARIANT_ZEROS = () => [0, 0, 0, 0, 0];
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main(process.argv.slice(2));
