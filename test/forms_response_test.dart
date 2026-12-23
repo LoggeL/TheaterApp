@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:theater_app/core/app_controller.dart';
 import 'package:theater_app/core/models.dart';
 import 'package:theater_app/features/forms/ui/form_response_screen.dart';
@@ -48,6 +49,8 @@ Future<void> _submit(WidgetTester tester) async {
 }
 
 void main() {
+  setUpAll(() => initializeDateFormatting('de'));
+
   testWidgets('required values and explicit confirmation block submission', (
     tester,
   ) async {
