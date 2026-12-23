@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 
 import '../../core/app_controller.dart';
@@ -12,6 +14,7 @@ class ProtectedImage extends StatefulWidget {
     this.alignment = Alignment.center,
     this.decodeWidth = 480,
     this.fallback,
+    this.builder,
   });
   final AppController controller;
   final String path;
@@ -21,6 +24,9 @@ class ProtectedImage extends StatefulWidget {
   final Alignment alignment;
   final int decodeWidth;
   final Widget? fallback;
+
+  /// Draws the loaded picture in place of the plain image.
+  final Widget Function(BuildContext context, Uint8List bytes)? builder;
   @override
   State<ProtectedImage> createState() => _ProtectedImageState();
 }
@@ -62,17 +68,19 @@ class _ProtectedImageState extends State<ProtectedImage> {
         child: const Center(child: Icon(Icons.photo_outlined)),
       );
 
-  Widget _buildImage(BuildContext context, MediaData data) => Image.memory(
-    data.bytes,
-    fit: widget.fit,
-    alignment: widget.alignment,
-    width: double.infinity,
-    height: double.infinity,
-    cacheWidth: widget.decodeWidth,
-    filterQuality: FilterQuality.low,
-    gaplessPlayback: true,
-    errorBuilder: (_, _, _) => _placeholder(context),
-  );
+  Widget _buildImage(BuildContext context, MediaData data) =>
+      widget.builder?.call(context, data.bytes) ??
+      Image.memory(
+        data.bytes,
+        fit: widget.fit,
+        alignment: widget.alignment,
+        width: double.infinity,
+        height: double.infinity,
+        cacheWidth: widget.decodeWidth,
+        filterQuality: FilterQuality.low,
+        gaplessPlayback: true,
+        errorBuilder: (_, _, _) => _placeholder(context),
+      );
 
   @override
   Widget build(BuildContext context) {
