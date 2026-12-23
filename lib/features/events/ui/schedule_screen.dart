@@ -77,12 +77,16 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       final plan = _currentPlan();
       return BuildOnChange(
         on: (plan, _revision),
-        builder: (context) => LayoutBuilder(
-          builder: (context, constraints) =>
-              constraints.maxWidth >= Breakpoints.scheduleMasterDetail &&
-                  MediaQuery.textScalerOf(context).scale(14) <= 21
-              ? _wide(context, plan)
-              : _narrow(context, plan),
+        // The chips need a material; the page itself paints nothing.
+        builder: (context) => Material(
+          type: MaterialType.transparency,
+          child: LayoutBuilder(
+            builder: (context, constraints) =>
+                constraints.maxWidth >= Breakpoints.scheduleMasterDetail &&
+                    MediaQuery.textScalerOf(context).scale(14) <= 21
+                ? _wide(context, plan)
+                : _narrow(context, plan),
+          ),
         ),
       );
     },
