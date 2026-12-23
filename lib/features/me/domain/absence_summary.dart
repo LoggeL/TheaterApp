@@ -4,7 +4,7 @@ import '../../absences/domain/absence.dart';
 
 final _absenceDayFormat = DateFormat('dd.MM.');
 
-/// One line about the member's current or next absence for „Ich“.
+/// One line about the member's current or next absence for Mein Bereich.
 /// Absences are whole days; `to` is the last absent day.
 String absenceSummary(List<Absence> absences, DateTime now) {
   final today = DateTime(now.year, now.month, now.day);
