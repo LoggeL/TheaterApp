@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../../../app/theme/stage_tokens.dart';
 import '../../../core/app_controller.dart';
 import '../data/wardrobe_api.dart';
 import '../domain/stage_runner.dart';
@@ -66,52 +67,87 @@ class CrateChoiceSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final targets = wardrobe.crateTargets;
+    final page = StageSpace.page(context);
     return SafeArea(
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxHeight: MediaQuery.sizeOf(context).height * .88,
         ),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Welche Kiste?', style: theme.textTheme.titleLarge),
-              const SizedBox(height: 4),
-              Text(
-                'Gezielt kommen nur Figuren aus einem Stück oder der Technik – so wird ein Set schneller voll. Die Zufallskiste hat alles aus dem Fundus und glänzt öfter.',
-                style: theme.textTheme.bodySmall,
-              ),
-              const SizedBox(height: 12),
-              LayoutBuilder(
-                builder: (context, box) {
-                  const gap = 10.0;
-                  final columns = max(2, (box.maxWidth / 190).floor());
-                  final width = (box.maxWidth - gap * (columns - 1)) / columns;
-                  return Wrap(
-                    spacing: gap,
-                    runSpacing: gap,
-                    children: [
-                      for (final t in targets)
-                        SizedBox(
-                          width: width,
-                          child: CrateTargetCard(
-                            key: ValueKey('crate-target-${t.id}'),
-                            target: t,
-                            wardrobe: wardrobe,
-                            controller: controller,
-                            art: art,
-                            onTap: t.available
-                                ? () => Navigator.pop(context, t)
-                                : null,
+        child: LayoutBuilder(
+          builder: (context, box) {
+            const gap = StageSpace.m;
+            final width = box.maxWidth - page * 2;
+            // Large text gets a whole row per crate, its picture beside it.
+            final columns = StageText.isLarge(context)
+                ? max(1, width ~/ 340)
+                : max(2, width ~/ 190);
+            return CustomScrollView(
+              shrinkWrap: true,
+              slivers: [
+                SliverPadding(
+                  padding: EdgeInsets.symmetric(horizontal: page),
+                  sliver: SliverToBoxAdapter(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Semantics(
+                          header: true,
+                          child: Text(
+                            'Welche Kiste?',
+                            style: theme.textTheme.titleLarge,
                           ),
                         ),
-                    ],
-                  );
-                },
-              ),
-            ],
-          ),
+                        const SizedBox(height: StageSpace.xs),
+                        Text(
+                          'Gezielt kommen nur Figuren aus einem Stück oder der Technik – so wird ein Set schneller voll. Die Zufallskiste hat alles aus dem Fundus und glänzt öfter.',
+                          style: theme.textTheme.bodySmall,
+                        ),
+                        const SizedBox(height: StageSpace.m),
+                      ],
+                    ),
+                  ),
+                ),
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(page, 0, page, StageSpace.l),
+                  // Row by row, so that only the crates near the screen are
+                  // built and load their pictures; the cards of a row are
+                  // equally high whatever their text.
+                  sliver: SliverList.separated(
+                    itemCount: (targets.length / columns).ceil(),
+                    separatorBuilder: (_, _) => const SizedBox(height: gap),
+                    itemBuilder: (context, row) => IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (var i = 0; i < columns; i++) ...[
+                            if (i > 0) const SizedBox(width: gap),
+                            Expanded(
+                              child: switch (targets.elementAtOrNull(
+                                row * columns + i,
+                              )) {
+                                final t? => CrateTargetCard(
+                                  key: ValueKey('crate-target-${t.id}'),
+                                  target: t,
+                                  wardrobe: wardrobe,
+                                  controller: controller,
+                                  art: art,
+                                  beside: StageText.isLarge(context),
+                                  onTap: t.available
+                                      ? () => Navigator.pop(context, t)
+                                      : null,
+                                ),
+                                _ => const SizedBox.shrink(),
+                              },
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
         ),
       ),
     );
@@ -157,12 +193,16 @@ class CrateTargetCard extends StatelessWidget {
     required this.controller,
     this.art,
     this.onTap,
+    this.beside = false,
   });
   final CrateTarget target;
   final Wardrobe wardrobe;
   final AppController controller;
   final RunnerArt? art;
   final VoidCallback? onTap;
+
+  /// The picture beside the name instead of above it, for large text.
+  final bool beside;
 
   /// What keeps a locked target closed, e.g. "Sammle 10 hellblaue Figuren".
   String _lockHint() =>
@@ -173,9 +213,22 @@ class CrateTargetCard extends StatelessWidget {
           .firstOrNull ??
       'Noch gesperrt';
 
+  /// Shiny ones and all of the target's pool, once it is complete. Going
+  /// through the whole catalog is remembered per wardrobe.
+  (int, int) _shiny() {
+    final known = _shinyCounts[wardrobe] ??= {};
+    return known[target.id] ??= () {
+      final items = crateTargetItems(wardrobe, target);
+      return (items.where(wardrobe.isShiny).length, items.length);
+    }();
+  }
+
+  static final _shinyCounts = Expando<Map<String, (int, int)>>();
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final t = target;
     final catalog = wardrobe.catalog;
     final accent = CrateMotion.of(t.animation).accent;
@@ -183,176 +236,221 @@ class CrateTargetCard extends StatelessWidget {
       for (final (id, chance) in t.odds)
         if (chance > 0) (catalog.rarity(id), chance),
     ];
-    final poolItems = t.complete && t.available
-        ? crateTargetItems(wardrobe, t)
-        : const <WardrobeItem>[];
-    final shinyOwned = poolItems.where(wardrobe.isShiny).length;
-    final card = Card(
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: BorderSide(
-          color: t.isRandom ? accent : Colors.transparent,
-          width: 1.5,
+    final (shinyOwned, pool) = t.complete && t.available ? _shiny() : (0, 0);
+    // A locked crate steps back by its colours, not by a transparent layer.
+    final muted = scheme.onSurfaceVariant;
+    final locked = !t.available;
+    final picture = Stack(
+      children: [
+        Positioned.fill(
+          child: CratePicture(
+            target: t,
+            controller: controller,
+            art: art,
+            crop: true,
+            opacity: locked ? .45 : 1,
+          ),
         ),
+        if (!beside && (t.isRandom || t.complete) && !locked)
+          Positioned(left: 0, top: 0, child: _badge(accent)),
+      ],
+    );
+    final title = Text(
+      t.title,
+      maxLines: beside ? 3 : 2,
+      overflow: TextOverflow.ellipsis,
+      style: theme.textTheme.titleSmall?.copyWith(
+        fontWeight: FontWeight.w700,
+        color: locked ? muted : null,
       ),
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(10),
-          child: Column(
+    );
+    final subtitle = Text(
+      crateTargetSubtitle(t),
+      maxLines: beside ? 5 : 2,
+      overflow: TextOverflow.ellipsis,
+      style: theme.textTheme.bodySmall?.copyWith(color: muted),
+    );
+    final state = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (beside) ...[
+          // The whole width for the name, so that no word is torn apart.
+          title,
+          const SizedBox(height: StageSpace.s),
+          Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              AspectRatio(
-                aspectRatio: 4 / 3,
-                child: Stack(
-                  children: [
-                    Positioned.fill(
-                      child: CratePicture(
-                        target: t,
-                        controller: controller,
-                        art: art,
-                        crop: true,
-                      ),
-                    ),
-                    if (t.isRandom)
-                      Positioned(
-                        left: 4,
-                        top: 4,
-                        child: _Badge(
-                          icon: Icons.auto_awesome,
-                          text: 'mehr Glanz',
-                          color: accent,
-                        ),
-                      )
-                    else if (t.complete)
-                      Positioned(
-                        left: 4,
-                        top: 4,
-                        child: _Badge(
-                          key: ValueKey('crate-target-complete-${t.id}'),
-                          icon: Icons.check_circle,
-                          text: 'komplett',
-                          color: const Color(0xFF2FBF71),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                t.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleSmall,
-              ),
-              Text(
-                crateTargetSubtitle(t),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall,
-              ),
-              const SizedBox(height: 6),
-              if (t.odds.isNotEmpty) ...[
-                Tooltip(
-                  message: [
-                    for (final (rarity, chance) in visibleOdds)
-                      if (rarity != null && rarity.name.isNotEmpty)
-                        '${rarity.name}: ${crateChanceText(chance)}',
-                  ].join(' · '),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(3),
-                    child: SizedBox(
-                      height: 5,
-                      // Stretched: a ColoredBox without a child is
-                      // only as high as it must be, i.e. not at all.
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (final (id, chance) in t.odds)
-                            Expanded(
-                              flex: max(1, (chance * 1000).round()),
-                              child: ColoredBox(
-                                color:
-                                    catalog.rarity(id)?.color ??
-                                    WardrobeRarity.unknown.color,
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                if (visibleOdds.isNotEmpty) ...[
-                  const SizedBox(height: 4),
-                  Wrap(
-                    key: ValueKey('crate-target-odds-${t.id}'),
-                    spacing: 6,
-                    runSpacing: 2,
-                    children: [
-                      for (final (rarity, chance) in visibleOdds)
-                        if (rarity != null && rarity.name.isNotEmpty)
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Container(
-                                width: 7,
-                                height: 7,
-                                decoration: BoxDecoration(
-                                  color: rarity.color,
-                                  shape: BoxShape.circle,
-                                ),
-                              ),
-                              const SizedBox(width: 3),
-                              Text(
-                                '${rarity.name} ${crateChanceText(chance)}',
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                  color: theme.colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                            ],
-                          ),
-                    ],
-                  ),
-                ],
-              ],
-              const SizedBox(height: 6),
-              Text(
+              SizedBox(width: 104, height: 84, child: picture),
+              const SizedBox(width: StageSpace.m),
+              Expanded(child: subtitle),
+            ],
+          ),
+        ] else ...[
+          AspectRatio(aspectRatio: 4 / 3, child: picture),
+          const SizedBox(height: StageSpace.s),
+          title,
+          subtitle,
+        ],
+        const SizedBox(height: StageSpace.s),
+        if (beside && (t.isRandom || t.complete) && !locked)
+          Padding(
+            padding: const EdgeInsets.only(bottom: StageSpace.xs),
+            child: _badge(accent),
+          ),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (locked) ...[
+              Icon(Icons.lock_outline, size: 16, color: muted),
+              const SizedBox(width: StageSpace.xs),
+            ],
+            Expanded(
+              child: Text(
                 t.available
                     ? '${crateTargetProgress(t)} · ${catalog.dupes.shinyPerRun > 0 ? 'Grundchance auf Glanz' : 'Glanz'} ${crateChanceText(t.shinyChance)}'
                     : _lockHint(),
                 key: ValueKey('crate-target-progress-${t.id}'),
                 style: theme.textTheme.bodySmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ),
+        if (t.complete && t.available) ...[
+          Text(
+            'Bringt jetzt Glanz oder Gage.',
+            style: theme.textTheme.bodySmall,
+          ),
+          if (pool > 0)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                shinyOwned >= pool
+                    ? 'Glanz: $shinyOwned/$pool komplett (nur noch Gage)'
+                    : 'Glanz: $shinyOwned/$pool',
+                key: ValueKey('crate-target-shiny-${t.id}'),
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: muted,
                   fontWeight: FontWeight.w600,
                 ),
               ),
-              if (t.complete && t.available) ...[
-                Text(
-                  'Bringt jetzt Glanz oder Gage.',
-                  style: theme.textTheme.bodySmall,
+            ),
+        ],
+      ],
+    );
+    return Card(
+      color: locked
+          ? Color.alphaBlend(
+              (theme.cardTheme.color ?? scheme.surface).withValues(alpha: .45),
+              scheme.surface,
+            )
+          : null,
+      shape: RoundedRectangleBorder(
+        borderRadius: StageRadius.sheetAll,
+        side: BorderSide(
+          color: t.isRandom
+              ? accent
+              : scheme.outlineVariant.withValues(alpha: .5),
+          width: t.isRandom ? 1.5 : 1,
+        ),
+      ),
+      child: InkWell(
+        borderRadius: StageRadius.sheetAll,
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(StageSpace.m),
+          // Two blocks: in a row of cards the chances stand at one height.
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              state,
+              if (t.odds.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: StageSpace.s),
+                  child: _odds(theme, visibleOdds),
                 ),
-                if (poolItems.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: Text(
-                      shinyOwned >= poolItems.length
-                          ? 'Glanz: $shinyOwned/${poolItems.length} komplett (nur noch Gage)'
-                          : 'Glanz: $shinyOwned/${poolItems.length}',
-                      key: ValueKey('crate-target-shiny-${t.id}'),
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-              ],
             ],
           ),
         ),
       ),
     );
-    return t.available ? card : Opacity(opacity: .55, child: card);
   }
+
+  Widget _badge(Color accent) => target.isRandom
+      ? _Badge(icon: Icons.auto_awesome, text: 'mehr Glanz', color: accent)
+      : _Badge(
+          key: ValueKey('crate-target-complete-${target.id}'),
+          icon: Icons.check_circle,
+          text: 'komplett',
+          color: const Color(0xFF6FE0A3),
+        );
+
+  /// The chances of the rarities: a bar and its legend.
+  Widget _odds(ThemeData theme, List<(WardrobeRarity?, double)> visible) =>
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Tooltip(
+            message: [
+              for (final (rarity, chance) in visible)
+                if (rarity != null && rarity.name.isNotEmpty)
+                  '${rarity.name}: ${crateChanceText(chance)}',
+            ].join(' · '),
+            child: SizedBox(
+              height: 5,
+              // Stretched: a ColoredBox without a child is only as high as
+              // it must be, i.e. not at all.
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final (id, chance) in target.odds)
+                    Expanded(
+                      flex: max(1, (chance * 1000).round()),
+                      child: ColoredBox(
+                        color:
+                            wardrobe.catalog.rarity(id)?.color ??
+                            WardrobeRarity.unknown.color,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          if (visible.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Wrap(
+              key: ValueKey('crate-target-odds-${target.id}'),
+              spacing: StageSpace.s,
+              runSpacing: 2,
+              children: [
+                for (final (rarity, chance) in visible)
+                  if (rarity != null && rarity.name.isNotEmpty)
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        // A letter of the icon font: drawn together with the
+                        // text, unlike a circle.
+                        Icon(Icons.circle, size: 8, color: rarity.color),
+                        const SizedBox(width: 3),
+                        Flexible(
+                          child: Text(
+                            '${rarity.name} ${crateChanceText(chance)}',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+              ],
+            ),
+          ],
+        ],
+      );
 }
 
 class _Badge extends StatelessWidget {
@@ -368,11 +466,10 @@ class _Badge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-    decoration: BoxDecoration(
-      color: Colors.black.withValues(alpha: .65),
-      borderRadius: BorderRadius.circular(10),
-      border: Border.all(color: color.withValues(alpha: .8)),
+    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+    decoration: const BoxDecoration(
+      color: Color(0xD9151A17),
+      borderRadius: StageRadius.controlAll,
     ),
     child: Row(
       mainAxisSize: MainAxisSize.min,
@@ -403,10 +500,14 @@ class CratePicture extends StatefulWidget {
     this.art,
     this.open = false,
     this.crop = false,
+    this.opacity = 1,
   });
   final CrateTarget target;
   final AppController controller;
   final RunnerArt? art;
+
+  /// Fades the picture itself instead of a layer around it.
+  final double opacity;
 
   /// The open crate (`crate-<x>-open.webp`) instead.
   final bool open;
@@ -455,20 +556,25 @@ class _CratePictureState extends State<CratePicture> {
   @override
   Widget build(BuildContext context) {
     final image = _image;
+    final opacity = widget.opacity;
     if (image == null) {
-      return CrateFallback(target: widget.target, art: widget.art);
+      // Out of several shapes it cannot fade as one; it is swapped instead.
+      return opacity < .4
+          ? const SizedBox.expand()
+          : CrateFallback(target: widget.target, art: widget.art);
     }
     final box = widget.crop && !widget.open ? widget.target.imageBox : null;
     if (box == null) {
       return RawImage(
         image: image,
         fit: BoxFit.contain,
+        opacity: opacity < 1 ? AlwaysStoppedAnimation(opacity) : null,
         filterQuality: kIsWeb ? FilterQuality.low : FilterQuality.medium,
       );
     }
     return CustomPaint(
       key: ValueKey('crate-picture-crop-${widget.target.id}'),
-      painter: _CropPainter(image, box),
+      painter: _CropPainter(image, box, opacity),
       size: Size.infinite,
     );
   }
@@ -478,9 +584,10 @@ class _CratePictureState extends State<CratePicture> {
 /// decoded smaller scales the box along), centred and contained, with a
 /// little margin.
 class _CropPainter extends CustomPainter {
-  _CropPainter(this.image, this.box);
+  _CropPainter(this.image, this.box, this.opacity);
   final ui.Image image;
   final Rect box;
+  final double opacity;
 
   static final _paint = Paint()
     ..filterQuality = kIsWeb ? FilterQuality.low : FilterQuality.medium;
@@ -500,11 +607,17 @@ class _CropPainter extends CustomPainter {
       fitted.destination,
       Offset.zero & size,
     );
-    canvas.drawImageRect(image, src, dst, _paint);
+    canvas.drawImageRect(
+      image,
+      src,
+      dst,
+      _paint..color = Color.fromRGBO(255, 255, 255, opacity),
+    );
   }
 
   @override
-  bool shouldRepaint(_CropPainter old) => old.image != image || old.box != box;
+  bool shouldRepaint(_CropPainter old) =>
+      old.image != image || old.box != box || old.opacity != opacity;
 }
 
 /// Until a crate has its own picture: the props crate of the stage with a
@@ -522,9 +635,10 @@ class CrateFallback extends StatelessWidget {
         Positioned.fill(
           child: DecoratedBox(
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
-              gradient: RadialGradient(
-                colors: [accent.withValues(alpha: .35), wardrobeInk],
+              borderRadius: StageRadius.sheetAll,
+              color: Color.alphaBlend(
+                accent.withValues(alpha: .18),
+                wardrobeInk,
               ),
             ),
           ),
