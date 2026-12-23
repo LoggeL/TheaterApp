@@ -103,8 +103,8 @@ const cacheKey = key => typeof key === 'string' ? new URL(key, ORIGIN).href : ke
 /** The page as version-web.mjs writes it: it names the version its files belong to. */
 const pageOf = version => `<meta name="theater-pwa-version" content="${version}">offline app`;
 const basic = (body, init) => Object.defineProperty(new Response(body, init), 'type', {value: 'basic'});
-function workerRuntime({networkFails = false, installFails = false, userAgent = '', network = null, seed = {}, timeoutMs = null, pages = [], installed = pageOf('new')} = {}) {
-  const handlers = {}, stores = new Map([['unrelated-private-cache', new Map()], ['theater-app-shell-old', new Map()]]);
+function workerRuntime({networkFails = false, installFails = false, userAgent = '', network = null, seed = {}, timeoutMs = null, pages = [], installed = pageOf('new'), stores = new Map([['unrelated-private-cache', new Map()], ['theater-app-shell-old', new Map()]])} = {}) {
+  const handlers = {};
   for (const [name, entries] of Object.entries(seed)) {
     stores.set(name, new Map(Object.entries(entries).map(([key, body]) => [cacheKey(key), new Response(body)])));
   }
@@ -332,6 +332,48 @@ test('a new version shows at the next start, and the page still open keeps the f
   for (const [name, store] of runtime.stores) next.stores.set(name, store);
   await lifecycle(next, 'install'); await lifecycle(next, 'activate');
   assert.deepEqual([...next.stores.keys()].filter(name => name.startsWith('theater-app-shell-')), ['theater-app-shell-newer']);
+});
+test('as long as a new version fails to install the server is asked first, with the cache behind it', async () => {
+  const build = version => ({version, assets: ['/index.html', '/main.js'], fresh: ['/index.html']});
+  const mark = 'theater-app-shell-start-current';
+  let answer = () => basic(pageOf('new'));
+  const options = {network: () => answer(), timeoutMs: 0};
+  const current = await loadWorker({...options, build: build('current'), installed: pageOf('current'), stores: new Map()});
+  await lifecycle(current, 'install'); await lifecycle(current, 'activate');
+  const {stores} = current;
+  /** A start as pwa.js sees it: the first picture, then the attempt to install the new version. */
+  async function start(installFails = true) {
+    const page = await open(current);
+    firstPicture(current, page === pageOf('new') ? 'new' : 'current');
+    const next = await loadWorker({...options, build: build('new'), installFails, stores});
+    if (installFails) await assert.rejects(lifecycle(next, 'install'), /Unavailable asset/);
+    else { await lifecycle(next, 'install'); await lifecycle(next, 'activate'); }
+    return {page, next};
+  }
+
+  assert.equal((await start()).page, pageOf('current'), 'the first start does not wait for the server');
+  assert.equal(current.fetched.length, 0);
+  for (let i = 0; i < 3; i++) assert.equal((await start()).page, pageOf('new'));
+  assert.equal(current.fetched.length, 3);
+  // Without an answer the version in use starts, be it offline, slow or an error.
+  for (const failure of [() => { throw new Error('Offline'); }, () => basic('Bad gateway', {status: 502}), () => new Promise(() => {})]) {
+    answer = failure;
+    // Not open(): it also waits for the answer that comes after the page.
+    assert.equal(await (await request(current, '/', {mode: 'navigate'})).text(), pageOf('current'));
+    assert(stores.has(mark), 'the attempt after the next picture is still ahead');
+  }
+  // Offline there is no attempt either, and the start after that one asks nobody.
+  firstPicture(current, 'current');
+  const asked = current.fetched.length;
+  assert.equal(await open(current), pageOf('current'));
+  assert.equal(current.fetched.length, asked);
+
+  // Once it is installed, the new version starts from its cache.
+  answer = () => basic(pageOf('new'));
+  const {next} = await start(false);
+  assert(!stores.has(mark));
+  assert.equal(await open(next), pageOf('new'));
+  assert.equal(next.fetched.length, 0);
 });
 test('a file neither the browser nor the server has any more sends the next start to the server', async () => {
   const waits = [], gone = '/main.' + 'b'.repeat(16) + '.part.js';
