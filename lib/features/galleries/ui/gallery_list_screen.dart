@@ -4,13 +4,13 @@ import '../../../app/theme/stage_theme.dart';
 import '../../../core/app_controller.dart';
 import '../../../core/models.dart';
 import '../../../shared/feedback.dart';
+import '../../../shared/layout/breakpoints.dart';
 import '../../../shared/navigation.dart';
-import '../../../shared/widgets/empty_state.dart';
-import '../../../shared/widgets/protected_image.dart';
-import '../../../shared/widgets/state_pill.dart';
+import '../../../shared/widgets.dart';
+import '../../me/ui/widgets/page_list.dart';
 import 'gallery_editor_screen.dart';
 import 'gallery_screen.dart';
-import 'widgets/gallery_error.dart';
+import 'widgets/gallery_picture.dart';
 
 class GalleryListScreen extends StatefulWidget {
   const GalleryListScreen({super.key, required this.controller});
@@ -22,6 +22,7 @@ class GalleryListScreen extends StatefulWidget {
 class _GalleryListScreenState extends State<GalleryListScreen> {
   // Null in the demo: galleries live on the theatre's server only.
   Future<JsonMap>? _data;
+  late final _covers = PictureQueue(widget.controller);
 
   bool get _admin =>
       widget.controller.user?.isAdmin == true && !widget.controller.isDemo;
@@ -92,160 +93,206 @@ class _GalleryListScreenState extends State<GalleryListScreen> {
         : FutureBuilder<JsonMap>(
             future: _data,
             builder: (context, state) {
-              if (state.hasError) {
-                return GalleryError(
-                  message: userMessage(state.error!),
-                  retry: () async => setState(() {
-                    _data = _fetch();
-                  }),
-                );
-              }
-              if (!state.hasData) {
-                return const Center(child: CircularProgressIndicator());
-              }
-              final galleries = jsonList(
-                state.data!['galleries'],
-              ).map(jsonMap).toList();
-              return RefreshIndicator(
-                onRefresh: _pullToRefresh,
-                child: LayoutBuilder(
-                  builder: (context, size) {
-                    final width = size.maxWidth.clamp(0, 1150).toDouble();
-                    final side = (size.maxWidth - width) / 2 + 22;
-                    final cardWidth = width >= 800
-                        ? (width - 44 - 22) / 2
-                        : width - 44;
-                    return ListView(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      padding: EdgeInsets.fromLTRB(
-                        side,
-                        18,
-                        side,
-                        _admin ? 96 : 18,
-                      ),
-                      children: [
-                        Text(
-                          'Alben',
-                          style: Theme.of(context).textTheme.headlineMedium,
-                        ),
-                        const SizedBox(height: 24),
-                        if (galleries.isEmpty)
-                          EmptyState(
-                            icon: Icons.photo_library_outlined,
-                            title: 'Noch keine Alben',
-                            message: _admin
-                                ? 'Lege ein Album an, um Bilder mit dem Ensemble zu teilen.'
-                                : 'Hier erscheinen die freigegebenen Alben.',
-                          ),
-                        Wrap(
-                          spacing: 22,
-                          runSpacing: 22,
-                          children: [
-                            for (final gallery in galleries)
-                              SizedBox(
-                                width: cardWidth,
-                                child: _GalleryCard(
-                                  controller: widget.controller,
-                                  gallery: gallery,
-                                  onTap: () async {
-                                    await openPage(
-                                      context,
-                                      GalleryScreen(
-                                        controller: widget.controller,
-                                        gallery: gallery,
-                                      ),
-                                    );
-                                    if (mounted) await _quietRefresh();
-                                  },
-                                ),
-                              ),
-                          ],
-                        ),
-                      ],
-                    );
-                  },
-                ),
+              final galleries = state.hasData
+                  ? jsonList(state.data!['galleries']).map(jsonMap).toList()
+                  : const <JsonMap>[];
+              return PageSlivers(
+                maxWidth: Breakpoints.wideWidth,
+                onRefresh: state.hasData ? _pullToRefresh : null,
+                slivers: (margin) => [
+                  if (galleries.isEmpty)
+                    SliverPadding(
+                      padding: margin,
+                      sliver: SliverToBoxAdapter(child: _placeholder(state)),
+                    )
+                  else
+                    SliverPadding(
+                      padding: margin,
+                      sliver: _albums(context, galleries),
+                    ),
+                  // Room for the button that adds an album.
+                  if (_admin)
+                    const SliverToBoxAdapter(child: SizedBox(height: 72)),
+                ],
               );
             },
           ),
   );
-}
 
-class _GalleryCard extends StatelessWidget {
-  const _GalleryCard({
-    required this.controller,
-    required this.gallery,
-    required this.onTap,
-  });
-  final AppController controller;
-  final JsonMap gallery;
-  final VoidCallback onTap;
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final count = intValue(gallery['count']);
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            AspectRatio(
-              aspectRatio: 1.9,
-              child: gallery['coverPath'] != null
-                  ? LayoutBuilder(
-                      builder: (context, constraints) => ProtectedImage(
-                        controller: controller,
-                        path: textValue(gallery['coverPath']),
-                        decodeWidth:
-                            (constraints.maxWidth *
-                                    MediaQuery.devicePixelRatioOf(context))
-                                .round()
-                                .clamp(360, 1200),
-                      ),
-                    )
-                  : ColoredBox(
-                      color: theme.colorScheme.surfaceContainerHighest,
-                      child: const Icon(Icons.photo_library_outlined, size: 48),
-                    ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(20),
+  Widget _placeholder(AsyncSnapshot<JsonMap> state) => state.hasData
+      ? EmptyState(
+          icon: Icons.photo_library_outlined,
+          title: 'Noch keine Alben',
+          message: _admin
+              ? 'Lege ein Album an, um Bilder mit dem Ensemble zu teilen.'
+              : 'Hier erscheinen die freigegebenen Alben.',
+        )
+      : state.hasError
+      ? LoadError(
+          title: 'Alben nicht geladen',
+          message: userMessage(state.error!),
+          onRetry: () => setState(() {
+            _data = _fetch();
+          }),
+        )
+      : const LoadingRows();
+
+  /// Rows of albums, so that every album is as tall as its texts need and
+  /// only those in view load their cover.
+  Widget _albums(BuildContext context, List<JsonMap> galleries) =>
+      SliverLayoutBuilder(
+        builder: (context, constraints) {
+          final width = constraints.crossAxisExtent;
+          final columns = StageText.isLarge(context)
+              ? (width / 380).floor().clamp(1, 3)
+              : (width / 230).floor().clamp(2, 4);
+          final tile = (width - StageSpace.m * (columns - 1)) / columns;
+          return SliverList.builder(
+            itemCount: (galleries.length / columns).ceil(),
+            itemBuilder: (context, row) => Padding(
+              padding: const EdgeInsets.only(bottom: StageSpace.m),
               child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: StageSpace.m,
                 children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          textValue(gallery['title']),
-                          style: theme.textTheme.titleLarge,
-                        ),
-                        const SizedBox(height: 5),
-                        Text(count == 1 ? '1 Aufnahme' : '$count Aufnahmen'),
-                        if (gallery['published'] == false)
-                          const Padding(
-                            padding: EdgeInsets.only(top: 8),
-                            child: StatePill(
-                              'Nur für Administration sichtbar',
-                              color: StageTheme.violet,
-                              icon: Icons.visibility_off_outlined,
-                            ),
-                          ),
-                        if (gallery['sourceError'] != null)
-                          Text(
-                            'Fotoquelle zurzeit nicht erreichbar',
-                            style: TextStyle(color: theme.colorScheme.error),
-                          ),
-                      ],
-                    ),
-                  ),
-                  const Icon(Icons.arrow_forward),
+                  for (final gallery
+                      in galleries.skip(row * columns).take(columns))
+                    SizedBox(width: tile, child: _album(gallery, tile)),
                 ],
               ),
             ),
-          ],
+          );
+        },
+      );
+
+  Widget _album(JsonMap gallery, double width) => _Album(
+    controller: widget.controller,
+    covers: _covers,
+    gallery: gallery,
+    width: width,
+    onTap: () async {
+      await openPage(
+        context,
+        GalleryScreen(controller: widget.controller, gallery: gallery),
+      );
+      if (mounted) await _quietRefresh();
+    },
+  );
+}
+
+/// An album like a mounted print: the cover on a sheet with its name below.
+class _Album extends StatelessWidget {
+  const _Album({
+    required this.controller,
+    required this.covers,
+    required this.gallery,
+    required this.width,
+    required this.onTap,
+  });
+  final AppController controller;
+  final PictureQueue covers;
+  final JsonMap gallery;
+  final double width;
+  final VoidCallback onTap;
+
+  static final _yearPattern = RegExp(r'\b(19|20)\d{2}\b');
+
+  /// The year of the play, unless the title names one.
+  String? get _year {
+    if (_yearPattern.hasMatch(textValue(gallery['title']))) return null;
+    for (final production in controller.productions) {
+      if (production.id == gallery['productionId']) {
+        return production.seasonDate?.year.toString();
+      }
+    }
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    // The server names the full-screen version of the cover.
+    final cover = textValue(gallery['coverPath']).split('?').first;
+    return Material(
+      color: theme.cardTheme.color ?? scheme.surface,
+      borderRadius: StageRadius.sheetAll,
+      child: InkWell(
+        borderRadius: StageRadius.sheetAll,
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(StageSpace.s),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              AspectRatio(
+                aspectRatio: 4 / 3,
+                child: cover.isEmpty
+                    ? ColoredBox(
+                        color: scheme.surfaceContainerHighest,
+                        child: const Icon(
+                          Icons.photo_library_outlined,
+                          size: 40,
+                        ),
+                      )
+                    : GalleryPicture(
+                        controller: controller,
+                        queue: covers,
+                        path: cover,
+                        decodeWidth:
+                            (width * MediaQuery.devicePixelRatioOf(context))
+                                .round()
+                                .clamp(180, 640),
+                      ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  StageSpace.xs,
+                  StageSpace.s,
+                  StageSpace.xs,
+                  StageSpace.xs,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      textValue(gallery['title']),
+                      style: StageText.rowStrong.copyWith(
+                        color: scheme.onSurface,
+                      ),
+                    ),
+                    Text(
+                      [
+                        ?_year,
+                        Fmt.count(
+                          intValue(gallery['count']),
+                          'Aufnahme',
+                          'Aufnahmen',
+                        ),
+                      ].join(' · '),
+                      style: StageText.note.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                    if (gallery['published'] == false)
+                      const Padding(
+                        padding: EdgeInsets.only(top: StageSpace.xs),
+                        child: StatePill(
+                          'Nicht freigegeben',
+                          color: StageTheme.violet,
+                          icon: Icons.visibility_off_outlined,
+                        ),
+                      ),
+                    if (gallery['sourceError'] != null)
+                      Text(
+                        'Fotoquelle zurzeit nicht erreichbar',
+                        style: StageText.note.copyWith(color: scheme.error),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -4,8 +4,9 @@ import '../../../app/theme/stage_theme.dart';
 import '../../../core/app_controller.dart';
 import '../../../data/api_client.dart';
 import '../../../shared/feedback.dart';
-import '../../../shared/layout/content_width.dart';
-import '../../../shared/widgets/empty_state.dart';
+import '../../../shared/widgets.dart';
+import '../../../shared/widgets/visible_listenable_builder.dart';
+import '../../me/ui/widgets/page_list.dart';
 import '../../messages/ui/messages_screen.dart' show messageTime;
 import '../data/feedback_api.dart';
 import '../domain/feedback_ticket.dart';
@@ -162,7 +163,7 @@ class _FeedbackTicketScreenState extends State<FeedbackTicketScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
+  Widget build(BuildContext context) => VisibleListenableBuilder(
     listenable: controller,
     builder: (context, _) => DiscardGuard(
       dirty: !_sending && _text.isNotEmpty,
@@ -185,79 +186,72 @@ class _FeedbackTicketScreenState extends State<FeedbackTicketScreen> {
 
   Widget _body(BuildContext context) {
     final ticket = _ticket;
-    if (ticket == null && _loadError != null) {
-      return EmptyState(
-        icon: Icons.error_outline,
-        title: 'Feedback nicht geladen',
-        message: userMessage(_loadError!),
-        action: OutlinedButton.icon(
-          onPressed: _loading ? null : _load,
-          icon: const Icon(Icons.refresh),
-          label: const Text('Erneut versuchen'),
-        ),
+    if (ticket == null) {
+      return PageList(
+        children: [
+          if (_loadError case final error?)
+            LoadError(
+              title: 'Feedback nicht geladen',
+              message: userMessage(error),
+              onRetry: _loading ? null : _load,
+            )
+          else
+            const LoadingRows(leading: false),
+        ],
       );
     }
-    if (ticket == null) {
-      return const Center(child: CircularProgressIndicator());
-    }
-    final theme = Theme.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final muted = StageText.note.copyWith(color: scheme.onSurfaceVariant);
     final date = ticket.createdAt;
-    return RefreshIndicator(
+    return PageList(
       onRefresh: _load,
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: pagePadding(context, top: 16),
-        children: [
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: [
-              feedbackCategoryPill(context, ticket.category),
-              feedbackStatusPill(ticket, admin: widget.admin),
-            ],
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            feedbackCategoryPill(context, ticket.category),
+            feedbackStatusPill(ticket, admin: widget.admin),
+          ],
+        ),
+        const SizedBox(height: 10),
+        if (widget.admin) ...[
+          Text(
+            [
+              ticket.authorName.isEmpty ? 'Unbekannt' : ticket.authorName,
+              if (date != null) messageTime(date, controller.now),
+            ].join(' · '),
+            style: StageText.row.copyWith(color: scheme.onSurface),
           ),
-          const SizedBox(height: 10),
-          if (widget.admin) ...[
+          if (ticket.appVersion.isNotEmpty || ticket.platform.isNotEmpty)
             Text(
               [
-                ticket.authorName.isEmpty ? 'Unbekannt' : ticket.authorName,
-                if (date != null) messageTime(date, controller.now),
+                if (ticket.appVersion.isNotEmpty)
+                  'Version ${ticket.appVersion}',
+                if (ticket.platform.isNotEmpty)
+                  feedbackPlatformLabel(ticket.platform),
               ].join(' · '),
-              style: theme.textTheme.titleSmall,
+              style: muted,
             ),
-            if (ticket.appVersion.isNotEmpty || ticket.platform.isNotEmpty)
-              Text(
-                [
-                  if (ticket.appVersion.isNotEmpty)
-                    'Version ${ticket.appVersion}',
-                  if (ticket.platform.isNotEmpty)
-                    feedbackPlatformLabel(ticket.platform),
-                ].join(' · '),
-                style: theme.textTheme.bodySmall,
-              ),
-          ] else if (date != null)
-            Text(
-              'Gesendet ${messageTime(date, controller.now)}',
-              style: theme.textTheme.bodySmall,
-            ),
-          const SizedBox(height: 16),
-          for (final message in ticket.messages)
-            _Bubble(
-              key: ValueKey('feedback-message-${message.id}'),
-              message: message,
-              own: message.fromAdmin == widget.admin,
-              label: _author(ticket, message),
-              time: message.at == null
-                  ? ''
-                  : messageTime(message.at!, controller.now),
-            ),
-          if (ticket.closed) _closedNote(context, ticket),
-          const SizedBox(height: 8),
-          ..._compose(context, ticket),
-          const SizedBox(height: 20),
-          ..._closing(context, ticket),
-        ],
-      ),
+        ] else if (date != null)
+          Text('Gesendet ${messageTime(date, controller.now)}', style: muted),
+        const SizedBox(height: 16),
+        for (final message in ticket.messages)
+          _Bubble(
+            key: ValueKey('feedback-message-${message.id}'),
+            message: message,
+            own: message.fromAdmin == widget.admin,
+            label: _author(ticket, message),
+            time: message.at == null
+                ? ''
+                : messageTime(message.at!, controller.now),
+          ),
+        if (ticket.closed) _closedNote(context, ticket),
+        const SizedBox(height: 8),
+        ..._compose(ticket),
+        const SizedBox(height: 20),
+        ..._closing(ticket),
+      ],
     );
   }
 
@@ -305,13 +299,11 @@ class _FeedbackTicketScreenState extends State<FeedbackTicketScreen> {
     );
   }
 
-  List<Widget> _compose(BuildContext context, FeedbackTicket ticket) {
-    final theme = Theme.of(context);
+  List<Widget> _compose(FeedbackTicket ticket) {
     if (!_tickets) {
       return [
-        Text(
+        const PageNote(
           'Antworten auf Feedback gibt es nach dem nächsten Server-Update.',
-          style: theme.textTheme.bodySmall,
         ),
       ];
     }
@@ -334,23 +326,17 @@ class _FeedbackTicketScreenState extends State<FeedbackTicketScreen> {
         onChanged: (_) => setState(() {}),
       ),
       if (!widget.admin && ticket.closed)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: Text(
+        const Padding(
+          padding: EdgeInsets.only(bottom: StageSpace.s),
+          child: PageNote(
             'Wenn du noch einmal schreibst, wird dein Feedback wieder geöffnet.',
-            style: theme.textTheme.bodySmall,
           ),
         ),
       Align(
         alignment: Alignment.centerLeft,
         child: FilledButton.icon(
           onPressed: _canSend ? _send : null,
-          icon: _sending
-              ? const SizedBox.square(
-                  dimension: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.send_outlined),
+          icon: const Icon(Icons.send_outlined),
           label: Text(
             _sending
                 ? 'Wird gesendet …'
@@ -361,27 +347,16 @@ class _FeedbackTicketScreenState extends State<FeedbackTicketScreen> {
         ),
       ),
       if (widget.admin)
-        Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: Text(
-            '${ticket.authorName.isEmpty ? 'Das Mitglied' : ticket.authorName} '
-            'bekommt deine Antwort als Push und sieht deinen Namen.',
-            style: theme.textTheme.bodySmall,
-          ),
+        PageNote(
+          '${ticket.authorName.isEmpty ? 'Das Mitglied' : ticket.authorName} '
+          'bekommt deine Antwort als Push und sieht deinen Namen.',
         ),
       if (controller.isOffline)
-        Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: Text(
-            'Zum Senden wird eine Verbindung zum Server benötigt.',
-            style: theme.textTheme.bodySmall,
-          ),
-        ),
+        const PageNote('Zum Senden wird eine Verbindung zum Server benötigt.'),
     ];
   }
 
-  List<Widget> _closing(BuildContext context, FeedbackTicket ticket) {
-    final theme = Theme.of(context);
+  List<Widget> _closing(FeedbackTicket ticket) {
     final busy = _updating || controller.isOffline;
     if (ticket.closed) {
       if (!widget.admin) return const [];
@@ -411,15 +386,11 @@ class _FeedbackTicketScreenState extends State<FeedbackTicketScreen> {
         ),
       ),
       if (!canClose)
-        Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: Text(
-            widget.admin
-                ? 'Schließen geht erst, nachdem die Theaterleitung '
-                      'geantwortet hat.'
-                : 'Schließen geht, sobald die Theaterleitung geantwortet hat.',
-            style: theme.textTheme.bodySmall,
-          ),
+        PageNote(
+          widget.admin
+              ? 'Schließen geht erst, nachdem die Theaterleitung '
+                    'geantwortet hat.'
+              : 'Schließen geht, sobald die Theaterleitung geantwortet hat.',
         ),
     ];
   }
@@ -453,15 +424,15 @@ class _Bubble extends StatelessWidget {
           decoration: BoxDecoration(
             color: own
                 ? scheme.primaryContainer
-                : scheme.surfaceContainerHighest,
-            borderRadius: BorderRadius.circular(14),
+                : theme.cardTheme.color ?? scheme.surface,
+            borderRadius: StageRadius.sheetAll,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
                 [label, if (time.isNotEmpty) time].join(' · '),
-                style: theme.textTheme.labelMedium,
+                style: StageText.note.copyWith(color: scheme.onSurfaceVariant),
               ),
               const SizedBox(height: 4),
               SelectableText(message.text, style: theme.textTheme.bodyLarge),

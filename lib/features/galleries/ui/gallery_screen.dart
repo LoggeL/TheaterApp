@@ -8,10 +8,10 @@ import '../../../core/models.dart';
 import '../../../data/api_client.dart';
 import '../../../shared/feedback.dart';
 import '../../../shared/navigation.dart';
-import '../../../shared/widgets/protected_image.dart';
+import '../../../shared/widgets.dart';
 import 'gallery_editor_screen.dart';
 import 'gallery_lightbox.dart';
-import 'widgets/gallery_error.dart';
+import 'widgets/gallery_picture.dart';
 
 class GalleryScreen extends StatefulWidget {
   const GalleryScreen({
@@ -35,6 +35,7 @@ class GalleryScreen extends StatefulWidget {
 
 class _GalleryScreenState extends State<GalleryScreen> {
   final _scroll = ScrollController();
+  late final _pictures = PictureQueue(widget.controller);
   final _assets = <JsonMap>[];
 
   /// Images of earlier uploads that did not reach the server yet.
@@ -49,7 +50,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
   void initState() {
     super.initState();
     _gallery = widget.gallery;
-    // After a failed page only "Erneut laden" (or pulling down) tries again,
+    // After a failed page only "Erneut versuchen" (or pulling down) tries again,
     // so scrolling offline does not start one request after another.
     _scroll.addListener(() {
       if (_error == null && !_loading && _scroll.position.extentAfter < 900) {
@@ -385,207 +386,200 @@ class _GalleryScreenState extends State<GalleryScreen> {
           )
         : null,
     body: LayoutBuilder(
-      builder: (context, constraints) {
-        final gridWidth = (constraints.maxWidth - 12).clamp(
-          0.0,
-          double.infinity,
-        );
-        final columns = (gridWidth / 170).floor().clamp(2, 6);
-        final tileWidth = (gridWidth - 6 * (columns - 1)) / columns;
-        final decodeWidth =
-            (tileWidth * MediaQuery.devicePixelRatioOf(context))
-                .round()
-                .clamp(180, 480);
-        return RefreshIndicator(
-          onRefresh: _pullToRefresh,
-          child: CustomScrollView(
-        controller: _scroll,
-        physics: const AlwaysScrollableScrollPhysics(),
-        slivers: [
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(22, 10, 22, 22),
-            sliver: SliverToBoxAdapter(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (_gallery['published'] == false)
-                    _UnpublishedBanner(
-                      onPublish: _admin ? _togglePublication : null,
-                    ),
-                  Text(
-                    _total == 1 ? '1 Aufnahme' : '$_total Aufnahmen',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  if (textValue(_gallery['description']).isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Text(textValue(_gallery['description'])),
-                    ),
-                  if (_sourceError != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 12),
-                      child: Text(
-                        _sourceError!,
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
-                        ),
-                      ),
-                    ),
-                  if (_uploading)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 12),
-                      child: Semantics(
-                        liveRegion: true,
-                        label:
-                            '$_uploadDone von $_uploadTotal Bildern hochgeladen',
-                        child: LinearProgressIndicator(
-                          value: _uploadTotal == 0
-                              ? null
-                              : _uploadDone / _uploadTotal,
-                        ),
-                      ),
-                    ),
-                  if (_uploading && _uploadNote != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Text(
-                        _uploadNote!,
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    ),
-                  if (!_uploading && _unsent.isNotEmpty && _admin)
-                    _UnsentBanner(
-                      count: _unsent.length,
-                      onRetry: _uploadUnsent,
-                      onDiscard: () => setState(_unsent.clear),
-                    ),
-                ],
+      builder: (context, constraints) => RefreshIndicator(
+        onRefresh: _pullToRefresh,
+        child: CustomScrollView(
+          controller: _scroll,
+          physics: const PictureScrollPhysics(),
+          slivers: [
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(
+                StageSpace.page(context),
+                StageSpace.s,
+                StageSpace.page(context),
+                StageSpace.l,
+              ),
+              sliver: SliverToBoxAdapter(child: _head(context)),
+            ),
+            _grid(context, constraints.maxWidth),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  StageSpace.xl,
+                  StageSpace.xl,
+                  StageSpace.xl,
+                  // Room for the button that adds pictures.
+                  (_admin ? 96 : StageSpace.xl) +
+                      MediaQuery.paddingOf(context).bottom,
+                ),
+                child: Center(child: _foot()),
               ),
             ),
-          ),
-          SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            sliver: SliverGrid.builder(
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: columns,
-                mainAxisSpacing: 6,
-                crossAxisSpacing: 6,
-              ),
-              itemCount: _assets.length,
-              itemBuilder: (context, index) {
-                final asset = _assets[index];
-                return Semantics(
-                  button: true,
-                  label: 'Aufnahme ${index + 1} öffnen',
-                  child: InkWell(
-                    onTap: () => _open(index),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          ProtectedImage(
-                            controller: widget.controller,
-                            path: textValue(asset['path']),
-                            decodeWidth: decodeWidth,
-                          ),
-                          if (asset['type'] == 'VIDEO')
-                            const Center(
-                              child: Icon(
-                                Icons.play_circle_fill,
-                                color: Colors.white,
-                                size: 38,
-                              ),
-                            ),
-                          if (asset['hidden'] == true)
-                            const Align(
-                              alignment: Alignment.topRight,
-                              child: Padding(
-                                padding: EdgeInsets.all(8),
-                                child: Icon(
-                                  Icons.visibility_off,
-                                  color: Colors.white,
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(24, 24, 24, _admin ? 96 : 24),
-              child: Center(
-                child: _error != null
-                    ? GalleryError(message: _error!, retry: _load)
-                    : _loading
-                    ? const CircularProgressIndicator()
-                    : _next != null
-                    ? OutlinedButton(
-                        onPressed: _load,
-                        child: const Text('Weitere Bilder laden'),
-                      )
-                    : _assets.isEmpty
-                    ? const Text('In diesem Album sind noch keine Bilder.')
-                    : Text(
-                        _assets.length == 1
-                            ? '1 Aufnahme'
-                            : '${_assets.length} Aufnahmen',
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-              ),
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
-        );
-      },
     ),
   );
-}
 
-class _UnpublishedBanner extends StatelessWidget {
-  const _UnpublishedBanner({this.onPublish});
-  final VoidCallback? onPublish;
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.secondaryContainer,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Row(
-        children: [
-          Icon(
-            Icons.visibility_off_outlined,
-            size: 20,
-            color: theme.colorScheme.onSecondaryContainer,
+  Widget _head(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final muted = StageText.note.copyWith(color: scheme.onSurfaceVariant);
+    final description = textValue(_gallery['description']);
+    const gap = SizedBox(height: StageSpace.m);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_gallery['published'] == false) ...[
+          NoticeBar(
+            'Nur für Administration sichtbar',
+            icon: Icons.visibility_off_outlined,
+            actionLabel: _admin ? 'Freigeben' : null,
+            onAction: _admin ? _togglePublication : null,
           ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              'Nur für Administration sichtbar',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSecondaryContainer,
-                fontWeight: FontWeight.w600,
-              ),
+          gap,
+        ],
+        if (_assets.isNotEmpty || !_loading && _error == null)
+          Text(Fmt.count(_total, 'Aufnahme', 'Aufnahmen'), style: muted),
+        if (description.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: StageSpace.xs),
+            child: Text(description),
+          ),
+        if (_sourceError != null) ...[
+          gap,
+          NoticeBar(
+            _sourceError!,
+            icon: Icons.cloud_off_outlined,
+            tone: NoticeTone.error,
+          ),
+        ],
+        if (_uploading) ...[
+          gap,
+          Semantics(
+            liveRegion: true,
+            label: '$_uploadDone von $_uploadTotal Bildern hochgeladen',
+            child: LinearProgressIndicator(
+              value: _uploadTotal == 0 ? null : _uploadDone / _uploadTotal,
             ),
           ),
-          if (onPublish != null)
-            TextButton(onPressed: onPublish, child: const Text('Freigeben')),
+          if (_uploadNote != null)
+            Padding(
+              padding: const EdgeInsets.only(top: StageSpace.s),
+              child: Text(_uploadNote!, style: muted),
+            ),
         ],
+        if (!_uploading && _unsent.isNotEmpty && _admin) ...[
+          gap,
+          _UnsentBanner(
+            count: _unsent.length,
+            onRetry: _uploadUnsent,
+            onDiscard: () => setState(_unsent.clear),
+          ),
+        ],
+      ],
+    );
+  }
+
+  static const double _gap = 4;
+
+  Widget _grid(BuildContext context, double pageWidth) {
+    final width = (pageWidth - 2 * _gap).clamp(0.0, double.infinity);
+    final columns = (width / 170).floor().clamp(2, 6);
+    final tile = (width - _gap * (columns - 1)) / columns;
+    final decodeWidth = (tile * MediaQuery.devicePixelRatioOf(context))
+        .round()
+        .clamp(180, 480);
+    final waiting = _assets.isEmpty && _loading;
+    return SliverPadding(
+      padding: const EdgeInsets.symmetric(horizontal: _gap),
+      sliver: SliverGrid.builder(
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: columns,
+          mainAxisSpacing: _gap,
+          crossAxisSpacing: _gap,
+        ),
+        // The first page keeps its place while it loads.
+        itemCount: waiting ? columns * 4 : _assets.length,
+        itemBuilder: (context, index) => waiting
+            ? ColoredBox(
+                color: Theme.of(context).colorScheme.surfaceContainerHighest,
+              )
+            : _tile(index, decodeWidth),
       ),
     );
   }
+
+  Widget _tile(int index, int decodeWidth) {
+    final asset = _assets[index];
+    return Semantics(
+      button: true,
+      label: 'Aufnahme ${index + 1} öffnen',
+      child: InkWell(
+        // The picture covers any ink.
+        splashFactory: NoSplash.splashFactory,
+        highlightColor: Colors.transparent,
+        onTap: () => _open(index),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            GalleryPicture(
+              controller: widget.controller,
+              queue: _pictures,
+              path: textValue(asset['path']),
+              decodeWidth: decodeWidth,
+            ),
+            if (asset['type'] == 'VIDEO')
+              const Center(
+                child: Icon(
+                  Icons.play_circle_fill,
+                  color: Colors.white,
+                  size: 38,
+                ),
+              ),
+            if (asset['hidden'] == true)
+              const Align(
+                alignment: Alignment.topRight,
+                child: Padding(
+                  padding: EdgeInsets.all(StageSpace.s),
+                  child: Icon(Icons.visibility_off, color: Colors.white),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget? _foot() {
+    if (_error != null) {
+      return LoadError(
+        title: _assets.isEmpty
+            ? 'Album nicht geladen'
+            : 'Weitere Bilder nicht geladen',
+        message: _error!,
+        onRetry: _load,
+      );
+    }
+    if (_loading) {
+      return _assets.isEmpty ? null : const Text('Lädt weitere Bilder …');
+    }
+    if (_next != null) {
+      return OutlinedButton(
+        onPressed: _load,
+        child: const Text('Weitere Bilder laden'),
+      );
+    }
+    return _assets.isEmpty
+        ? const EmptyState(
+            icon: Icons.photo_library_outlined,
+            title: 'Noch keine Bilder',
+            message: 'In diesem Album sind noch keine Bilder.',
+          )
+        : null;
+  }
 }
 
+/// Pictures that did not reach the server, with both ways to go on.
 class _UnsentBanner extends StatelessWidget {
   const _UnsentBanner({
     required this.count,
@@ -596,39 +590,48 @@ class _UnsentBanner extends StatelessWidget {
   final VoidCallback onRetry, onDiscard;
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      margin: const EdgeInsets.only(top: 12),
-      padding: const EdgeInsets.fromLTRB(14, 10, 8, 6),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.errorContainer,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            count == 1
-                ? '1 Bild wurde nicht hochgeladen.'
-                : '$count Bilder wurden nicht hochgeladen.',
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.onErrorContainer,
-              fontWeight: FontWeight.w600,
+    final (:fill, :foreground) = NoticeBar.colors(
+      NoticeTone.error,
+      Theme.of(context).brightness,
+    );
+    final style = TextButton.styleFrom(foregroundColor: foreground);
+    return Material(
+      color: fill,
+      borderRadius: StageRadius.controlAll,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          StageSpace.m,
+          10,
+          StageSpace.xs,
+          StageSpace.xs,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              count == 1
+                  ? '1 Bild wurde nicht hochgeladen.'
+                  : '$count Bilder wurden nicht hochgeladen.',
+              style: StageText.button.copyWith(color: foreground),
             ),
-          ),
-          Wrap(
-            alignment: WrapAlignment.end,
-            spacing: 4,
-            children: [
-              TextButton(onPressed: onDiscard, child: const Text('Verwerfen')),
-              TextButton.icon(
-                onPressed: onRetry,
-                icon: const Icon(Icons.upload),
-                label: const Text('Rest erneut hochladen'),
-              ),
-            ],
-          ),
-        ],
+            Wrap(
+              spacing: StageSpace.xs,
+              children: [
+                TextButton(
+                  style: style,
+                  onPressed: onDiscard,
+                  child: const Text('Verwerfen'),
+                ),
+                TextButton.icon(
+                  style: style,
+                  onPressed: onRetry,
+                  icon: const Icon(Icons.upload),
+                  label: const Text('Rest erneut hochladen'),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

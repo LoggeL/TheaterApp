@@ -515,7 +515,7 @@ const changelog = [
           'schreibst du ein paar Sätze über dich.',
       'Die Theaterleitung kann dir auf dein Feedback antworten. Unter „Mein '
           'Feedback“ liest du die Antworten und schreibst zurück.',
-      'Alle Neuerungen findest du jetzt auch unter „Mein Bereich → App → '
+      'Alle Neuerungen findest du jetzt auch unter „Mein Bereich › App › '
           'Changelog“.',
       'Im Browser startet und läuft die App auf vielen Geräten flüssiger.',
       'Auswahlknöpfe brechen ihre Beschriftung nicht mehr mitten im Wort um.',
@@ -528,7 +528,7 @@ const changelog = [
     version: '0.7.1',
     date: '18. Oktober 2026',
     items: [
-      'Neu: Über „Mein Bereich → Feedback geben“ schickst du Ideen, Fehler '
+      'Neu: Über „Mein Bereich › Feedback geben“ schickst du Ideen, Fehler '
           'oder Anregungen direkt an die Theaterleitung.',
       'Wartest du noch auf deine Freigabe, kannst du schon Benachrichtigungen '
           'einschalten – dann erfährst du sofort, wenn dein Zugang '

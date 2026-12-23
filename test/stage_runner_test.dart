@@ -1599,7 +1599,12 @@ void main() {
       await tester.pumpAndSettle();
       final semantics = tester.ensureSemantics();
       expect(
-        tester.getSemantics(find.bySemanticsLabel('Kolpingtheater Ramsen')),
+        tester.getSemantics(
+          find.descendant(
+            of: find.byType(AboutDialog),
+            matching: find.bySemanticsLabel('Kolpingtheater Ramsen'),
+          ),
+        ),
         isNot(matchesSemantics(isButton: true, hasTapAction: true)),
       );
       semantics.dispose();
