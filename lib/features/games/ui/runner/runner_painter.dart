@@ -55,6 +55,15 @@ StageRunnerPainter stagePainterFor(
   );
 }
 
+/// A moment on the stage to draw in place of the run.
+typedef StageScene = ({
+  StageRunner game,
+  RunnerFx fx,
+  RunnerTrail trail,
+  RunnerGhosts? ghosts,
+  GhostSkins? ghostSkins,
+});
+
 /// Where the stage sits in a picture of [size]: one stage height [s] in
 /// pixels, the top of the playing field and the visible width in stage
 /// heights. Wide pictures scale the stage to their height and fill the
@@ -128,6 +137,10 @@ class StageRunnerPainter extends CustomPainter {
   /// The trail of the worn effect.
   final RunnerTrail Function() trail;
 
+  /// What [rehearse] draws just now instead of the run.
+  StageScene? _scene;
+  RunnerTrail get _trail => _scene?.trail ?? trail();
+
   /// Device pixels per logical pixel; the stage moves in whole device
   /// pixels.
   final double pixelRatio;
@@ -152,8 +165,8 @@ class StageRunnerPainter extends CustomPainter {
   ui.ImageShader? _backdropShader;
   final _backdropShaderPaint = Paint();
 
-  /// Pre-warms one slice of Web GPU decoration textures and shaders for [size]
-  /// so "Vorhang auf" starts without a first-frame `toImageSync` spike.
+  /// Pre-bakes one slice of the decoration textures for [size], so "Vorhang
+  /// auf" starts without a first-frame `toImageSync` spike.
   /// Returns true while more steps remain.
   bool prewarmStep(Size size, int step) {
     if (!_decoration.rasterize) return false;
@@ -171,6 +184,18 @@ class StageRunnerPainter extends CustomPainter {
     return false;
   }
 
+  /// Draws [scene] exactly as [paint] would draw it in a run, with this
+  /// painter's own textures, shaders and texts: whatever the renderer has to
+  /// prepare for them, it then has.
+  void rehearse(Canvas canvas, Size size, StageScene scene) {
+    _scene = scene;
+    try {
+      paint(canvas, size);
+    } finally {
+      _scene = null;
+    }
+  }
+
   void dispose() {
     _decoration.dispose();
     _rim.dispose();
@@ -182,7 +207,8 @@ class StageRunnerPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final g = game(), f = fx(), a = art();
+    final scene = _scene, a = art();
+    final g = scene?.game ?? game(), f = scene?.fx ?? fx();
     final movingScenery = sceneryMotion();
     final reduced = reducedMotion();
     // One stage height in pixels; the playing field is [view] heights wide
@@ -241,8 +267,10 @@ class StageRunnerPainter extends CustomPainter {
     _wings(canvas, s, w, sceneryScroll);
     _floor(canvas, s, w, floorY, sceneryScroll, shaking);
     // Behind everything that matters for the run.
-    if (ghosts?.call() case final gh?) {
-      _ghostRuns(canvas, g, gh, ghostSkins?.call(), a, s, w, course);
+    final gh = scene == null ? ghosts?.call() : scene.ghosts;
+    if (gh != null) {
+      final skins = scene == null ? ghostSkins?.call() : scene.ghostSkins;
+      _ghostRuns(canvas, g, gh, skins, a, s, w, course);
     }
 
     if (_decoration.rasterize && a != null) {
@@ -270,7 +298,7 @@ class StageRunnerPainter extends CustomPainter {
       }
 
       _pickups(canvas, g, a, s, w, course, reduced);
-      if (!reduced) trail().paint(canvas, s, a?.effect);
+      if (!reduced) _trail.paint(canvas, s, a?.effect);
       if (a == null) {
         _plainRunner(canvas, g, s);
       } else {
@@ -522,7 +550,7 @@ class StageRunnerPainter extends CustomPainter {
       _figure(canvas, a, sprite, dst, shine);
       canvas.restore();
     }
-    if (shine) trail().paintGlints(canvas, dst, s);
+    if (shine) _trail.paintGlints(canvas, dst, s);
   }
 
   /// The figure; a shiny one with a golden rim and a sheen sweeping over
@@ -536,7 +564,7 @@ class StageRunnerPainter extends CustomPainter {
     bool shine,
   ) {
     if (!shine) return drawRunnerSprite(canvas, a, sprite, dst);
-    final image = a.imageOf(sprite), time = trail().time;
+    final image = a.imageOf(sprite), time = _trail.time;
     _rim.paint(canvas, image, sprite.rect, dst, time);
     drawRunnerSprite(canvas, a, sprite, dst);
     paintSheen(canvas, image, sprite.rect, dst, time);

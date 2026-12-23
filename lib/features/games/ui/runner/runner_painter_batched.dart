@@ -242,7 +242,7 @@ extension _BatchedStage on StageRunnerPainter {
     }
     _spriteBatch.flush(canvas);
 
-    if (!reduced) trail().paint(canvas, s, a.effect);
+    if (!reduced) _trail.paint(canvas, s, a.effect);
     _runner(canvas, g, f, a, s, reduced, batched: true);
   }
 
