@@ -2,12 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:theater_app/app/theme/stage_theme.dart';
+import 'package:theater_app/app/shell/app_shell.dart';
+import 'package:theater_app/core/app_controller.dart';
 import 'package:theater_app/core/models.dart';
 import 'package:theater_app/data/demo_data.dart';
+import 'package:theater_app/data/local_store.dart';
 import 'package:theater_app/features/accounts/accounts.dart';
 import 'package:theater_app/features/admin/admin.dart';
+import 'package:theater_app/features/rehearsal/rehearsal.dart';
 
 import 'app_controller_test.dart' show TestServer, fixedNow, signIn;
+import 'probentag_fixture.dart' show ensembleServer, setDevice, stageApp;
 
 JsonMap _event(
   String id,
@@ -79,7 +84,7 @@ void main() {
       ),
     ];
     await _pumpHub(tester, server);
-    expect(find.text('NÄCHSTER TERMIN'), findsOneWidget);
+    expect(find.text('Nächster Termin'), findsOneWidget);
     expect(find.text('Aufbau ohne Ende'), findsOneWidget);
     expect(find.text('Fototermin'), findsNothing);
     expect(find.text('Szenen planen'), findsOneWidget);
@@ -119,7 +124,7 @@ void main() {
         expect(find.text(kept), findsOneWidget, reason: kept);
       }
       final subtitle = waiting == 0
-          ? 'Personen, Zugänge und Rechte'
+          ? '5 aktive Personen'
           : '1 neue Registrierung wartet auf Zuordnung';
       expect(find.text(subtitle), findsOneWidget);
       await tester.tap(find.text('Personen & Zugänge'));
@@ -174,4 +179,267 @@ void main() {
     expect(nextScenePlanningEvent(events)?.id, 'c');
     expect(nextScenePlanningEvent(events.take(2)), isNull);
   });
+
+  group('the entries', () {
+    const always = {
+      'Termine verwalten',
+      'Terminfinder',
+      'Teilnahme im Ensemble',
+      'Mitteilung schreiben',
+      'Abstimmungen',
+      'Push senden',
+      'Produktionen & Besetzung',
+      'Ensembles & Verteiler',
+      'Personen & Zugänge',
+      'Rollen verwalten',
+      'Galerien',
+    };
+    const sometimes = {'Szenen planen', 'Formulare', 'Feedback'};
+
+    Future<void> expectEntries(
+      WidgetTester tester,
+      AppController controller,
+      Set<String> also,
+    ) async {
+      setDevice(tester, const Size(500, 5000));
+      await tester.pumpWidget(
+        stageApp(ManagementScreen(controller: controller)),
+      );
+      await tester.pumpAndSettle();
+      for (final entry in {...always, ...also}) {
+        expect(find.text(entry), findsOneWidget, reason: entry);
+      }
+      for (final entry in sometimes.difference(also)) {
+        expect(find.text(entry), findsNothing, reason: entry);
+      }
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    }
+
+    for (final (what, features, also) in [
+      ('an older server', <String>[], <String>{}),
+      ('forms', ['forms'], {'Formulare'}),
+      ('feedback', ['feedback'], {'Feedback'}),
+      ('everything', ['forms', 'feedback'], {'Formulare', 'Feedback'}),
+    ]) {
+      testWidgets('with $what', (tester) async {
+        final server = TestServer();
+        server.data['events'] = [
+          _event('m', 'Ensembletreffen', const Duration(days: 1)),
+        ];
+        server.data['capabilities'] = {'features': features};
+        final controller = server.controller();
+        addTearDown(controller.dispose);
+        await signIn(controller);
+        await expectEntries(tester, controller, also);
+      });
+    }
+
+    testWidgets('in the demo, without forms and feedback', (tester) async {
+      final controller = AppController(
+        localStore: MemoryLocalStore(),
+        credentialStore: MemoryCredentialStore(),
+      );
+      addTearDown(controller.dispose);
+      await controller.init();
+      await controller.startDemo();
+      setDevice(tester, const Size(500, 5000));
+      await tester.pumpWidget(
+        stageApp(ManagementScreen(controller: controller)),
+      );
+      await tester.pumpAndSettle();
+      for (final entry in always) {
+        expect(find.text(entry), findsOneWidget, reason: entry);
+      }
+      expect(find.text('Formulare'), findsNothing);
+      expect(find.text('Feedback'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('are hidden from members, also from those who manage events', (
+      tester,
+    ) async {
+      for (final permissions in [
+        <String>[],
+        ['events'],
+      ]) {
+        final controller = _MemberServer(permissions).controller();
+        addTearDown(controller.dispose);
+        await signIn(controller);
+        expect(controller.user!.canManageEvents, permissions.isNotEmpty);
+        await tester.pumpWidget(
+          stageApp(ManagementScreen(controller: controller)),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Admin-Zugang erforderlich.'), findsOneWidget);
+        for (final entry in {...always, 'Neu anlegen', 'Zu erledigen'}) {
+          expect(find.text(entry), findsNothing, reason: entry);
+        }
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+  });
+
+  group('the event card', () {
+    Future<AppController> show(WidgetTester tester, TestServer server) async {
+      setDevice(tester, const Size(390, 844));
+      final controller = server.controller();
+      addTearDown(controller.dispose);
+      await signIn(controller);
+      await tester.pumpWidget(
+        stageApp(AdminSectionPage(controller: controller)),
+      );
+      await tester.pumpAndSettle();
+      addTearDown(() => tester.pumpWidget(const SizedBox()));
+      return controller;
+    }
+
+    testWidgets('leads to the answers days ahead, a number to its people', (
+      tester,
+    ) async {
+      await show(tester, ensembleServer());
+      expect(find.text('Nächster Termin'), findsOneWidget);
+      expect(find.text('Anwesenheit erfassen'), findsNothing);
+      await tester.tap(find.text('Abgesagt'));
+      await tester.pumpAndSettle();
+      final screen = tester.widget<ResponsesAdminScreen>(
+        find.byType(ResponsesAdminScreen),
+      );
+      expect(screen.initialFilter, 'no');
+      expect(screen.event.id, 'naechste');
+    });
+
+    for (final (hours, head) in [(2, 'Heute'), (-1, 'Läuft gerade')]) {
+      testWidgets('offers the attendance first $hours h from the start', (
+        tester,
+      ) async {
+        await show(tester, ensembleServer(next: Duration(hours: hours)));
+        expect(find.text(head), findsOneWidget);
+        expect(find.text('Rückmeldungen'), findsOneWidget);
+        await tester.tap(find.text('Anwesenheit erfassen'));
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<AttendanceEditorScreen>(
+                find.byType(AttendanceEditorScreen),
+              )
+              .event
+              .id,
+          'naechste',
+        );
+      });
+    }
+
+    testWidgets('skips an event that is called off', (tester) async {
+      final server = ensembleServer();
+      (server.data['events'] as List)[1]['cancelledAt'] =
+          '2026-09-12T08:00:00Z';
+      await show(tester, server);
+      expect(find.text('Ensembletreffen'), findsOneWidget);
+      expect(find.text('Szenenprobe · Der Brief'), findsNothing);
+    });
+
+    testWidgets('offers a new event when nothing is planned', (tester) async {
+      final server = ensembleServer();
+      server.data['events'] = <dynamic>[];
+      await show(tester, server);
+      expect(find.text('Kein Termin geplant'), findsOneWidget);
+      expect(find.text('Termin anlegen'), findsOneWidget);
+    });
+  });
+
+  group('what is waiting', () {
+    Future<AppController> show(WidgetTester tester, TestServer server) async {
+      setDevice(tester, const Size(390, 2400));
+      final controller = server.controller();
+      addTearDown(controller.dispose);
+      await signIn(controller);
+      await tester.pumpWidget(
+        stageApp(ManagementScreen(controller: controller)),
+      );
+      await tester.pumpAndSettle();
+      addTearDown(() => tester.pumpWidget(const SizedBox()));
+      return controller;
+    }
+
+    testWidgets('shows five lines at first and the rest on demand', (
+      tester,
+    ) async {
+      await show(tester, ensembleServer());
+      expect(find.text('2 Registrierungen warten'), findsOneWidget);
+      expect(find.text('Anwesenheit fehlt noch'), findsOneWidget);
+      expect(find.text('Abstimmung endet morgen'), findsNothing);
+      await tester.tap(find.text('Alle 8 zeigen'));
+      await tester.pumpAndSettle();
+      expect(find.text('Abstimmung endet morgen'), findsOneWidget);
+      await tester.tap(find.text('Weniger zeigen'));
+      await tester.pumpAndSettle();
+      expect(find.text('Abstimmung endet morgen'), findsNothing);
+    });
+
+    testWidgets('reminds from the line, after asking and naming the people', (
+      tester,
+    ) async {
+      final server = ensembleServer();
+      final controller = await show(tester, server);
+      final remind = find.byKey(const ValueKey('admin-remind-naechste'));
+      await tester.tap(remind);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('4 Personen bekommen'), findsOneWidget);
+      expect(server.actionBodies, isEmpty);
+      await tester.tap(find.text('Abbrechen'));
+      await tester.pumpAndSettle();
+      expect(server.actionBodies, isEmpty);
+      await tester.tap(remind);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Erinnerung senden'));
+      await tester.pumpAndSettle();
+      expect(server.actionBodies.single, {
+        'action': 'event.remindOpen',
+        'eventId': 'naechste',
+      });
+      // Within the server's cooldown the line only says so.
+      (server.data['events'] as List)[1]['lastRemindedAt'] = fixedNow
+          .toUtc()
+          .toIso8601String();
+      await controller.refresh();
+      await tester.pumpAndSettle();
+      expect(remind, findsNothing);
+      expect(find.text('Eben erinnert'), findsOneWidget);
+      server.offline = true;
+      await controller.refresh();
+      await tester.pumpAndSettle();
+      expect(find.text('Offline'), findsNWidgets(2));
+    });
+
+    testWidgets('offers no reminder without push', (tester) async {
+      final server = ensembleServer();
+      server.data['capabilities'] = {'pushConfigured': false};
+      await show(tester, server);
+      expect(find.text('4 Rückmeldungen offen'), findsOneWidget);
+      expect(find.text('Erinnern'), findsNothing);
+    });
+
+    testWidgets('is one calm line when everything is done', (tester) async {
+      final server = TestServer();
+      server.data['events'] = <dynamic>[];
+      server.data['slotPools'] = <dynamic>[];
+      server.data['productions'] = <dynamic>[];
+      await show(tester, server);
+      expect(find.text('Nichts zu erledigen.'), findsOneWidget);
+      expect(find.textContaining('Zu erledigen'), findsNothing);
+    });
+  });
+}
+
+/// A member with single [permissions] on top.
+class _MemberServer extends TestServer {
+  _MemberServer(this.permissions);
+  final List<String> permissions;
+  @override
+  JsonMap get user => {
+    ...super.user,
+    'role': 'member',
+    'permissions': permissions,
+  };
 }

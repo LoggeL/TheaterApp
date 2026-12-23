@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:theater_app/core/app_controller.dart';
 import 'package:theater_app/core/models.dart';
+import 'package:theater_app/features/admin/admin.dart';
 import 'package:theater_app/features/events/events.dart';
 import 'package:theater_app/main.dart';
 
@@ -107,8 +108,18 @@ void main() {
         await tester.tap(find.byTooltip('Admin'));
       }
       await tester.pumpAndSettle();
-      expect(find.text('Administration.'), findsOneWidget);
-      expect(find.text('Personen & Zugänge'), findsOneWidget);
+      expect(find.byType(ManagementScreen), findsOneWidget);
+      // Today's tasks come first; on phones the areas start below the fold.
+      await tester.scrollUntilVisible(
+        find.text('Personen & Zugänge'),
+        300,
+        scrollable: find
+            .descendant(
+              of: find.byType(ManagementScreen),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
       expect(tester.takeException(), isNull);
       if (width < 900) {
         await tester.tap(find.byTooltip('Zurück'));
