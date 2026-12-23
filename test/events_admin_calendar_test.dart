@@ -239,6 +239,62 @@ void main() {
     },
   );
 
+  testWidgets('a series is one row, what differs from it keeps its own', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final server = TestServer();
+    server.data['events'] = [
+      for (var week = -1; week < 6; week++)
+        {
+          'id': 'series-$week',
+          'title': week == 4 ? 'Generalprobe' : 'Dienstagsprobe',
+          'type': 'rehearsal',
+          'place': week == 2 ? 'Pfarrsaal' : 'Kolpingheim',
+          'seriesId': 'series',
+          if (week == 1) 'cancelledAt': '2026-09-01T10:00:00Z',
+          'startsAt': fixedNow
+              .add(Duration(days: 3 + 7 * week))
+              .toUtc()
+              .toIso8601String(),
+          'endsAt': fixedNow
+              .add(Duration(days: 3 + 7 * week, hours: 2))
+              .toUtc()
+              .toIso8601String(),
+        },
+    ];
+    final controller = server.controller();
+    await signIn(controller);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: StageTheme.build(Brightness.light),
+        home: EventsAdminScreen(controller: controller),
+      ),
+    );
+    await tester.pumpAndSettle();
+    // Weeks 0, 2, 3 and 5 in one row; the cancelled and the renamed one stay.
+    final row = find.textContaining('4 Termine bis ');
+    expect(row, findsOneWidget);
+    expect(find.text('Dienstagsprobe'), findsNWidgets(2));
+    expect(find.textContaining('Kolpingheim · Abgesagt'), findsOneWidget);
+    expect(find.text('Generalprobe'), findsOneWidget);
+    expect(find.textContaining('Pfarrsaal'), findsNothing);
+    expect(find.byTooltip('Termin bearbeiten'), findsNWidgets(2));
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Pfarrsaal'), findsOneWidget);
+    expect(find.byTooltip('Termin bearbeiten'), findsNWidgets(6));
+    // Every event of it opens from there.
+    await tester.tap(find.textContaining('Pfarrsaal'));
+    await tester.pumpAndSettle();
+    expect(find.byType(EventDetailScreen), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    controller.dispose();
+  });
+
   testWidgets('the event editor invites the ensemble of a production', (
     tester,
   ) async {

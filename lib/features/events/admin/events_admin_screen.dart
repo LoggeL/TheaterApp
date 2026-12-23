@@ -33,6 +33,13 @@ class _Single extends _Entry {
   final bool past;
 }
 
+/// The events of a series still ahead, in one row at the next of them.
+class _Series extends _Entry {
+  _Series(TheaterEvent first) : events = [first];
+  final List<TheaterEvent> events;
+  TheaterEvent get next => events.first;
+}
+
 /// A day of the calendar without events.
 class _EmptyDay extends _Entry {
   const _EmptyDay(this.day);
@@ -48,9 +55,11 @@ class _EventsAdminScreenState extends State<EventsAdminScreen> {
     'dress',
   };
   static bool _ahead(_Entry entry, [bool Function(String kind)? kind]) =>
-      entry is _Single &&
-      !entry.past &&
-      (kind == null || kind(entry.event.kind));
+      switch (entry) {
+        _Single(:final event, past: false) => kind == null || kind(event.kind),
+        _Series(:final next) => kind == null || kind(next.kind),
+        _ => false,
+      };
   static final _filters = [
     const ListFilter<_Entry>('Kommend', _ahead),
     ListFilter<_Entry>('Proben', (e) => _ahead(e, _rehearsals.contains)),
@@ -70,6 +79,9 @@ class _EventsAdminScreenState extends State<EventsAdminScreen> {
   Object? _builtFor;
   List<_Entry> _entries = const [];
 
+  /// The series whose events are listed below their row.
+  final _open = <String>{};
+
   List<_Entry> _items() {
     final events = widget.controller.events, now = widget.controller.now;
     final view = _calendar
@@ -86,12 +98,32 @@ class _EventsAdminScreenState extends State<EventsAdminScreen> {
   static int _byStart(TheaterEvent a, TheaterEvent b) =>
       (a.startsAt ?? DateTime(9999)).compareTo(b.startsAt ?? DateTime(9999));
 
-  /// What is ahead from now on, then what is over, the most recent first.
+  /// What is ahead from now on, a series in one row, then what is over, the
+  /// most recent first.
   static List<_Entry> _all(List<TheaterEvent> events, DateTime now) {
     final sorted = [...events]..sort(_byStart);
+    final ahead = <_Entry>[];
+    final series = <Object, _Series>{};
+    for (final e in sorted) {
+      if (eventIsPast(e, now)) continue;
+      // One that was cancelled, renamed or became another kind of event is
+      // no longer one of many: it keeps its own row.
+      if (!e.inSeries || e.cancelled) {
+        ahead.add(_Single(e, past: false));
+        continue;
+      }
+      final key = (e.seriesId, e.title, e.kind);
+      if (series[key] case final known?) {
+        known.events.add(e);
+      } else {
+        ahead.add(series[key] = _Series(e));
+      }
+    }
     return [
-      for (final e in sorted)
-        if (!eventIsPast(e, now)) _Single(e, past: false),
+      for (final entry in ahead)
+        entry is _Series && entry.events.length == 1
+            ? _Single(entry.next, past: false)
+            : entry,
       for (final e in sorted.reversed)
         if (eventIsPast(e, now)) _Single(e, past: true),
     ];
@@ -106,22 +138,28 @@ class _EventsAdminScreenState extends State<EventsAdminScreen> {
   }
 
   String _month(_Entry entry) => switch (entry) {
-    _Single(:final event) when event.startsAt != null => Fmt.monthYear.format(
-      event.startsAt!.toLocal(),
-    ),
-    _ => 'Ohne Datum',
+    _Single(:final event) => _monthOf(event),
+    _Series(:final next) => _monthOf(next),
+    _EmptyDay(:final day) => Fmt.monthYear.format(day),
   };
 
+  static String _monthOf(TheaterEvent event) => event.startsAt == null
+      ? 'Ohne Datum'
+      : Fmt.monthYear.format(event.startsAt!.toLocal());
+
   String _searchText(_Entry entry) => switch (entry) {
-    _Single(:final event) => [
-      event.title,
-      event.place,
-      eventTypeLabel(event.kind),
-      for (final p in widget.controller.productions)
-        if (p.id == event.productionId) p.title,
-    ].join(' '),
+    _Single(:final event) => _wordsOf(event),
+    _Series(:final events) => events.map(_wordsOf).toSet().join(' '),
     _EmptyDay() => '',
   };
+
+  String _wordsOf(TheaterEvent event) => [
+    event.title,
+    event.place,
+    eventTypeLabel(event.kind),
+    for (final p in widget.controller.productions)
+      if (p.id == event.productionId) p.title,
+  ].join(' ');
 
   Widget _row(BuildContext context, _Entry entry) => switch (entry) {
     _Single(:final event, :final past) => _EventRow(
@@ -129,6 +167,15 @@ class _EventsAdminScreenState extends State<EventsAdminScreen> {
       controller: widget.controller,
       event: event,
       past: past,
+    ),
+    _Series(:final events, :final next) => _SeriesRow(
+      key: ValueKey('${next.seriesId}-${next.kind}-${next.title}'),
+      controller: widget.controller,
+      events: events,
+      open: _open.contains(next.seriesId),
+      onToggle: () => setState(
+        () => _open.remove(next.seriesId) || _open.add(next.seriesId!),
+      ),
     ),
     _EmptyDay(:final day) => Padding(
       padding: const EdgeInsets.symmetric(horizontal: StageSpace.l),
@@ -194,6 +241,87 @@ class _EventsAdminScreenState extends State<EventsAdminScreen> {
   );
 }
 
+/// A series in one row; a tap lists its events below it.
+class _SeriesRow extends StatelessWidget {
+  const _SeriesRow({
+    super.key,
+    required this.controller,
+    required this.events,
+    required this.open,
+    required this.onToggle,
+  });
+  final AppController controller;
+  final List<TheaterEvent> events;
+  final bool open;
+  final VoidCallback onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final next = events.first, last = events.last.startsAt;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SheetRow(
+          leading: EventDateBlock(next),
+          title: next.title,
+          strong: true,
+          subtitle: [
+            '${events.length} Termine'
+                '${last == null ? '' : ' bis ${Fmt.dayMonth.format(last)}'}',
+            eventTimeShort(next),
+            if (next.place.isNotEmpty) next.place,
+          ].join(' · '),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const _SeriesMark(),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: StageSpace.m),
+                child: Icon(
+                  open ? Icons.expand_less : Icons.expand_more,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+          expanded: open,
+          onTap: onToggle,
+        ),
+        if (open)
+          for (final event in events) ...[
+            Divider(
+              height: 1,
+              thickness: 1,
+              indent: SheetRow.textEdge(),
+              color: scheme.outlineVariant.withValues(alpha: .6),
+            ),
+            _EventRow(
+              key: ValueKey(event.id),
+              controller: controller,
+              event: event,
+              past: false,
+              listed: true,
+            ),
+          ],
+      ],
+    );
+  }
+}
+
+class _SeriesMark extends StatelessWidget {
+  const _SeriesMark();
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: 'Serientermin',
+    child: Icon(
+      Icons.repeat,
+      size: 18,
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    ),
+  );
+}
+
 /// One event: a tap opens it, the button its editor.
 class _EventRow extends StatelessWidget {
   const _EventRow({
@@ -201,10 +329,14 @@ class _EventRow extends StatelessWidget {
     required this.controller,
     required this.event,
     required this.past,
+    this.listed = false,
   });
   final AppController controller;
   final TheaterEvent event;
   final bool past;
+
+  /// Below the row of its series, where only the date tells them apart.
+  final bool listed;
 
   @override
   Widget build(BuildContext context) {
@@ -212,9 +344,11 @@ class _EventRow extends StatelessWidget {
     // Steps back in colour only: a translucent layer per row is expensive.
     final quiet = past || event.cancelled;
     return SheetRow(
-      leading: EventDateBlock(event, quiet: quiet),
-      title: event.title,
-      strong: true,
+      leading: listed
+          ? const SizedBox.shrink()
+          : EventDateBlock(event, quiet: quiet),
+      title: listed ? eventDate(event) : event.title,
+      strong: !listed,
       titleStyle: quiet ? cancelledTitle(event, TextStyle(color: muted)) : null,
       subtitle: [
         eventTimeShort(event),
@@ -225,11 +359,7 @@ class _EventRow extends StatelessWidget {
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (event.inSeries)
-            Tooltip(
-              message: 'Serientermin',
-              child: Icon(Icons.repeat, size: 18, color: muted),
-            ),
+          if (event.inSeries && !listed) const _SeriesMark(),
           // Slot pool events follow their bookings and are edited in the pool.
           IconButton(
             tooltip: event.fromSlotPool
