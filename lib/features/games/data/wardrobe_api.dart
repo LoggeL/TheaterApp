@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show ValueNotifier, VoidCallback;
 
 import '../../../core/app_controller.dart';
 import '../../../core/models.dart';
+import '../domain/amounts.dart';
 import '../domain/stage_runner.dart';
 import 'game_features.dart';
 import 'missions_api.dart';
@@ -1125,17 +1126,6 @@ class RunnerProgress {
   /// Only in the reply to a run: what it added to the ensemble.
   final EnsembleRun? ensemble;
 
-  /// All crates waiting: the own, the ensemble's, the missions' and the
-  /// events'.
-  int get waiting =>
-      crates +
-      ensembleCrates +
-      missionCrates +
-      eventCrates +
-      packCrates +
-      galaCrates +
-      weeklyCrates;
-
   /// Whether a crate of the own metres can be opened now.
   bool get canOpen => crates > 0 && (dupes || !complete);
 
@@ -2222,14 +2212,14 @@ class CrateOutcome {
 
   /// The line under the won card for a duplicate; null for a new item.
   String? get line => switch (type) {
-    'gage' => 'Duplikat → +$gage Gage',
+    'gage' => 'Duplikat: +${gageText(gage)}',
     'variant' => switch (variantRole) {
       final r? => 'Neue Rolle: ${[r.role, ?r.production].join(' · ')}',
       null => 'Neue Rolle: ${variantName ?? ''}',
     },
-    'shine' => 'Duplikat → jetzt in Glanz!',
-    'trade' => 'Aus dem Tauschvertrag (−$cost Gage)',
-    'buy' => 'Gekauft für $cost Gage',
+    'shine' => 'Duplikat: jetzt in Glanz!',
+    'trade' => 'Aus dem Tauschvertrag (−${gageText(cost)})',
+    'buy' => 'Gekauft für ${gageText(cost)}',
     _ => null,
   };
 
@@ -2652,15 +2642,29 @@ extension StageCalendarDoorItem on StageCalendarDoor {
 /// The crates of [w] that can be opened right now, over all kinds: the one
 /// number for the menu, the wardrobe's tab and its summary. Own crates stay
 /// shut while the collection is complete and the server has no duplicates.
-int waitingCrates(AppController controller, Wardrobe w) {
-  final p = w.progress;
+/// After a run its reply ([run]) counts them until the wardrobe is read again.
+int waitingCrates(
+  AppController controller,
+  Wardrobe? w, {
+  RunnerProgress? run,
+}) {
+  final p = run ?? w?.progress;
+  if (p == null) return 0;
+  // The wardrobe lists these crates, a reply only counts them.
+  final listed = identical(p, w?.progress) ? w : null;
   return (dupesAvailable(controller) || !p.complete ? p.crates : 0) +
       (missionsAvailable(controller) ? p.missionCrates : 0) +
-      (ensembleAvailable(controller) && w.ensemble != null
+      (ensembleAvailable(controller) && (w == null || w.ensemble != null)
           ? p.ensembleCrates
           : 0) +
-      (eventCratesAvailable(controller) ? w.eventCrates.length : 0) +
-      (monthlyGalaAvailable(controller) ? w.gala.crates : 0) +
-      (weeklyRewardsAvailable(controller) ? w.weekly.crates : 0) +
-      (packGoalsAvailable(controller) ? w.packCrates : 0);
+      (eventCratesAvailable(controller)
+          ? listed?.eventCrates.length ?? p.eventCrates
+          : 0) +
+      (monthlyGalaAvailable(controller)
+          ? listed?.gala.crates ?? p.galaCrates
+          : 0) +
+      (weeklyRewardsAvailable(controller)
+          ? listed?.weekly.crates ?? p.weeklyCrates
+          : 0) +
+      (packGoalsAvailable(controller) ? listed?.packCrates ?? p.packCrates : 0);
 }

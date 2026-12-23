@@ -106,6 +106,9 @@ test('newer apps add optional fields; older reports stay valid', () => {
   assert.equal(report.api[1].srv, undefined, 'a server histogram of the wrong length is dropped');
   const run = sanitizePerfReport({ ...runnerWeb, run: { ...runnerWeb.run, snd: false, f0: 41.26, music: 'x' } }).run;
   assert.deepEqual(run, { ...runnerWeb.run, snd: false, f0: 41.3 });
+  // How much of the picture the run drew: one of the app's levels or nothing.
+  for (const q of ['full', 'calm', 'sparse']) assert.equal(sanitizePerfReport({ ...runnerWeb, run: { ...runnerWeb.run, q } }).run.q, q);
+  for (const q of ['Voll', '', 1, null, ['calm']]) assert.deepEqual(sanitizePerfReport({ ...runnerWeb, run: { ...runnerWeb.run, q } }).run, runnerWeb.run, `${q}`);
   for (const rid of ['0123456789ABCDEF', '0123', 'g123456789abcdef', 7]) assert.equal(sanitizePerfReport({ ...android, rid }).rid, undefined, `${rid}`);
   assert.equal(sanitizePerfReport({ ...android, startup: { ...android.startup, vis: 'gone', hidden: 'yes' } }).startup.vis, undefined);
   // An older app sends none of them.
@@ -289,6 +292,20 @@ test('30-Hz windows, duplicates and start frames are recognized', () => {
   const { rows, dropped } = dedupeReports([row('a', 's', 0), row('a', 's', 0), row('a', 's', 1), row('b', 's', 0), row('c', null, undefined, { x: 1 }), row('c', null, undefined, { x: 1 }), row('c', null, undefined, { x: 2 })]);
   assert.equal(dropped, 2);
   assert.equal(rows.length, 5);
+});
+
+test('the report shows the runs by picture level, those of older apps left out', t => {
+  const { store } = setup(t);
+  const h = hist({ 6: 990, 9: 10 }), frames = { n: 1000, ms: 17000, p50: 16.7, p95: 18, p99: 26, max: 30, j25: 10, j50: 0, j100: 0, h };
+  const run = (seq, q) => ({ v: 1, kind: 'stageRunner', install: '1'.repeat(32), session: '2'.repeat(16), seq, app: { version: '0.13.1' }, device: { platform: 'web', renderer: 'canvaskit', browser: 'Safari 26.6', os: 'iOS 18.7' }, frames, run: { ms: 17000, m: 150, end: 'crash', ...(q ? { q } : {}) } });
+  const report = runs => {
+    store.db.prepare('DELETE FROM perf_reports').run();
+    runs.forEach(r => insertRaw(store, '2026-12-22T10:00:00.000Z', r));
+    return perfReport(store.db, { days: 7, now: new Date('2026-12-23T12:00:00Z') }).split('### ').find(x => x.startsWith('nach Darstellungsstufe'))?.trim();
+  };
+  assert.equal(report([run(0), run(1)]), undefined, 'no table without a level');
+  const rows = report([run(0), run(1, 'full'), run(2, 'full'), run(3, 'calm'), run(4, 'sparse')]).split('\n').slice(3).map(x => x.split(' | ').slice(0, 4).join(' | '));
+  assert.deepEqual(rows, ['| Voll · web · canvaskit | 1 | 2 | 2000', '| Ruhig · web · canvaskit | 1 | 1 | 1000', '| Sparsam · web · canvaskit | 1 | 1 | 1000']);
 });
 
 test('the report leaves out duplicates, 30-Hz windows and start frames', t => {

@@ -1017,10 +1017,12 @@ void main() {
       duration: const Duration(seconds: 3),
       meters: 9,
       sound: false,
+      quality: 'calm',
       firstStepMs: 240.04,
     );
     await t.flush();
     expect(uplink.sent.single['run'], containsPair('snd', false));
+    expect(uplink.sent.single['run'], containsPair('q', 'calm'));
     expect(uplink.sent.single['run'], containsPair('f0', 240));
     expect(uplink.sent.single['worst'], [
       {'ms': 240, 't': 0, 'ev': 'start', 'm': 0},

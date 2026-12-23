@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:theater_app/core/telemetry/perf_telemetry.dart';
+import 'package:theater_app/features/games/data/runner_quality_preferences.dart';
 import 'package:theater_app/features/games/domain/stage_runner.dart';
 import 'package:theater_app/features/games/ui/stage_runner_perf.dart';
 
@@ -64,5 +65,32 @@ void main() {
     final run = report['run']! as Map;
     expect(run['snd'], true);
     expect(run['f0'], 240);
+    expect(run.containsKey('q'), isFalse);
+  });
+
+  test('the report says how much of the picture the run drew', () async {
+    for (final quality in RunnerQuality.values) {
+      final uplink = _Uplink();
+      final t = PerfTelemetry(store: MemoryPerfStore(), random: Random(7))
+        ..startForTest(uplink: uplink);
+      final game = StageRunner(random: Random(1));
+      RunnerPerf(
+          game,
+          curtainStart: 1,
+          recorder: t.beginRun(),
+          quality: quality,
+        )
+        ..start()
+        ..step(.016)
+        ..step(.016)
+        ..finish(null);
+      await t.flush();
+      // The server knows these names (`qualities` in perf-telemetry.mjs).
+      expect((uplink.sent.single['run']! as Map)['q'], switch (quality) {
+        RunnerQuality.full => 'full',
+        RunnerQuality.calm => 'calm',
+        RunnerQuality.sparse => 'sparse',
+      });
+    }
   });
 }

@@ -455,8 +455,11 @@ void main() {
       expect(w.skinRuns, {item.id: 1, 'fx.funken': 500});
       expect(w.shineChanceFor(item, crate: 'targeted'), closeTo(.0325, 1e-10));
       expect(skinRunHint(w, item), contains('1 Lauf mit diesem Skin'));
-      expect(skinRunHint(w, item), contains('5,25 %'));
-      expect(skinRunHint(w, w.catalog.item('fx.funken')!), contains('100 %'));
+      expect(skinRunHint(w, item), contains('5,25\u00A0%'));
+      expect(
+        skinRunHint(w, w.catalog.item('fx.funken')!),
+        contains('100\u00A0%'),
+      );
       expect(
         skinRunHint(w, w.catalog.item('character.unique-kuschel')!),
         isNull,
@@ -1032,7 +1035,7 @@ void main() {
       await _settle(tester);
       expect(find.byType(FigureDetailPage), findsOneWidget);
       expect(find.textContaining('11 Läufe mit diesem Skin'), findsOneWidget);
-      expect(find.textContaining('7,75 %'), findsOneWidget);
+      expect(find.textContaining('7,75\u00A0%'), findsOneWidget);
       await tester.tap(
         find.byKey(const ValueKey('figure-role-character.elena--creep2')),
       );
@@ -1049,7 +1052,7 @@ void main() {
       await _settle(tester);
       expect(
         find.text(
-          'Fundorte: Zufallskiste · Kiste „Creepshow 2026“ · Tauschvertrag (100 Gage)',
+          'Fundorte: Zufallskiste · Kiste „Creepshow 2026“ · Tauschvertrag (100\u00A0Gage)',
         ),
         findsOneWidget,
       );
@@ -1078,7 +1081,7 @@ void main() {
       expect(find.byKey(const ValueKey('wardrobe-odds-gage')), findsOneWidget);
       expect(find.textContaining('Gold 200'), findsOneWidget);
       expect(find.byKey(const ValueKey('wardrobe-odds-shine')), findsOneWidget);
-      expect(find.textContaining('Gala 15 %'), findsOneWidget);
+      expect(find.textContaining('Gala 15\u00A0%'), findsOneWidget);
       expect(find.textContaining('0,25 Prozentpunkte'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     },

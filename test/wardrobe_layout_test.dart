@@ -50,6 +50,8 @@ const layoutFeatures = [
   'runnerMonthlyGala',
   'runnerMissions',
   'runnerDailyBonus',
+  'runnerEnsemble',
+  'runnerPackGoals',
 ];
 
 // Common to rare, as the catalog lists them; trades cost five of the gage
@@ -423,6 +425,76 @@ void main() {
     });
   }
 
+  for (final (size, scale) in [
+    (const Size(390, 844), 1.0),
+    (const Size(320, 568), 2.0),
+  ]) {
+    testWidgets('the ways to more crates open on one card '
+        '(${size.width}×${size.height}, text ×$scale)', (tester) async {
+      final json = layoutWardrobe();
+      (json['progress'] as Map)['ensembleCrates'] = 2;
+      json['ensemble'] = {
+        'meters': 459700,
+        'previousKm': 350,
+        'crates': 2,
+        'next': {'km': 500, 'name': '???', 'hidden': true},
+        'milestones': [
+          {'km': 350, 'name': 'Ensemble-Kiste', 'reached': true},
+          {'km': 500, 'name': '???', 'hidden': true, 'reached': false},
+        ],
+      };
+      json['packGoals'] = [
+        {
+          'releaseId': 'nexus',
+          'name': 'Nexus',
+          'goalMeters': 100000,
+          'meters': 100000,
+          'contributionMeters': 1200,
+          'contributors': 7,
+          'reached': true,
+          'eligible': true,
+          'crateCount': 3,
+          'crates': 3,
+        },
+      ];
+      await pumpLayoutWardrobe(tester, json, size: size, textScale: scale);
+      await _tab(tester, 'wardrobe-tab-crates');
+      final list = find
+          .descendant(
+            of: find.byKey(const PageStorageKey('wardrobe-rewards')),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      for (final (id, content) in [
+        ('gala', 'runner-gala-vitrine'),
+        ('packs', 'open-pack-nexus'),
+        ('ensemble', 'ensemble-open'),
+        ('missions', 'missions-reset'),
+      ]) {
+        final section = find.byKey(PageStorageKey('wardrobe-$id-section'));
+        if (id == 'gala') {
+          await tester.scrollUntilVisible(section, 200, scrollable: list);
+        }
+        await tester.ensureVisible(section);
+        await tester.pump();
+        await tester.tap(
+          find.descendant(of: section, matching: find.byType(ListTile)).first,
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(tester.takeException(), isNull, reason: id);
+        final shown = find.byKey(ValueKey(content));
+        expect(shown, findsOneWidget);
+        expect(
+          find.ancestor(of: shown, matching: find.byType(Card)),
+          findsOneWidget,
+          reason: id,
+        );
+      }
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
   testWidgets('a closed group builds no cards and stays closed', (
     tester,
   ) async {
@@ -454,6 +526,48 @@ void main() {
     expect(grid, findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
+
+  for (final (size, scale) in [
+    (const Size(390, 844), 1.0),
+    (const Size(320, 700), 2.0),
+    (const Size(1280, 800), 1.0),
+  ]) {
+    testWidgets('the fields are alike, also one without a number '
+        '(${size.width}×${size.height}, text ×$scale)', (tester) async {
+      final json = layoutWardrobe();
+      // The backdrops are there for everybody: nothing to collect.
+      for (final item in (json['catalog'] as Map)['items'] as List) {
+        if ((item as Map)['kind'] == 'backdrop') item['reward'] = true;
+      }
+      await pumpLayoutWardrobe(tester, json, size: size, textScale: scale);
+      Rect field(String kind) =>
+          tester.getRect(find.byKey(ValueKey('wardrobe-kind-$kind')));
+      double name(String kind, String text) => tester
+          .getRect(
+            find.descendant(
+              of: find.byKey(ValueKey('wardrobe-kind-$kind')),
+              matching: find.text(text),
+            ),
+          )
+          .bottom;
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('wardrobe-kind-backdrop')),
+          matching: find.textContaining('/'),
+        ),
+        findsNothing,
+      );
+      expect(field('backdrop').height, field('character').height);
+      expect(
+        name('backdrop', 'Bühnenbild') - field('backdrop').top,
+        moreOrLessEquals(
+          name('character', 'Figur') - field('character').top,
+          epsilon: 1,
+        ),
+      );
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
 
   testWidgets('what a play lacks is one line until asked for', (tester) async {
     await pumpLayoutWardrobe(

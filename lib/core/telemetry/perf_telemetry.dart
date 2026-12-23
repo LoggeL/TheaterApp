@@ -156,7 +156,8 @@ class PerfRunRecorder {
   }
 
   /// Ends the run and queues its report. [end] is how it ended, e.g.
-  /// `crash` or `quit`; [sound] whether sound was on, [firstStepMs] the
+  /// `crash` or `quit`; [sound] whether sound was on, [quality] how much of
+  /// the picture was drawn (`full`, `calm`, `sparse`), [firstStepMs] the
   /// run's first game-loop step.
   void finish({
     required Duration duration,
@@ -167,6 +168,7 @@ class PerfRunRecorder {
     String? fx,
     String end = 'crash',
     bool? sound,
+    String? quality,
     double? firstStepMs,
   }) {
     if (_done) return;
@@ -180,6 +182,7 @@ class PerfRunRecorder {
       'fx': ?fx,
       'end': end,
       'snd': ?sound,
+      'q': ?quality,
       if (firstStepMs != null) 'f0': (firstStepMs * 10).roundToDouble() / 10,
     });
   }

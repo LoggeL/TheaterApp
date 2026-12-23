@@ -7,6 +7,7 @@ import 'package:theater_app/core/models.dart';
 import 'package:theater_app/features/games/data/wardrobe_api.dart';
 import 'package:theater_app/features/games/ui/ensemble_card.dart';
 import 'package:theater_app/features/games/ui/gala.dart';
+import 'package:theater_app/features/games/ui/unique_figures.dart';
 
 import 'app_controller_test.dart' show TestServer, signIn;
 
@@ -113,6 +114,33 @@ const _screens = [
 
 void main() {
   setUpAll(() => initializeDateFormatting('de'));
+
+  group('the celebration of unique figures', () {
+    for (final (size, text) in _screens) {
+      testWidgets('keeps its buttons in view at $size × $text', (tester) async {
+        final controller = await _controller();
+        final w = _wardrobe(goals: 3);
+        bool? result;
+        await _show(
+          tester,
+          UniqueCelebration(
+            items: w.catalog.items,
+            wardrobe: w,
+            controller: controller,
+          ),
+          size: size,
+          text: text,
+          popped: (wear) => result = wear,
+        );
+        expect(tester.takeException(), isNull);
+        _expectReachable(tester, 'celebration-close');
+        _expectReachable(tester, 'unique-wear');
+        await tester.tap(find.byKey(const ValueKey('unique-wear')));
+        await tester.pumpAndSettle();
+        expect(result, isTrue);
+      });
+    }
+  });
 
   group('the Ensemble celebration', () {
     for (final (size, text) in _screens) {

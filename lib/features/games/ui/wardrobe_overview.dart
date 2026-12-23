@@ -4,6 +4,7 @@ import 'package:intl/intl.dart' show NumberFormat;
 import '../../../app/theme/stage_theme.dart';
 import '../../../shared/widgets.dart';
 import '../data/wardrobe_api.dart';
+import '../domain/amounts.dart';
 import 'wardrobe_cards.dart' show legibleColor;
 
 final _number = NumberFormat.decimalPattern('de');
@@ -299,7 +300,7 @@ class TallyBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final fill = color ?? Theme.of(context).colorScheme.primary;
     return Semantics(
-      value: '${(fraction * 100).floor()} %',
+      value: percentText((fraction * 100).floor()),
       child: CustomPaint(
         size: Size(double.infinity, height),
         painter: _TallyPainter(
@@ -596,7 +597,7 @@ class CollectionSummaryCard extends StatelessWidget {
                         const SizedBox(width: 4),
                       ],
                       Text(
-                        all.complete ? 'komplett' : '$percent %',
+                        all.complete ? 'komplett' : percentText(percent),
                         style: theme.textTheme.titleMedium?.copyWith(
                           color: StageTheme.accentText(
                             StageTheme.orange,

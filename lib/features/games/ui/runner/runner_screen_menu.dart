@@ -105,7 +105,7 @@ extension _RunnerMenu on _StageRunnerScreenState {
 
   /// The crates waiting, as the last run or the wardrobe left them.
   int get _waitingCrates =>
-      _progress?.waiting ?? _wardrobe?.progress.waiting ?? 0;
+      waitingCrates(controller, _wardrobe, run: _progress);
 
   /// Before the first run of all, and always in the demo: nobody has told
   /// how to steer yet.

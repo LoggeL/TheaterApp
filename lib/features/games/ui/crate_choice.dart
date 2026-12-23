@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 import '../../../app/theme/stage_tokens.dart';
 import '../../../core/app_controller.dart';
 import '../data/wardrobe_api.dart';
+import '../domain/amounts.dart';
 import '../domain/stage_runner.dart';
 import 'crate_animation.dart';
 import 'stage_runner_art.dart';
@@ -33,7 +34,7 @@ final _percentFormat = NumberFormat('0.#', 'de');
 
 /// "3 %", "1,5 %".
 String crateChanceText(double share) =>
-    '${_percentFormat.format(share * 100)} %';
+    percentText(_percentFormat.format(share * 100));
 
 /// "15/28" with "komplett" or the locked ones: a target's pool.
 String crateTargetProgress(CrateTarget t) => [

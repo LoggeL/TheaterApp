@@ -45,6 +45,7 @@ import 'package:theater_app/shared/widgets/page_header.dart';
 import 'app_controller_test.dart'
     show TestServer, fixedNow, jsonResponse, signIn;
 import 'shell_navigation_test.dart' show finish, pumpDemo, setWidth;
+import 'until.dart';
 
 /// Records what the game would play.
 class _FakeSound implements RunnerSound {
@@ -222,11 +223,8 @@ Future<Map<String, Uint8List>> _soundAssets() async => {
     asset: Uint8List.sublistView(await rootBundle.load('assets/$asset')),
 };
 
-Future<void> _decoded(_FakeWebAudio audio, int count) async {
-  for (var i = 0; i < 200 && audio.clips.length < count; i++) {
-    await Future<void>.delayed(const Duration(milliseconds: 5));
-  }
-}
+Future<void> _decoded(_FakeWebAudio audio, int count) =>
+    until(() => audio.clips.length >= count, '$count Klänge dekodiert');
 
 String _path(http.Request request) =>
     request.url.path.replaceFirst(RegExp(r'/$'), '');

@@ -224,9 +224,16 @@ extension _RunnerPause on _StageRunnerScreenState {
         ? 'Geschafft!'
         : m.type == 'noPickup' && _game.collected > 0
         ? 'Requisite gesammelt'
-        : live != null
-        ? '$live/${m.target}${unit.isEmpty ? '' : ' $unit'}'
-        : '${m.progress}/${m.target}${unit.isEmpty ? '' : ' $unit'}';
+        : m.countText(live ?? m.progress, unit: unit);
+    final count = Text(
+      progress,
+      style: theme.textTheme.labelSmall?.copyWith(
+        color: made ? green : const Color(0xFFFFD58A),
+        fontWeight: FontWeight.w700,
+      ),
+    );
+    // Beside the text it would leave it no room at large sizes.
+    final below = StageText.isLarge(context);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Row(
@@ -239,21 +246,20 @@ extension _RunnerPause on _StageRunnerScreenState {
           ),
           const SizedBox(width: 8),
           Expanded(
-            child: Text(
-              m.textFor(_pickupNames),
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: const Color(0xFFFFF1D6),
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  m.textFor(_pickupNames),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: const Color(0xFFFFF1D6),
+                  ),
+                ),
+                if (below) count,
+              ],
             ),
           ),
-          const SizedBox(width: 8),
-          Text(
-            progress,
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: made ? green : const Color(0xFFFFD58A),
-              fontWeight: FontWeight.w700,
-            ),
-          ),
+          if (!below) ...[const SizedBox(width: 8), count],
         ],
       ),
     );

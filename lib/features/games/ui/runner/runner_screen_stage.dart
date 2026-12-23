@@ -233,22 +233,25 @@ extension _RunnerStage on _StageRunnerScreenState {
                                             mainAxisSize: MainAxisSize.min,
                                             children: [
                                               icon!,
+                                              // Smaller rather than cut: the
+                                              // unit stands at the end.
                                               Flexible(
-                                                child: Text(
-                                                  live,
-                                                  maxLines: 1,
-                                                  softWrap: false,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: theme
-                                                      .textTheme
-                                                      .labelMedium
-                                                      ?.copyWith(
-                                                        color: const Color(
-                                                          0xFFFFF1D6,
+                                                child: FittedBox(
+                                                  fit: BoxFit.scaleDown,
+                                                  child: Text(
+                                                    live,
+                                                    maxLines: 1,
+                                                    softWrap: false,
+                                                    style: theme
+                                                        .textTheme
+                                                        .labelMedium
+                                                        ?.copyWith(
+                                                          color: const Color(
+                                                            0xFFFFF1D6,
+                                                          ),
+                                                          shadows: shadow,
                                                         ),
-                                                        shadows: shadow,
-                                                      ),
+                                                  ),
                                                 ),
                                               ),
                                             ],

@@ -4,7 +4,6 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
-import 'package:intl/intl.dart' show NumberFormat;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../app/theme/stage_theme.dart';
@@ -15,6 +14,7 @@ import '../../../shared/feedback.dart';
 import '../../../shared/widgets/bottom_action_bar.dart';
 import '../data/missions_api.dart' show missionsAvailable;
 import '../data/wardrobe_api.dart';
+import '../domain/amounts.dart';
 import '../domain/crate_reel.dart';
 import 'crate_animation.dart';
 import 'crate_choice.dart' show chooseCrateTarget;
@@ -24,8 +24,6 @@ import 'stage_runner_art.dart';
 import 'stage_runner_look.dart';
 import 'stage_runner_sound.dart';
 import 'wardrobe_cards.dart';
-
-final _crateNumber = NumberFormat.decimalPattern('de');
 
 /// Opens a costume crate with the reel animation; returns the wardrobe as
 /// it is afterwards (null if nothing changed).
@@ -618,7 +616,7 @@ class _CrateOpeningPageState extends State<CrateOpeningPage>
     if (outcome.type == 'gage') {
       chips.add((
         icon: Icons.payments_outlined,
-        text: 'Kontostand: ${_crateNumber.format(w.gage)} Gage',
+        text: 'Kontostand: ${gageText(w.gage)}',
         highlight: false,
       ));
       final offers = <({int price, String label})>[
@@ -643,8 +641,7 @@ class _CrateOpeningPageState extends State<CrateOpeningPage>
           final next = offers.first;
           chips.add((
             icon: Icons.savings_outlined,
-            text:
-                'Noch ${_crateNumber.format(next.price - w.gage)} Gage bis ${next.label}',
+            text: 'Noch ${gageText(next.price - w.gage)} bis ${next.label}',
             highlight: false,
           ));
         }
@@ -1249,7 +1246,11 @@ class _CrateOpeningPageState extends State<CrateOpeningPage>
                     horizontal: StageSpace.l,
                     vertical: StageSpace.s,
                   ),
-                  child: _outcomeLine(line),
+                  child: Text(
+                    line,
+                    textAlign: TextAlign.center,
+                    style: _outcomeStyle,
+                  ),
                 ),
               ),
             ],
@@ -1465,32 +1466,11 @@ class _CrateOpeningPageState extends State<CrateOpeningPage>
     letterSpacing: 5,
   );
 
-  /// "Duplikat → +40 Gage": the arrow is an icon, Roboto has no such
-  /// character and WebKit would show an empty box.
-  Widget _outcomeLine(String line) {
-    const style = TextStyle(
-      color: Colors.white,
-      fontSize: 16,
-      fontWeight: FontWeight.w800,
-    );
-    final parts = line.split(' → ');
-    return Wrap(
-      alignment: WrapAlignment.center,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: 6,
-      children: [
-        for (final (i, part) in parts.indexed) ...[
-          if (i > 0)
-            const Icon(
-              Icons.arrow_forward_rounded,
-              size: 18,
-              color: Colors.white,
-            ),
-          Text(part, textAlign: TextAlign.center, style: style),
-        ],
-      ],
-    );
-  }
+  static const _outcomeStyle = TextStyle(
+    color: Colors.white,
+    fontSize: 16,
+    fontWeight: FontWeight.w800,
+  );
 
   /// One line of progress below the outcome, e.g. the set it belongs to.
   Widget _contextLine(({IconData icon, String text, bool highlight}) chip) {

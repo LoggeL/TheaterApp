@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 import '../../../app/theme/stage_theme.dart';
 import '../../../core/app_controller.dart';
 import '../data/wardrobe_api.dart';
+import '../domain/amounts.dart';
 import '../domain/stage_runner.dart';
 import '../domain/wardrobe_filter.dart' show uniqueProgressOf;
 import 'stage_runner_art.dart';
@@ -37,7 +38,7 @@ String? skinRunHint(Wardrobe w, WardrobeItem item) {
   final played = runs == 1 ? '1 Lauf' : '$runs Läufe';
   if (w.isShiny(item)) return '$played mit diesem Skin angerechnet';
   final chance = shineRateText(w.shineChanceFor(item));
-  return '$played mit diesem Skin angerechnet. Bei einem Duplikat aus der Zufallskiste beträgt die Glanzchance $chance %.';
+  return '$played mit diesem Skin angerechnet. Bei einem Duplikat aus der Zufallskiste beträgt die Glanzchance ${percentText(chance)}.';
 }
 
 String uniqueUnlockText(UniqueFigureProgress? progress, WardrobeItem item) {
@@ -122,13 +123,6 @@ IconData departmentIcon(String? icon) => switch (icon) {
   'props' => Icons.category_outlined,
   'direction' => Icons.movie_creation_outlined,
   _ => Icons.build_outlined,
-};
-
-IconData kindIcon(WardrobeKind kind) => switch (kind) {
-  WardrobeKind.character => Icons.person_outline,
-  WardrobeKind.backdrop => Icons.landscape_outlined,
-  WardrobeKind.obstacles => Icons.inventory_2_outlined,
-  WardrobeKind.fx => Icons.auto_awesome_outlined,
 };
 
 /// Items not found yet: a silhouette a little lighter than the card, so the
@@ -778,7 +772,7 @@ class WardrobeCard extends StatelessWidget {
                               right: 5,
                               bottom: 4,
                               child: _CardBadge(
-                                '$buyPrice G',
+                                '$buyPrice${nbsp}G',
                                 key: ValueKey('card-price-${item.id}'),
                                 color: affordable
                                     ? StageTheme.orangeDeep

@@ -404,7 +404,7 @@ void main() {
       expect(weeklyAttemptsText(0, 3), 'Versuch 1 von 3');
       expect(weeklyAttemptsText(2, 3), 'Versuch 3 von 3');
       expect(weeklyAttemptsText(3, 3), 'Alle 3 Versuche genutzt');
-      expect(weeklyRewardText(2, 40), 'Letzte Woche: Platz 2 · +40 Gage');
+      expect(weeklyRewardText(2, 40), 'Letzte Woche: Platz 2 · +40\u00A0Gage');
       expect(weeklyRewardText(9, 0), 'Letzte Woche: Platz 9');
     });
 
@@ -702,7 +702,10 @@ void main() {
       );
       final controller = await _controller(weekly);
       await _openWeekly(tester, controller);
-      expect(find.text('Letzte Woche: Platz 2 · +40 Gage'), findsOneWidget);
+      expect(
+        find.text('Letzte Woche: Platz 2 · +40\u00A0Gage'),
+        findsOneWidget,
+      );
       // Not marked seen merely by opening the page.
       expect(weekly.bodies['PUT weekly/seen'], isNull);
       // Closed, it marks seen and stays away; the server leaves it out from now on.
@@ -874,7 +877,10 @@ void main() {
         monthlyBefore + 1,
       );
       expect(find.textContaining('Neuer Bestwert'), findsNothing);
-      expect(find.text('Neuer Wochen- und persönlicher Bestwert!'), findsNothing);
+      expect(
+        find.text('Neuer Wochen- und persönlicher Bestwert!'),
+        findsNothing,
+      );
     });
 
     testWidgets('a ranked weekly run that beats only the personal best '
