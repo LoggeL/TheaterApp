@@ -6,6 +6,8 @@ import 'package:theater_app/app/theme/stage_theme.dart';
 import 'package:theater_app/features/games/data/wardrobe_api.dart';
 import 'package:theater_app/features/games/ui/runner_menu.dart';
 
+import 'page_quality.dart';
+
 Future<void> _pump(
   WidgetTester tester,
   Widget child, {
@@ -84,6 +86,36 @@ void expectFlat(RenderObject root) {
 
 void main() {
   setUpAll(() => initializeDateFormatting('de'));
+
+  testWidgets('a head that leads somewhere is a button, not a heading', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      Column(
+        children: [
+          MenuBlock(icon: Icons.emoji_events, title: 'Rangliste', onTap: () {}),
+          const MenuBlock(icon: Icons.flag, title: 'Heute'),
+        ],
+      ),
+    );
+    expect(await pageProblems(tester, targets: false), isEmpty);
+    final handle = tester.ensureSemantics();
+    expect(
+      tester.getSemantics(find.text('Rangliste')),
+      isSemantics(
+        label: 'Rangliste',
+        isButton: true,
+        isHeader: false,
+        hasTapAction: true,
+      ),
+    );
+    expect(
+      tester.getSemantics(find.text('Heute')),
+      isSemantics(label: 'Heute', isHeader: true, isButton: false),
+    );
+    handle.dispose();
+  });
 
   group('the action bar', () {
     for (final brightness in Brightness.values) {

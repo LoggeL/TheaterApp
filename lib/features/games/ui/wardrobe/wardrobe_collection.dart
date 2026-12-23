@@ -849,7 +849,6 @@ class _GroupHead extends StatelessWidget {
       container: true,
       button: true,
       expanded: open,
-      header: true,
       label: [
         group.title,
         if (goal) '${group.owned} von ${group.total} gesammelt',
