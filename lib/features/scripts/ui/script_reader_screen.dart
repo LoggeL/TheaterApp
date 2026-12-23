@@ -19,6 +19,7 @@ import '../../casting/ui/production_overview_screen.dart';
 import '../data/comments_repository.dart';
 import '../data/reader_preferences.dart';
 import '../data/script_pdf_exporter.dart' deferred as pdf;
+import '../data/script_writing.dart';
 import '../domain/cue_category.dart';
 import '../domain/reader_entries.dart';
 import '../domain/reader_mode.dart';
@@ -26,18 +27,22 @@ import '../domain/script_filter.dart';
 import '../domain/script_roles.dart';
 import '../state/live_focus_controller.dart';
 import 'annotations/cue_comments_screen.dart';
+import 'annotations/live_line_screen.dart';
 import 'annotations/private_note_editor.dart';
 import 'line_learning_screen.dart';
+import 'open_editor.dart';
 import 'widgets/cue_card.dart';
 import 'widgets/reader_list.dart';
 import 'widgets/reader_sheet_frame.dart';
 import 'widgets/reader_style.dart';
 import 'widgets/scene_heading.dart';
 import 'widgets/watch_builder.dart';
+import 'writing_actions.dart';
 
 part 'reader/reader_annotations.dart';
 part 'reader/reader_app_bar.dart';
 part 'reader/reader_desktop.dart';
+part 'reader/reader_editing.dart';
 part 'reader/reader_live.dart';
 part 'reader/reader_memo.dart';
 part 'reader/reader_navigation.dart';
@@ -184,6 +189,9 @@ class _ScriptReaderScreenState extends State<ScriptReaderScreen>
   bool _loading = true;
   bool _searching = false;
   bool _printing = false;
+
+  /// A change of the script made here is on its way.
+  bool _writing = false;
   bool _hintDismissed = false;
 
   bool get _stage => _mode == ReaderMode.stage;
@@ -223,6 +231,10 @@ class _ScriptReaderScreenState extends State<ScriptReaderScreen>
       controller: widget.controller,
       productionId: widget.productionId,
       revision: () => _document?.revision,
+      knowsCue: (cueId) =>
+          _document?.hasFixedIds == true &&
+          _document!.cues.any((cue) => cue.id == cueId),
+      onUnknownCue: _fetchFollowed,
       onFollow: _followFocus,
       onPublishFailed: _notice,
     );
@@ -289,6 +301,18 @@ class _ScriptReaderScreenState extends State<ScriptReaderScreen>
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
       _saveCue();
+    }
+  }
+
+  /// The focus is on a line this device does not have yet: a new version.
+  Future<void> _fetchFollowed() async {
+    if (widget.controller.productionById(widget.productionId)?.isAppScript !=
+        true) {
+      return;
+    }
+    await widget.controller.loadScript(widget.productionId);
+    if (mounted) {
+      _replaceDocument(widget.controller.scripts[widget.productionId]);
     }
   }
 
@@ -572,7 +596,7 @@ class _ScriptReaderScreenState extends State<ScriptReaderScreen>
               tone: NoticeTone.neutral,
             ),
           ),
-        if (_loading && _document != null)
+        if ((_loading || _writing) && _document != null)
           const LinearProgressIndicator(minHeight: 2),
         Expanded(child: _buildAdaptiveContent(context)),
       ],

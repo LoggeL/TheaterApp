@@ -890,6 +890,7 @@ extension SessionController on AppController {
     _deviceRegistrationToken = null;
     _startSync = null;
     _firstSyncPending.value = false;
+    _unsentScripts.value = const UnsentScripts();
     _baseSnapshot = {};
     _snapshotTag = null;
     _events = [];

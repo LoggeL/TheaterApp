@@ -13,6 +13,7 @@ import 'package:theater_app/features/accounts/accounts.dart';
 import 'package:theater_app/features/accounts/ui/access_row.dart';
 import 'package:theater_app/features/casting/casting.dart';
 import 'package:theater_app/features/ensemble/ensemble.dart';
+import 'package:theater_app/shared/widgets/state_pill.dart';
 
 import 'account_roster_test.dart' show fixture;
 import 'app_controller_test.dart' show TestServer, jsonResponse, signIn;
@@ -520,6 +521,7 @@ void main() {
       'uid': 'sam',
       'version': 3,
       'permissions': ['events'],
+      'known': ['events'],
     });
     expect(find.text('Sam darf jetzt Termine verwalten.'), findsOneWidget);
     expect(_inRow('2', 'Termine verwalten'), findsOneWidget);
@@ -578,6 +580,127 @@ void main() {
     expect(find.byType(AccountRightsSheet), findsNothing);
     expect(_inRow('2', 'Termine verwalten'), findsOneWidget);
     expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the right "Drehbuch bearbeiten" is given like the others', (
+    tester,
+  ) async {
+    final server = TestServer();
+    _features(server, ['accountRole', 'accountPermissions', 'scriptEditor']);
+    final changes = <JsonMap>[];
+    _serve(server, _withSam(), changes);
+    await _pump(tester, server, (c) => AccountsAdminScreen(controller: c));
+    final admin = find.byKey(const ValueKey('rights-admin'));
+    final events = find.byKey(const ValueKey('rights-permission-events'));
+    final script = find.byKey(const ValueKey('rights-permission-script'));
+
+    /// Opens the sheet, taps [boxes], checks the question and confirms.
+    Future<void> change(
+      List<Finder> boxes, {
+      required String asks,
+      required String confirm,
+      required String done,
+    }) async {
+      await _menu(tester, '2');
+      await tester.tap(find.text('Rechte bearbeiten…'));
+      await tester.pumpAndSettle();
+      for (final box in boxes) {
+        await tester.tap(box);
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.text('Speichern'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining(asks), findsOneWidget);
+      // The confirmation lies above the sheet and its own button.
+      await tester.tap(find.widgetWithText(FilledButton, confirm).last);
+      await tester.pumpAndSettle();
+      expect(find.text(done), findsOneWidget);
+      _clearSnackBars(tester);
+      await tester.pumpAndSettle();
+    }
+
+    await change(
+      [script],
+      asks:
+          'Sam kann danach Drehbücher schreiben und in allen Stücken Zeilen '
+          'und Cues ändern.',
+      confirm: 'Erlauben',
+      done: 'Sam darf jetzt Drehbücher bearbeiten.',
+    );
+    expect(changes.last['permissions'], ['script']);
+    expect(changes.last['known'], ['events', 'script']);
+    expect(_inRow('2', 'Drehbuch bearbeiten'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(StatePill),
+        matching: find.byIcon(Icons.history_edu_outlined),
+      ),
+      findsOneWidget,
+    );
+
+    // Two changes at once: one question that names both.
+    await change(
+      [script, events],
+      asks:
+          'Sam erhält „Termine verwalten“. Sam verliert „Drehbuch '
+          'bearbeiten“.',
+      confirm: 'Speichern',
+      done: 'Rechte von Sam gespeichert.',
+    );
+    expect(changes.last['permissions'], ['events']);
+
+    await change(
+      [admin],
+      asks: 'andere',
+      confirm: 'Admin-Rechte geben',
+      done: 'Sam ist jetzt Admin.',
+    );
+    // A former admin keeps every right that is not taken away.
+    await change(
+      [admin],
+      asks: 'weiterhin alle Termine verwalten und alle Drehbücher bearbeiten',
+      confirm: 'Entziehen',
+      done: 'Sam ist jetzt Mitglied.',
+    );
+    expect(changes.last['permissions'], ['events', 'script']);
+    expect(_inRow('2', 'Termine verwalten'), findsOneWidget);
+    expect(_inRow('2', 'Drehbuch bearbeiten'), findsOneWidget);
+
+    await change(
+      [script],
+      asks: 'Sam kann danach keine Drehbücher mehr schreiben oder ändern.',
+      confirm: 'Entziehen',
+      done: 'Sam bearbeitet keine Drehbücher mehr.',
+    );
+    expect(changes.last['permissions'], ['events']);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a server without the script editor is not offered its right', (
+    tester,
+  ) async {
+    final server = TestServer();
+    _features(server, ['accountRole', 'accountPermissions']);
+    final changes = <JsonMap>[];
+    _serve(server, _withSam(role: 'admin'), changes);
+    await _pump(tester, server, (c) => AccountsAdminScreen(controller: c));
+    await _menu(tester, '2');
+    await tester.tap(find.text('Rechte bearbeiten…'));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('rights-permission-script')),
+      findsNothing,
+    );
+    await tester.tap(find.byKey(const ValueKey('rights-admin')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Speichern'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Entziehen'));
+    await tester.pumpAndSettle();
+    // Such a server refuses the whole change with a right it does not know.
+    expect(changes.single['permissions'], ['events']);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -657,6 +780,7 @@ void main() {
       'uid': 'kim',
       'version': 2,
       'permissions': <String>[],
+      'known': ['events'],
     });
     expect(_inRow('4', 'Mitglied · ruht'), findsOneWidget);
     expect(tester.takeException(), isNull);

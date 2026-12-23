@@ -51,6 +51,18 @@ Ab 0.13.0 steuert `server/src/wardrobe/releases.json` die Freischaltung neuer Sk
 
 Unter "Drehbücher" stehen die aktuellen Produktionen. "Drehbucharchiv" öffnet ältere Stücke, ebenfalls mit dem neuesten zuerst. Die Theaterleitung kann in "Produktionen & Besetzung" eine Produktion öffnen und über "Ins Archiv verschieben" oder "Aus Archiv zurückholen" ihren Status ändern. Der Status bleibt beim erneuten Drehbuchimport erhalten. Rollen, Besetzungen, Kommentare, lokale Markierungen, Offline-Drehbücher und Terminverknüpfungen bleiben bestehen; das Archiv ändert die Sichtbarkeit in der aktuellen Übersicht.
 
+### Drehbücher schreiben und übernehmen
+
+Alles hier braucht das Server-Feature `scriptEditor` und das Recht „Drehbuch bearbeiten“; ohne beides bleibt die App beim Lesen. Datenmodell und Editor stehen in [script-editor.md](script-editor.md).
+
+- **Neues Stück:** „Drehbücher“ → Plus. Bis zur ersten Veröffentlichung ist es ein Entwurf, steht unter „Entwürfe“ und wird nie als aktuelles Stück vorgeschlagen.
+- **Stück ohne Drehbuch:** „Drehbuch schreiben“ am Stück oder unter „Produktionen & Besetzung“. Das Stück bleibt für alle, wie es ist; vom Drehbuch und seinen Rollen erfahren sie erst mit der ersten Ausgabe. Vorher lassen sich nur Regie und Team zuordnen.
+- **Entwurf löschen:** im Menü der Zeile unter „Entwürfe“ oder in der Produktion, solange nichts veröffentlicht ist. Nur für Admins und wer ihn angelegt hat, ohne Rückgängig. Ein neues Stück verschwindet ganz, sonst nur das Drehbuch.
+- **Übernehmen (Admin):** „Produktionen & Besetzung“ → Stück → „In die App übernehmen“. Das geht einmal und lässt sich nicht zurücknehmen. Danach zeigt die App, was an der Tabelle auffällig war, mit den Tabellenzeilen. Übernommene Stücke bietet der Import nicht mehr an.
+- **Kleine Änderungen im Leser:** Textstelle gedrückt halten → „Zeile bearbeiten“, „Cue eintragen“ oder „Cue löschen“. Nur mit Verbindung; alle sehen es sofort. Automatische Mikrofon-Cues und Szenentitel ändert man nur im Editor.
+- **Feste Zeilen-IDs:** Notizen, Lesezeichen, Kommentare, Leseposition und Regie hängen bei diesen Stücken an der Zeile und gelten in jeder neuen Fassung weiter. Zeilen, die sich in der neuesten Ausgabe geändert haben, tragen einen Strich am rechten Rand.
+- **Link auf ein Stück:** `https://app.kolpingtheater-ramsen.de/?target=theaterapp%3A%2F%2Fapp%2Fproductions%2F<ID>` öffnet das Drehbuch, nötigenfalls nach der Anmeldung. Ein unbekanntes Stück führt zur Liste. Dorthin leitet skript.logge.top `?play=<ID>` um.
+
 ### Drehbuch-Abgleich und Bildschirmaufbau
 
 Ein auf dem Gerät gespeichertes Drehbuch öffnet sofort, ohne Netz. Die App merkt sich zu jedem Drehbuch `revision` und `version` der Produktion aus dem Snapshot (lokal in `script_index.stamps`). Erst wenn sich eines davon ändert (neuer Import, neue Besetzung oder ein neuer Name einer besetzten Person), lädt der Reader nach dem Seitenübergang still `GET /productions/:id/script`; ein unverändertes Ergebnis wird weder neu gespeichert noch angezeigt. Bringt ein Sync die Änderung erst, während der Reader schon offen ist, prüft er einmal nach und ersetzt den Text an Ort und Stelle. „Fassung aktualisieren“ lädt immer. Die Leseposition (`lastCueId`) wird höchstens alle 5 Sekunden sowie beim Schließen und beim Wechsel in den Hintergrund gespeichert, und nur solange dasselbe Konto angemeldet ist, das den Reader geöffnet hat. Sie und die reinen Reader-Einstellungen (Ansicht, Hinweisarten, Lesezeichen) lösen keinen Neuaufbau der übrigen App aus, ebenso wenig der Szenenwechsel beim Scrollen.
@@ -66,7 +78,7 @@ Die Hauptbereiche (Heute, Termine, Skript, Post, Ich) werden erst beim ersten Ö
 3. Es prüft noch einmal, dass `main` sich nicht bewegt hat, und sichert die laufende Compose-Datei aus Dokploy (`compose.one`) nach `state/prev-compose.yml` und deren Release nach `state/prev-release.json`. Ohne diesen Rückfallpunkt gibt es keinen Rollout.
 4. Dann ruft es `tool/deploy.py --skip-build` lokal auf (`THEATER_DEPLOY_LOCAL=1`, `DOKPLOY_API_URL=http://localhost:3000/api`). Das Backup läuft wie immer zuerst.
 5. Es wartet bis zu 5 Minuten, bis `/api/healthz` die Release aus `artifacts/last-deploy.json` meldet und der Container `healthy` ist. Dann schreibt es den Beleg `~/projects/theater-autodeploy/state/deployed.json` (Commit, Lauf, verify-Job, Release, vorherige Release, Backup-Dateien, Zeit).
-6. Wird die neue Release nicht gesund, spielt es die gesicherte Compose-Datei wieder ein (`compose.update`, `compose.deploy`) und wartet auf die alte Release. Die Meldung nennt beide Releases und die Backup-Datei. Die Datenbank wird nie automatisch zurückgespielt; hat der neue Server beim Start das Schema geändert, läuft die alte Version auf dem geänderten Schema.
+6. Wird die neue Release nicht gesund, spielt es die gesicherte Compose-Datei wieder ein (`compose.update`, `compose.deploy`) und wartet auf die alte Release. Die Meldung nennt beide Releases und die Backup-Datei. Die Datenbank wird nie automatisch zurückgespielt; hat der neue Server beim Start das Schema geändert, läuft die alte Version auf dem geänderten Schema. Geht es dabei auf 0.18.1 oder älter zurück und gibt es schon Entwürfe oder übernommene Stücke, sofort die [Warnung zum Rückfall](#rückfall-auf-0181-oder-älter) lesen: Der alte Server zeigt Entwürfe allen.
 7. Nach einem Erfolg räumt es auf: die neuesten 3 `artifacts/deploy-*.tar.gz` im Clone, die neuesten 10 Ordner in `~/projects/theater-app/releases/` und die neuesten 5 `theater-app`-Images bleiben, die laufende und die vorherige Release immer. Backups löscht es nur mit `THEATER_BACKUP_KEEP` (mindestens 3). Unter 10 GB freiem Platz meldet es sich einmal am Tag.
 
 **Vertrauensmodell:** Was auf `main` landet und `verify` besteht, läuft ohne weitere Prüfung auf HomeBox als `logge` (Docker-Gruppe, Root-äquivalent), denn `deploy.py` und `backup.py` kommen aus dem gepushten Commit. Die installierte Kopie des Deployers schützt nur vor versehentlichem Kaputtmachen, nicht vor einem böswilligen Commit. Push-Zugänge auf `main`, auch Tokens von Agenten, sind deshalb Zugänge zur Produktion. Voraussetzung ist ein Ruleset auf `main` (kein Force-Push, kein Löschen, Status-Check `verify` verpflichtend), siehe [deploy/homebox/README.md](../deploy/homebox/README.md).
@@ -265,12 +277,50 @@ Unter "Termine → Drei-Punkte-Menü → Kalender abonnieren" und "Ich → Einst
 - **Inhalt:** alle Termine, zu denen die Person eingeladen ist (wie `addressedToMe`; Admins bekommen nicht alle Termine), von Terminen, die vor höchstens 60 Tagen endeten, bis unbegrenzt in die Zukunft. Abgesagte Termine fehlen, auch automatische Absagen einer Abwesenheit; ohne eigene Antwort zählt eine Abwesenheit am Termintag ebenfalls als Absage, ein ausdrückliches „Dabei“ trotz Abwesenheit nicht. Gelöschte Termine fehlen einfach. Je Termin `UID` `<Termin-ID>@kolpingtheater.ramsen` (dieselbe wie beim Einzelexport „In Kalender übernehmen“), `SEQUENCE` = Terminversion − 1, `DTSTAMP`/`LAST-MODIFIED` aus `updatedAt` (ältere Termine ohne `updatedAt` bekommen die Abrufzeit), Zeiten in UTC, `SUMMARY` mit Stücktitel, `LOCATION`, `DESCRIPTION` mit Beschreibung und Deep Link, `URL`. Kalenderkopf mit `X-WR-CALNAME:Kolpingtheater Ramsen`, `X-WR-TIMEZONE:Europe/Berlin`, `REFRESH-INTERVAL`/`X-PUBLISHED-TTL` `PT1H`. Keine Erinnerungen (`VALARM`). Ganztägige Termine gibt es im Datenmodell nicht.
 - **Datenschutz:** Wer den Link kennt, sieht Titel, Zeiten, Orte und Beschreibungen der Termine dieser Person. Die App weist darauf hin; bei Verdacht „Link neu erzeugen“. Wie oft ein Kalender nachlädt, entscheidet die Kalender-App (Google teils nur alle 12–24 Stunden).
 
-## Gemeinsame Skript-Regie
+## Gemeinsame Skript-Regie mit dem alten Skriptdienst
+
+Stücke, deren Drehbuch in der App liegt, führen die Regie allein über den Theater-Server; für sie öffnet er nie eine Verbindung zum alten Skriptdienst. Das Folgende gilt nur für Stücke, die noch nicht übernommen sind. Sind alle übernommen, entfallen `SCRIPT_FOCUS_BRIDGE` und das Regiepasswort (siehe [Drehbücher auf dem Server](#drehbücher-auf-dem-server)).
 
 Auf Dokploy ist `SCRIPT_FOCUS_BRIDGE=true` gesetzt. Das bestehende Regiepasswort liegt als eigene private Datei unter `secrets/script-director-password` auf HomeBox und wird ausschließlich im Server gelesen. Der Client erhält dieses Passwort nicht. App-Berechtigungen bleiben erforderlich, bevor der Server eine Regieübernahme weiterleitet.
 
-Beim Öffnen der Regiesitzung verbindet sich die App mit dem gleichnamigen Stückraum im bestehenden Skriptdienst. Nur passende Textstellen-IDs und Fassungen werden übernommen. „Regie übernehmen“ und das Antippen einer Textstelle können eine andere Regie ablösen, entsprechend dem bestehenden Skript-Verhalten. Folgen bleibt eine persönliche Entscheidung. Eine unbenutzte Serververbindung wird nach zehn Minuten geschlossen. Technisch ist der bestehende Skriptdienst weiterhin die maßgebliche Quelle für gemeinsame Marker; dessen vorhandene Zugangsregeln werden durch die neue App nicht ersetzt.
+Beim Öffnen der Regiesitzung verbindet sich die App mit dem gleichnamigen Stückraum im bestehenden Skriptdienst. Nur passende Textstellen-IDs und Fassungen werden übernommen. „Regie übernehmen“ und das Antippen einer Textstelle können eine andere Regie ablösen, entsprechend dem bestehenden Skript-Verhalten. Folgen bleibt eine persönliche Entscheidung. Eine unbenutzte Serververbindung wird nach zehn Minuten geschlossen. Technisch ist der bestehende Skriptdienst für diese Stücke weiterhin die maßgebliche Quelle für gemeinsame Marker; dessen vorhandene Zugangsregeln werden durch die neue App nicht ersetzt.
 
+
+## Drehbücher auf dem Server
+
+Der Vertrag zwischen App und Server steht in [script-editor.md](script-editor.md). Beim ersten Start legt der Server seine Tabellen selbst an, eine Migration ist nicht nötig:
+
+| Tabelle | Inhalt | Aufbewahrung |
+| --- | --- | --- |
+| `script_sources`, `script_scenes` | Arbeitsfassung; die Zeilen je Szene, damit eine Änderung nicht das ganze Stück schreibt | dauerhaft |
+| `script_batches` | einzelne Änderungen mit Person und Zeit | 90 Tage (`scriptChangeDays` in `retention.mjs`, im täglichen Löschlauf) |
+| `script_gone` | Gelöschtes, für Rückgängig und fehlende Anker | wie die zugehörigen Änderungen |
+| `script_editions` | alle Ausgaben, vollständig | dauerhaft |
+| `script_backups` | durch Wiederherstellen ersetzte Arbeitsfassungen und die Rohzeilen jeder Übernahme | die letzten 20 je Stück, Rohzeilen dauerhaft |
+
+Das Dokument, das alle lesen, steht wie bisher unter `entities`, Art `scripts`. Alles liegt in derselben SQLite-Datei und ist damit im Backup enthalten. Laufendes Speichern schreibt weder `requests` noch `audit`; Anlegen, Beginnen, Veröffentlichen, Wiederherstellen, Löschen und Übernehmen stehen als `script.create`, `script.start`, `script.publish`, `script.restore`, `script.delete` und `script.takeover` im Änderungsprotokoll. Ein gelöschter Entwurf ist nur noch im Backup zu finden. Beim Entfernen einer Person verschwindet ihr Name aus Verlauf und Notizen, der Text bleibt.
+
+**Alten Skriptdienst ablösen:** erst alle Stücke übernehmen, dafür müssen `SCRIPT_SERVICE_URL` gesetzt und der Dienst erreichbar sein. Danach `SCRIPT_SERVICE_URL`, `SCRIPT_FOCUS_BRIDGE` und `SCRIPT_DIRECTOR_PASSWORD_FILE` entfernen (`compose.yaml`, `tool/deploy.py`) und erst dann skript.logge.top umleiten. Ob noch etwas fehlt, zeigt der Snapshot: `scriptSource` darf bei keinem Stück mehr `legacy` sein. Ohne den Dienst fallen nur Import und Übernahme aus.
+
+### Rückfall auf 0.18.1 oder älter
+
+Server bis 0.18.1 starten auf der neuen Datenbank ohne Fehlermeldung, kennen aber weder Entwürfe noch übernommene Stücke:
+
+- **Entwürfe werden sichtbar.** Titel und Rollennamen aller nie veröffentlichten Stücke stehen für alle freigegebenen Mitglieder unter den Produktionen. Der Text nicht, der liegt nur in den neuen Tabellen.
+- **Übernommene Stücke lassen sich wieder importieren.** Ein Import überschreibt das veröffentlichte Drehbuch mit dem Stand der Tabelle. Danach hält auch der neue Server das Stück für nicht übernommen, und eine zweite Übernahme scheitert; dann hilft nur das Backup.
+- **Bearbeiten geht nicht.** Das Recht `script` wirkt nicht. Speichert ein Admin dort die Rechte eines Kontos, geht es verloren und muss später neu vergeben werden.
+
+Vor einem Rückfall deshalb von Hand:
+
+1. Backup anlegen (`python3 tool/backup.py`).
+2. Im neuen Server jeden Entwurf prüfen (unter „Produktionen“ als Entwurf markiert, Admins sehen alle). Verrät er etwas, als Admin löschen; er ist dann nur noch im Backup. Sonst mit den Schreibenden klären, ob ihn alle sehen dürfen.
+3. Den Admins sagen, dass sie bis zur Rückkehr kein Drehbuch importieren und keine Rechte ändern.
+
+Der Auto-Deploy fällt ohne Rückfrage zurück, wenn eine neue Release nicht gesund wird. Dann gleich danach prüfen, welche Produktionen sichtbar sind, und zügig wieder auf eine neue Version gehen. Für einen Rückfall auf eine Version, die Entwürfe schon kennt, gilt das alles nicht.
+
+### Lokaler Seed
+
+Der lokale Seed (`server/scripts/dev-seed.mjs`) legt das erfundene Stück „Das zwölfte Stück“ an, mit zwei Ausgaben, offenem Entwurf, Ablage und Notizen. `sam@theater.test` ist freigegeben und hat das Recht „Drehbuch bearbeiten“, `wartend@theater.test` wartet auf Freigabe.
 
 ## Personen, Rollen und Login-Verknüpfungen
 

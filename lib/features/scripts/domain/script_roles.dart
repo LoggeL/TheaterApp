@@ -8,13 +8,19 @@ class ReaderCast {
   ReaderCast(ScriptDocument document, Set<String> selected) {
     final keys = {for (final id in selected) _key(id)}..remove('');
     final names = <String>{};
+    final own = rolesMeant(selected, document.roles).toSet();
+    final ids = {for (final role in document.roles) _key(role.id)};
     for (final role in document.roles) {
       final id = _key(role.id), name = _key(role.name);
       final actor = role.actor.trim();
       if (name.isNotEmpty) _actors.putIfAbsent(name, () => actor);
-      if (id.isNotEmpty) _actors[id] = actor;
-      if (keys.contains(id) || keys.contains(name)) {
-        _selected.addAll([id, name]);
+      if (id.isNotEmpty) {
+        _actors[id] = actor;
+        if (document.hasFixedIds) _names[id] = role.name;
+      }
+      if (own.contains(role)) {
+        _selected.add(id);
+        if (!ids.contains(name)) _selected.add(name);
         // A direction may say LAURENTIA where the cast lists Schwester Laurentia.
         if (name.isNotEmpty) names.add(name);
         if (id.isNotEmpty && int.tryParse(id) == null) names.add(id);
@@ -67,9 +73,8 @@ class ReaderCast {
     }
   }
 
-  static String _key(String value) => value.trim().toUpperCase();
   final _selected = <String>{};
-  final _actors = <String, String>{};
+  final _actors = <String, String>{}, _names = <String, String>{};
   final _lines = <String, int>{};
   final silentCueIds = <String>{};
   // A named action can follow the last spoken line in the same scene.
@@ -89,7 +94,12 @@ class ReaderCast {
     if (cue.kind != 'dialogue') return cue.role;
     final speakers = cue.roles;
     String label(String id) {
-      final role = speakers.length == 1 && cue.role.isNotEmpty ? cue.role : id;
+      final name = _names[_key(id)] ?? '';
+      final role = speakers.length == 1 && cue.role.isNotEmpty
+          ? cue.role
+          : name.isEmpty
+          ? id
+          : name;
       final actor = _actors[_key(id)];
       return actor == null || actor.isEmpty ? role : '$role ($actor)';
     }
@@ -98,21 +108,35 @@ class ReaderCast {
   }
 }
 
-/// Display names for the selected role [ids], in the order of [roles]. Ids
-/// match case-insensitively by id or name; unknown ids keep their spelling.
+String _key(String value) => value.trim().toUpperCase();
+
+/// The [roles] that [ids] stand for, in their order. Ids match
+/// case-insensitively by id or name; the id counts first, because a renamed
+/// role keeps it and another role may have taken over the name.
+List<ScriptRole> rolesMeant(Iterable<String> ids, List<ScriptRole> roles) {
+  final wanted = {for (final id in ids) _key(id)}..remove('');
+  if (wanted.isEmpty) return const [];
+  final known = {for (final role in roles) _key(role.id)};
+  return [
+    for (final role in roles)
+      if (wanted.contains(_key(role.id)) ||
+          wanted.contains(_key(role.name)) && !known.contains(_key(role.name)))
+        role,
+  ];
+}
+
+/// Display names for the selected role [ids], in the order of [roles] (see
+/// [rolesMeant]); unknown ids keep their spelling.
 List<String> roleNames(Iterable<String> ids, List<ScriptRole> roles) {
-  final wanted = {for (final id in ids) id.trim().toUpperCase()};
-  final names = <String>[];
-  for (final role in roles) {
-    if (wanted.remove(role.id.toUpperCase()) |
-        wanted.remove(role.name.toUpperCase())) {
-      names.add(role.name.isEmpty ? role.id : role.name);
-    }
-  }
-  for (final id in ids) {
-    if (wanted.contains(id.trim().toUpperCase())) names.add(id.trim());
-  }
-  return names;
+  final known = {
+    for (final role in roles) ...[_key(role.id), _key(role.name)],
+  };
+  return [
+    for (final role in rolesMeant(ids, roles))
+      role.name.isEmpty ? role.id : role.name,
+    for (final id in ids)
+      if (!known.contains(_key(id))) id.trim(),
+  ];
 }
 
 /// A short label for the selected roles: the name for one role, otherwise

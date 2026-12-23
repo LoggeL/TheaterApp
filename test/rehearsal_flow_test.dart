@@ -78,7 +78,7 @@ void main() {
     expect(server.actionBodies.single['version'], 1);
     expect(server.actionBodies.single['sceneIds'], ['1', '2']);
     expect(find.text('Szenenauswahl prüfen'), findsOneWidget);
-    expect(find.text('Aktuell gespeichert: Szenen 3.'), findsOneWidget);
+    expect(find.text('Aktuell gespeichert: Szene 3.'), findsOneWidget);
     expect(tester.widget<CheckboxListTile>(second).value, isTrue);
     expect(tester.widget<FilledButton>(save).onPressed, isNull);
 

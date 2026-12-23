@@ -56,6 +56,9 @@ extension _ReaderMemo on _ScriptReaderScreenState {
     );
   }
 
+  /// What refers to a line stays valid as long as the line exists.
+  bool get _fixedIds => _document?.hasFixedIds == true;
+
   /// [ids] by scene, each scene on its own sheet of rows, then the ones that
   /// have no place in this version.
   List<Widget> _memoGroups(
@@ -84,7 +87,7 @@ extension _ReaderMemo on _ScriptReaderScreenState {
       for (final group in grouped.groups)
         section(group.title, [for (final cue in group.cues) row(cue.id, cue)]),
       if (grouped.orphans.isNotEmpty)
-        section('Andere Fassung', [
+        section(_fixedIds ? 'Gestrichene Zeilen' : 'Andere Fassung', [
           for (final id in grouped.orphans) row(id, null),
         ]),
     ];
@@ -121,7 +124,10 @@ extension _ReaderMemo on _ScriptReaderScreenState {
             ? 'Textstelle'
             : cue.role,
         subtitleWidget: _memoText(
-          cue?.text ?? 'Die Textstelle fehlt in dieser Fassung.',
+          cue?.text ??
+              (_fixedIds
+                  ? 'Die Zeile steht nicht mehr im Drehbuch.'
+                  : 'Die Textstelle fehlt in dieser Fassung.'),
         ),
         trailing: IconButton(
           tooltip: 'Lesezeichen entfernen',
@@ -189,13 +195,17 @@ extension _ReaderMemo on _ScriptReaderScreenState {
         _memoLine(const EmptyRow('Noch keine Notizen.', icon: Icons.edit_note)),
       ..._memoGroups(_notes.keys, (id, cue) {
         final note = jsonMap(_notes[id]);
-        final older = doc != null && note['revision'] != doc.revision;
+        final older =
+            doc != null && !doc.hasFixedIds && note['revision'] != doc.revision;
         return SheetRow(
           icon: cue == null ? Icons.link_off : Icons.edit_note,
           title: textValue(note['text']),
           titleMaxLines: 3,
           subtitle: switch ([
-            if (cue == null) 'Nicht zugeordnet: andere Fassung',
+            if (cue == null)
+              _fixedIds
+                  ? 'Die Zeile wurde gestrichen'
+                  : 'Nicht zugeordnet: andere Fassung',
             if (cue != null && cue.role.isNotEmpty) cue.role,
             if (cue != null && older) 'Aus älterer Fassung',
           ]) {

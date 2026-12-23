@@ -1,0 +1,308 @@
+import 'package:flutter/material.dart';
+
+import '../../../../app/theme/stage_theme.dart';
+import '../../../../app/theme/stage_tokens.dart';
+import '../../../../shared/widgets/row_sheet.dart';
+import '../../domain/script_source.dart';
+import '../desk/writing_desk.dart';
+import '../line_look.dart';
+import '../planning/planning_parts.dart' show commandKey;
+import 'edit_dialogs.dart';
+
+/// Something that can be done, for a menu, a sheet or a bar.
+class DeskAction {
+  const DeskAction(
+    this.icon,
+    this.label,
+    this.run, {
+    this.keys,
+    this.checked = false,
+    this.color,
+    this.destructive = false,
+    this.children = const [],
+  });
+  final IconData icon;
+  final String label;
+
+  /// Null when it does not apply right now.
+  final VoidCallback? run;
+
+  /// The keys that do the same, as text.
+  final String? keys;
+  final bool checked, destructive;
+  final Color? color;
+
+  /// Opens further actions instead.
+  final List<DeskAction> children;
+}
+
+/// What can be done with [ids], one line or several.
+List<DeskAction> lineActions(
+  BuildContext context,
+  WritingDesk desk,
+  List<String> ids,
+) {
+  final one = ids.length == 1 ? desk.block(ids.single) : null;
+  void on(void Function() act) {
+    if (one != null && desk.chosen.isEmpty) {
+      if (desk.lineId != one.id) desk.write(WritingPlace(one.id));
+    }
+    act();
+  }
+
+  final kinds = {for (final id in ids) desk.block(id)?.kind};
+  return [
+    DeskAction(
+      Icons.swap_horiz_rounded,
+      'Zeilenart',
+      null,
+      children: [
+        for (final kind in lineKinds)
+          DeskAction(
+            kind.icon,
+            kind.label,
+            () => on(() => desk.kindOfLines(kind)),
+            color: kind.color,
+            checked: kinds.length == 1 && kinds.single == kind,
+          ),
+      ],
+    ),
+    DeskAction(
+      Icons.person_outline_rounded,
+      'Rolle ändern …',
+      () => pickSpeakers(context, desk, ids),
+      keys: 'Alt+Enter',
+    ),
+    if (one != null && one.kind == BlockKind.dialogue)
+      DeskAction(
+        Icons.mic_none_rounded,
+        'Mikrofon …',
+        () => editMicrophone(context, desk, one),
+      ),
+    if (one != null) ...[
+      DeskAction(
+        Icons.sticky_note_2_outlined,
+        'Randnotiz …',
+        () => desk.onNote?.call(one.id),
+        keys: '$commandKey+Umschalt+M',
+      ),
+      DeskAction(
+        Icons.vertical_align_top_rounded,
+        'Zeile darüber einfügen',
+        () => desk.addLineAbove(one.id),
+      ),
+    ],
+    DeskAction(
+      Icons.arrow_upward_rounded,
+      'Nach oben',
+      () => on(() => desk.moveLines(-1)),
+      keys: 'Alt+Pfeil hoch',
+    ),
+    DeskAction(
+      Icons.arrow_downward_rounded,
+      'Nach unten',
+      () => on(() => desk.moveLines(1)),
+      keys: 'Alt+Pfeil runter',
+    ),
+    DeskAction(Icons.copy_rounded, 'Kopieren', () => on(desk.copyLines)),
+    if (ids.any((id) => !(desk.scene(desk.sceneOf(id) ?? '')?.parked ?? false)))
+      DeskAction(
+        Icons.inventory_2_outlined,
+        'In die Ablage',
+        () => desk.shelveLines(ids),
+      ),
+    DeskAction(
+      Icons.delete_outline_rounded,
+      'Löschen',
+      () => desk.deleteLines(ids),
+      destructive: true,
+    ),
+  ];
+}
+
+/// What can be done with a scene.
+List<DeskAction> sceneActions(
+  BuildContext context,
+  WritingDesk desk,
+  String id,
+) {
+  final scene = desk.scene(id);
+  if (scene == null) return const [];
+  final played = [
+    for (final s in desk.scenes)
+      if (!s.parked) s.id,
+  ];
+  final at = played.indexOf(id);
+  return [
+    DeskAction(
+      Icons.edit_outlined,
+      scene.parked ? 'Umbenennen …' : 'Titel und Nummer …',
+      () => editScene(context, desk, scene),
+    ),
+    DeskAction(
+      Icons.sticky_note_2_outlined,
+      'Randnotiz …',
+      () => desk.onNote?.call(id),
+    ),
+    if (!scene.parked) ...[
+      DeskAction(
+        Icons.add_rounded,
+        'Neue Szene darunter',
+        () => desk.addScene(after: id),
+      ),
+      DeskAction(
+        Icons.arrow_upward_rounded,
+        'Nach oben',
+        at <= 0
+            ? null
+            : () => desk.editor.moveScene(
+                id,
+                after: at == 1 ? null : played[at - 2],
+              ),
+      ),
+      DeskAction(
+        Icons.arrow_downward_rounded,
+        'Nach unten',
+        at < 0 || at == played.length - 1
+            ? null
+            : () => desk.editor.moveScene(id, after: played[at + 1]),
+      ),
+      DeskAction(
+        Icons.inventory_2_outlined,
+        'In die Ablage',
+        () => desk.shelveScene(id),
+      ),
+    ] else
+      DeskAction(
+        Icons.unarchive_outlined,
+        'Zurück ins Stück',
+        () => desk.editor.unparkScene(id, after: played.lastOrNull),
+      ),
+    DeskAction(
+      Icons.delete_outline_rounded,
+      'Löschen',
+      () => desk.deleteScene(id),
+      destructive: true,
+    ),
+  ];
+}
+
+/// The look of a menu of [menuButtons], as that of the app's popup menus.
+MenuStyle menuStyle(BuildContext context) => MenuStyle(
+  backgroundColor: WidgetStatePropertyAll(
+    Theme.of(context).popupMenuTheme.color,
+  ),
+  surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+  shape: const WidgetStatePropertyAll(
+    RoundedRectangleBorder(borderRadius: StageRadius.controlAll),
+  ),
+);
+
+/// [actions] as the entries of a [MenuAnchor].
+List<Widget> menuButtons(BuildContext context, List<DeskAction> actions) {
+  final theme = Theme.of(context), scheme = theme.colorScheme;
+  final style = MenuItemButton.styleFrom(
+    minimumSize: const Size(220, 44),
+    textStyle: StageText.button.copyWith(fontWeight: FontWeight.w500),
+  );
+  Widget icon(DeskAction action) => Icon(
+    action.icon,
+    size: 18,
+    color: action.destructive
+        ? scheme.error
+        : action.color == null
+        ? scheme.onSurfaceVariant
+        : StageTheme.tintedLabel(
+            action.color!,
+            theme.brightness,
+            minimum: 3,
+          ).foreground,
+  );
+  return [
+    for (final action in actions)
+      if (action.children.isNotEmpty)
+        SubmenuButton(
+          style: style,
+          menuStyle: menuStyle(context),
+          leadingIcon: icon(action),
+          menuChildren: menuButtons(context, action.children),
+          child: Text(action.label),
+        )
+      else
+        MenuItemButton(
+          style: action.destructive
+              ? style.copyWith(
+                  foregroundColor: WidgetStatePropertyAll(scheme.error),
+                )
+              : style,
+          leadingIcon: icon(action),
+          trailingIcon: action.checked
+              ? Icon(Icons.check_rounded, size: 18, color: scheme.primary)
+              : action.keys == null
+              ? null
+              : Text(
+                  action.keys!,
+                  style: StageText.note.copyWith(
+                    fontSize: 12,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+          onPressed: action.run,
+          child: Text(action.label),
+        ),
+  ];
+}
+
+/// The same as a sheet from below, for the finger.
+Future<void> showActionSheet(
+  BuildContext context,
+  String title,
+  List<DeskAction> actions,
+) => showModalBottomSheet<void>(
+  context: context,
+  isScrollControlled: true,
+  useSafeArea: true,
+  builder: (context) {
+    final scheme = Theme.of(context).colorScheme;
+    Widget row(DeskAction action) => SheetRow(
+      icon: action.icon,
+      iconColor: action.destructive ? scheme.error : action.color,
+      title: action.label,
+      titleStyle: action.destructive ? TextStyle(color: scheme.error) : null,
+      trailing: action.checked
+          ? Icon(Icons.check_rounded, color: scheme.primary)
+          : action.children.isNotEmpty
+          ? null
+          : const SizedBox.shrink(),
+      onTap: action.children.isNotEmpty
+          ? () {
+              Navigator.pop(context);
+              showActionSheet(context, action.label, action.children);
+            }
+          : action.run == null
+          ? null
+          : () {
+              Navigator.pop(context);
+              action.run!();
+            },
+    );
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(
+        StageSpace.l,
+        0,
+        StageSpace.l,
+        StageSpace.xl,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: StageSpace.m),
+            child: Text(title, style: StageText.section),
+          ),
+          RowSheet(children: [for (final action in actions) row(action)]),
+        ],
+      ),
+    );
+  },
+);

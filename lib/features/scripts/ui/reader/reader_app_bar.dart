@@ -98,6 +98,8 @@ extension _ReaderAppBar on _ScriptReaderScreenState {
               _refreshScript();
             case 'focus':
               _showLive();
+            case 'edit':
+              _openEditor(_isWrittenHere ? _currentCue?.id : null);
             case 'casting':
               openPage(
                 context,
@@ -128,6 +130,11 @@ extension _ReaderAppBar on _ScriptReaderScreenState {
             value: 'refresh',
             child: Text('Fassung aktualisieren'),
           ),
+          if (_mayEdit)
+            const PopupMenuItem(
+              value: 'edit',
+              child: Text('Drehbuch bearbeiten'),
+            ),
           const PopupMenuItem(
             value: 'casting',
             child: Text('Besetzung & Team'),

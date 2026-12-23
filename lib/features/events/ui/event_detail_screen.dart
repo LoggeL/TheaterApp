@@ -416,6 +416,7 @@ class EventDetailContent extends StatelessWidget {
     final first = scenesInOrder(
       controller.scripts[event.productionId!],
       event.sceneIds,
+      numbers: controller.productionById(event.productionId!)?.sceneNumbers,
     ).firstOrNull;
     return Padding(
       padding: const EdgeInsets.only(top: StageSpace.xl),
@@ -447,17 +448,17 @@ class EventDetailContent extends StatelessWidget {
   String _scriptLine() {
     final id = event.productionId!, ids = event.sceneIds.toSet();
     final script = controller.scripts[id];
+    final production = controller.productionById(id);
     final name = ids.length != 1
         ? null
         : script?.scenes.where((s) => s.id == ids.single).firstOrNull?.title;
     final scenes = [
-      ?scenesLabel(script, ids),
+      ?scenesLabel(script, ids, numbers: production?.sceneNumbers),
       if (name != null && name.isNotEmpty) '„$name“',
     ].join(' ');
     return [
       if (scenes.isNotEmpty) scenes,
-      controller.productionById(id)?.title ??
-          'Die verknüpfte Produktion öffnen',
+      production?.title ?? 'Die verknüpfte Produktion öffnen',
     ].join(' · ');
   }
 }

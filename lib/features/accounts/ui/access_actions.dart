@@ -194,25 +194,22 @@ Future<bool> suspendAccount(
   final messenger = ScaffoldMessenger.of(context);
   if (!await _changeStatus(messenger, c, a, 'suspended')) return false;
   final uid = a['uid'];
-  messenger.showSnackBar(
-    SnackBar(
-      content: Text('Zugang von ${_accountName(a)} gesperrt.'),
-      action: SnackBarAction(
-        label: 'Rückgängig',
-        onPressed: () async {
-          try {
-            final fresh = (await fetchRoster(
-              c,
-            )).accounts.where((x) => x['uid'] == uid).firstOrNull;
-            if (fresh != null && await _release(messenger, c, fresh)) {
-              onUndone();
-            }
-          } catch (e) {
-            messenger.showSnackBar(SnackBar(content: Text(userMessage(e))));
-          }
-        },
-      ),
-    ),
+  showActionMessage(
+    messenger,
+    'Zugang von ${_accountName(a)} gesperrt.',
+    actionLabel: 'Rückgängig',
+    onAction: () async {
+      try {
+        final fresh = (await fetchRoster(
+          c,
+        )).accounts.where((x) => x['uid'] == uid).firstOrNull;
+        if (fresh != null && await _release(messenger, c, fresh)) {
+          onUndone();
+        }
+      } catch (e) {
+        messenger.showSnackBar(SnackBar(content: Text(userMessage(e))));
+      }
+    },
   );
   return true;
 }

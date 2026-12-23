@@ -17,6 +17,8 @@ class LiveFocusController extends ChangeNotifier {
     required this.controller,
     required this.productionId,
     required this.revision,
+    this.knowsCue,
+    this.onUnknownCue,
     this.onFollow,
     this.onPublishFailed,
     this.pollInterval = const Duration(seconds: 3),
@@ -26,6 +28,14 @@ class LiveFocusController extends ChangeNotifier {
 
   /// The revision of the script on this device, null while none is loaded.
   final String? Function() revision;
+
+  /// Whether the script on this device has the line under the same id, though
+  /// its [revision] is another one. Only scripts with fixed ids can say so.
+  final bool Function(String cueId)? knowsCue;
+
+  /// Called once per revision when the focus is on a line that [knowsCue]
+  /// does not know: a newer version may bring it.
+  final Future<void> Function()? onUnknownCue;
 
   /// Called when the followed focus moved; a null cue means it was cleared.
   final Future<void> Function(String? cueId)? onFollow;
@@ -40,6 +50,9 @@ class LiveFocusController extends ChangeNotifier {
   bool _polling = false, _publishing = false, _disposed = false;
   String? _queuedCueId;
   int _lastSequence = -1;
+
+  /// The revision [onUnknownCue] was called for.
+  String? _askedFor;
   Timer? _timer;
 
   FocusState? get focus => _focus;
@@ -103,10 +116,20 @@ class LiveFocusController extends ChangeNotifier {
           result.sequence < _lastSequence) {
         return;
       }
+      final cueId = result.cueId;
+      bool known() =>
+          cueId == null ||
+          result.revision == revision() ||
+          knowsCue?.call(cueId) == true;
+      if (!known() && result.revision != _askedFor) {
+        _askedFor = result.revision;
+        await onUnknownCue?.call();
+        if (_disposed || !_foreground) return;
+      }
       final moved = result.sequence > _lastSequence;
       _lastSequence = result.sequence;
       _focus = result;
-      if (result.cueId != null && result.revision != revision()) {
+      if (!known()) {
         _error =
             'Andere Drehbuchfassung. Bitte aktualisieren, um dem Fokus zu folgen.';
         _changed();

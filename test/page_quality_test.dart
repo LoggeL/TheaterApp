@@ -60,6 +60,17 @@ final _pages = <String, Widget Function(AppController, DeviceServices)>{
       ScriptReaderScreen(controller: c, productionId: _production),
   'learning lines': (c, d) =>
       LineLearningScreen(controller: c, productionId: _production),
+  'a new script': (c, d) => NewScriptScreen(controller: c),
+  'text from a deleted draft': (c, d) => LostScriptScreen(
+    controller: c,
+    script: (
+      productionId: 'entwurf',
+      title: 'Der letzte Bus nach Kaiserslautern',
+      text: 'Szene 1 – Die Haltestelle\nOMA ERNA: Kommt der heute noch?',
+    ),
+  ),
+  'changing a line': (c, d) => _line(c),
+  'a new cue': (c, d) => _line(c, adding: true),
   'the Terminfinder': (c, d) => SlotPoolsScreen(controller: c),
   'a Terminfinder': (c, d) =>
       SlotPoolScreen(controller: c, poolId: 'demo-photos'),
@@ -108,6 +119,17 @@ final _pages = <String, Widget Function(AppController, DeviceServices)>{
   'the old sign-in': (c, d) => WelcomeScreen(controller: c),
   'changing the password': (c, d) => PasswordScreen(controller: c),
 };
+
+/// The page to change the first spoken line, or to add a cue beside it.
+Widget _line(AppController c, {bool adding = false}) {
+  final document = c.scripts[_production]!;
+  return LiveLineScreen(
+    controller: c,
+    document: document,
+    cue: document.cues.firstWhere((cue) => cue.kind == 'dialogue'),
+    adding: adding,
+  );
+}
 
 const _album = {'id': 'g', 'title': 'Probenwochenende im Schullandheim'};
 
@@ -245,8 +267,23 @@ Future<(AppController, DeviceServices)> _start() async {
       'forms',
       'feedback',
       'feedbackTickets',
+      'scriptEditor',
     }.toList(),
   };
+  server.data['productions'] = [
+    for (final play in jsonList(server.data['productions']).map(jsonMap))
+      {
+        ...play,
+        'scriptSource': play['id'] == _production ? 'app' : 'legacy',
+        'scriptEdition': 1,
+      },
+    const {
+      'id': 'entwurf',
+      'title': 'Der letzte Bus nach Kaiserslautern',
+      'scriptSource': 'app',
+      'scriptDraft': true,
+    },
+  ];
   server.override = (request) {
     final path = request.url.path.replaceFirst(RegExp(r'/$'), '');
     if (path.contains('/assets/')) {

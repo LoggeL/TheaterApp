@@ -131,6 +131,7 @@ class TodayDigest {
     final scene = scenesInOrder(
       controller.scripts[production?.id],
       scriptEvent?.sceneIds ?? const [],
+      numbers: production?.sceneNumbers,
     ).firstOrNull;
     final user = controller.user;
     final unread = <JsonMap>[];

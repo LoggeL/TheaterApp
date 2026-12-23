@@ -9,6 +9,8 @@ import '../data/api_client.dart';
 import '../data/demo_data.dart';
 import '../data/local_store.dart';
 import '../features/casting/domain/casting.dart';
+import '../features/script_editor/data/script_backend.dart';
+import '../features/script_editor/data/session_claim.dart';
 import 'models.dart';
 import 'identity.dart';
 import 'private_web_caches.dart';
@@ -24,6 +26,7 @@ part '../features/events/state/events_controller.dart';
 part '../features/polls/state/polls_controller.dart';
 part '../features/profile/state/profile_controller.dart';
 part '../features/rehearsal/state/checkin_controller.dart';
+part '../features/script_editor/state/script_editor_account.dart';
 part '../features/scripts/state/scripts_controller.dart';
 part '../features/settings/state/settings_controller.dart';
 
@@ -239,6 +242,7 @@ class AppController extends ChangeNotifier {
     }
     return parts.join(' · ');
   }
+
   final DateTime Function() _clock;
   Future<void> _writeTail = Future.value();
   Future<void>? _refreshTask, _drainTask;
@@ -249,6 +253,7 @@ class AppController extends ChangeNotifier {
   /// refreshes started meanwhile join it.
   Future<void>? _startSync;
   final _firstSyncPending = ValueNotifier(false);
+  final _unsentScripts = ValueNotifier(const UnsentScripts());
 
   /// Completes (never with an error) once Firebase has restored its sign-in.
   Future<void> _identityReady = Future.value();
@@ -499,7 +504,10 @@ class AppController extends ChangeNotifier {
     if (!_current(generation)) {
       throw const ApiException('Das Konto hat sich geändert.', statusCode: 401);
     }
-    if (method != 'GET' && !path.startsWith('/telemetry/')) {
+    // Writing a script saves every few seconds and changes nothing in the
+    // snapshot, unless the published script changes with it.
+    final draft = path.endsWith('/script/ops') && body?['live'] != true;
+    if (method != 'GET' && !path.startsWith('/telemetry/') && !draft) {
       // A snapshot already on its way may lack this change (see [_refresh]).
       _mutationVersion++;
       // Nor does an inbox still hold what was just confirmed.
@@ -739,6 +747,7 @@ class AppController extends ChangeNotifier {
     _settleTimer?.cancel();
     _api.close();
     _firstSyncPending.dispose();
+    _unsentScripts.dispose();
     super.dispose();
   }
 }

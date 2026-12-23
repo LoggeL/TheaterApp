@@ -1,0 +1,264 @@
+# Drehbuch-Editor
+
+Die Theater-App ist die Quelle der Drehbücher. Geschrieben wird im Editor der App, nicht mehr in der Google-Tabelle. Dieses Dokument legt Datenmodell, Schnittstellen und Bedienung fest.
+
+## Grundsätze
+
+- **Zwei Fassungen je Stück.** Die *Arbeitsfassung* bearbeiten alle mit dem Recht `script` gemeinsam. Die *veröffentlichte Fassung* liest das Ensemble. „Veröffentlichen“ macht die Arbeitsfassung zur neuen Ausgabe.
+- **Kleine Änderungen ohne Veröffentlichen.** Wer im Leser eine Zeile ändert oder einen Cue einträgt, ändert beide Fassungen in einem Schritt, ohne den übrigen Entwurf mit zu veröffentlichen. Andere Leser holen das beim nächsten Abgleich, offene spätestens nach 45 Sekunden.
+- **Neue Stücke sind Entwürfe** und nur mit dem Recht `script` sichtbar, bis sie zum ersten Mal veröffentlicht werden.
+- **Feste IDs.** Zeilen, Szenen und Rollen behalten ihre ID, egal wie sich Text, Name, Nummer oder Platz ändern. Notizen, Lesezeichen, Kommentare, Besetzung und Terminszenen hängen daran.
+- **Nichts geht verloren.** Jede Änderung steht im Verlauf, jede Ausgabe lässt sich wiederherstellen, ungespeicherte Eingaben überleben Verbindungsabbruch und Neustart. Endgültig löschen lässt sich nur ein Entwurf, den nie jemand veröffentlicht hat.
+
+## Rechte
+
+`script` („Drehbuch bearbeiten“) gilt für alle Stücke: schreiben, Cues eintragen, neue Stücke anlegen, ein Drehbuch zu einer vorhandenen Produktion beginnen, veröffentlichen, Ausgaben wiederherstellen. Admins haben es immer. Einen Entwurf löschen dürfen Admins und wer ihn angelegt hat. Nur Admins übernehmen Stücke aus dem alten Skriptdienst. Feature-Flag des Servers: `scriptEditor`.
+
+## Datenmodell der Quelle
+
+```json
+{
+  "productionId": "winterstueck2027",
+  "seq": 128,
+  "roles":  [{ "id": "ROMEO", "name": "ROMEO", "actor": "", "microphone": "1", "description": "", "rev": 1 }],
+  "scenes": [{ "id": "1", "number": "1", "title": "Auf dem Marktplatz", "summary": "", "setting": "", "status": "", "parked": false, "rev": 1 }],
+  "blocks": [{ "id": "…", "sceneId": "1", "kind": "dialogue", "roles": ["ROMEO"], "text": "…", "microphone": "", "rev": 3 }],
+  "notes":  [{ "id": "…", "on": "block", "target": "…", "text": "Pointe schärfen", "done": false, "by": { "id": 7, "name": "…" }, "at": "…", "rev": 1 }]
+}
+```
+
+- `kind`: `dialogue`, `direction`, `technical`, `lighting`, `audio`, `props`, `microphone`. Nur `dialogue` hat Rollen; mehrere sprechen gemeinsam. In der Arbeitsfassung darf die Rolle noch fehlen, weil eine neue Zeile gespeichert wird, bevor sie gewählt ist. Veröffentlichen und `live` verlangen mindestens eine.
+- `scenes` steht in Spielreihenfolge, `blocks` ebenso. Die Blöcke einer Szene stehen zusammen.
+- `number` ist frei („10.5“). In einem Entwurf nummeriert der Editor selbst fortlaufend. Nach der ersten Veröffentlichung bleiben Nummern stehen, eine neue Szene zwischen 10 und 11 heißt 10.5; „Neu nummerieren“ ist eine eigene Aktion.
+- `seq` steigt mit jedem angenommenen Paket, `rev` mit jeder Änderung des einzelnen Eintrags.
+- Der Server darf weitere Felder führen (z. B. die ursprüngliche Sprecherangabe aus der Tabelle). Der Client reicht unbekannte Felder unverändert durch und wertet sie nicht aus.
+- **Nur für Schreibende**, nie im veröffentlichten Dokument: `roles[].description` (Figurennotiz), `scenes[].summary` (Inhalt), `setting` (Ort und Zeit), `status` (leer, `idea`, `draft`, `done`) und alle `notes`. Eine Notiz hängt an einer Zeile, Szene oder Rolle (`on`: `block`, `scene`, `role`). `by` und `at` setzt der Server.
+- `parked: true` legt eine Szene in die **Ablage**: Sie steht am Ende, hat keine Nummer, zählt nicht mit und wird nicht veröffentlicht. So bleiben gestrichene Szenen und lose Zeilen erhalten. Rollen, die nur dort sprechen, fehlen mit der Veröffentlichung auch in der Rollenliste des Ensembles, weil ihr Name etwas verraten könnte; besetzte Rollen und solche ganz ohne Zeilen stehen weiter darin. Darüber entscheidet nur das Veröffentlichen: Was später in der Ablage dazukommt oder wegfällt, eine andere Besetzung und `live`-Änderungen nehmen keine Rolle von der Liste. Auf die Liste kommt zwischendurch nur, wer durch eine `live`-Änderung spricht.
+- Fehlen diese Felder oder `notes`, gelten sie als leer.
+- Automatische Mikrofon-Cues stehen nicht in der Quelle. Sie entstehen beim Veröffentlichen nach demselben Verfahren wie im alten Skriptdienst und behalten ihre ID, solange sie dieselben Rollen in derselben Szene betreffen. Anders als dort zählt gemeinsam gesprochener Text für jede Rolle einzeln („HEDWIG, MIRA“ statt „HEDWIG, MIRA, HEDWIG & MIRA“); eine an so einer Zeile eingetragene Mikrofonnummer gehört niemandem allein und steht nicht im Cue. Ein übernommenes Stück behält die Cues der Tabelle samt IDs, auch über `live`-Änderungen hinweg, und bekommt die neue Zählung mit seiner nächsten Ausgabe. Auch dann behalten die Cues ihre IDs. Entfallen kann nur einer, dessen Personen danach in einem anderen Cue derselben Art und Szene stehen, meist der für „HEDWIG & MIRA“ allein. Das Verfahren sucht den Rollennamen in den Regieanweisungen: Heißt eine Rolle anders, müssen auch Anweisungen wie „Bruno geht ab“ den neuen Namen nennen, sonst rückt ihr AUS ans Szenenende. Die Mikrofonnummer einer Rolle (`roles[].microphone`) wirkt nicht auf diese Cues.
+- **Grenzen:** 10.000 Zeilen, 500 Szenen, 500 Rollen, 5.000 Notizen; 20.000 Zeichen je Zeile, 5.000 je Notiz, Inhalt oder Figurennotiz. Ein Paket fasst 10.000 Ops und 8 MB.
+- **IDs:** 1 bis 200 Zeichen, nicht mit `__` am Anfang. Zeilen-IDs bestehen aus Buchstaben, Ziffern und `_ . : -`, beginnen mit Buchstabe oder Ziffer und nicht mit `cue-a-` oder `scene-` (die vergibt das veröffentlichte Dokument selbst). Eine Szene darf nicht `0` heißen.
+
+## Änderungen (Ops)
+
+| Op | Felder |
+| --- | --- |
+| `block.insert` | `id`, `sceneId`, `after` (Block-ID oder `null` = Szenenanfang), `kind`, `roles`, `text`, `microphone` |
+| `block.update` | `id`, `rev`, `set` mit den geänderten Feldern (`text`, `kind`, `roles`, `microphone`) |
+| `block.move` | `ids`, `sceneId`, `after` |
+| `block.delete` | `ids` |
+| `scene.insert` | `id`, `after` (Szenen-ID oder `null` = Anfang), `number`, `title`, `summary`, `setting`, `status`, `parked` |
+| `scene.update` | `id`, `rev`, `set` (`number`, `title`, `summary`, `setting`, `status`, `parked`) |
+| `scene.move` | `id`, `after` (nimmt ihre Blöcke mit) |
+| `scene.delete` | `id` (samt Blöcken) |
+| `scene.renumber` | keine; vergibt 1…n |
+| `role.insert` | `id`, `name`, `actor`, `microphone`, `description` |
+| `role.update` | `id`, `rev`, `set` (`name`, `actor`, `microphone`, `description`) |
+| `role.merge` | `from`, `into` (Zeilen und Besetzung wandern) |
+| `role.delete` | `id`, nur ohne Zeilen |
+| `note.insert` | `id`, `on`, `target`, `text` |
+| `note.update` | `id`, `rev`, `set` (`text`, `done`) |
+| `note.delete` | `id` |
+
+Wird das Ziel einer Notiz gelöscht, bleibt die Notiz stehen und gilt als „ohne Stelle“.
+
+Jede Op nennt ihren Namen im Feld `op`, etwa `{ "op": "block.delete", "ids": ["…"] }`. Ein `*.insert` darf weitere Felder tragen, der Server übergeht sie; ein `*.update` mit unbekanntem Feld lehnt er ab.
+
+IDs neuer Einträge vergibt der Client, damit offline geschrieben werden kann: UUIDs für Zeilen, Rollen und Notizen, für Szenen eine kurze Form.
+
+**Szenen-IDs** sieht man: Die App bis 0.18.1 kennt `number` nicht und schreibt die ID an ihre Stelle, im Leser über jede Szene („SZENE …“) und in der Szenenplanung („Szene … · Titel“). Eine neue Szene heißt deshalb nicht nach einer UUID, sondern mit fünf Zeichen wie `K7M4X`:
+
+- ein Buchstabe aus `BCDFGHJKMNPQRSTVWXZ`, dann vier Zeichen aus diesen Buchstaben und `23456789`, zufällig gewählt. Ohne Vokale entstehen keine Wörter, und eine ID mit Buchstaben vorn hält die alte App nicht für eine Szenennummer.
+- Der Client würfelt neu, solange eine Szene der Arbeitsfassung so heißt. Dass zwei Leute gleichzeitig dieselbe ziehen, ist bei 10 Millionen Möglichkeiten nicht zu erwarten; der Server lehnte die zweite mit `exists` ab.
+- Die Nummer gehört nicht in die ID. Beim Umsortieren ändert sie sich, die ID bleibt.
+
+Der Server nimmt weiter jede gültige ID an. Bei übernommenen Szenen ist die ID die Nummer aus der Tabelle: Nach „Neu nummerieren“ zeigt die alte App dort die frühere Nummer. Ein `*.insert` mit der ID eines gelöschten Eintrags ist erlaubt, auch im selben Paket (Rückgängig nach dem Löschen); der Server stellt dabei dessen zusätzliche Felder wieder her.
+
+**Konflikte:** Der Server wendet ein Paket der Reihe nach an. Ein `*.update` mit alter `rev` gilt trotzdem, wenn seither nur andere Felder geändert wurden; bei demselben Feld wird die Op abgelehnt (`conflict`, mit aktuellem Eintrag). Mehrere Updates eines Eintrags im selben Paket dürfen dieselbe `rev` tragen, solange sie verschiedene Felder ändern. Ops auf Gelöschtes werden abgelehnt (`missing`). Fehlt nur der Anker `after`, landet der Block am nächstliegenden noch vorhandenen Platz seiner Szene. Abgelehnte Ops halten das übrige Paket nicht auf. Ungültige Pakete (falsches Format, zu groß) lehnt der Server ganz ab.
+
+| `reason` | Bedeutung |
+| --- | --- |
+| `conflict` | Dasselbe Feld wurde seit `rev` geändert; `current` ist der jetzige Eintrag |
+| `missing` | Eintrag, Zielszene oder alle gewählten Rollen gibt es nicht mehr |
+| `exists` | `*.insert` mit der ID eines vorhandenen Eintrags, der anders aussieht. Sieht er gleich aus, gilt die Op als erledigt |
+| `duplicate` | Der Rollenname ist vergeben (Groß- und Kleinschreibung zählt nicht, auch nicht gegen die ID einer anderen Rolle); `current` ist bei `role.insert` die vorhandene Rolle, bei `role.update` die unveränderte eigene. Zeilen, die danach die ID der nicht angelegten Rolle nennen, bekommen die vorhandene |
+| `used` | `role.delete`, obwohl die Rolle Zeilen hat |
+| `invalid` | Wert zu lang, nicht vorgesehen oder unbekanntes Feld |
+| `missing_role` | Nur bei `live`: Sprechtext ohne Rolle |
+
+`rev` steigt auch bei jedem Eintrag, den `scene.renumber` oder `role.merge` ändert. Wird eine Szene geparkt oder zurückgeholt, folgt in `batches` auf das `scene.update` ein `scene.move` mit ihrem neuen Platz; `role.merge` kann ein `role.update` nach sich ziehen. Der Client wendet einfach alle Ops der Reihe nach an.
+
+## Schnittstelle
+
+Alle Wege verlangen das Recht `script`, sofern nichts anderes steht.
+
+| Weg | Zweck |
+| --- | --- |
+| `POST /scripts` `{ title, subtitle, requestId }` | Neues Stück als Entwurf; liefert `{ id }`. Wiederholung mit gleicher `requestId` legt nichts doppelt an. |
+| `POST /productions/:id/script/start` | Leeres Drehbuch für eine vorhandene Produktion ohne Drehbuch; liefert `{ id }`. Gibt es schon eins in der App, ändert der Aufruf nichts. `409 legacy_script`, wenn das Stück noch aus dem alten Dienst kommt |
+| `DELETE /productions/:id/script/draft` `{ seq }` | Löscht einen nie veröffentlichten Entwurf endgültig, `{ ok: true }`. Nur Admins und wer ihn angelegt hat (sonst `403`), siehe `canDelete` in `source`. `409 version_conflict`, wenn `seq` nicht aktuell ist, `409 already_published` nach der ersten Ausgabe. Eine Wiederholung nach geglücktem Löschen meldet `404` |
+| `GET /productions/:id/script/source` | `{ source, status, canDelete, published, editors }`; `status` ist `draft` oder `published`, `published` ist `null` oder `{ edition, seq, at, by, note }`, `canDelete` sagt, ob das eigene Konto diesen Entwurf löschen darf |
+| `POST /productions/:id/script/ops` `{ batchId, base, ops, live }` | Paket anwenden. Antwort `{ seq, batches, rejected: [{ index, reason, current }], published }`; `batches` sind alle Pakete nach `base`, auch das eigene. Reicht der Verlauf nicht bis `base`, steht `reset: true` dabei und `batches` ist leer: Das Paket ist gespeichert, der Client lädt die Quelle neu. Wiederholung mit gleicher `batchId` liefert dasselbe Ergebnis; mit anderem Inhalt `409 request_reused`. `live: true` (aus dem Leser, nur `block.insert`, `block.update` und `block.delete`, sonst `400`) ändert zusätzlich die veröffentlichte Fassung. |
+| `GET /productions/:id/script/changes?since=<seq>&editing=<blockId>` | `{ seq, batches, editors, published }` oder `{ reset: true, … }`, wenn der Verlauf nicht so weit reicht. Meldet nebenbei, wo man gerade schreibt. |
+| `POST /productions/:id/script/publish` `{ seq, note }` | Neue Ausgabe; `409 version_conflict`, wenn `seq` nicht aktuell ist, `409 missing_role` mit den Zeilen in `blocks`, `400 empty_script` ohne Szene. Liefert `{ edition, revision }`; ohne Änderung seit der letzten Ausgabe deren Werte. Notiz bis 500 Zeichen. |
+| `GET /productions/:id/script/editions` | `{ editions: [{ edition, seq, at, by, note, scenes, blocks }], backups: [{ backup, at, by, scenes, blocks }] }`, neueste zuerst. `backups` sind durch Wiederherstellen ersetzte Arbeitsfassungen |
+| `GET /productions/:id/script/editions/:n` | `{ source }` dieser Ausgabe, ohne Notizen; `…/script/backups/:n` ebenso für eine Sicherung |
+| `POST /productions/:id/script/restore` `{ edition, seq }` | Ausgabe in die Arbeitsfassung holen; die bisherige Arbeitsfassung bleibt als Sicherung im Verlauf (die letzten 20). `{ backup, seq }` holt eine Sicherung zurück. Antwort wie `GET …/source`, `409 version_conflict` wie beim Veröffentlichen. Notizen und die Ablage der Arbeitsfassung bleiben; andere Geräte bekommen `reset` |
+| `POST /productions/:id/script/takeover` (Admin) | Einmalige Übernahme aus dem alten Skriptdienst, danach ist kein Import mehr möglich. Antwort und Fehler siehe unten |
+
+`published` sagt in jeder Antwort, wie weit die Ausgabe ist: Ist `published.seq` gleich `seq`, gibt es nichts zu veröffentlichen. Änderungen, die niemanden im Ensemble betreffen (Notizen, Ablage, Inhalt, Stand), und `live`-Änderungen lassen beide gleich, wenn sie es vorher waren. Eine `live`-Änderung, nach der die Zeile in der Arbeitsfassung anders oder in der Ablage steht, tut das nicht.
+
+Gleich heißt: Dieselbe Arbeitsfassung noch einmal zu veröffentlichen, änderte für das Ensemble nichts, weder Zeilen noch Szenen, Cues oder deren IDs. Zwei Ausnahmen sind gewollt und enden mit der nächsten Ausgabe: die Mikrofon-Cues der ersten Ausgabe eines übernommenen Stücks und die Rollen der Rollenliste, die im gespielten Stück nicht sprechen (siehe oben zur Ablage). Der Test „whatever is changed in whatever order…“ prüft genau das.
+
+Stücke ohne Drehbuch in der App beantworten diese Wege mit `409 legacy_script` (kommt noch aus dem alten Dienst), `404 no_script` (hat keins, `start` legt es an) oder `404` (Produktion gibt es nicht). Ohne das Recht antwortet jeder Weg mit `403`, bevor er etwas über das Stück oder das Paket sagt.
+
+**`live`** verlangt eine veröffentlichte Ausgabe (`409 not_published`). Die Ausgabe behält ihre Nummer, bekommt aber eine neue `revision`. Das Ensemble bekommt dabei nur zu sehen, was jemand im Leser gesehen und ausdrücklich geändert hat, nie etwas aus dem übrigen Entwurf:
+
+- **Ändern:** In beiden Fassungen ändern sich nur die gesendeten Felder. Weicht die Art im Entwurf ab, bleibt sie in der Ausgabe, wie sie ist; wer die ganze Zeile durchsetzen will, sendet `kind` mit. Für `rev` und `conflict` zählt die Arbeitsfassung, `missing_role` gilt, wenn die Zeile in einer der beiden Fassungen ohne Rolle dastünde.
+- **Einfügen:** `block.insert` nimmt hier statt `after` auch `before` (Zeilen-ID). Die neue Zeile steht in jeder Fassung direkt neben der genannten, auch wenn die an verschiedenen Stellen steht.
+- **Löschen und Rückgängig:** Ein `block.insert` mit der ID einer im Leser gelöschten Zeile stellt in jeder Fassung deren eigene Zeile wieder her, Text, Art, Rollen und Platz, egal was die Op sonst sendet. Der Client sendet, was im Leser stand. Gibt es die Szene nicht mehr, kommt `missing`, gibt es keine ihrer Rollen mehr, `missing_role`; der Leser sagt dann, dass die Zeile gelöscht bleibt.
+- Zeilen und Szenen, die in der Ausgabe fehlen (nur im Entwurf oder dort in der Ablage), gelten als `missing`.
+
+Ein Paket in `batches`: `{ id, seq, at, by: { id, name }, ops }`. Die Ops stehen darin so, wie sie angewendet wurden: `after` ist der tatsächlich benutzte Anker, `ids` enthält keine fehlenden Einträge, abgelehnte Ops fehlen. So kommen alle Geräte auf denselben Stand. `*.update` und `*.insert` tragen darin die neue `rev`. `editors`: `[{ id, name, blockId }]`, nur andere und nur der letzten 30 Sekunden.
+
+Im Snapshot trägt eine Produktion `scriptSource` (`app` oder `legacy`), `scriptEdition` und bei Entwürfen `scriptDraft: true`. Entwürfe liefert der Server niemandem ohne das Recht, auch nicht über Umwege wie Termine, Galerien, Kommentare oder Drehbuchabruf.
+
+- `canDelete: true` steht vor der ersten Ausgabe an Stücken, deren Drehbuch das eigene Konto löschen darf, wie in `source`; sonst fehlt es. So braucht die Liste die Quelle nicht.
+- `sceneNumbers` ordnet Szenen-IDs ihre Nummer zu, für alle Szenen der letzten Ausgabe, deren ID nicht schon die Nummer ist. Damit nennen Termine ihre Szenen auch ohne das Drehbuch auf dem Gerät. Gibt es keine solche Szene, fehlt das Feld; was noch nicht veröffentlicht ist, steht für niemanden darin.
+
+**Entwurf oder begonnenes Drehbuch.** Bis zur ersten Ausgabe fehlt `scriptEdition`. Bei der Produktion heißt das je nach Herkunft:
+
+| | Neues Stück (`POST /scripts`) | Drehbuch zu vorhandener Produktion (`start`) |
+| --- | --- | --- |
+| Mit dem Recht `script` | `scriptSource: app`, `scriptDraft: true` | `scriptSource: app`, kein `scriptDraft` |
+| Ohne das Recht | gar nicht da | wie vorher: eine Produktion ohne Drehbuch, ohne `scriptSource` |
+| Termine, Umfragen, Mitteilungen, Galerien | lehnen sie ab (`script_draft`) | wie bei jeder Produktion ohne Drehbuch, also ohne Szenen |
+| `GET /productions/:id/script` | `404` | `404` |
+| Rollen in der Produktion, damit Admins sie besetzen können | sofort | erst mit der ersten Ausgabe, weil die Produktion für alle sichtbar ist |
+| `DELETE …/script/draft` | löscht Drehbuch und Produktion | löscht nur das Drehbuch; Termine, Team und Galerien bleiben |
+
+Eine Produktion ganz ohne Drehbuch trägt kein `scriptSource`, und ihre `revision` ist leer. Wer beim Löschen gerade schreibt, bekommt beim nächsten Speichern `404`. Als gelöscht gilt der Entwurf nur bei einem `404` mit Fehlercode dieses Servers, jede andere Antwort zählt als fehlende Verbindung. Was noch nicht gespeichert war, bleibt auf dem Gerät und steht unter „Drehbücher“ zum Kopieren und Verwerfen.
+
+Das veröffentlichte Dokument (`GET /productions/:id/script`) behält sein bisheriges Format, damit ältere Apps es lesen. Neu sind `edition`, `scenes[].number` und `cues[].changedIn` (Ausgabe, in der sich Text oder Sprecher zuletzt geändert haben; fehlt seit der ersten Ausgabe).
+
+## Was am Drehbuch hängt
+
+- **Besetzung:** Bei `role.merge` wandert sie zur Zielrolle, sofern die noch frei ist. Fällt eine Rolle weg, merkt sich der Server ihre Besetzung und trägt sie wieder ein, wenn die Rolle zurückkommt. Wer nur über eine weggefallene Rolle dabei war, gehört nicht mehr zum Ensemble, ohne Benachrichtigung und genau wie nach einer Umbesetzung in „Besetzung & Team“ (`production.cast`). Regie und von Hand eingetragene Mitwirkende bleiben. Für die Leser gilt das alles mit der nächsten Ausgabe, bei Entwürfen sofort. Die `version` der Produktion steigt nur, wenn sich die Besetzung ändert.
+- **Regie:** Die Marke bleibt an ihrer Zeile, auch wenn die Ausgabe wechselt. Ist die Zeile gestrichen, rückt sie zur nächsten.
+- **Kommentare und Terminszenen** hängen nur an der ID. Gestrichene Zeilen und Szenen löschen nichts; eine schon eingetragene Szene lässt sich an ihrem Termin weiter speichern, neu wählen lässt sie sich nicht.
+- **Entwürfe** lassen sich nirgends anhängen, wo andere sie sähen: Termine, Umfragen, Mitteilungen, Pushes, Galerien lehnen sie mit `400 script_draft` ab.
+- **Verlauf:** Einzelne Änderungen löscht der Server nach 90 Tagen, Ausgaben nie. Verlässt jemand das Theater, bleibt der Text, der Name dazu nicht.
+
+## Übernahme und alter Skriptdienst
+
+- Die Übernahme liest die Rohzeilen (`api/script/:id`) und setzt als Block-ID die bisherige Cue-ID. Unveränderter Text ergibt nach der Übernahme dieselbe `revision`, dieselben Cue-IDs samt automatischen Mikrofon-Cues und dieselben Rollen. Besonderheiten der Tabelle (Zeilen ohne Kategorie, anders geschriebene Kategorien wie „schauspieler“, Szenenbeginn nicht am Anfang, getrennte Szenenteile, unbekannte Sprecher) meldet sie, statt etwas wegzulassen.
+- Antwort: `{ edition: 1, revision, scenes, blocks, notes: [{ code, text, count, rows, blocks }] }`. `text` ist fertig formuliert, `rows` sind Zeilennummern der Tabelle, `blocks` die Zeilen-IDs dazu (höchstens die ersten 100). Die Rohzeilen bleiben gesichert.
+- Vor dem Speichern vergleicht der Server das Ergebnis mit dem bisherigen Import; weicht etwas ab, bricht er mit `409 takeover_differs` ab, nennt Szene und Tabellenzeile der ersten Abweichung und ändert nichts. Ebenso, wenn der alte Dienst nicht oder unbrauchbar antwortet (`503 script_unavailable`), nicht eingerichtet ist (`409 script_not_configured`) oder die Tabelle leer ist (`409 empty_script`). Hat sich die Tabelle seit dem letzten Import geändert, kommt `409 changed_since_import`: Erst neu importieren und ansehen, denn die Übernahme ist endgültig, und geänderte Zeilen verlieren ihre Notizen. Ein zweiter Versuch nach geglückter Übernahme meldet `409 already_taken_over`. Ein nicht eingerichteter Dienst betrifft nur Übernahme und Import.
+- Übernommene und neue Stücke führen die Regie allein in der App. Die Brücke zum alten Skriptdienst gilt nur noch für Stücke, die nicht übernommen sind.
+
+### Umleitung von skript.logge.top
+
+skript.logge.top leitet nach der Umstellung auf die Theater-App um. Reihenfolge:
+
+1. Editor veröffentlichen.
+2. Alle Stücke übernehmen. Die Übernahme liest aus dem alten Dienst, er muss bis dahin antworten.
+3. `SCRIPT_SERVICE_URL` und `SCRIPT_FOCUS_BRIDGE` am Server abschalten.
+4. Umleitung scharf schalten.
+
+Vorbereitet ist das im Skript-Projekt hinter der Umgebungsvariable `REDIRECT_TARGET` (`https://app.kolpingtheater-ramsen.de/`), ohne sie bleibt dort alles wie bisher. Alle Seiten leiten auf `/umzug`, eine kleine Seite der alten Adresse, die sofort weitergeht. Sie ist nötig, weil nur sie die installierte Offline-Kopie entfernen und die Notizen im Browser lesen kann. `/sw.js` antwortet direkt (ohne Weiterleitung) mit einem Service Worker, der seine Caches löscht, sich abmeldet und offene Seiten neu lädt.
+
+- `?play=<id>` führt zu `/?target=theaterapp%3A%2F%2Fapp%2Fproductions%2F<id>`; die IDs sind in beiden Systemen gleich, `default` wird übersetzt. Unbekannte Stücke landen in der Liste.
+- Private Notizen der alten Seite liegen nur im jeweiligen Browser (`script-notes:<id>`) und kommen nicht mit. Wer welche hat, kann sie auf `/umzug` kopieren.
+- Die Schnittstellen `/api/*` bleiben erreichbar, eine nachträgliche Übernahme geht also noch.
+
+## Bedienung des Editors
+
+Ziel: Sebastian schreibt ein ganzes Stück, ohne die Hände von der Tastatur zu nehmen, und findet sich nach Monaten sofort zurecht. Vorbild sind gute Schreibprogramme, nicht Tabellen oder Formulare. Die Seite sieht aus wie ein Manuskript: Rollenname, Text, Regieanweisung kursiv, Cues als schmale farbige Zeilen in den Farben aus `cue_category.dart`.
+
+**Aufbau.** Breit: links die Szenen (Nummer, Titel, Länge, Rollen; ziehen zum Umsortieren), Mitte das Manuskript, rechts eine einklappbare Spalte mit Rollen, Prüfung und Verlauf. Schmal: nur das Manuskript, Szenen und Spalte als Blätter, über der Bildschirmtastatur eine Leiste mit Zeilenart, Rollenvorschlägen und Rückgängig. „Nur schreiben“ blendet alles außer der Seite aus.
+
+**Schreiben.**
+
+| Eingabe | Wirkung |
+| --- | --- |
+| Enter | Neue Zeile. Nach Sprechtext wieder Sprechtext, vorgeschlagen ist die Rolle, die vor der letzten sprach |
+| Tippen im Rollenfeld | Vorschläge aus der Rollenliste; ein neuer Name legt die Rolle an. Ein ganzer Satz (Satzzeichen am Ende, viele Wörter) wird als Regieanweisung angeboten und nie zum Namen; `/` und `(` wirken wie am Zeilenanfang |
+| Enter in leerer Zeile | Wird zur Regieanweisung, noch einmal Enter beendet die Eingabe |
+| Tab / Umschalt+Tab | Zeilenart wechseln; im Rollenfeld übernimmt Tab, was dort getippt wurde |
+| `/` am Zeilenanfang | Menü: Text, Regie, Licht, Ton, Technik, Requisite, Mikrofon, Szene |
+| `(` am Anfang einer neuen, leeren Zeile | Regieanweisung, solange die Rolle nur vorgeschlagen ist. Geht es nach der schließenden Klammer weiter („(leise) Komm!“), wird daraus wieder Sprechtext samt Klammern und Rolle; Rücktaste oder Rückgängig direkt nach `(` ebenso. Wer die Rolle selbst gesetzt hat, bekommt immer Sprechtext |
+| `ROMEO:` am Zeilenanfang | Setzt die Rolle |
+| `ROMEO (leise): …` am Zeilenanfang | Setzt die Rolle, „(leise)“ steht am Anfang des Texts, wie beim Einfügen |
+| `ROMEO: …` in einem leeren Szenentitel | Wird zur ersten Zeile der Szene; Überschriften wie `AKT 1: …` bleiben Titel |
+| Umschalt+Enter | Zeilenumbruch in der Zeile |
+| Rücktaste am Zeilenanfang | Mit der Zeile davor verbinden, leere Zeile löschen |
+| Pfeile | Über Zeilengrenzen hinweg |
+| Alt+Pfeil hoch/runter | Zeile verschieben |
+| Strg/Cmd+Enter | Neue Szene |
+| Strg/Cmd+Z, Umschalt dazu | Rückgängig, wiederholen |
+| Strg/Cmd+F | Suchen und ersetzen |
+| Strg/Cmd+K | Zu Szene oder Rolle springen |
+| Umschalt+Klick | Mehrere Zeilen wählen: verschieben, löschen, kopieren, Rolle ändern |
+
+**Einfügen.** Mehrzeiliger Text wird erkannt: `ROLLE: Text`, Rollenname allein in Großbuchstaben mit Text darunter, `(Regieanweisung)`, `Szene 3 – Titel`, `LICHT: …`, `TON: …` sowie aus einer Tabelle kopierte Zeilen mit den Spalten Szene, Kategorie, Charakter, Mikrofon, Text. Vor dem Übernehmen zeigt eine Vorschau das Ergebnis, erkannte neue Rollen und Unklares. Rückgängig nimmt das Einfügen in einem Schritt zurück.
+
+**Überblick.** Je Rolle Zeilen, Wörter und Szenen; Rollenmatrix Szene × Rolle; geschätzte Spieldauer je Szene und gesamt. Prüfung mit Sprung zur Stelle: Rolle ohne Text, fast gleiche Rollennamen, leere Szene oder Zeile, ungewöhnliche Mikrofonnummer. Gezählt wird erst, wenn etwas geschrieben ist.
+
+**Planen.** Neben „Schreiben“ gibt es zwei weitere Ansichten desselben Stücks:
+
+- *Szenenplan:* jede Szene als Karte mit Nummer, Titel, Inhalt, Ort und Zeit, Stand (Idee, Rohfassung, fertig), Rollen und Dauer; umsortieren durch Ziehen, in die Ablage legen und zurückholen. Szenen lassen sich planen, bevor eine Zeile Text steht.
+- *Figuren:* je Rolle Notiz, Zahlen, gemeinsame Szenen und alle ihre Zeilen hintereinander, um den Ton der Figur zu prüfen.
+
+**Randnotizen.** An Zeile, Szene oder Rolle, mit Person und Datum, abhakbar, gesammelt in einer Liste mit Sprung zur Stelle. Das Ensemble sieht sie nicht.
+
+**Besetzung.** Mit der Besetzung der App: Wer zwei Rollen in derselben Szene spielt, ist ein Fehler; wer in direkt folgenden Szenen verschiedene Rollen spielt, ein Hinweis auf schnellen Umzug mit der Zeit dazwischen. Dazu die Verteilung der Textmenge auf Personen.
+
+**Leseprobe.** Das Stück oder eine Szene Zeile für Zeile durchgehen, im Browser auch vorgelesen mit verschiedenen Stimmen je Rolle. Nur Stimmen, die auf dem Gerät selbst laufen, damit kein Text an fremde Server geht. Misst die Dauer.
+
+**Drucken.** Manuskript (Arbeitsfassung mit dem Vermerk „Entwurf“), Rollenheft je Rolle mit Stichworten, Cue-Liste für die Technik.
+
+**Dialoge.** Escape und ein Klick daneben fragen nach, sobald etwas getippt ist; nur „Abbrechen“ verwirft ohne Rückfrage. Ein Notizentwurf in der Seitenspalte bleibt beim Wechsel des Reiters stehen.
+
+**Speichern.** Automatisch, etwa eine Sekunde nach der letzten Eingabe, mit ruhiger Anzeige („Gespeichert“, „Wird gespeichert“, „Offline, wird nachgereicht“). Änderungen anderer erscheinen nach wenigen Sekunden, auch in der Zeile, in der man steht; Schreibmarke und Leseposition bleiben, wo sie waren. Löscht jemand diese Zeile, geht die Schreibmarke in die nächste. Wer gerade wo schreibt, ist an der Zeile zu sehen.
+
+**Konflikte.** Haben zwei dasselbe Feld geändert, bevor der eine die Änderung des anderen hatte, geht kein Text verloren:
+
+- *In einer Zeile* stehen beide Fassungen darunter zur Wahl, mit dem Namen der anderen Person. Der eigene Text bleibt in der Zeile, man kann weiterschreiben.
+- *Überall sonst* (Titel, Inhalt, Ort und Zeit, Rollenname, Figurennotiz, Randnotiz) nennt eine Leiste, wie viele eigene Texte nicht im Drehbuch stehen. „Ansehen“ zeigt sie alle, jeden mit „Meinen Text nehmen“ und „Anderen lassen“.
+- *Gibt es die Stelle nicht mehr,* weil jemand Szene, Rolle oder Notiz gelöscht hat, lässt sich der Text dort lesen, kopieren und verwerfen.
+
+Solange etwas davon offen ist, steht oben „Entscheidung offen“ statt „Gespeichert“. Veröffentlichen und Zurückholen gehen erst, wenn jede Wahl getroffen ist; ein Text ohne Stelle hält nicht auf. Offenes bleibt auf dem Gerät, auch nach einem Neustart, dem Versand im Hintergrund oder dem Abmelden. Unter „Drehbücher“ führt eine Zeile zurück in den Editor.
+
+Umsortieren und Stand einer Szene fragen nicht nach. Wer etwas löscht und zurückholt, bekommt es so zurück, wie andere es inzwischen geändert haben. Löschen selbst gewinnt: Hat jemand kurz vorher noch etwas an der Stelle gespeichert, steht es danach nur noch in den Änderungen am Server.
+
+**Umbenennen.** Ein neuer Rollenname gilt sofort in allen Zeilen, auf Wunsch auch in Regie und Cues. Die Vorschau zeigt die Stellen. „Ottos Hut“ wird „Onkel Ottos Hut“, bei Namen auf s, ß, x und z „Klaus’ Hut“. Wo der neue Name schon steht, ändert sich nichts.
+
+**Veröffentlichen.** Zeigt vorher, was sich ändert (neu, geändert, gestrichen, betroffene Rollen), und nimmt eine kurze Notiz an. Es gibt keine Benachrichtigung an das Ensemble. Im Leser sind Zeilen, die sich in der neuesten Ausgabe geändert haben, dezent markiert.
+
+**Verlauf.** Ausgaben mit Datum, Person und Notiz, ansehen, vergleichen, in die Arbeitsfassung holen.
+
+**Tempo.** Ein Stück mit 2.000 Zeilen muss sich flüssig schreiben und scrollen lassen: nur die aktive Zeile ist ein Textfeld, eine Eingabe baut nur ihre Zeile neu. Auch eine neue Zeile baut nur sich selbst und was rundherum anders aussieht, unabhängig von der Länge des Stücks (`ui/watch.dart`).
+
+## Aufteilung im Code
+
+| Bereich | Ort |
+| --- | --- |
+| Server: Wege | `server/src/script-routes.mjs` |
+| Server: Datenbank, Speichern, Ausgaben, Wiederherstellen, Übernahme | `server/src/script-source.mjs` |
+| Server: Modell und Ops, rein im Speicher | `server/src/script-ops.mjs` |
+| Server: veröffentlichtes Dokument, Rohzeilen zur Quelle | `server/src/script-document.mjs` |
+| Server: Tests, erfundenes Beispielstück | `server/test/script-*.test.mjs`, `server/fixtures/example-script.mjs` |
+| Quelle, Ops, Rückgängig, Abgleich, Einfügen-Erkennung, Auswertung, Prüfung | `lib/features/script_editor/domain`, `…/state`, `…/data` |
+| Oberfläche des Editors | `lib/features/script_editor/ui` |
+| Szenenplan, Figuren, Randnotizen, Besetzung, Leseprobe, Drucken | `lib/features/script_editor/ui/planning`, `…/domain/planning` |
+| Leser, Produktionen, Rechte, Einstieg in den Editor | `lib/features/scripts`, `lib/features/productions`, `lib/features/accounts` |
+
+Die Nahtstelle zwischen Zustand und Oberfläche ist `lib/features/script_editor/domain/script_editor.dart`. Ein Dialog, der ein Textfeld speichert, nimmt dafür `writeText` mit dem Text, den er beim Öffnen gezeigt hat; so überschreibt er nichts, was inzwischen jemand anders geändert hat.
+
+**Ungesendetes auf dem Gerät.** Jede Sitzung des Editors legt ab, was der Server noch nicht hat und was zu entscheiden ist, unter einem eigenen Schlüssel (`script_open:<Stück>/<Sitzung>`, Text aus gelöschten Entwürfen unter `script_lost:…`), getrennt vom übrigen Konto, damit es das Abmelden übersteht. Zwei Tabs desselben Browsers kommen sich so nicht in die Quere.
+
+- Eine Sitzung hält eine Sperre auf ihren Schlüssel, solange sie lebt (Web Locks, sonst ein Zeitstempel im `localStorage`, der nach drei Minuten Stille als erloschen gilt; `data/session_claim*.dart`).
+- Beim Öffnen, beim Versand im Hintergrund und danach jede Minute übernimmt eine Sitzung die Ablagen, deren Sperre frei ist. Die alte Ablage verschwindet erst, wenn ihr Inhalt in der eigenen steht.
+- Gilt eine lebende Sitzung doch einmal als erloschen, senden beide. Pakete behalten ihre ID, und bei `exists` mit anderem Text wird die eigene Fassung nachgesendet, wenn sie nur mehr enthält, sonst ein Konflikt.
+
+Echte Drehbuchtexte gehören nicht ins Repository, auch nicht als Testdaten.

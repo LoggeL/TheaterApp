@@ -20,7 +20,7 @@ export class MediaService {
     const title = text(b.title, 120); if (!title) fail(400, 'Bitte einen Titel eingeben.');
     const sourceUrl = text(b.sourceUrl, 1000);
     if (sourceUrl) await this.immich.album(sourceUrl);
-    if (b.productionId && !this.store.get('productions', b.productionId)) fail(400, 'Produktion nicht gefunden.');
+    if (b.productionId) this.theater.shownProduction(b.productionId);
     return this.store.transaction(() => {
       this.theater.account(uid, true); const old = b.id ? this.gallery(b.id) : null;
       if (old && old.version !== b.version) fail(409, 'Die Galerie wurde inzwischen geändert.');

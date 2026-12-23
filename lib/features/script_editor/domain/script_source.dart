@@ -1,0 +1,394 @@
+import '../../../core/json.dart';
+
+/// What a block of a script is. The names are the server's `kind`.
+enum BlockKind {
+  dialogue,
+  direction,
+  technical,
+  lighting,
+  audio,
+  props,
+  microphone;
+
+  static BlockKind parse(Object? value) =>
+      values.asNameMap()[value?.toString()] ?? direction;
+}
+
+/// How a role is written, in capitals as in all plays so far; two names that
+/// come out the same are one role.
+String roleName(String name) => name
+    .replaceAll('ß', 'SS')
+    .toUpperCase()
+    .replaceAll(RegExp(r'\s+'), ' ')
+    .trim();
+
+/// How far a scene is.
+enum SceneStatus {
+  /// Not said; '' at the server.
+  none,
+  idea,
+  draft,
+  done;
+
+  static SceneStatus parse(Object? value) =>
+      values.asNameMap()[value?.toString()] ?? none;
+  String toJson() => this == none ? '' : name;
+}
+
+/// One entry of a play's cast list. [id] stays when [name] changes.
+class SourceRole {
+  const SourceRole({
+    required this.id,
+    required this.name,
+    this.actor = '',
+    this.microphone = '',
+    this.description = '',
+    this.rev = 1,
+    this.extra = const {},
+  });
+  final String id, name, actor, microphone;
+
+  /// Notes on the character, only for those who write.
+  final String description;
+  final int rev;
+
+  /// Fields of the server this app does not know; passed on unchanged.
+  final JsonMap extra;
+
+  factory SourceRole.fromJson(JsonMap json) => SourceRole(
+    id: textValue(json['id']),
+    name: textValue(json['name']),
+    actor: textValue(json['actor']),
+    microphone: textValue(json['microphone']),
+    description: textValue(json['description']),
+    rev: intValue(json['rev']),
+    extra: _extra(json, const {
+      'id',
+      'name',
+      'actor',
+      'microphone',
+      'description',
+      'rev',
+    }),
+  );
+  JsonMap toJson() => {
+    ...extra,
+    'id': id,
+    'name': name,
+    'actor': actor,
+    'microphone': microphone,
+    'description': description,
+    'rev': rev,
+  };
+  SourceRole copyWith({
+    String? name,
+    String? actor,
+    String? microphone,
+    String? description,
+    int? rev,
+  }) => SourceRole(
+    id: id,
+    name: name ?? this.name,
+    actor: actor ?? this.actor,
+    microphone: microphone ?? this.microphone,
+    description: description ?? this.description,
+    rev: rev ?? this.rev,
+    extra: extra,
+  );
+}
+
+/// One scene. [number] is what people call it by ('3', '10.5').
+class SourceScene {
+  const SourceScene({
+    required this.id,
+    required this.number,
+    this.title = '',
+    this.summary = '',
+    this.setting = '',
+    this.status = SceneStatus.none,
+    this.parked = false,
+    this.rev = 1,
+    this.extra = const {},
+  });
+  final String id, number, title;
+
+  /// What happens, and where and when; only for those who write.
+  final String summary, setting;
+  final SceneStatus status;
+
+  /// Put aside: at the end, without a number, not counted, not published.
+  final bool parked;
+  final int rev;
+  final JsonMap extra;
+
+  factory SourceScene.fromJson(JsonMap json) => SourceScene(
+    id: textValue(json['id']),
+    number: textValue(json['number']),
+    title: textValue(json['title']),
+    summary: textValue(json['summary']),
+    setting: textValue(json['setting']),
+    status: SceneStatus.parse(json['status']),
+    parked: json['parked'] == true,
+    rev: intValue(json['rev']),
+    extra: _extra(json, const {
+      'id',
+      'number',
+      'title',
+      'summary',
+      'setting',
+      'status',
+      'parked',
+      'rev',
+    }),
+  );
+  JsonMap toJson() => {
+    ...extra,
+    'id': id,
+    'number': number,
+    'title': title,
+    'summary': summary,
+    'setting': setting,
+    'status': status.toJson(),
+    'parked': parked,
+    'rev': rev,
+  };
+  SourceScene copyWith({
+    String? number,
+    String? title,
+    String? summary,
+    String? setting,
+    SceneStatus? status,
+    bool? parked,
+    int? rev,
+  }) => SourceScene(
+    id: id,
+    number: number ?? this.number,
+    title: title ?? this.title,
+    summary: summary ?? this.summary,
+    setting: setting ?? this.setting,
+    status: status ?? this.status,
+    parked: parked ?? this.parked,
+    rev: rev ?? this.rev,
+    extra: extra,
+  );
+}
+
+/// One line of the script: spoken text, a direction or a cue.
+class SourceBlock {
+  const SourceBlock({
+    required this.id,
+    required this.sceneId,
+    required this.kind,
+    this.roles = const [],
+    this.text = '',
+    this.microphone = '',
+    this.rev = 1,
+    this.extra = const {},
+  });
+  final String id, sceneId, text, microphone;
+  final BlockKind kind;
+
+  /// The ids of the speaking roles; only [BlockKind.dialogue] has any.
+  final List<String> roles;
+  final int rev;
+  final JsonMap extra;
+
+  factory SourceBlock.fromJson(JsonMap json) => SourceBlock(
+    id: textValue(json['id']),
+    sceneId: textValue(json['sceneId']),
+    kind: BlockKind.parse(json['kind']),
+    roles: jsonList(json['roles']).map((e) => e.toString()).toList(),
+    text: textValue(json['text']),
+    microphone: textValue(json['microphone']),
+    rev: intValue(json['rev']),
+    extra: _extra(json, const {
+      'id',
+      'sceneId',
+      'kind',
+      'roles',
+      'text',
+      'microphone',
+      'rev',
+    }),
+  );
+  JsonMap toJson() => {
+    ...extra,
+    'id': id,
+    'sceneId': sceneId,
+    'kind': kind.name,
+    'roles': roles,
+    'text': text,
+    'microphone': microphone,
+    'rev': rev,
+  };
+  SourceBlock copyWith({
+    String? sceneId,
+    BlockKind? kind,
+    List<String>? roles,
+    String? text,
+    String? microphone,
+    int? rev,
+  }) => SourceBlock(
+    id: id,
+    sceneId: sceneId ?? this.sceneId,
+    kind: kind ?? this.kind,
+    roles: roles ?? this.roles,
+    text: text ?? this.text,
+    microphone: microphone ?? this.microphone,
+    rev: rev ?? this.rev,
+    extra: extra,
+  );
+}
+
+/// What a note is pinned to.
+enum NoteTarget { block, scene, role }
+
+/// A note in the margin, only for those who write.
+class SourceNote {
+  const SourceNote({
+    required this.id,
+    required this.on,
+    required this.target,
+    this.text = '',
+    this.done = false,
+    this.byId = '',
+    this.byName = '',
+    this.at,
+    this.rev = 1,
+    this.extra = const {},
+  });
+  final String id;
+  final NoteTarget on;
+
+  /// The id of the block, scene or role; it may be gone meanwhile.
+  final String target;
+  final String text, byId, byName;
+  final bool done;
+  final DateTime? at;
+  final int rev;
+  final JsonMap extra;
+
+  factory SourceNote.fromJson(JsonMap json) {
+    final by = readJsonMap(json['by']);
+    return SourceNote(
+      id: textValue(json['id']),
+      on: NoteTarget.values.asNameMap()[json['on']] ?? NoteTarget.block,
+      target: textValue(json['target']),
+      text: textValue(json['text']),
+      done: json['done'] == true,
+      byId: textValue(by['id']),
+      byName: textValue(by['name']),
+      at: dateValue(json['at']),
+      rev: intValue(json['rev']),
+      extra: _extra(json, const {
+        'id',
+        'on',
+        'target',
+        'text',
+        'done',
+        'by',
+        'at',
+        'rev',
+      }),
+    );
+  }
+  JsonMap toJson() => {
+    ...extra,
+    'id': id,
+    'on': on.name,
+    'target': target,
+    'text': text,
+    'done': done,
+    'by': {'id': byId, 'name': byName},
+    'at': at?.toIso8601String(),
+    'rev': rev,
+  };
+  SourceNote copyWith({String? target, String? text, bool? done, int? rev}) =>
+      SourceNote(
+        id: id,
+        on: on,
+        target: target ?? this.target,
+        text: text ?? this.text,
+        done: done ?? this.done,
+        byId: byId,
+        byName: byName,
+        at: at,
+        rev: rev ?? this.rev,
+        extra: extra,
+      );
+}
+
+/// The whole script as it is written; scenes and blocks in playing order.
+class ScriptSource {
+  const ScriptSource({
+    required this.productionId,
+    this.seq = 0,
+    this.roles = const [],
+    this.scenes = const [],
+    this.blocks = const [],
+    this.notes = const [],
+  });
+  final String productionId;
+  final int seq;
+  final List<SourceRole> roles;
+
+  /// Parked scenes come last.
+  final List<SourceScene> scenes;
+  final List<SourceBlock> blocks;
+  final List<SourceNote> notes;
+
+  /// The script without what is parked and without the notes: what counts
+  /// and is published.
+  ScriptSource get played {
+    final parked = {
+      for (final s in scenes)
+        if (s.parked) s.id,
+    };
+    if (parked.isEmpty && notes.isEmpty) return this;
+    return ScriptSource(
+      productionId: productionId,
+      seq: seq,
+      roles: roles,
+      scenes: [
+        for (final s in scenes)
+          if (!s.parked) s,
+      ],
+      blocks: parked.isEmpty
+          ? blocks
+          : [
+              for (final b in blocks)
+                if (!parked.contains(b.sceneId)) b,
+            ],
+    );
+  }
+
+  factory ScriptSource.fromJson(JsonMap json) => ScriptSource(
+    productionId: textValue(json['productionId']),
+    seq: intValue(json['seq']),
+    roles: jsonList(
+      json['roles'],
+    ).map((e) => SourceRole.fromJson(jsonMap(e))).toList(),
+    scenes: jsonList(
+      json['scenes'],
+    ).map((e) => SourceScene.fromJson(jsonMap(e))).toList(),
+    blocks: jsonList(
+      json['blocks'],
+    ).map((e) => SourceBlock.fromJson(jsonMap(e))).toList(),
+    notes: jsonList(
+      json['notes'],
+    ).map((e) => SourceNote.fromJson(jsonMap(e))).toList(),
+  );
+  JsonMap toJson() => {
+    'productionId': productionId,
+    'seq': seq,
+    'roles': [for (final r in roles) r.toJson()],
+    'scenes': [for (final s in scenes) s.toJson()],
+    'blocks': [for (final b in blocks) b.toJson()],
+    'notes': [for (final n in notes) n.toJson()],
+  };
+}
+
+JsonMap _extra(JsonMap json, Set<String> known) => {
+  for (final e in json.entries)
+    if (!known.contains(e.key)) e.key: e.value,
+};

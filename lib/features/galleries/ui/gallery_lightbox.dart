@@ -141,19 +141,18 @@ class _GalleryLightboxState extends State<GalleryLightbox> {
         _changed = true;
       });
       _undoBar?.close();
-      _undoBar = messenger.showSnackBar(
-        SnackBar(
-          content: Text(hidden ? 'Bild ausgeblendet' : 'Bild eingeblendet'),
-          action: undo
-              ? SnackBarAction(
-                  label: 'Rückgängig',
-                  onPressed: () {
-                    if (mounted) _setHidden(index, !hidden, undo: false);
-                  },
-                )
-              : null,
-        ),
-      );
+      final done = hidden ? 'Bild ausgeblendet' : 'Bild eingeblendet';
+      _undoBar = undo
+          ? showActionMessage(
+              messenger,
+              done,
+              actionLabel: 'Rückgängig',
+              onAction: () {
+                if (mounted) _setHidden(index, !hidden, undo: false);
+              },
+              forPage: true,
+            )
+          : messenger.showSnackBar(SnackBar(content: Text(done)));
     } catch (e) {
       if (mounted) showProblem(context, e);
     }

@@ -22,7 +22,8 @@ class EnsemblesAdminScreen extends StatefulWidget {
   });
   final AppController controller;
 
-  /// The production shown first; the newest active one when not set.
+  /// The production shown first; the newest active one when not set, a draft
+  /// only without any other.
   final String? productionId;
   @override
   State<EnsemblesAdminScreen> createState() => _EnsemblesAdminScreenState();
@@ -32,7 +33,15 @@ class _EnsemblesAdminScreenState extends State<EnsemblesAdminScreen> {
   late String? _selected = widget.productionId;
   int _pending = 0;
 
-  AppController get _controller => widget.controller;
+  // Kept, because a change can be undone after the page was closed.
+  late final AppController _controller = widget.controller;
+  late ScaffoldMessengerState _messenger;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _messenger = ScaffoldMessenger.of(context);
+  }
 
   // What the page shows of the chosen production, read once per change.
   _View? _view;
@@ -68,7 +77,9 @@ class _EnsemblesAdminScreenState extends State<EnsemblesAdminScreen> {
         for (final p in _choices)
           (
             id: textValue(p['id']),
-            label: textValue(p['title']),
+            label:
+                '${textValue(p['title'])}'
+                '${p['scriptDraft'] == true ? ' (Entwurf)' : ''}',
             people: ProductionCast.fromRecord(p).ensemble.length,
           ),
       ],
@@ -83,6 +94,7 @@ class _EnsemblesAdminScreenState extends State<EnsemblesAdminScreen> {
   JsonMap? get _record {
     final choices = _choices;
     return choices.where((p) => p['id'] == _selected).firstOrNull ??
+        choices.where((p) => p['scriptDraft'] != true).firstOrNull ??
         choices.firstOrNull;
   }
 
@@ -110,29 +122,35 @@ class _EnsemblesAdminScreenState extends State<EnsemblesAdminScreen> {
     required String queued,
     List<JsonMap>? undo,
   }) async {
-    setState(() => _pending++);
+    if (mounted) setState(() => _pending++);
     try {
       final result = await _controller.performActionWithResult({
         'action': 'production.cast',
         'id': productionId,
         'changes': changes,
       });
-      if (!mounted) return;
-      showDone(
-        context,
-        outcomeText(result.outcome, done: done(result.data), queued: queued),
-        actionLabel: undo == null ? null : 'Rückgängig',
-        onAction: undo == null
-            ? null
-            : () => _apply(
-                productionId,
-                undo,
-                done: (_) => 'Rückgängig gemacht.',
-                queued: 'Rückgängig vorgemerkt – wird bei Verbindung gesendet.',
-              ),
+      final message = outcomeText(
+        result.outcome,
+        done: done(result.data),
+        queued: queued,
+      );
+      if (undo == null) {
+        _messenger.showSnackBar(SnackBar(content: Text(message)));
+        return;
+      }
+      showActionMessage(
+        _messenger,
+        message,
+        actionLabel: 'Rückgängig',
+        onAction: () => _apply(
+          productionId,
+          undo,
+          done: (_) => 'Rückgängig gemacht.',
+          queued: 'Rückgängig vorgemerkt – wird bei Verbindung gesendet.',
+        ),
       );
     } catch (e) {
-      if (mounted) showProblem(context, e);
+      _messenger.showSnackBar(SnackBar(content: Text(userMessage(e))));
     } finally {
       if (mounted) setState(() => _pending--);
     }

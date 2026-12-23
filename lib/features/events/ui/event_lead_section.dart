@@ -90,6 +90,9 @@ class EventLeadSection extends StatelessWidget {
     final scenes = scenesLabel(
       controller.scripts[event.productionId],
       event.sceneIds,
+      numbers: controller
+          .productionById(event.productionId ?? '')
+          ?.sceneNumbers,
     );
     final editor = event.lastEditedBy == null
         ? null

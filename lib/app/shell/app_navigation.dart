@@ -568,11 +568,15 @@ class _DesktopRouteFrameState extends State<DesktopRouteFrame> {
           ],
           Expanded(
             key: const ValueKey('route-frame-page'),
-            child: _RouteFrameScope(
-              frame: this,
-              child: RailInset(
-                width: rail ? AppNavigationRail.widthOf(context) : 0,
-                child: widget.child,
+            // The tab key goes through the page before it reaches the rail,
+            // which stands level with it.
+            child: FocusTraversalGroup(
+              child: _RouteFrameScope(
+                frame: this,
+                child: RailInset(
+                  width: rail ? AppNavigationRail.widthOf(context) : 0,
+                  child: widget.child,
+                ),
               ),
             ),
           ),

@@ -48,11 +48,11 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Zurück'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Skript'));
+      await tester.tap(find.text('Drehbuch'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Wenn das Licht angeht'));
       await tester.pumpAndSettle();
-      await waitFor(find.text('Szenen'));
+      await waitFor(find.byTooltip('Szenen'));
       expect(find.text('DEIN TEXT'), findsNothing);
       expect(controller.scripts, isNotEmpty);
       await controller.logout();
@@ -60,7 +60,7 @@ void main() {
       await waitFor(find.text('Anmelden'));
       await tester.enterText(
         find.byType(TextFormField).at(0),
-        'sam@theater.test',
+        'wartend@theater.test',
       );
       await tester.enterText(
         find.byType(TextFormField).at(1),

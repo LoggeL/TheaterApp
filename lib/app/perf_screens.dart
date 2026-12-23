@@ -72,8 +72,12 @@ import '../features/rehearsal/ui/scene_planner_screen.dart'
     show ScenePlannerScreen;
 import '../features/scripts/ui/annotations/cue_comments_screen.dart'
     show CueCommentsScreen;
+import '../features/scripts/ui/annotations/live_line_screen.dart'
+    show LiveLineScreen;
 import '../features/scripts/ui/line_learning_screen.dart'
     show LineLearningScreen;
+import '../features/scripts/ui/lost_script_screen.dart' show LostScriptScreen;
+import '../features/scripts/ui/new_script_screen.dart' show NewScriptScreen;
 import '../features/scripts/ui/productions_screen.dart'
     show ProductionArchiveScreen;
 import '../features/scripts/ui/script_reader_screen.dart'
@@ -121,6 +125,8 @@ const Map<Type, String> perfScreenNames = {
   GalleryListScreen: 'GalleryListScreen',
   GalleryScreen: 'GalleryScreen',
   LineLearningScreen: 'LineLearningScreen',
+  LiveLineScreen: 'LiveLineScreen',
+  LostScriptScreen: 'LostScriptScreen',
   MemberEditorScreen: 'MemberEditorScreen',
   MemberProfileScreen: 'MemberProfileScreen',
   MembersScreen: 'MembersScreen',
@@ -129,6 +135,7 @@ const Map<Type, String> perfScreenNames = {
   MessageTargetScreen: 'MessageTargetScreen',
   MessagesScreen: 'MessagesScreen',
   MyFeedbackScreen: 'MyFeedbackScreen',
+  NewScriptScreen: 'NewScriptScreen',
   NotificationSettingsScreen: 'NotificationSettingsScreen',
   ParticipationScreen: 'ParticipationScreen',
   PasskeysScreen: 'PasskeysScreen',

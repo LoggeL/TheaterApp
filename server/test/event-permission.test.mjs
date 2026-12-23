@@ -22,7 +22,7 @@ function setup(t) {
   };
   const admin = store.account('admin').personId;
   const leo = person('leo', 'Leo'), sam = person('sam', 'Sam', ['role-1']), kim = person('kim', 'Kim', ['role-1']);
-  const grant = (uid, permissions, by = 'admin') => action({ action: 'account.permissions', uid, permissions, version: store.account(uid).version }, by);
+  const grant = (uid, permissions, by = 'admin') => action({ action: 'account.permissions', uid, permissions, known: ['events', 'script'], version: store.account(uid).version }, by);
   grant('leo', ['events']);
   const clear = () => { for (const kind of ['pushJobs', 'emailJobs']) for (const j of store.all(kind)) store.delete(kind, j.id); };
   clear();
@@ -35,12 +35,12 @@ test('the server announces account permissions; admins hold every right', t => {
   const { app } = setup(t);
   assert.ok(apiFeatures.includes('accountPermissions'));
   assert.ok(app.snapshot('leo').capabilities.features.includes('accountPermissions'));
-  assert.deepEqual(accountPermissions, ['events']);
+  assert.deepEqual(accountPermissions, ['events', 'script']);
   assert.equal(can({ role: 'admin' }, 'events'), true);
   assert.equal(can({ role: 'member', permissions: ['events'] }, 'events'), true);
   assert.equal(can({ role: 'member' }, 'events'), false);
   assert.deepEqual(app.snapshot('leo').user.permissions, ['events']);
-  assert.deepEqual(app.snapshot('admin').user.permissions, ['events']);
+  assert.deepEqual(app.snapshot('admin').user.permissions, ['events', 'script']);
   assert.deepEqual(app.snapshot('sam').user.permissions, []);
 });
 
@@ -51,8 +51,24 @@ test('the profile only names known permissions', t => {
   assert.deepEqual(app.session({ uid: 'sam', name: 'Sam', email: 'sam@example.com', email_verified: true }).permissions, ['events']);
 });
 
+test('an app that does not know a right leaves it as it is', t => {
+  const { store, action, grant, clear } = setup(t), rights = () => store.account('sam').permissions;
+  // As the app up to 0.18.1 saves: it only shows "Termine verwalten".
+  const older = permissions => action({ action: 'account.permissions', uid: 'sam', permissions, version: store.account('sam').version });
+  grant('sam', ['script']); clear();
+  older(['events']); assert.deepEqual(rights(), ['events', 'script']);
+  assert.deepEqual(store.all('pushJobs').map(j => j.title), ['Termine verwalten freigeschaltet']);
+  older([]); assert.deepEqual(rights(), ['script']);
+  const { version } = store.account('sam');
+  older([]); assert.equal(store.account('sam').version, version, 'nothing changes');
+  // A right this server does not know yet is no reason to refuse, a wrong form is.
+  action({ action: 'account.permissions', uid: 'sam', permissions: ['events'], known: ['events', 'script', 'later'], version });
+  assert.deepEqual(rights(), ['events']);
+  assert.throws(() => action({ action: 'account.permissions', uid: 'sam', permissions: [], known: 'script', version: version + 1 }), { status: 400 });
+});
+
 test('only admins grant and revoke; pushes tell the person, repeating is a no-op', t => {
-  const { store, action, grant, clear, leo, sam } = setup(t);
+  const { store, app, action, grant, clear, leo, sam } = setup(t);
   assert.deepEqual(store.account('leo').permissions, ['events']);
   assert.equal(store.account('leo').permissionsChangedBy, 'admin');
   // Holders and members cannot hand out (or take back) rights, also not their own.
@@ -81,8 +97,27 @@ test('only admins grant and revoke; pushes tell the person, repeating is a no-op
   [push, ...more] = store.all('pushJobs');
   assert.deepEqual(more, []);
   assert.deepEqual([push.title, push.body, push.recipientPersonIds], ['Termine-Recht entzogen', 'Du kannst keine Termine mehr verwalten.', [leo]]);
+
+  // Every right has its own words; several changes at once make one push.
+  const pushed = () => { const jobs = store.all('pushJobs'); clear(); assert.equal(jobs.length, 1); return [jobs[0].title, jobs[0].body]; };
+  clear();
+  grant('sam', ['events', 'script']);
+  assert.deepEqual(pushed(), ['Drehbuch bearbeiten freigeschaltet', 'Du kannst jetzt Drehbücher schreiben und Zeilen und Cues ändern.']);
+  grant('sam', ['events']);
+  assert.deepEqual(pushed(), ['Drehbuch-Recht entzogen', 'Du kannst keine Drehbücher mehr bearbeiten.']);
+  grant('sam', ['script']);
+  assert.deepEqual(pushed(), ['Deine Rechte wurden geändert', 'Neu: „Drehbuch bearbeiten“. Entzogen: „Termine verwalten“.']);
+  grant('leo', ['script', 'events']);
+  assert.deepEqual(pushed(), ['Deine Rechte wurden geändert', 'Neu: „Termine verwalten“ und „Drehbuch bearbeiten“.']);
   const audit = store.db.prepare("SELECT actor, subject FROM audit WHERE action = 'account.permissions'").all().map(x => ({ ...x }));
   assert.deepEqual(audit.at(-1), { actor: 'admin', subject: 'leo' });
+
+  // A missing right is refused by its own name.
+  assert.equal(app.permitted('sam', 'script').uid, 'sam');
+  assert.throws(() => app.permitted('sam', 'events'), { status: 403, message: 'Hierfür fehlt das Recht „Termine verwalten“.' });
+  grant('sam', []);
+  assert.throws(() => app.permitted('sam', 'script'), { status: 403, message: 'Hierfür fehlt das Recht „Drehbuch bearbeiten“.' });
+  assert.equal(app.permitted('admin', 'script').uid, 'admin');
 });
 
 test('rights need a linked account; suspended accounts keep them and can lose them, rejected ones lose them', t => {
@@ -131,11 +166,15 @@ test('approval, role changes and reconsidering set or reset the rights', t => {
   const setRole = (uid, role, extra = {}) => action({ action: 'account.role', uid, role, version: store.account(uid).version, ...extra });
   setRole('mia', 'admin');
   assert.deepEqual(store.account('mia').permissions, [], 'promoting clears');
-  assert.deepEqual(app.snapshot('mia').user.permissions, ['events']);
+  assert.deepEqual(app.snapshot('mia').user.permissions, ['events', 'script']);
   clear();
   setRole('mia', 'member', { permissions: ['events'] });
   assert.deepEqual(store.account('mia').permissions, ['events']);
   assert.equal(store.all('pushJobs')[0].body, 'Dein Zugang gilt jetzt als Mitglied mit dem Recht „Termine verwalten“.');
+  setRole('mia', 'admin');
+  clear();
+  setRole('mia', 'member', { permissions: ['script', 'events'] });
+  assert.equal(store.all('pushJobs')[0].body, 'Dein Zugang gilt jetzt als Mitglied mit den Rechten „Termine verwalten“ und „Drehbuch bearbeiten“.');
   setRole('mia', 'admin');
   clear();
   setRole('mia', 'member');

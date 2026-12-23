@@ -6,6 +6,10 @@ import '../../../core/controller/pending_action.dart';
 import '../../../shared/feedback.dart';
 import '../../../shared/widgets.dart';
 import '../../../shared/widgets/visible_listenable_builder.dart';
+import '../../scripts/data/script_writing.dart';
+import '../../scripts/data/unsent_script_text.dart';
+import '../../scripts/ui/lost_script_screen.dart';
+import '../../scripts/ui/open_editor.dart';
 
 /// What is still waiting after a manual sync, or null when nothing is left.
 String? remainingChanges(int pending, int failed) {
@@ -23,21 +27,73 @@ String? remainingChanges(int pending, int failed) {
   return parts.join(' · ');
 }
 
+/// Everything that is only on this device, script text as well, or null when
+/// nothing is. It changes with the controller and its `unsentScripts`.
+String? unsentWork(AppController controller) {
+  final parts = [
+    ?remainingChanges(controller.pendingCount, controller.failedCount),
+    if (controller.waitingScripts.isNotEmpty) 'Drehbuchtext wartet noch',
+    if (controller.hasScriptTextToDecide)
+      'Drehbuchtext braucht deine Entscheidung',
+  ];
+  return parts.isEmpty ? null : parts.join(' · ');
+}
+
+/// Sends what is waiting, script text as well, and says how that went. Null
+/// when the refresh failed: the controller has the error.
+Future<String?> sendUnsentWork(AppController controller) async {
+  await controller.retryPending();
+  if (controller.error != null) return null;
+  if (controller.waitingScripts.isNotEmpty &&
+      !controller.isOffline &&
+      !await sendUnsentScripts(controller) &&
+      controller.waitingScripts.isNotEmpty) {
+    return 'Drehbuchtext wird noch übertragen';
+  }
+  return unsentWork(controller) ?? 'Alles übertragen';
+}
+
 class SyncScreen extends StatelessWidget {
   const SyncScreen({super.key, required this.controller});
   final AppController controller;
 
   Future<void> _sync(BuildContext context) async {
-    await controller.retryPending();
-    if (!context.mounted || controller.error != null) return;
-    // The fresh result replaces an older note instead of queueing behind it.
-    ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    showDone(
-      context,
-      remainingChanges(controller.pendingCount, controller.failedCount) ??
-          'Alles übertragen',
-    );
+    try {
+      final result = await sendUnsentWork(controller);
+      if (!context.mounted || result == null) return;
+      // The fresh result replaces an older note instead of queueing behind it.
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      showDone(context, result);
+    } catch (e) {
+      if (context.mounted) showProblem(context, e);
+    }
   }
+
+  /// Text written into scripts: what waits, and what needs a decision.
+  List<Widget> _scripts(BuildContext context) => [
+    for (final id in controller.waitingScripts)
+      SheetRow(
+        key: ValueKey('waiting-text.$id'),
+        leading: const IconBlock(
+          Icons.schedule_send_outlined,
+          color: StageTheme.orange,
+        ),
+        title: switch (controller.productionById(id)) {
+          final play? => 'Drehbuchtext zu „${play.title}“',
+          null => 'Drehbuchtext',
+        },
+        titleMaxLines: null,
+        subtitle: 'Wartet auf Übertragung',
+        onTap: controller.canEditScript(id)
+            ? () => openScriptEditor(context, controller, id)
+            : null,
+      ),
+    for (final id in controller.unsentScripts.value.undecided)
+      if (controller.productionById(id) case final production?)
+        UndecidedTextRow(production: production, controller: controller),
+    for (final script in controller.unsentScripts.value.lost.values)
+      LostScriptRow(script: script, controller: controller),
+  ];
 
   Future<void> _discard(BuildContext context, PendingAction entry) async {
     final confirmed = await confirmDestructive(
@@ -111,10 +167,13 @@ class SyncScreen extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Synchronisierung')),
     body: VisibleListenableBuilder(
-      listenable: controller,
+      listenable: Listenable.merge([controller, controller.unsentScripts]),
       builder: (context, _) {
         final demo = controller.isDemo;
-        final outbox = controller.outbox;
+        final unsent = [
+          for (final entry in controller.outbox) _entry(context, entry),
+          ..._scripts(context),
+        ];
         return PageList(
           children: [
             RowSheet(children: [_state(context)]),
@@ -136,22 +195,21 @@ class SyncScreen extends StatelessWidget {
             ],
             SectionHead(
               'Ausstehende Änderungen',
-              count: outbox.isEmpty ? null : outbox.length,
+              count: unsent.isEmpty ? null : unsent.length,
             ),
-            if (outbox.isEmpty)
+            if (unsent.isEmpty)
               const EmptyRow(
                 'Alles auf dem aktuellen Stand.',
                 icon: Icons.done_all,
               )
             else
-              RowSheet(
-                children: [for (final entry in outbox) _entry(context, entry)],
-              ),
+              RowSheet(children: unsent),
             const SectionHead('Ohne Internet'),
-            const RowSheet(
+            RowSheet(
               children: [
                 SheetText(
-                  'Geöffnete Drehbücher und zuletzt geladene Termine bleiben auf diesem Gerät verfügbar. Rückmeldungen werden zwischengespeichert und bei der nächsten Synchronisierung übertragen. Beim Abmelden werden diese Kontodaten entfernt.',
+                  'Geöffnete Drehbücher und zuletzt geladene Termine bleiben auf diesem Gerät verfügbar. Rückmeldungen werden zwischengespeichert und bei der nächsten Synchronisierung übertragen. Beim Abmelden werden diese Kontodaten entfernt.'
+                  '${controller.canEditScripts || controller.hasUnsentScriptText ? ' Nur ungesendeter Drehbuchtext bleibt.' : ''}',
                 ),
               ],
             ),

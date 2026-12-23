@@ -54,7 +54,10 @@ extension _ReaderSheets on _ScriptReaderScreenState {
                 final own = _sceneParticipation(scene.id);
                 return SheetRow(
                   key: index == current ? here : null,
-                  leading: _SceneNumber(index + 1, own: own != null),
+                  leading: _SceneNumber(
+                    scene.number ?? '${index + 1}',
+                    own: own != null,
+                  ),
                   title: scene.title,
                   subtitle: own,
                   subtitleColor: readerAccentText(context),
@@ -348,7 +351,7 @@ extension _ReaderSheets on _ScriptReaderScreenState {
 /// The number of a scene; tinted when the member has something to do in it.
 class _SceneNumber extends StatelessWidget {
   const _SceneNumber(this.number, {required this.own});
-  final int number;
+  final String number;
   final bool own;
 
   @override
@@ -371,7 +374,7 @@ class _SceneNumber extends StatelessWidget {
             child: FittedBox(
               fit: BoxFit.scaleDown,
               child: Text(
-                '$number',
+                number,
                 style: StageText.button.copyWith(color: foreground),
               ),
             ),

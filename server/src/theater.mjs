@@ -1,6 +1,7 @@
 import { berlinDateTime, customReminderMinutes, defaultReminders, eventNotificationBody } from './event-notification.mjs';
 import { berlinDay, berlinParts, fromBerlin, seriesExtension, seriesOccurrences, seriesRetime, seriesRhythm, seriesSummary, seriesUntil } from './event-series.mjs';
 import { compareProductionsNewestFirst } from './production-order.mjs';
+import { forgetScriptAuthor } from './script-source.mjs';
 import { leadPushKinds, memberPushKinds } from './push-kinds.mjs';
 import { migrateSharedSpeakers, sharedSpeakersMigrationId, splitSharedSpeakers } from './shared-speakers.mjs';
 import { feedbackList, feedbackTicketsMigrationId, forgetFeedbackAccount, forgetFeedbackPerson, migrateFeedbackTickets, setFeedbackStatus, submitFeedback } from './feedback-tickets.mjs';
@@ -75,10 +76,25 @@ export const plannedReminderMinLeadMs = 2 * 60 * 60 * 1000;
 // An optional reason when an event is called off (`event.cancel`); shown in the app and in the push.
 export const cancelReasonMaxLength = 300;
 // Additive API features this server supports; clients only offer what is listed here.
-export const apiFeatures = Object.freeze(['addressedToMe', 'absenceOutcome', 'eventDetailsV2', 'pollPush', 'pollRemind', 'pollDelete', 'pollMultiSelect', 'nudges', 'errorCodes', 'slotNotices', 'lateDeclines', 'seriesEdit', 'feedback', 'feedbackTickets', 'productionScopeEvents', 'stageRunner', 'ensembleProfiles', 'pushSettings', 'accountRole', 'calendarFeed', 'autoAccept', 'accountPermissions', 'seriesManage', 'runnerUnlocks', 'perfTelemetry', 'runnerDupes', 'runnerEnsemble', 'runnerDailyBonus', 'runnerMissions', 'runnerEventCrates', 'runnerRoleFigures', 'runnerUniqueFigures', 'runnerCratePoints', 'runnerCrateTargets', 'runnerPackGoals', 'runnerContentReleases', 'forms', 'runnerGiftFigure', 'runnerCollection', 'runnerMonthlyLeaderboard', 'runnerAdminCatalog', 'accountPasswordResetLink', 'runnerMonthlyGala', 'runnerGageCrates', 'eventCancel', 'runnerWeekly', 'runnerWeeklyRewards', 'runnerWeeklyResults', 'runnerReleaseSchedule', 'serverNotices', 'runnerCalendar']);
+export const apiFeatures = Object.freeze(['addressedToMe', 'absenceOutcome', 'eventDetailsV2', 'pollPush', 'pollRemind', 'pollDelete', 'pollMultiSelect', 'nudges', 'errorCodes', 'slotNotices', 'lateDeclines', 'seriesEdit', 'feedback', 'feedbackTickets', 'productionScopeEvents', 'stageRunner', 'ensembleProfiles', 'pushSettings', 'accountRole', 'calendarFeed', 'autoAccept', 'accountPermissions', 'seriesManage', 'runnerUnlocks', 'perfTelemetry', 'runnerDupes', 'runnerEnsemble', 'runnerDailyBonus', 'runnerMissions', 'runnerEventCrates', 'runnerRoleFigures', 'runnerUniqueFigures', 'runnerCratePoints', 'runnerCrateTargets', 'runnerPackGoals', 'runnerContentReleases', 'forms', 'runnerGiftFigure', 'runnerCollection', 'runnerMonthlyLeaderboard', 'runnerAdminCatalog', 'accountPasswordResetLink', 'runnerMonthlyGala', 'runnerGageCrates', 'eventCancel', 'runnerWeekly', 'runnerWeeklyRewards', 'runnerWeeklyResults', 'runnerReleaseSchedule', 'serverNotices', 'runnerCalendar', 'scriptEditor']);
 // Rights an admin can give single member accounts on top of their role; admins have all of them.
-// `events` ("Termine verwalten") covers planning and running all events, series and Terminfinder.
-export const accountPermissions = Object.freeze(['events']);
+// `events` ("Termine verwalten") covers planning and running all events, series and Terminfinder,
+// `script` ("Drehbuch bearbeiten") writing scripts and changing their lines and cues.
+export const accountPermissions = Object.freeze(['events', 'script']);
+const permissionTexts = Object.freeze({
+  events: { label: 'Termine verwalten', gained: ['Termine verwalten freigeschaltet', 'Du kannst jetzt Termine anlegen, ändern und Rückmeldungen einsehen.'], lost: ['Termine-Recht entzogen', 'Du kannst keine Termine mehr verwalten.'] },
+  script: { label: 'Drehbuch bearbeiten', gained: ['Drehbuch bearbeiten freigeschaltet', 'Du kannst jetzt Drehbücher schreiben und Zeilen und Cues ändern.'], lost: ['Drehbuch-Recht entzogen', 'Du kannst keine Drehbücher mehr bearbeiten.'] },
+});
+const permissionLabels = permissions => new Intl.ListFormat('de').format(permissions.map(p => `„${permissionTexts[p].label}“`));
+/** The push after a change of rights: the text of the single right, or one list for several. */
+const permissionNotice = (before, after) => {
+  const gained = after.filter(p => !before.includes(p)), lost = before.filter(p => !after.includes(p) && permissionTexts[p]);
+  if (gained.length + lost.length === 0) return null;
+  const [title, body] = gained.length + lost.length === 1
+    ? gained.length ? permissionTexts[gained[0]].gained : permissionTexts[lost[0]].lost
+    : ['Deine Rechte wurden geändert', [gained.length ? `Neu: ${permissionLabels(gained)}.` : '', lost.length ? `Entzogen: ${permissionLabels(lost)}.` : ''].filter(Boolean).join(' ')];
+  return { title, body };
+};
 export const can = (a, permission) => a?.role === 'admin' || list(a?.permissions).includes(permission);
 const permissionSet = value => {
   if (!Array.isArray(value)) fail(400, 'Unbekanntes Recht.');
@@ -197,6 +213,16 @@ export const migrateGroupsToRoles = store => {
   }
   store.put('settings', 'groupsMigrated', { at: now() });
 };
+// Where the script of a production comes from; those of the old service carry no mark of their own.
+// As long as the first edition of a script is missing, only those who write know that there is one.
+const productionView = (p, writes = true) => {
+  if (!p.scriptSource) return p.revision ? { ...p, scriptSource: 'legacy' } : p;
+  if (writes || p.scriptEdition) return p;
+  const { scriptSource, ...rest } = p;
+  return rest;
+};
+/** Who may delete a script nobody has published: admins, and who created it. */
+export const mayDeleteScript = (store, a, productionId) => a.role === 'admin' || store.db.prepare('SELECT created_by FROM script_sources WHERE production_id=?').get(productionId)?.created_by === a.personId;
 const cancelledEvent = e => ({ id: e.id, title: e.title, startsAt: e.startsAt, endsAt: e.endsAt, place: e.place, roleIds: e.roleIds, personIds: e.personIds, productionIds: e.productionIds });
 const initials = name => name.split(/\s+/).filter(Boolean).slice(0, 2).map(n => n[0]).join('').toUpperCase();
 // Keep stored finished-round results compact: strip `stageCalendar` before saving and re-attach live on replay.
@@ -305,7 +331,7 @@ export class Theater {
   }
   profile(a) {
     const m = a.personId == null ? null : this.store.get('members', a.personId);
-    return { userId: a.uid, displayName: m?.name ?? a.name, email: a.email, needsRegistrationName: a.status === 'pending' && a.nameProvided === false, avatarId: m?.avatarId ?? null, roleIds: list(m?.roleIds), profileVersion: m?.profileVersion ?? 0, role: a.role, permissions: a.role === 'admin' ? [...accountPermissions] : list(a.permissions).filter(p => accountPermissions.includes(p)), personId: a.personId, status: a.status, emailVerified: a.emailVerified, identityReady: a.identityReady, provider: a.provider, mustChangePassword: false, directorProductionIds: this.store.all('productions').filter(p => list(p.directorMemberIds).includes(a.personId)).map(p => p.id), runnerEntry: a.personId != null && (this.store.get('runnerScores', a.personId)?.rounds ?? 0) > runnerEntryRounds };
+    return { userId: a.uid, displayName: m?.name ?? a.name, email: a.email, needsRegistrationName: a.status === 'pending' && a.nameProvided === false, avatarId: m?.avatarId ?? null, roleIds: list(m?.roleIds), profileVersion: m?.profileVersion ?? 0, role: a.role, permissions: a.role === 'admin' ? [...accountPermissions] : list(a.permissions).filter(p => accountPermissions.includes(p)), personId: a.personId, status: a.status, emailVerified: a.emailVerified, identityReady: a.identityReady, provider: a.provider, mustChangePassword: false, directorProductionIds: this.store.all('productions').filter(p => list(p.directorMemberIds).includes(a.personId) && this.seesProduction(a, p)).map(p => p.id), runnerEntry: a.personId != null && (this.store.get('runnerScores', a.personId)?.rounds ?? 0) > runnerEntryRounds };
   }
   account(uid, admin = false) {
     const a = this.store.account(uid);
@@ -313,10 +339,10 @@ export class Theater {
     if (admin && a.role !== 'admin') fail(403, 'Hierfür ist ein Admin-Zugang erforderlich.');
     return a;
   }
-  /** The caller's account if it holds `permission` (admins hold all); only `events` exists so far. */
+  /** The caller's account if it holds `permission` (admins hold all). */
   permitted(uid, permission) {
     const a = this.account(uid);
-    if (!can(a, permission)) fail(403, 'Hierfür fehlt das Recht „Termine verwalten“.');
+    if (!can(a, permission)) fail(403, `Hierfür fehlt das Recht „${permissionTexts[permission].label}“.`);
     return a;
   }
   // Ids of deleted people are never handed out again (see forgetMember).
@@ -353,8 +379,18 @@ export class Theater {
       }
     }
     const inactive = new Set(members.filter(m => m.active === false).map(m => m.id));
+    const writes = can(a, 'script'), deletable = p => writes && p.scriptSource === 'app' && !p.scriptEdition && mayDeleteScript(this.store, a, p.id);
     const receipts = this.store.all('receipts').filter(r => r.personId === a.personId), formSubmissions = this.store.all('formSubmissions');
-    return { apiVersion: 1, user: this.profile(a), events: visibleEvents, attendanceByEvent: Object.fromEntries(own.map(r => [r.eventId, r.status])), declineReasons: Object.fromEntries(own.map(r => [r.eventId, r.reason])), expectedArrivals: Object.fromEntries(own.map(r => [r.eventId, r.expectedArrivalAt])), absences: this.store.all('absences').filter(x => x.personId === a.personId), polls: this.polls(a, admin ? nudges : null), slotPools: this.slotPools(a, nudges), personRoles: this.store.all('personRoles'), members: members.filter(m => !inactive.has(m.id)), productions: this.store.all('productions').sort(compareProductionsNewestFirst).map(p => ensembleProduction(p, inactive, admin)), checkinsByEvent, autoCheckinsByEvent, memberAttendanceByEvent, implicitAttendanceByEvent, arrivalsByEvent, checkinVersions: events ? Object.fromEntries(this.store.all('checkins').map(c => [`${c.eventId}:${c.personId}`, c.version])) : {}, reminders: { ...defaultReminders, ...this.store.get('reminders', a.personId) }, messages: this.store.all('messages').filter(m => this.canReadMessage(a, m)).map(m => ({ ...m, ...(inactive.has(m.authorId) ? { authorName: 'Ehemaliges Mitglied', authorId: null } : {}), read: receipts.some(r => r.messageId === m.id) || m.authorId === a.personId, addressedToMe: this.messageAddresses(member, m), ...formStatus(a, m, formSubmissions, this.clock()), ...(admin ? { ...this.messageReach(m), ...this.reminded(nudges, 'message', m.id) } : {}) })).sort((x, y) => y.createdAt.localeCompare(x.createdAt)), pendingAccounts: admin ? this.store.accounts().filter(x => x.status === 'pending') : [], capabilities: { pushConfigured: this.pushEnabled, emailConfigured: this.emailEnabled, firebaseAuth: true, checkins: true, admin: true, sampleData: this.store.get('settings', 'sampleData')?.enabled === true, features: [...apiFeatures] }, serverTime: now() };
+    return { apiVersion: 1, user: this.profile(a), events: visibleEvents, attendanceByEvent: Object.fromEntries(own.map(r => [r.eventId, r.status])), declineReasons: Object.fromEntries(own.map(r => [r.eventId, r.reason])), expectedArrivals: Object.fromEntries(own.map(r => [r.eventId, r.expectedArrivalAt])), absences: this.store.all('absences').filter(x => x.personId === a.personId), polls: this.polls(a, admin ? nudges : null), slotPools: this.slotPools(a, nudges), personRoles: this.store.all('personRoles'), members: members.filter(m => !inactive.has(m.id)), productions: this.store.all('productions').filter(p => this.seesProduction(a, p)).sort(compareProductionsNewestFirst).map(p => ({ ...ensembleProduction(productionView(p, writes), inactive, admin), ...(deletable(p) ? { canDelete: true } : {}) })), checkinsByEvent, autoCheckinsByEvent, memberAttendanceByEvent, implicitAttendanceByEvent, arrivalsByEvent, checkinVersions: events ? Object.fromEntries(this.store.all('checkins').map(c => [`${c.eventId}:${c.personId}`, c.version])) : {}, reminders: { ...defaultReminders, ...this.store.get('reminders', a.personId) }, messages: this.store.all('messages').filter(m => this.canReadMessage(a, m)).map(m => ({ ...m, ...(inactive.has(m.authorId) ? { authorName: 'Ehemaliges Mitglied', authorId: null } : {}), read: receipts.some(r => r.messageId === m.id) || m.authorId === a.personId, addressedToMe: this.messageAddresses(member, m), ...formStatus(a, m, formSubmissions, this.clock()), ...(admin ? { ...this.messageReach(m), ...this.reminded(nudges, 'message', m.id) } : {}) })).sort((x, y) => y.createdAt.localeCompare(x.createdAt)), pendingAccounts: admin ? this.store.accounts().filter(x => x.status === 'pending') : [], capabilities: { pushConfigured: this.pushEnabled, emailConfigured: this.emailEnabled, firebaseAuth: true, checkins: true, admin: true, sampleData: this.store.get('settings', 'sampleData')?.enabled === true, features: [...apiFeatures] }, serverTime: now() };
+  }
+  /** A play nobody published yet is a draft of those who write it. */
+  seesProduction(a, p) { return p.scriptDraft !== true || can(a, 'script'); }
+  /** A production others can be pointed to: by an event, a gallery or an audience. Drafts are not. */
+  shownProduction(productionId, message = 'Produktion nicht gefunden.') {
+    const p = this.store.get('productions', productionId);
+    if (!p) fail(400, message);
+    if (p.scriptDraft === true) fail(400, `„${p.title}“ ist noch ein Entwurf. Erst nach dem Veröffentlichen lässt sich das Stück auswählen.`, 'script_draft');
+    return p;
   }
   /** Slot pools ("Terminfinder"): invited people book one time slot each. */
   slotPools(a, nudges = can(a, 'events') ? this.nudges() : null) {
@@ -484,7 +520,8 @@ export class Theater {
   }
   productionAudience(value) {
     const ids = [...new Set(list(value).map(String))];
-    if (ids.length > 20 || ids.some(x => !this.store.get('productions', x))) fail(400, 'Unbekanntes Stück ausgewählt.');
+    if (ids.length > 20) fail(400, 'Unbekanntes Stück ausgewählt.');
+    for (const x of ids) this.shownProduction(x, 'Unbekanntes Stück ausgewählt.');
     return ids;
   }
   invitedPeople(value, previous = []) {
@@ -504,7 +541,7 @@ export class Theater {
     });
     return { ...doc, roles, fetchedAt: now(), stale: false };
   }
-  adminData(uid) { this.account(uid, true); return { accounts: this.store.accounts(), members: this.store.all('members'), productions: this.store.all('productions').sort(compareProductionsNewestFirst) }; }
+  adminData(uid) { this.account(uid, true); return { accounts: this.store.accounts(), members: this.store.all('members'), productions: this.store.all('productions').sort(compareProductionsNewestFirst).map(p => productionView(p)) }; }
   eventDetails(uid, eventId) {
     this.permitted(uid, 'events');
     const e = this.store.get('events', eventId);
@@ -834,7 +871,7 @@ export class Theater {
         s.saveAccount({ ...target, role: b.role, permissions, roleChangedBy: a.uid, roleChangedAt: now(), version: target.version + 1 });
         this.enqueuePush(b.role === 'admin'
           ? { title: 'Admin-Rechte erhalten', body: 'Du kannst jetzt die Verwaltung der Theater-App nutzen.', data: {}, recipientPersonIds: [target.personId] }
-          : { title: 'Admin-Rechte entzogen', body: permissions.includes('events') ? 'Dein Zugang gilt jetzt als Mitglied mit dem Recht „Termine verwalten“.' : 'Dein Zugang gilt jetzt als Mitglied.', data: {}, recipientPersonIds: [target.personId] });
+          : { title: 'Admin-Rechte entzogen', body: `Dein Zugang gilt jetzt als Mitglied${permissions.length ? ` mit ${permissions.length === 1 ? 'dem Recht' : 'den Rechten'} ${permissionLabels(permissions)}` : ''}.`, data: {}, recipientPersonIds: [target.personId] });
         return {};
       }
       case 'account.permissions': {
@@ -842,15 +879,16 @@ export class Theater {
         // account), so they can be changed there too. Applies with the next request, like the role.
         admin(); const target = s.account(b.uid);
         if (!target || target.version !== b.version) fail(409, 'Das Konto hat sich geändert.', 'version_conflict');
-        const permissions = permissionSet(b.permissions);
+        // An app only decides about the rights it shows. Those up to 0.18.1 do not say which: `events`.
+        const sent = permissionSet(b.permissions), before = list(target.permissions), known = b.known ?? ['events'];
+        if (!Array.isArray(known)) fail(400, 'Ungültige Angabe der bekannten Rechte.');
+        const permissions = permissionSet([...sent, ...before.filter(p => accountPermissions.includes(p) && !known.includes(p))]);
         if (!['approved', 'suspended'].includes(target.status) || !target.personId) fail(409, 'Rechte gibt es nur für freigegebene, verknüpfte Konten.');
         if (target.role === 'admin') fail(409, 'Admins haben bereits alle Rechte.', 'admin_has_all');
-        const before = list(target.permissions);
         if (JSON.stringify([...before].sort()) === JSON.stringify(permissions)) return {};
         s.saveAccount({ ...target, permissions, permissionsChangedBy: a.uid, permissionsChangedAt: now(), version: target.version + 1 });
-        const gained = permissions.includes('events') && !before.includes('events'), lost = !permissions.includes('events') && before.includes('events');
-        if (target.status === 'approved' && gained) this.enqueuePush({ title: 'Termine verwalten freigeschaltet', body: 'Du kannst jetzt Termine anlegen, ändern und Rückmeldungen einsehen.', data: {}, recipientPersonIds: [target.personId] });
-        if (target.status === 'approved' && lost) this.enqueuePush({ title: 'Termine-Recht entzogen', body: 'Du kannst keine Termine mehr verwalten.', data: {}, recipientPersonIds: [target.personId] });
+        const notice = permissionNotice(before, permissions);
+        if (target.status === 'approved' && notice) this.enqueuePush({ ...notice, data: {}, recipientPersonIds: [target.personId] });
         return {};
       }
       case 'account.reconsider': {
@@ -996,9 +1034,9 @@ export class Theater {
         if (old && (old.version ?? 1) !== b.version) fail(409, 'Der Termin wurde zwischenzeitlich geändert.', 'version_conflict');
         const startsAt = date(b.startsAt), endsAt = date(b.endsAt);
         if (endsAt <= startsAt) fail(400, 'Das Ende muss nach dem Beginn liegen.');
-        if (b.productionId && !s.get('productions', b.productionId)) fail(400, 'Produktion nicht gefunden.');
+        if (b.productionId) this.shownProduction(b.productionId);
         const sceneIds = [...new Set(list(b.sceneIds).map(String))];
-        if (b.productionId && sceneIds.some(x => !s.get('scripts', b.productionId)?.scenes.some(scene => scene.id === x))) fail(400, 'Eine ausgewählte Szene gehört nicht zur Produktion.');
+        if (b.productionId && !this.scenesOf(b.productionId, sceneIds, old)) fail(400, 'Eine ausgewählte Szene gehört nicht zur Produktion.');
         if (b.type != null && !eventTypes.includes(b.type)) fail(400, 'Unbekannte Terminart.');
         if (b.autoAccept !== undefined && typeof b.autoAccept !== 'boolean') fail(400, 'Ungültige Angabe für „Alle gelten als zugesagt“.');
         const roleIds = b.roleIds === undefined ? list(old?.roleIds) : this.audience(b.roleIds);
@@ -1140,7 +1178,7 @@ export class Theater {
         const doc = b.productionId ? s.get('scripts', b.productionId) : null;
         if (b.productionId && !doc) fail(400, 'Drehbuch nicht gefunden.');
         const sceneIds = [...new Set(list(b.sceneIds).map(String))];
-        if (doc && sceneIds.some(x => !doc.scenes.some(scene => scene.id === x))) fail(400, 'Szene nicht gefunden.');
+        if (doc && !this.scenesOf(b.productionId, sceneIds, e)) fail(400, 'Szene nicht gefunden.');
         s.put('events', e.id, { ...e, productionId: b.productionId || null, sceneIds: doc ? sceneIds : [], updatedBy: a.personId, version: (e.version ?? 1) + 1, updatedAt: now() }); return {};
       }
       case 'production.archive': {
@@ -1297,10 +1335,11 @@ export class Theater {
       }
       case 'comment.save': {
         const doc = s.get('scripts', b.productionId);
-        if (!doc || doc.revision !== b.revision || !doc.cues.some(c => c.id === b.cueId)) fail(409, 'Diese Textstelle gehört nicht zur aktuellen Fassung.', 'version_conflict');
+        // Scripts written in the app keep the ids of their lines, so an older version will do.
+        if (!doc || (doc.revision !== b.revision && !this.keepsIds(b.productionId)) || !doc.cues.some(c => c.id === b.cueId)) fail(409, 'Diese Textstelle gehört nicht zur aktuellen Fassung.', 'version_conflict');
         const commentId = b.id || id(), old = s.get('comments', commentId);
         if (b.id && (!old || old.authorId !== a.personId)) fail(403, 'Du kannst nur eigene Kommentare bearbeiten.');
-        const comment = { id: commentId, productionId: b.productionId, cueId: b.cueId, revision: b.revision, text: required(b.text, 'Kommentar', 3000), authorId: a.personId, authorName: this.profile(a).displayName, createdAt: old?.createdAt ?? now(), updatedAt: now() };
+        const comment = { id: commentId, productionId: b.productionId, cueId: b.cueId, revision: doc.revision, text: required(b.text, 'Kommentar', 3000), authorId: a.personId, authorName: this.profile(a).displayName, createdAt: old?.createdAt ?? now(), updatedAt: now() };
         s.put('comments', commentId, comment); return { id: commentId };
       }
       case 'comment.delete': { const comment = s.get('comments', b.id); if (!comment || (comment.authorId !== a.personId && a.role !== 'admin')) fail(403, 'Diesen Kommentar kannst du nicht entfernen.'); s.delete('comments', b.id); return {}; }
@@ -1406,8 +1445,18 @@ export class Theater {
       default: fail(400, 'Diese Aktion wird nicht unterstützt.');
     }
   }
+  /** A script written in the app is never replaced by the old service's. */
+  importable(productionId) { if (this.keepsIds(productionId)) fail(409, 'Dieses Stück wird in der App geschrieben und lässt sich nicht mehr importieren.', 'already_taken_over'); }
+  keepsIds(productionId) { return this.store.get('productions', productionId)?.scriptSource === 'app'; }
+  /** Whether `sceneIds` are scenes of the script; ones `event` already has may have been cut since. */
+  scenesOf(productionId, sceneIds, event = null) {
+    const scenes = new Set(this.store.get('scripts', productionId)?.scenes.map(x => x.id));
+    const known = event?.productionId === productionId ? list(event.sceneIds) : [];
+    return sceneIds.every(x => scenes.has(x) || known.includes(x));
+  }
   importScript(uid, production, source) {
     this.account(uid, true);
+    this.importable(production?.id);
     if (!production?.id || !source?.revision || !Array.isArray(source.cues) || !Array.isArray(source.scenes) || !Array.isArray(source.roles)) fail(400, 'Ungültiges Drehbuch.');
     // Already done by the script adapter; repeated here for documents from other sources.
     const { document, unresolved } = splitSharedSpeakers(source);
@@ -1427,7 +1476,7 @@ export class Theater {
     const canDirect = a.role === 'admin' || list(p.directorMemberIds).includes(a.personId);
     if (!body) return { ...current, canDirect };
     if (a.role !== 'admin' && !list(p.directorMemberIds).includes(a.personId)) fail(403, 'Du hast keine Regieberechtigung für dieses Stück.');
-    if (body.revision !== doc.revision) fail(409, 'Die Drehbuchfassung hat sich geändert.', 'version_conflict');
+    if (body.revision !== doc.revision && p.scriptSource !== 'app') fail(409, 'Die Drehbuchfassung hat sich geändert.', 'version_conflict');
     if (body.cueId != null && !doc.cues.some(c => c.id === body.cueId)) fail(400, 'Textstelle nicht gefunden.');
     if (body.sequence != null && body.sequence !== current.sequence) fail(409, 'Die Regiemarkierung wurde zwischenzeitlich geändert.', 'version_conflict');
     const cue = doc.cues.find(c => c.id === body.cueId);
@@ -1667,6 +1716,7 @@ export class Theater {
     // Keep anonymous shared progress, remove the deleted member's personal set-goal records.
     for (const x of s.all('runnerPackContributions').filter(x => x.personId === personId)) s.delete('runnerPackContributions', `${x.releaseId}:${personId}`);
     forgetEventCrates(s, personId);
+    forgetScriptAuthor(s, personId);
     // Reminder keys are `${eventId}:${startsAt}:${personId}:${kind}`; startsAt contains colons itself.
     for (const { id: key } of s.db.prepare("SELECT id FROM entities WHERE kind = 'reminderSent'").all()) if (key.split(':').at(-2) === String(personId)) s.delete('reminderSent', key);
     s.delete('reminders', personId);

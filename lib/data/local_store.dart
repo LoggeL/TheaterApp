@@ -13,6 +13,10 @@ abstract class LocalStore {
   Future<JsonMap?> read(String account, String key);
   Future<void> write(String account, String key, JsonMap value);
   Future<void> remove(String account, String key);
+  Future<List<String>> keys(String account);
+
+  /// Lets [read] and [keys] see what other tabs have written meanwhile.
+  Future<void> refresh();
   Future<void> clearAccount(String account);
   Future<void> close();
 }
@@ -65,6 +69,20 @@ class SqliteLocalStore implements LocalStore {
   }
 
   @override
+  Future<List<String>> keys(String account) async => [
+    for (final row in await _database!.query(
+      'account_cache',
+      columns: ['cache_key'],
+      where: 'account = ?',
+      whereArgs: [account],
+    ))
+      row['cache_key'] as String,
+  ];
+
+  @override
+  Future<void> refresh() async {}
+
+  @override
   Future<void> clearAccount(String account) async {
     await _database!.delete(
       'account_cache',
@@ -96,6 +114,12 @@ class MemoryLocalStore implements LocalStore {
   @override
   Future<void> remove(String account, String key) async =>
       _accounts[account]?.remove(key);
+  @override
+  Future<List<String>> keys(String account) async => [
+    ...?_accounts[account]?.keys,
+  ];
+  @override
+  Future<void> refresh() async {}
   @override
   Future<void> clearAccount(String account) async => _accounts.remove(account);
   @override
@@ -164,6 +188,14 @@ class PreferencesLocalStore implements LocalStore {
   @override
   Future<void> remove(String account, String key) async =>
       _preferences!.remove('${_prefix(account)}$key');
+  @override
+  Future<List<String>> keys(String account) async => [
+    for (final key in _preferences!.getKeys())
+      if (key.startsWith(_prefix(account)))
+        key.substring(_prefix(account).length),
+  ];
+  @override
+  Future<void> refresh() => _preferences!.reload();
   @override
   Future<void> clearAccount(String account) async {
     for (final key in _preferences!.getKeys().where(

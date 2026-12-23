@@ -28,9 +28,13 @@ class _ProductionsAdminScreenState extends State<ProductionsAdminScreen> {
     try {
       final source = await widget.controller.remote('/admin/script-source');
       if (!mounted) return;
-      final imported = widget.controller.productionRecords
-          .map((p) => textValue(p['id']))
-          .toSet();
+      final records = widget.controller.productionRecords;
+      final imported = {for (final p in records) textValue(p['id'])};
+      // Written in the app by now, so nothing may replace them any more.
+      final taken = {
+        for (final p in records)
+          if (Production.fromJson(p).isAppScript) textValue(p['id']),
+      };
       final entries = jsonList(source['productions']).map(jsonMap).toList();
       final selected = await showDialog<JsonMap>(
         context: context,
@@ -44,7 +48,9 @@ class _ProductionsAdminScreenState extends State<ProductionsAdminScreen> {
               ),
             for (final p in entries)
               SimpleDialogOption(
-                onPressed: () => Navigator.pop(ctx, p),
+                onPressed: taken.contains(textValue(p['id']))
+                    ? null
+                    : () => Navigator.pop(ctx, p),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   child: Row(
@@ -52,7 +58,9 @@ class _ProductionsAdminScreenState extends State<ProductionsAdminScreen> {
                       Expanded(child: Text(textValue(p['title']))),
                       if (imported.contains(textValue(p['id'])))
                         Text(
-                          'Bereits importiert',
+                          taken.contains(textValue(p['id']))
+                              ? 'Wird in der App geschrieben'
+                              : 'Bereits importiert',
                           style: Theme.of(ctx).textTheme.bodySmall,
                         ),
                     ],
@@ -114,8 +122,13 @@ class _ProductionsAdminScreenState extends State<ProductionsAdminScreen> {
   }
 
   Widget _production(BuildContext context, JsonMap p) {
+    final script = Production.fromJson(p);
     final newest =
-        p['id'] == widget.controller.activeProductions.firstOrNull?.id;
+        p['id'] ==
+        widget.controller.activeProductions
+            .where((p) => !p.scriptDraft)
+            .firstOrNull
+            ?.id;
     final roles = jsonList(p['roles']).length;
     return SheetRow(
       key: ValueKey('production-${p['id']}'),
@@ -126,6 +139,10 @@ class _ProductionsAdminScreenState extends State<ProductionsAdminScreen> {
       strong: true,
       subtitle: [
         if (newest) 'Neuestes Stück',
+        if (script.scriptDraft)
+          'Entwurf'
+        else if (script.isUnpublished)
+          'Drehbuch noch nicht veröffentlicht',
         Fmt.count(intValue(p['sceneCount']), 'Szene', 'Szenen'),
         roles == 0
             ? '0 Rollen'

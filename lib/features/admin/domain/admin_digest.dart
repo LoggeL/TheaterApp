@@ -209,7 +209,11 @@ class AdminDigest {
       );
     }
 
-    final active = {for (final p in controller.activeProductions) p.id};
+    final active = {
+      for (final p in controller.activeProductions)
+        // Nobody is cast while the play is still being written.
+        if (!p.scriptDraft) p.id,
+    };
     for (final record in controller.productionRecords) {
       if (!active.contains(record['id'])) continue;
       final cast = ProductionCast.fromRecord(record);

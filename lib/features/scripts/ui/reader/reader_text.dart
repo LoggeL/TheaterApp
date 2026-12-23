@@ -15,6 +15,29 @@ extension _ReaderText on _ScriptReaderScreenState {
         ),
       );
     }
+    if (_document == null && _mayBegin) {
+      final begun = _mayEdit;
+      return Center(
+        child: SingleChildScrollView(
+          child: EmptyState(
+            icon: Icons.edit_document,
+            title: begun
+                ? 'Dieses Drehbuch ist noch ein Entwurf.'
+                : 'Dieses Stück hat noch kein Drehbuch.',
+            message: begun
+                ? 'Lesen lässt es sich, sobald es zum ersten Mal '
+                      'veröffentlicht ist.'
+                : 'Bis du es veröffentlichst, sehen es nur alle, die '
+                      'Drehbücher bearbeiten.',
+            action: FilledButton.icon(
+              onPressed: () => _openEditor(null),
+              icon: const Icon(Icons.edit_outlined),
+              label: Text(begun ? 'Im Editor öffnen' : 'Drehbuch schreiben'),
+            ),
+          ),
+        ),
+      );
+    }
     if (_document == null) {
       return Center(
         child: SingleChildScrollView(
@@ -109,6 +132,7 @@ extension _ReaderText on _ScriptReaderScreenState {
         cue: cue,
         speakerLabel: speaker,
         own: marked,
+        changed: _document!.isChanged(cue),
         hidden: marks.hidden,
         hasNote: marks.hasNote,
         commentCount: marks.comments,

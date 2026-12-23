@@ -26,6 +26,15 @@ String scriptPdfCueHeader(ScriptCue cue) {
   ].join(' · ');
 }
 
+/// The heading of [scene] in the exported PDF; scripts with numbers of their
+/// own print them too.
+String scriptPdfSceneTitle(ScriptScene scene) {
+  final name = 'Szene ${scene.number}';
+  return scene.number == null || scene.title == name
+      ? scene.title
+      : '$name · ${scene.title}';
+}
+
 /// Builds a printable A4 script from [entries] and hands it to the system
 /// print or share dialog. [footer] names the selected roles; [isOwn] marks
 /// the cues printed in bold.
@@ -79,7 +88,7 @@ Future<void> exportScriptPdf({
             pw.Padding(
               padding: const pw.EdgeInsets.only(top: 20, bottom: 10),
               child: pw.Text(
-                entry.scene!.title,
+                scriptPdfSceneTitle(entry.scene!),
                 style: pw.TextStyle(
                   fontSize: 16,
                   fontWeight: pw.FontWeight.bold,

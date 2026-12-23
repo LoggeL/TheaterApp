@@ -11,6 +11,7 @@ import '../../../shared/navigation.dart';
 import '../../../shared/layout/breakpoints.dart';
 import '../../../shared/widgets.dart';
 import '../../../shared/widgets/one_line_segmented_button.dart';
+import '../../scripts/domain/scene_numbers.dart';
 import '../../scripts/ui/script_reader_screen.dart';
 import '../domain/implicit_attendance.dart';
 import '../domain/scene_planning.dart';
@@ -43,6 +44,7 @@ class _ScenePlannerScreenState extends State<ScenePlannerScreen> {
   // changes: ticking a scene rebuilds the page.
   (int, ScriptDocument?, bool, DateTime)? _evaluatedFor;
   List<({ScriptScene scene, SceneAvailability state})> _scenes = const [];
+  Map<String, String> _roleNames = const {};
 
   /// The saved production and scenes; anything else is unsaved input.
   String? _savedProduction;
@@ -189,7 +191,9 @@ class _ScenePlannerScreenState extends State<ScenePlannerScreen> {
 
   /// Active productions plus the one currently chosen, even if archived.
   List<Production> get _productionChoices => [
-    ...widget.controller.activeProductions,
+    ...widget.controller.activeProductions.where(
+      (p) => !p.scriptDraft || p.id == _production,
+    ),
     ...widget.controller.productions.where(
       (p) => p.archived && p.id == _production,
     ),
@@ -218,6 +222,10 @@ class _ScenePlannerScreenState extends State<ScenePlannerScreen> {
     // Implicit attendees of an auto-accepted event are planned in.
     final responses = plannedResponses(controller, event);
     final arrivals = readJsonMap(controller.arrivalsByEvent[event.id]);
+    _roleNames = {
+      for (final role in doc?.roles ?? const <ScriptRole>[])
+        if (role.name.isNotEmpty) role.id: role.name,
+    };
     _scenes = [
       for (final scene in doc?.scenes ?? const <ScriptScene>[])
         (
@@ -230,6 +238,7 @@ class _ScenePlannerScreenState extends State<ScenePlannerScreen> {
             arrivals: arrivals,
             useCheckins: _useCheckins,
             at: _at,
+            roleNames: _roleNames,
           ),
         ),
     ];
@@ -421,9 +430,10 @@ class _ScenePlannerScreenState extends State<ScenePlannerScreen> {
           ),
         SheetRow(
           icon: icons ? Icons.auto_stories_outlined : null,
-          title: first == null
-              ? 'Drehbuch öffnen'
-              : 'Drehbuch ab Szene $first öffnen',
+          title: switch (first == null ? null : sceneNumber(doc, first)) {
+            null => 'Drehbuch öffnen',
+            final number => 'Drehbuch ab Szene $number öffnen',
+          },
           subtitle: first == null ? 'Erst eine Szene auswählen' : null,
           onTap: first == null || _production == null
               ? null
@@ -458,9 +468,9 @@ class _ScenePlannerScreenState extends State<ScenePlannerScreen> {
 
   Widget _sceneRow(({ScriptScene scene, SceneAvailability state}) item) {
     final (:scene, :state) = item;
-    final title = 'Szene ${scene.id} · ${scene.title}';
+    final title = 'Szene ${scene.shownNumber} · ${scene.title}';
     final details = state.details.isEmpty
-        ? scene.roles.join(' · ')
+        ? scene.roles.map((id) => _roleNames[id] ?? id).join(' · ')
         : state.details.join('\n');
     return WholeWords(
       texts: [(title, StageText.rowStrong), (details, StageText.note)],
@@ -517,7 +527,7 @@ class _ScenePlannerScreenState extends State<ScenePlannerScreen> {
           Text(
             event.sceneIds.isEmpty
                 ? 'Aktuell gespeichert: keine Szenen ausgewählt.'
-                : 'Aktuell gespeichert: Szenen ${event.sceneIds.join(', ')}.',
+                : 'Aktuell gespeichert: ${scenesLabel(widget.controller.scripts[event.productionId], event.sceneIds, numbers: widget.controller.productionById(event.productionId ?? '')?.sceneNumbers)}.',
           ),
           const SizedBox(height: StageSpace.m),
           OutlinedButton(

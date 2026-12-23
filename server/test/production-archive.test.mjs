@@ -42,7 +42,7 @@ test('archiving and restoring preserve script access, casting, comments and even
   action({action:'production.archive',id:'summer',version:2,archived:true});
   const { ensemble, ...archived } = theater.snapshot('member').productions.find(p=>p.id==='summer');
   assert.ok(Array.isArray(ensemble));
-  assert.deepEqual(archived,{...previous,archived:true,version:3});
+  assert.deepEqual(archived,{...previous,archived:true,version:3,scriptSource:'legacy'});
   const after = theater.script('member','summer'); delete after.fetchedAt;
   assert.deepEqual(after,script);
   assert.equal(store.get('events','old-event').productionId,'summer');

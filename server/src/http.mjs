@@ -12,6 +12,7 @@ import { PerfTelemetry, perfTelemetry } from './perf-telemetry.mjs';
 import { formTemplates, messageForm, formSubmissions } from './forms.mjs';
 import { isTransientAuthError } from './auth-cache.mjs';
 import { createPasswordResetLink } from './password-reset.mjs';
+import { isScriptOps, scriptOpsMaxBytes, scriptRoute } from './script-routes.mjs';
 
 // Content-addressed web files from tool/version-web.mjs never change under their name.
 // Entry points (index.html, workers, manifests) and unhashed files must stay revalidated.
@@ -39,7 +40,7 @@ export function createHttpServer({ theater: defaultTheater, verifyToken, deleteI
   const knows = (req, etag) => String(req.headers['if-none-match'] ?? '').split(',').map(x => x.trim().replace(/^W\//, '')).includes(etag);
   const readBody = async (req, route) => {
     let body = {}, length = 0; const chunks = [];
-    for await (const chunk of req) { length += chunk.length; if (length > (route.startsWith('/auth/passkeys') || route.startsWith('/passkeys') ? 64 * 1024 : route === '/media' ? 12 * 1024 * 1024 : route === '/telemetry/perf' ? perfTelemetry.maxBytes : 2 * 1024 * 1024)) throw new AppError(413, 'Die Anfrage ist zu groß.'); chunks.push(chunk); }
+    for await (const chunk of req) { length += chunk.length; if (length > (route.startsWith('/auth/passkeys') || route.startsWith('/passkeys') ? 64 * 1024 : route === '/media' ? 12 * 1024 * 1024 : route === '/telemetry/perf' ? perfTelemetry.maxBytes : isScriptOps(route) ? scriptOpsMaxBytes : 2 * 1024 * 1024)) throw new AppError(413, 'Die Anfrage ist zu groß.'); chunks.push(chunk); }
     if (length) { try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw new AppError(400, 'Ungültiges JSON.'); } }
     if (!body || typeof body !== 'object' || Array.isArray(body)) throw new AppError(400, 'Ungültige Anfrage.');
     return body;
@@ -287,6 +288,7 @@ export function createHttpServer({ theater: defaultTheater, verifyToken, deleteI
       if (route === '/admin/script-source' && req.method === 'GET') { theater.account(identity.uid, true); if (!scriptService?.configured) throw new AppError(409, 'Keine Drehbuchquelle eingerichtet.'); return json(res, 200, { productions: await scriptService.getProductions() }); }
       if (route === '/admin/import-script' && req.method === 'POST') {
         theater.account(identity.uid, true); if (!scriptService?.configured) throw new AppError(409, 'Keine Drehbuchquelle eingerichtet.');
+        theater.importable(body.productionId);
         const result = await scriptService.getProductions(); const productions = Array.isArray(result) ? result : result.productions;
         const production = productions?.find(p => p.id === body.productionId); if (!production) throw new AppError(404, 'Produktion in der Quelle nicht gefunden.');
         const document = await scriptService.getScript(production.id);
@@ -298,6 +300,8 @@ export function createHttpServer({ theater: defaultTheater, verifyToken, deleteI
       if (account && req.method === 'DELETE') return json(res, 200, await theater.deleteAccount(identity.uid, account[1], body.version, theater === defaultTheater ? deleteIdentity : null));
       const detail = route.match(/^\/admin\/events\/([^/]+)$/);
       if (detail && req.method === 'GET') return json(res, 200, theater.eventDetails(identity.uid, detail[1]));
+      const written = await scriptRoute({ theater, scriptService, uid: identity.uid, method: req.method, route, query: requestUrl.searchParams, body });
+      if (written) return json(res, 200, written);
       const script = route.match(/^\/productions\/([^/]+)\/script$/);
       if (script && req.method === 'GET') return json(res, 200, theater.script(identity.uid, script[1]));
       const comments = route.match(/^\/productions\/([^/]+)\/comments$/);
@@ -313,7 +317,7 @@ export function createHttpServer({ theater: defaultTheater, verifyToken, deleteI
       if (status === 500) console.error('Request failed:', e.code ?? e.name, e.message);
       // Only our own errors carry a machine-readable code; Node's `e.code` (e.g. SQLITE_BUSY) never leaks.
       if (!res.headersSent && e instanceof AppError && Number.isInteger(e.retryAfter)) res.setHeader('Retry-After', String(e.retryAfter));
-      if (!res.headersSent) json(res, status, status === 500 ? { error: 'Die Änderung konnte nicht verarbeitet werden. Bitte erneut versuchen.' } : { error: e.message, ...(e instanceof AppError && e.code ? { code: e.code } : {}) });
+      if (!res.headersSent) json(res, status, status === 500 ? { error: 'Die Änderung konnte nicht verarbeitet werden. Bitte erneut versuchen.' } : { error: e.message, ...(e instanceof AppError && e.code ? { code: e.code, ...e.details } : {}) });
       else res.end();
     }
   });

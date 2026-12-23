@@ -30,6 +30,7 @@ class SceneAvailability {
   bool get playable => status == 'playable';
 }
 
+/// [roleNames] gives the names of the roles by id, for the details.
 SceneAvailability evaluateScene({
   required ScriptScene scene,
   required JsonMap casting,
@@ -38,11 +39,12 @@ SceneAvailability evaluateScene({
   required JsonMap arrivals,
   required bool useCheckins,
   required DateTime at,
+  Map<String, String> roleNames = const {},
 }) {
   var unknown = false, missing = false;
   final details = <String>[];
-  for (final role in scene.roles) {
-    final person = casting[role];
+  for (final id in scene.roles) {
+    final person = casting[id], role = roleNames[id] ?? id;
     if (person == null) {
       unknown = true;
       details.add('$role: Besetzung offen');

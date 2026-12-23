@@ -725,11 +725,16 @@ class _LineLearningScreenState extends State<LineLearningScreen> {
                       ),
                       const SizedBox(height: StageSpace.m),
                       Text(
-                        progress.isNew
-                            ? 'Neu'
-                            : progress.mastered
-                            ? 'Sitzt · ${progress.known} von ${progress.seen} gekonnt'
-                            : '${progress.known} von ${progress.seen} gekonnt',
+                        [
+                          if (doc.isChanged(card.line))
+                            'Text in der neuesten Ausgabe geändert',
+                          if (progress.isNew)
+                            'Neu'
+                          else ...[
+                            if (progress.mastered) 'Sitzt',
+                            '${progress.known} von ${progress.seen} gekonnt',
+                          ],
+                        ].join(' · '),
                         textAlign: TextAlign.center,
                         style: quiet,
                       ),

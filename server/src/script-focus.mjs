@@ -39,7 +39,8 @@ export class ScriptFocusBridge {
     try { await joined; return r; } catch (e) { socket.disconnect(); this.rooms.delete(productionId); throw e; }
   }
   accept(productionId, room, data, cleared = false) {
-    if (data.playId !== productionId) return;
+    // A play taken over meanwhile is directed in the app alone, even while the room is still open.
+    if (data.playId !== productionId || this.inApp(productionId)) return;
     const s = this.theater.store, doc = s.get('scripts', productionId);
     if (!doc || (!cleared && data.scriptRevision !== doc.revision)) return;
     const cue = !cleared ? doc.cues.find(c => c.id === data.cueId) : null;
@@ -49,7 +50,10 @@ export class ScriptFocusBridge {
     const old = s.get('focus', productionId);
     s.put('focus', productionId, { productionId, revision: doc.revision, sequence: (old?.sequence ?? 0) + 1, cueId: cue?.id ?? null, cueOrdinal: cue?.ordinal ?? null, sceneId: cue?.sceneId ?? null, director: room.director ? { id: 'skript', name: room.director } : null, updatedAt: new Date().toISOString(), source: 'skript' });
   }
+  /** Scripts written in the app do not exist in the old service (docs/script-editor.md). */
+  inApp(productionId) { return this.theater.store.get('productions', productionId)?.scriptSource === 'app'; }
   async focus(uid, productionId, body) {
+    if (this.inApp(productionId)) return this.theater.focus(uid, productionId, body);
     const t = this.theater, current = t.focus(uid, productionId);
     const r = await this.room(productionId);
     if (body) {

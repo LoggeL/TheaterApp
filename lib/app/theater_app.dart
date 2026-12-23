@@ -5,11 +5,14 @@ import 'package:flutter/material.dart';
 import '../core/app_controller.dart';
 import '../core/device_services.dart';
 import '../core/telemetry/perf_telemetry.dart';
+import '../features/scripts/ui/open_editor.dart';
+import '../shared/feedback.dart';
 import 'background_sync.dart';
 import 'brand.dart';
 import 'deep_links.dart';
 import 'german_localizations.dart';
 import 'platform/app_update.dart';
+import 'script_delivery.dart';
 import 'session_gate.dart';
 import 'shell/app_navigation.dart';
 import 'shell/app_section.dart';
@@ -38,12 +41,16 @@ class _TheaterAppState extends State<TheaterApp> with WidgetsBindingObserver {
   late final DeviceServices _devices;
   late final DeepLinkRouter _deepLinks;
   late final BackgroundSync _sync;
+  late final ScriptDelivery _scripts;
   final _updates = AppUpdateCheck();
   final _perf = PerfTelemetry.instance;
 
-  /// Stable, so the navigator never re-attaches the telemetry's observer.
+  final _messages = ActionMessageObserver();
+
+  /// Stable, so the navigator never attaches them again.
   late final _navigatorObservers = [
     if (_perf.available) _perf.navigatorObserver,
+    _messages,
   ];
   Object? _identity;
   bool _starting = true, _devicesStarted = false;
@@ -61,7 +68,16 @@ class _TheaterAppState extends State<TheaterApp> with WidgetsBindingObserver {
       messenger: _messenger,
       isMounted: () => mounted,
     );
-    _sync = BackgroundSync(widget.controller, isStarting: () => _starting);
+    _scripts = ScriptDelivery(
+      widget.controller,
+      isStarting: () => _starting,
+      send: sendUnsentScripts,
+    );
+    _sync = BackgroundSync(
+      widget.controller,
+      isStarting: () => _starting,
+      onSynced: _scripts.check,
+    );
     _devices = DeviceServices(
       widget.controller,
       onTarget: _deepLinks.handle,
@@ -77,7 +93,9 @@ class _TheaterAppState extends State<TheaterApp> with WidgetsBindingObserver {
     );
     _identity = _sessionIdentity;
     widget.controller.addListener(_accountChanged);
-    _navigationTab.addListener(_perfRoot);
+    _navigationTab
+      ..addListener(_perfRoot)
+      ..addListener(_messages.pageChanged);
     _start();
   }
 
@@ -98,6 +116,7 @@ class _TheaterAppState extends State<TheaterApp> with WidgetsBindingObserver {
             (_) => unawaited(_startDevices()),
           );
         }
+        WidgetsBinding.instance.addPostFrameCallback((_) => _scripts.check());
         _sync.start();
         _updateCheck = _checkForUpdate();
         final target = _deepLinks.takePending();
@@ -191,6 +210,7 @@ class _TheaterAppState extends State<TheaterApp> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _sync.start();
+      _scripts.again();
       unawaited(_sync.refresh());
       _updateCheck = _checkForUpdate();
     } else {
@@ -218,9 +238,12 @@ class _TheaterAppState extends State<TheaterApp> with WidgetsBindingObserver {
   @override
   void dispose() {
     _sync.dispose();
+    _scripts.dispose();
     WidgetsBinding.instance.removeObserver(this);
     widget.controller.removeListener(_accountChanged);
-    _navigationTab.removeListener(_perfRoot);
+    _navigationTab
+      ..removeListener(_perfRoot)
+      ..removeListener(_messages.pageChanged);
     _devices.dispose();
     _navigationTab.dispose();
     _rootState.dispose();

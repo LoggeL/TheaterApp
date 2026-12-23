@@ -9,6 +9,10 @@ class ProductionCast {
   ProductionCast.fromRecord(JsonMap record)
     : id = textValue(record['id']),
       title = textValue(record['title']),
+      awaitsRoles =
+          record['scriptSource'] == 'app' &&
+          record['scriptEdition'] == null &&
+          record['scriptDraft'] != true,
       roles = jsonList(
         record['roles'],
       ).map((e) => ScriptRole.fromJson(jsonMap(e))).toList(),
@@ -27,6 +31,10 @@ class ProductionCast {
       };
 
   final String id, title;
+
+  /// The script is being written for a play everybody sees already: its roles
+  /// can be cast once it is published. Those of a new play come right away.
+  final bool awaitsRoles;
   final List<ScriptRole> roles;
   final Map<String, int> casting;
   final List<int> directors, team;

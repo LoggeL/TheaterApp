@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { createScriptTables } from './script-source.mjs';
 
 export class Store {
   constructor(path = ':memory:') {
@@ -29,6 +30,7 @@ export class Store {
         created_at TEXT NOT NULL, updated_at TEXT NOT NULL, data TEXT NOT NULL, UNIQUE(person_id, day, slot, rerolled));
       CREATE INDEX IF NOT EXISTS runner_mission_log_day ON runner_mission_log(day);
     `);
+    createScriptTables(this.db);
   }
   get(kind, id) {
     const row = this.db.prepare('SELECT data FROM entities WHERE kind=? AND id=?').get(kind, String(id));

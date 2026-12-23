@@ -1,8 +1,10 @@
 import { initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
+import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { Store } from '../src/store.mjs';
-import { Theater } from '../src/theater.mjs';
+import { Theater, can } from '../src/theater.mjs';
+import { seedExampleScript } from '../fixtures/example-script.mjs';
 
 const projectId = process.env.FIREBASE_PROJECT_ID ?? 'demo-theater-app';
 if (!process.env.FIREBASE_AUTH_EMULATOR_HOST || !projectId.startsWith('demo-')) throw new Error('Beispieldaten sind ausschließlich im lokalen Firebase-Emulator erlaubt.');
@@ -30,10 +32,16 @@ if (a.status !== 'approved') {
 for (const p of store.all('productions')) {
   if (!p.casting) store.put('productions', p.id, { ...p, casting: Object.fromEntries(p.roles.map((r, i) => [r.id, i === 0 ? store.account(user.uid).personId : i === 1 ? 2 : 5])) });
 }
-for (const [memberEmail, name, verified] of [['sam@theater.test', 'Sam Weber', true], ['neu@theater.test', 'Neues Mitglied', false]]) {
+for (const [memberEmail, name, verified] of [['sam@theater.test', 'Sam Vorhang', true], ['wartend@theater.test', 'Wanda Wartend', true], ['neu@theater.test', 'Neues Mitglied', false]]) {
   let member;
   try { member = await auth.getUserByEmail(memberEmail); } catch (e) { if (e.code !== 'auth/user-not-found') throw e; member = await auth.createUser({ email: memberEmail, password, displayName: name, emailVerified: verified }); }
   theater.session({ uid: member.uid, email: memberEmail, name, email_verified: verified });
+  // Sam writes the scripts: a member with the right `script` and an example play in the editor.
+  if (memberEmail !== 'sam@theater.test') continue;
+  const admin = body => theater.action(user.uid, body, randomUUID()), sam = () => store.account(member.uid);
+  if (sam().status === 'pending') admin({ action: 'account.approve', uid: member.uid, personId: fixture.snapshot.members.find(m => m.name === name).id, version: sam().version, role: 'member' });
+  if (!can(sam(), 'script')) admin({ action: 'account.permissions', uid: member.uid, permissions: [...sam().permissions ?? [], 'script'], version: sam().version });
+  seedExampleScript(theater, member.uid);
 }
 store.close();
-console.log(`Lokale Testkonten eingerichtet: ${email}, sam@theater.test, neu@theater.test. Passwort aus DEV_ADMIN_PASSWORD oder dem dokumentierten lokalen Standard. Keine produktiven Konten verändert.`);
+console.log(`Lokale Testkonten eingerichtet: ${email}, sam@theater.test, wartend@theater.test, neu@theater.test. Passwort aus DEV_ADMIN_PASSWORD oder dem dokumentierten lokalen Standard. Keine produktiven Konten verändert.`);

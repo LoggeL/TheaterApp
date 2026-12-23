@@ -186,12 +186,16 @@ class _ProductionOverviewScreenState extends State<ProductionOverviewScreen> {
                 _box(_header(context, production, cast)),
                 if (me != null && cast.dutiesOf(me).isNotEmpty)
                   _box(_mine(context, cast, me, hasScript)),
-                if (nobody)
+                if (nobody || cast.awaitsRoles)
                   _box(
-                    const Padding(
-                      padding: EdgeInsets.only(top: StageSpace.l),
+                    Padding(
+                      padding: const EdgeInsets.only(top: StageSpace.l),
                       child: EmptyRow(
-                        'Für diese Produktion ist noch niemand eingetragen.',
+                        cast.awaitsRoles
+                            ? 'Das Drehbuch wird gerade geschrieben. Die Rollen '
+                                  'stehen hier, sobald es veröffentlicht ist.'
+                            : 'Für diese Produktion ist noch niemand '
+                                  'eingetragen.',
                       ),
                     ),
                   ),

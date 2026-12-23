@@ -312,9 +312,7 @@ abstract final class StageTheme {
         focusElevation: 0,
         hoverElevation: 0,
         highlightElevation: 0,
-        shape: const RoundedRectangleBorder(
-          borderRadius: StageRadius.sheetAll,
-        ),
+        shape: const RoundedRectangleBorder(borderRadius: StageRadius.sheetAll),
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,

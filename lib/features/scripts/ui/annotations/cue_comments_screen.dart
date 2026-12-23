@@ -75,9 +75,14 @@ class _CueCommentsScreenState extends State<CueCommentsScreen> {
     final text = _text.text.trim();
     if (text.isEmpty || _sending) return;
     setState(() => _sending = true);
+    // A newer version may have come while the page was open; where lines keep
+    // their ids the comment belongs to that one.
+    final newest = widget.controller.scripts[widget.document.productionId];
     try {
       final outcome = await _repository.add(
-        revision: widget.document.revision,
+        revision: newest?.hasFixedIds == true
+            ? newest!.revision
+            : widget.document.revision,
         cueId: widget.cue.id,
         text: text,
       );
@@ -244,7 +249,8 @@ class _CueCommentsScreenState extends State<CueCommentsScreen> {
                                     padding: const EdgeInsets.only(right: 8),
                                     child: Text(c.text),
                                   ),
-                                  if (c.revision != widget.document.revision)
+                                  if (!widget.document.hasFixedIds &&
+                                      c.revision != widget.document.revision)
                                     const Padding(
                                       padding: EdgeInsets.only(top: 8),
                                       child: StatePill(

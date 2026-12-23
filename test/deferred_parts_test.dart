@@ -40,19 +40,23 @@ Set<String> _startLibraries() {
 }
 
 void main() {
-  test('the start loads neither the game nor the PDF tools', () {
+  test('the start loads neither the game nor the editor nor the PDF tools', () {
     final start = _startLibraries();
     expect(
       start,
       contains('lib/features/scripts/ui/script_reader_screen.dart'),
     );
     expect(start, contains('lib/features/games/ui/open_games.dart'));
+    expect(start, contains('lib/features/scripts/ui/open_editor.dart'));
     expect(
       start.where(
         (file) =>
             file.startsWith('package:pdf/') ||
             file.startsWith('package:printing/') ||
             file.endsWith('pdf_exporter.dart') ||
+            file.startsWith('lib/features/script_editor/ui/') ||
+            file.endsWith('script_editor_session.dart') ||
+            file.endsWith('script_sync.dart') ||
             // Of the game only the ways in, and the news after a week.
             file.startsWith('lib/features/games/ui/') &&
                 !const {
