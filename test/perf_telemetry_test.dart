@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:theater_app/core/frame_pacing.dart';
 import 'package:theater_app/core/telemetry/perf_stats.dart';
 import 'package:theater_app/core/device_services.dart';
 import 'package:theater_app/core/telemetry/perf_telemetry.dart';
@@ -343,6 +344,33 @@ void main() {
       expect(api['GET /productions/:id/script'], containsPair('err', 1));
     });
 
+    test('the data of a start counts once the access is confirmed, too', () {
+      Object? data(List<(String, int)> answers) {
+        final t = PerfTelemetry(store: MemoryPerfStore())
+          ..startForTest(uplink: uplink, firstFrameMs: 300);
+        addTearDown(t.stopForTest);
+        for (final (path, at) in answers) {
+          t
+            ..clock = (() => at * 1000)
+            ..recordApi('GET', path, 200, const Duration(milliseconds: 100));
+        }
+        return (t.buildReport()['startup']! as Map)['dataMs'];
+      }
+
+      expect(data([('/auth/session', 900), ('/snapshot', 1200)]), 1200);
+      // Asked at once, the snapshot may come first; later checks and
+      // snapshots say nothing about the start.
+      expect(
+        data([
+          ('/snapshot', 800),
+          ('/auth/session', 1100),
+          ('/snapshot', 46000),
+          ('/auth/session', 901000),
+        ]),
+        1100,
+      );
+    });
+
     test('a slow frame lists all events of the last second', () {
       t
         ..clock = (() => 1000000)
@@ -363,6 +391,132 @@ void main() {
         (t.buildReport()['worst']! as List).single,
         containsPair('ev', 'route,skin,img'),
       );
+    });
+
+    group('shader programs', () {
+      late ShaderStats stats;
+      setUp(() {
+        stats = const ShaderStats(state: 'start', programs: 8, waitMs: 40);
+        t.shaderClock = () => stats;
+      });
+
+      test('a slow frame lists the new ones and the wait for them', () {
+        animate(t, 1000000, [16.7]);
+        stats = const ShaderStats(state: 'rest', programs: 14, waitMs: 852);
+        t.frameEnded(1916700, nextScheduled: true);
+        t.frameEnded(1933400, nextScheduled: false);
+        animate(t, 5000000, [60]);
+        final worst = (t.buildReport()['worst']! as List).cast<Map>();
+        expect(worst.first, containsPair('ev', 'shader'));
+        expect(worst.first, containsPair('sn', 6));
+        expect(worst.first, containsPair('sw', 812));
+        // An hour later nothing was new.
+        expect(worst.last['ev'], isNull);
+        expect(worst.last, isNot(contains('sn')));
+      });
+
+      test('a report carries what is new since the one before', () {
+        stats = const ShaderStats(
+          state: 'rest',
+          programs: 9,
+          waitMs: 1500.04,
+          maxWaitMs: 1200,
+          seed: 6,
+          seedMs: 60,
+          warmed: 9,
+          startMs: 240,
+        );
+        animate(t, 1000000, [16.7]);
+        t.closeWindow();
+        expect(t.queue.last['shader'], {
+          'st': 'rest',
+          'n': 9,
+          's': 6,
+          'ms': 1500,
+          'sm': 60,
+          'mx': 1200,
+          'w': 9,
+          'a': 240,
+        });
+        animate(t, 3000000, [16.7]);
+        t.closeWindow();
+        expect(t.queue.last, isNot(contains('shader')));
+        stats = const ShaderStats(
+          state: 'done',
+          programs: 10,
+          waitMs: 1530,
+          maxWaitMs: 1200,
+          seed: 6,
+          seedMs: 60,
+          unknown: 4,
+          unknownMs: 1470,
+          warmed: 70,
+          startMs: 240,
+          restMs: 5000,
+        );
+        animate(t, 5000000, [16.7]);
+        t.closeWindow();
+        expect(t.queue.last['shader'], {
+          'st': 'done',
+          'n': 1,
+          'u': 4,
+          'ms': 30,
+          'um': 1470,
+          'w': 70,
+          'r': 5000,
+        });
+      });
+
+      test('a run lists them in its slow steps', () {
+        final run = t.beginRun();
+        animate(t, 1000000, [16.7]);
+        stats = const ShaderStats(state: 'done', programs: 10, waitMs: 440);
+        run
+          ..frame(16.7, seconds: 1, meters: 5)
+          ..frame(420, seconds: 1.4, meters: 5)
+          ..finish(duration: const Duration(seconds: 2), meters: 9);
+        final report = t.queue.lastWhere((r) => r.containsKey('run'));
+        final worst = (report['worst']! as List).single as Map;
+        expect(worst['sn'], 2);
+        expect(worst['sw'], 400);
+      });
+
+      test('nothing happens where no browser counts them', () {
+        t.shaderClock = () => null;
+        animate(t, 1000000, [16.7, 90]);
+        final report = t.buildReport();
+        expect(report, isNot(contains('shader')));
+        expect((report['worst']! as List).single, isNot(contains('sn')));
+      });
+    });
+
+    test('the raw frame distances tell a display throttled to 30 Hz', () {
+      addTearDown(() => FramePacing.rawInterval = null);
+      var at = 1000000;
+      void frame(int rawUs) {
+        FramePacing.rawInterval = Duration(microseconds: rawUs);
+        t.frameEnded(at += 16700, nextScheduled: true);
+      }
+
+      frame(33000);
+      for (var i = 0; i < 29; i++) {
+        frame(33000);
+      }
+      expect(t.buildReport(), isNot(contains('raw')), reason: 'too few');
+      frame(34000);
+      // A hitch or a pause says nothing about the display.
+      frame(420000);
+      expect(t.buildReport()['raw'], {'n': 30, 'p10': 33.1, 'p50': 33.3});
+      // Dragging counts as well, although no frame asks for the next one.
+      t.closeWindow();
+      for (var i = 0; i < 40; i++) {
+        FramePacing.rawInterval = const Duration(microseconds: 16700);
+        t.inputArrived(at + 1000, 'drag', requestedFrame: true);
+        t.frameEnded(at += 16700, nextScheduled: false);
+      }
+      final raw = t.buildReport()['raw']! as Map;
+      expect(raw['n'], greaterThan(30));
+      expect(raw['p50'], closeTo(16.7, .3));
     });
 
     test('a slow frame lists that the renderer\'s memory grew', () {
@@ -534,54 +688,97 @@ void main() {
       expect(kept['max'], 400);
     });
 
-    test('slow frames get the build and raster time of their frames', () {
-      var vsync = 0;
-      t.vsyncClock = () => vsync;
-      vsync = 5000000;
-      t.frameEnded(1000000, nextScheduled: true);
-      vsync = 5016700;
-      t.frameEnded(1016700, nextScheduled: true);
-      vsync = 5106700;
-      t.frameEnded(1106700, nextScheduled: true);
-      // FrameTimings come later and in a batch: the previous frame, the
-      // slow one, and one after it.
-      t
-        ..recordTiming(2, 3, 6, vsyncUs: 5000000)
-        ..recordTiming(4, 70, 80, vsyncUs: 5016700)
-        ..recordTiming(30, 5, 40, vsyncUs: 5106700)
-        ..recordTiming(9, 9, 20, vsyncUs: 5200000);
-      final worst = (t.buildReport()['worst']! as List).single as Map;
-      expect(worst['ms'], 90);
-      expect(worst['b'], 30);
-      expect(worst['ra'], 70);
-    });
+    // One frame after another; each frame's build ends at its time.
+    void draw(int frame, int at) {
+      t.frameNumberClock = () => frame;
+      t.frameEnded(at, nextScheduled: true);
+    }
 
-    test('FrameTimings are matched by frame where the stamp is the target', () {
-      // Android and iOS: the framework's stamp is the vsync target time, a
-      // refresh after FrameTiming's vsyncStart.
-      var vsync = 0, frame = 0;
+    Map<Object?, Object?> onlyWorst() =>
+        (t.buildReport()['worst']! as List).single as Map;
+
+    test('slow frames get the build and raster time of their frames', () {
+      draw(10, 1000000);
+      draw(11, 1016700);
+      draw(12, 1106700);
+      draw(13, 1123400);
+      // Android reports late and in a batch: the frame before, the one
+      // whose raster held up the slow one, the slow one, one after it.
       t
-        ..vsyncClock = (() => vsync + 16700)
-        ..frameNumberClock = (() => frame);
-      for (final (n, at, start) in [
-        (10, 1000000, 5000000),
-        (11, 1016700, 5016700),
-        (12, 1106700, 5106700),
-        (13, 1123400, 5123400),
-      ]) {
-        frame = n;
-        vsync = start;
-        t.frameEnded(at, nextScheduled: true);
-      }
-      t
-        ..recordTiming(2, 3, 6, vsyncUs: 5000000, frame: 10)
-        ..recordTiming(4, 70, 80, vsyncUs: 5016700, frame: 11)
-        ..recordTiming(30, 5, 40, vsyncUs: 5106700, frame: 12)
-        ..recordTiming(9, 90, 99, vsyncUs: 5123400, frame: 13);
-      final worst = (t.buildReport()['worst']! as List).single as Map;
+        ..recordTiming(2, 3, 6, frame: 10)
+        ..recordTiming(4, 70, 80, frame: 11)
+        ..recordTiming(30, 5, 40, frame: 12)
+        ..recordTiming(9, 90, 99, frame: 13);
+      final worst = onlyWorst();
       expect(worst['ms'], 90);
       expect(worst['b'], 30);
       expect(worst['ra'], 70, reason: 'the next frame is not this one');
+    });
+
+    test('a long raster reported before the late frame belongs to it', () {
+      // The browser rasters right after the build and reports at once when
+      // the last report is over 100 ms old: before the next frame begins.
+      draw(10, 1000000);
+      t.recordTiming(2, 1, 4, frame: 10);
+      draw(11, 1016700);
+      t.recordTiming(8, 1200, 1210, frame: 11);
+      draw(12, 2226700);
+      draw(13, 2243400);
+      t
+        ..recordTiming(3, 1, 5, frame: 12)
+        ..recordTiming(3, 2, 6, frame: 13);
+      final worst = onlyWorst();
+      expect(worst['ms'], 1210);
+      expect(worst['b'], 3);
+      expect(worst['ra'], 1200);
+    });
+
+    test('a long build is not blamed on the raster after it', () {
+      draw(10, 1000000);
+      t.recordTiming(2, 1, 4, frame: 10);
+      // 300 ms of build, then 200 ms of raster: two late frames.
+      draw(11, 1300000);
+      t.recordTiming(295, 200, 500, frame: 11);
+      draw(12, 1505000);
+      t.recordTiming(3, 1, 5, frame: 12);
+      draw(13, 1521700);
+      final worst = t.buildReport()['worst']! as List;
+      expect([for (final w in worst) (w as Map)['ms']], [300, 205]);
+      expect([for (final w in worst) (w as Map)['b']], [295, 3]);
+      expect([for (final w in worst) (w as Map)['ra']], [1, 200]);
+    });
+
+    test('a slow answer to an input lists its build and no raster', () {
+      t.frameNumberClock = () => 10;
+      t.frameEnded(1000000, nextScheduled: false);
+      t.recordTiming(2, 400, 410, frame: 10);
+      t.inputArrived(3000000, 'tap', requestedFrame: true);
+      draw(11, 3080000);
+      t.recordTiming(75, 50, 130, frame: 11);
+      final worst = onlyWorst();
+      expect(worst['ms'], 80);
+      expect(worst['b'], 75);
+      expect(worst, isNot(contains('ra')));
+    });
+
+    test('a run lists the build and raster between two of its steps', () {
+      final run = t.beginRun();
+      void step(int frame, double ms) {
+        t.frameNumberClock = () => frame;
+        run.frame(ms, seconds: frame / 60, meters: frame);
+      }
+
+      step(20, 16.7);
+      t.recordTiming(12, 900, 915, frame: 20);
+      step(21, 920);
+      t.recordTiming(4, 60, 66, frame: 21);
+      step(22, 16.7);
+      run.finish(duration: const Duration(seconds: 1), meters: 22);
+      final report = t.queue.lastWhere((r) => r.containsKey('run'));
+      final worst = (report['worst']! as List).single as Map;
+      expect(worst['ms'], 920);
+      expect(worst['b'], 12);
+      expect(worst['ra'], 900);
     });
 
     test('a busy window stays below 4 KB', () {

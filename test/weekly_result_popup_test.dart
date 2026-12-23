@@ -11,7 +11,7 @@ import 'package:theater_app/core/device_services.dart';
 import 'package:theater_app/features/games/ui/weekly_result_popup.dart';
 
 import 'app_controller_test.dart'
-    show TestServer, jsonResponse, signIn, fixedNow;
+    show TestServer, jsonResponse, signIn, fixedNow, runningClock;
 
 void main() {
   setUpAll(() => initializeDateFormatting('de'));
@@ -135,7 +135,7 @@ void main() {
           }),
         );
       };
-      final c = server.controller();
+      final c = server.controller(clock: runningClock(tester));
       addTearDown(c.dispose);
       await signIn(c);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);

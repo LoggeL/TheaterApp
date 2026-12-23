@@ -6,6 +6,7 @@ import 'package:theater_app/core/app_controller.dart';
 import 'package:theater_app/features/events/events.dart';
 
 import 'app_controller_test.dart' show TestServer, signIn;
+import 'editor_requests_test.dart' show openDetail;
 
 void main() {
   setUpAll(() => initializeDateFormatting('de'));
@@ -112,11 +113,7 @@ void main() {
   }
 
   Future<void> scrollTo(WidgetTester tester, Finder target) async {
-    await tester.dragUntilVisible(
-      target,
-      find.byType(ListView).first,
-      const Offset(0, -300),
-    );
+    await tester.ensureVisible(target);
     await tester.pumpAndSettle();
   }
 
@@ -165,7 +162,7 @@ void main() {
     );
 
     // One push for the whole series stays switched on.
-    await scrollTo(tester, find.byKey(const ValueKey('event-push')));
+    await openDetail(tester, 'Push');
     expect(
       tester
           .widget<SwitchListTile>(find.byKey(const ValueKey('event-push')))
@@ -318,7 +315,7 @@ void main() {
     await tester.tap(find.text('Wöchentlich').last);
     await tester.pumpAndSettle();
     final toggle = find.byKey(const ValueKey('event-auto-accept'));
-    await scrollTo(tester, toggle);
+    await openDetail(tester, 'Rückmeldungen');
     await tester.tap(toggle);
     await tester.pumpAndSettle();
     expect(
@@ -506,7 +503,8 @@ void main() {
         find.byKey(const ValueKey('event-series-end-summary')),
         findsNothing,
       );
-      expect(find.text('19:00 Uhr · Datum je Termin'), findsOneWidget);
+      expect(find.text('Jeder Termin behält sein Datum'), findsOneWidget);
+      expect(find.text('19:00'), findsOneWidget);
       await tester.enterText(find.widgetWithText(TextField, 'Ort'), 'Aula');
       final save = find.text('Serie speichern');
       await scrollTo(tester, save);
@@ -534,7 +532,7 @@ void main() {
       await tester.pumpAndSettle();
       await pickSeriesEnd(tester, '13', nextMonth: true);
       expect(endSummary(tester), 'Fügt 2 Termine hinzu: 6.10. bis 13.10.');
-      await scrollTo(tester, find.byKey(const ValueKey('event-push')));
+      await openDetail(tester, 'Push');
       expect(find.text('Eingeladene per Push benachrichtigen'), findsOneWidget);
       expect(
         find.textContaining('Eine Benachrichtigung für die neuen Termine.'),
@@ -609,6 +607,10 @@ void main() {
       await tester.tap(find.text('Nur dieser Termin'));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('event-series-rhythm')), findsNothing);
+      // Nothing changed so far, so there is nothing to save.
+      expect(find.text('Keine Änderungen'), findsOneWidget);
+      await tester.enterText(find.widgetWithText(TextField, 'Ort'), 'Aula');
+      await tester.pump();
       final save = find.text('Termin speichern');
       await scrollTo(tester, save);
       await tester.tap(save);

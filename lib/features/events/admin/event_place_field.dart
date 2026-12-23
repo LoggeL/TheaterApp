@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../app/theme/stage_tokens.dart';
 import '../domain/event_places.dart';
 
 /// The place input of the event editor. While typing it suggests places of
@@ -44,9 +45,11 @@ class _EventPlaceFieldState extends State<EventPlaceField> {
     optionsViewBuilder: (context, onSelected, options) => Align(
       alignment: Alignment.topLeft,
       child: Material(
-        elevation: 4,
-        borderRadius: BorderRadius.circular(12),
-        clipBehavior: Clip.antiAlias,
+        // A border instead of a shadow and a rounded clip.
+        shape: RoundedRectangleBorder(
+          borderRadius: StageRadius.controlAll,
+          side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+        ),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxHeight: 260),
           child: ListView(

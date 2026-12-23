@@ -7,6 +7,7 @@ import 'package:theater_app/core/models.dart';
 import 'package:theater_app/features/events/events.dart';
 
 import 'app_controller_test.dart' show TestServer, jsonResponse, signIn;
+import 'editor_requests_test.dart' show detailValue, openDetail;
 
 void main() {
   setUpAll(() => initializeDateFormatting('de'));
@@ -55,11 +56,7 @@ void main() {
       tester.widget(find.byKey(const ValueKey('event-push')));
 
   Future<void> scrollTo(WidgetTester tester, Finder target) async {
-    await tester.dragUntilVisible(
-      target,
-      find.byType(ListView).first,
-      const Offset(0, -300),
-    );
+    await tester.ensureVisible(target);
     await tester.pumpAndSettle();
   }
 
@@ -74,7 +71,9 @@ void main() {
   testWidgets('a new event notifies its invitees by default', (tester) async {
     final (server, controller) = await open(tester);
     await tester.enterText(find.widgetWithText(TextField, 'Titel'), 'Fotos');
-    await scrollTo(tester, find.byKey(const ValueKey('event-push')));
+    // Collapsed, but it says that a push goes out and how many get it.
+    expect(detailValue(tester, 'Push'), 'An, 5 Personen');
+    await openDetail(tester, 'Push');
     expect(pushSwitch(tester).value, isTrue);
     expect(pushSwitch(tester).onChanged, isNotNull);
     expect(find.text('Geht an: Alle'), findsOneWidget);
@@ -121,10 +120,11 @@ void main() {
   testWidgets('the push can be switched off', (tester) async {
     final (server, controller) = await open(tester);
     await tester.enterText(find.widgetWithText(TextField, 'Titel'), 'Fotos');
-    await scrollTo(tester, find.byKey(const ValueKey('event-push')));
+    await openDetail(tester, 'Push');
     await tester.tap(find.byKey(const ValueKey('event-push')));
     await tester.pump();
     expect(pushSwitch(tester).value, isFalse);
+    expect(detailValue(tester, 'Push'), 'Aus');
     final body = await save(tester, server);
     expect(body['push'], isFalse);
     expect(
@@ -149,11 +149,15 @@ void main() {
     tester,
   ) async {
     final (server, controller) = await open(tester, event: nearEvent);
+    await openDetail(tester, 'Beschreibung');
     await tester.enterText(
       find.widgetWithText(TextField, 'Beschreibung'),
       'Tippfehler korrigiert',
     );
-    await scrollTo(tester, find.byKey(const ValueKey('event-push')));
+    await tester.pump();
+    expect(detailValue(tester, 'Beschreibung'), 'Tippfehler korrigiert');
+    expect(detailValue(tester, 'Push'), 'Nein, Zeit und Ort sind unverändert');
+    await openDetail(tester, 'Push');
     expect(pushSwitch(tester).value, isTrue);
     expect(
       find.text('Neue Zeit oder neuen Ort per Push melden'),
@@ -176,7 +180,9 @@ void main() {
     for (final on in [true, false]) {
       final (server, controller) = await open(tester, event: nearEvent);
       await tester.enterText(find.widgetWithText(TextField, 'Ort'), 'Aula');
-      await scrollTo(tester, find.byKey(const ValueKey('event-push')));
+      await tester.pump();
+      expect(detailValue(tester, 'Push'), 'An alle, die zugesagt haben');
+      await openDetail(tester, 'Push');
       expect(
         find.textContaining('Geht an alle, die zugesagt haben'),
         findsOneWidget,
@@ -198,7 +204,8 @@ void main() {
     final (server, controller) = await open(tester, push: false);
     expect(controller.pushConfigured, isFalse);
     await tester.enterText(find.widgetWithText(TextField, 'Titel'), 'Fotos');
-    await scrollTo(tester, find.byKey(const ValueKey('event-push')));
+    expect(detailValue(tester, 'Push'), 'Noch nicht eingerichtet');
+    await openDetail(tester, 'Push');
     expect(pushSwitch(tester).value, isFalse);
     expect(pushSwitch(tester).onChanged, isNull);
     expect(find.text('Push ist noch nicht eingerichtet.'), findsOneWidget);

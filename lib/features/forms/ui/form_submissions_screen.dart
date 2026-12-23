@@ -1,14 +1,13 @@
 import 'dart:math';
 
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
 import '../../../core/app_controller.dart';
 import '../../../core/models.dart';
 import '../../../shared/feedback.dart';
 import '../../../shared/layout/content_width.dart';
 import '../../../shared/navigation.dart';
-import '../../../shared/widgets/admin_page.dart';
+import '../../../shared/widgets.dart';
 import '../data/form_pdf_exporter.dart';
 import '../data/forms_api.dart';
 import 'form_response_screen.dart';
@@ -28,7 +27,7 @@ class FormSubmissionsScreen extends StatefulWidget {
 
 class _FormSubmissionsScreenState extends State<FormSubmissionsScreen> {
   late final String? _account;
-  List<JsonMap> _submissions = [];
+  List<JsonMap>? _submissions;
   bool _loading = true, _sessionEnded = false;
   String? _error;
   bool get _allowed =>
@@ -48,7 +47,7 @@ class _FormSubmissionsScreenState extends State<FormSubmissionsScreen> {
   void _sessionChanged() {
     if (!_allowed) {
       _sessionEnded = true;
-      _submissions = [];
+      _submissions = null;
       _error = null;
     }
     if (mounted) setState(() {});
@@ -80,63 +79,68 @@ class _FormSubmissionsScreenState extends State<FormSubmissionsScreen> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) => AdminPage(
-    controller: widget.controller,
-    title: 'Abgegebene Formulare',
-    onRefresh: _load,
-    children: (context) => [
-      if (!_allowed)
-        const Text('Bitte die Übersicht mit deinem Konto erneut öffnen.')
-      else if (_loading && _submissions.isEmpty)
-        const Center(child: CircularProgressIndicator())
-      else ...[
-        if (_error != null) ...[
-          Text(
-            _error!,
-            style: TextStyle(color: Theme.of(context).colorScheme.error),
-          ),
-          OutlinedButton(onPressed: _load, child: const Text('Erneut laden')),
-        ],
-        Text(
-          '${_submissions.length} abgegeben',
-          style: Theme.of(context).textTheme.headlineSmall,
-        ),
-        const SizedBox(height: 12),
-        if (_submissions.isEmpty && _error == null)
-          const Text('Bisher hat niemand dieses Formular abgegeben.'),
-        for (final submission in _submissions)
-          Card(
-            child: ListTile(
-              leading: const Icon(Icons.assignment_turned_in_outlined),
-              title: Text(textValue(submission['personName'])),
-              subtitle: Text(_submittedAt(submission)),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () async {
-                final deleted = await openPage<bool>(
-                  context,
-                  _SubmissionReceiptScreen(
-                    controller: widget.controller,
-                    submission: submission,
-                  ),
-                );
-                if (deleted == true && mounted && _allowed) {
-                  setState(() => _submissions.remove(submission));
-                  await _load();
-                }
-              },
-            ),
-          ),
+  Future<void> _open(JsonMap submission) async {
+    final deleted = await openPage<bool>(
+      context,
+      _SubmissionReceiptScreen(
+        controller: widget.controller,
+        submission: submission,
+      ),
+    );
+    if (deleted != true || !mounted || !_allowed) return;
+    setState(
+      () => _submissions = [
+        for (final other in _submissions ?? const <JsonMap>[])
+          if (!identical(other, submission)) other,
       ],
-    ],
-  );
+    );
+    await _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_allowed) {
+      return AdminPage(
+        controller: widget.controller,
+        title: 'Abgegebene Formulare',
+        children: (context) => const [
+          Text('Bitte die Übersicht mit deinem Konto erneut öffnen.'),
+        ],
+      );
+    }
+    final submissions = _submissions;
+    return AdminListPage<JsonMap>(
+      controller: widget.controller,
+      title: 'Abgegebene Formulare',
+      onRefresh: _load,
+      header: [
+        if (submissions != null)
+          SectionHead('${submissions.length} abgegeben', top: StageSpace.s),
+      ],
+      items: submissions,
+      searchText: (submission) => textValue(submission['personName']),
+      searchHint: 'Name suchen',
+      row: (context, submission) => SheetRow(
+        icon: Icons.assignment_turned_in_outlined,
+        title: textValue(submission['personName']),
+        subtitle: _submittedAt(submission),
+        onTap: () => _open(submission),
+      ),
+      loading: _loading,
+      error: _error,
+      onRetry: _load,
+      emptyTitle: 'Noch keine Abgaben',
+      emptyMessage: 'Bisher hat niemand dieses Formular abgegeben.',
+      emptyIcon: Icons.assignment_outlined,
+    );
+  }
 }
 
 String _submittedAt(JsonMap submission) {
   final date = DateTime.tryParse(textValue(submission['submittedAt']));
   return date == null
       ? textValue(submission['submittedAt'])
-      : DateFormat('dd.MM.yyyy, HH:mm').format(date.toLocal());
+      : Fmt.numericDateTime.format(date.toLocal());
 }
 
 class _SubmissionReceiptScreen extends StatefulWidget {

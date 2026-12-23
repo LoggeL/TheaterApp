@@ -1,5 +1,17 @@
 part of '../app_controller.dart';
 
+/// A snapshot asked for alongside the check of the access, with the number of
+/// changes the server had confirmed by then and the state it may repeat.
+typedef _EarlySnapshot = ({
+  int version,
+  String? knownTag,
+  Future<SnapshotAnswer> answer,
+});
+
+/// Changes the server confirmed that are neither shown as sent nor stored
+/// yet, oldest first, with the snapshot from before them.
+typedef _Acknowledged = ({JsonMap base, List<PendingAction> actions});
+
 /// The outbox: queueing, draining, retrying and the snapshot refresh.
 extension SyncController on AppController {
   /// Queues [body] and sends it right away when possible. Throws when the
@@ -130,6 +142,7 @@ extension SyncController on AppController {
     if (_current(generation) && !_isOffline) {
       await refresh(silent: _error == null);
     }
+    await _settle(generation);
     return action.id;
   }
 
@@ -163,28 +176,24 @@ extension SyncController on AppController {
           action,
           createdId: result['id']?.toString(),
         );
+        _snapshotTag = null;
         _mutationVersion++;
         _outbox.removeWhere((e) => e.id == action.id);
         _results[action.id] = result;
         _trim(_results);
         _isOffline = false;
-        try {
-          await _persistCore(generation);
-        } catch (_) {
-          // The original pending record is still durable. Keep the same key in
-          // memory, too: retrying an acknowledged request is safe server-side.
-          if (_current(generation)) {
-            _baseSnapshot = previousSnapshot;
-            _results.remove(action.id);
-            _outbox.insert(0, action);
-            _error =
-                'Die Serverbestätigung konnte lokal nicht gespeichert werden. Die Änderung bleibt zur sicheren Wiederholung vorgemerkt.';
-            _isOffline = true;
-            _rebuild();
-            _notify();
-          }
-          return;
-        }
+        // The refresh after every send shows and stores it with the snapshot,
+        // in one go. A slow one does not hold it up for long.
+        final earlier = _acknowledged;
+        _acknowledged = (
+          base: earlier?.base ?? previousSnapshot,
+          actions: [...?earlier?.actions, action],
+        );
+        _settleTimer ??= Timer(
+          AppController.settleDelay,
+          () => unawaited(_settle(_generation)),
+        );
+        continue;
       } catch (error) {
         if (!_current(generation)) return;
         _error = _message(error);
@@ -200,6 +209,7 @@ extension SyncController on AppController {
             ),
           );
           await _persistCore(generation);
+          _forgetAcknowledged();
           _rebuild();
           _notify();
           return;
@@ -216,6 +226,7 @@ extension SyncController on AppController {
           _trim(_rejections);
           await _persistCore(generation);
           if (_current(generation)) {
+            _forgetAcknowledged();
             _rebuild();
             _notify();
           }
@@ -270,9 +281,56 @@ extension SyncController on AppController {
         await _persistCore(generation);
       }
       if (_current(generation)) {
+        _forgetAcknowledged();
         _rebuild();
         _notify();
       }
+    }
+  }
+
+  void _forgetAcknowledged() {
+    _acknowledged = null;
+    _settleTimer?.cancel();
+    _settleTimer = null;
+  }
+
+  /// Shows and stores what the server confirmed, unless a refresh already
+  /// did. Until then the stored outbox still holds the change; sent again
+  /// with the same key after a restart, the server only repeats its answer.
+  Future<void> _settle(int generation) async {
+    if (!_current(generation) || _acknowledged == null) return;
+    await _storeAcknowledged(generation);
+    if (!_current(generation)) return;
+    _rebuild();
+    _notify();
+  }
+
+  /// Stores the state with the changes the server confirmed. Returns false
+  /// when that failed: they are pending again, as in the stored copy, and
+  /// keep their keys, so sending them again is safe server-side.
+  Future<bool> _storeAcknowledged(int generation) async {
+    final acknowledged = _acknowledged;
+    _forgetAcknowledged();
+    try {
+      await _persistCore(generation);
+      return true;
+    } catch (_) {
+      if (acknowledged == null) rethrow;
+      if (!_current(generation)) return false;
+      _baseSnapshot = {
+        ...acknowledged.base,
+        // The access check updates it on its own.
+        if (_baseSnapshot.containsKey('user')) 'user': _baseSnapshot['user'],
+      };
+      _snapshotTag = null;
+      for (final action in acknowledged.actions) {
+        _results.remove(action.id);
+      }
+      _outbox.insertAll(0, acknowledged.actions);
+      _error =
+          'Die Serverbestätigung konnte lokal nicht gespeichert werden. Die Änderung bleibt zur sicheren Wiederholung vorgemerkt.';
+      _isOffline = true;
+      return false;
     }
   }
 
@@ -303,6 +361,7 @@ extension SyncController on AppController {
     _notify();
     await _drain(generation);
     if (_current(generation) && !_isOffline) await refresh();
+    await _settle(generation);
   }
 
   Future<void> discardAction(String id) async {
@@ -319,7 +378,15 @@ extension SyncController on AppController {
   /// automatic background sync) leaves [busy] untouched; [isRefreshing] still
   /// reports it. [accessChecked] skips the `/auth/session` check of a
   /// Firebase account because the caller has just made it.
-  Future<void> refresh({bool silent = false, bool accessChecked = false}) {
+  Future<void> refresh({bool silent = false, bool accessChecked = false}) =>
+      _startRefresh(silent: silent, accessChecked: accessChecked);
+
+  /// [refresh] with the snapshot the caller has [early] asked for.
+  Future<void> _startRefresh({
+    required bool silent,
+    required bool accessChecked,
+    _EarlySnapshot? early,
+  }) {
     if (_user == null) return Future.value();
     // The first sync after a cache-first start waits for Firebase.
     final starting = _startSync;
@@ -339,6 +406,7 @@ extension SyncController on AppController {
       generation,
       silent: silent,
       accessChecked: accessChecked,
+      early: early,
     );
     _refreshTask = task;
     return task.whenComplete(() {
@@ -370,10 +438,37 @@ extension SyncController on AppController {
     return age.isNegative || age >= AppController.accessCheckInterval;
   }
 
+  /// Checks the access and meanwhile asks for the snapshot, which would
+  /// otherwise wait for it. The answer is used only after the check went
+  /// well: whoever calls this must look at the session and [hasAccess] first
+  /// and drops it otherwise, unread. [_refresh] makes sure that it belongs to
+  /// the signed-in user and is not older than a change or the check itself.
+  ///
+  /// Null when there is nothing to ask ahead: without access so far, or while
+  /// changes wait to be sent, which come first.
+  Future<_EarlySnapshot?> _checkAccessAndAsk() async {
+    final access = refreshAccess(refreshData: false);
+    final token = _token;
+    final early = token == null || !hasAccess || _outbox.any((e) => !e.failed)
+        ? null
+        : _askSnapshot(_apiBaseUrl, token);
+    // An error is reported by the refresh that uses the answer.
+    early?.answer.ignore();
+    await access;
+    return early;
+  }
+
+  _EarlySnapshot _askSnapshot(String origin, String token) => (
+    version: _mutationVersion,
+    knownTag: _snapshotTag,
+    answer: _api.snapshot(origin, token, knownTag: _snapshotTag),
+  );
+
   Future<void> _refresh(
     int generation, {
     bool silent = false,
     bool accessChecked = false,
+    _EarlySnapshot? early,
   }) async {
     if (_isDemo) {
       _error = null;
@@ -392,21 +487,34 @@ extension SyncController on AppController {
     if (!quietStart) _notify();
     try {
       if (_identity != null && !accessChecked && _accessCheckDue) {
-        await refreshAccess(refreshData: false);
+        early = await _checkAccessAndAsk();
         if (!_current(generation) || !hasAccess) return;
       }
       await _drain(generation);
       if (!_current(generation)) return;
-      JsonMap snapshot;
+      SnapshotAnswer answer;
       // If an action commits while an older snapshot is in flight, fetch again
       // before installing it. Otherwise that stale response would erase the
       // already acknowledged change after its outbox entry had been removed.
+      // The same goes for a snapshot asked for before the access was checked:
+      // with another user than the check reported (a role taken away, a name
+      // changed) it is outdated.
+      // And "nothing changed" only says something about the state it names.
       while (true) {
-        final version = _mutationVersion;
-        snapshot = await _api.snapshot(origin, token);
+        final ahead = early != null;
+        final asked = early ?? _askSnapshot(origin, token);
+        early = null;
+        answer = await asked.answer;
         if (!_current(generation)) return;
-        if (version == _mutationVersion) break;
+        if (asked.version != _mutationVersion) continue;
+        final data = answer.data;
+        if (data == null
+            ? asked.knownTag == _snapshotTag
+            : !ahead || _sameJson(data['user'], _baseSnapshot['user'])) {
+          break;
+        }
       }
+      final snapshot = answer.data ?? _baseSnapshot;
       if (snapshot['apiVersion'] != 1 ||
           jsonMap(snapshot['user'])['userId'] != _user?.id) {
         throw const ApiException(
@@ -414,22 +522,43 @@ extension SyncController on AppController {
           statusCode: 502,
         );
       }
+      var tag = answer.tag;
       if (jsonMap(snapshot['scriptService'])['available'] == false) {
         snapshot['productions'] = jsonList(_baseSnapshot['productions']);
+        tag = null;
       }
       final unchanged =
-          silent && !_isOffline && _sameSnapshot(snapshot, _baseSnapshot);
+          silent &&
+          !_isOffline &&
+          _acknowledged == null &&
+          _sameSnapshot(snapshot, _baseSnapshot);
+      final lastSync = _lastSync;
+      final renamed = tag != null && tag != _snapshotTag;
       _baseSnapshot = snapshot;
+      _snapshotTag = tag;
       _lastSync = _clock();
       _isOffline = false;
       // Nothing new: keep the projected view and the stored copy. Only the
       // in-memory time of the last check moves on.
       if (unchanged) {
-        quietEnd = quietStart;
+        quietEnd = quietStart && !_timeChangedView();
+        if (renamed) {
+          try {
+            // Once, so that the next start can name it, too.
+            await _persistCore(generation);
+          } catch (_) {
+            /* The stored copy stays valid without it. */
+          }
+        }
         return;
       }
       _rebuild();
-      await _persistCore(generation);
+      if (!await _storeAcknowledged(generation)) {
+        if (!_current(generation)) return;
+        _lastSync = lastSync;
+        _rebuild();
+        return;
+      }
       if (_identity != null && hasAccess && _current(generation)) {
         try {
           await _storeFirebaseUser(generation, _user!);
@@ -459,12 +588,36 @@ extension SyncController on AppController {
         }
       }
     } finally {
+      // Without a snapshot the confirmed changes are still to be shown.
+      if (_current(generation) && _acknowledged != null) {
+        await _storeAcknowledged(generation);
+        if (_current(generation)) _rebuild();
+        quietEnd = false;
+      }
       if (_current(generation)) {
         if (!silent) _busyCount = max(0, _busyCount - 1);
         _refreshing = false;
         if (!quietEnd) _notify();
       }
     }
+  }
+
+  /// Whether the time alone changed what is shown since the listeners were
+  /// last told: a new day, or an event or poll that began or ended. Screens
+  /// do not rebuild just for being shown again.
+  bool _timeChangedView() {
+    final from = _notifiedAt, now = _clock();
+    if (from == null) return false;
+    final before = from.toLocal(), today = now.toLocal();
+    if (before.day != today.day ||
+        before.month != today.month ||
+        before.year != today.year) {
+      return true;
+    }
+    bool passed(DateTime? at) =>
+        at != null && at.isAfter(from) && !at.isAfter(now);
+    return _events.any((e) => passed(e.startsAt) || passed(e.endsAt)) ||
+        _polls.any((p) => passed(p.closesAt));
   }
 
   /// Whether two snapshots carry the same data; `serverTime` differs on

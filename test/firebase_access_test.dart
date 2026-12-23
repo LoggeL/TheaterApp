@@ -237,6 +237,36 @@ void main() {
     },
   );
   test(
+    'a change confirmed just before a suspension brings nothing back',
+    () async {
+      status = 'approved';
+      await login('one@example.invalid');
+      final account = base64Url.encode(
+        utf8.encode('https://theater.example.invalid\none@example.invalid'),
+      );
+      expect(await store.read(account, 'state'), isNotNull);
+      snapshotGate = Completer<http.Response>();
+      snapshotRequested = Completer<void>();
+      final change = c.performAction({
+        'action': 'attendance',
+        'eventId': 'event',
+        'status': 'yes',
+      });
+      await snapshotRequested!.future;
+      expect(c.pendingCount, 0);
+      status = 'suspended';
+      await c.refreshAccess(refreshData: false);
+      snapshotGate!.complete(response(snapshot()));
+      await change;
+      await Future<void>.delayed(
+        AppController.settleDelay + const Duration(milliseconds: 100),
+      );
+      expect(c.hasAccess, isFalse);
+      expect(c.events, isEmpty);
+      expect(await store.read(account, 'state'), isNull);
+    },
+  );
+  test(
     'switching from approved account to pending account never carries internal data',
     () async {
       status = 'approved';

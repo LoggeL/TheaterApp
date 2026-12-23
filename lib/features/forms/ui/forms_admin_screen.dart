@@ -4,8 +4,7 @@ import '../../../core/app_controller.dart';
 import '../../../core/models.dart';
 import '../../../shared/feedback.dart';
 import '../../../shared/navigation.dart';
-import '../../../shared/widgets/admin_page.dart';
-import '../../../shared/widgets/empty_state.dart';
+import '../../../shared/widgets.dart';
 import '../data/forms_api.dart';
 import '../domain/form_presets.dart';
 import 'form_editor_screen.dart';
@@ -25,8 +24,9 @@ class FormsAdminScreen extends StatefulWidget {
 }
 
 class _FormsAdminScreenState extends State<FormsAdminScreen> {
-  List<JsonMap> _templates = [];
-  bool _loading = true, _showArchived = false, _busy = false;
+  /// Null until loaded; while selecting only those in use.
+  List<JsonMap>? _templates;
+  bool _loading = true, _busy = false;
   bool _sessionEnded = false;
   late final String? _owner;
   Object? _error;
@@ -48,9 +48,16 @@ class _FormsAdminScreenState extends State<FormsAdminScreen> {
     }
     setState(() {
       _sessionEnded = true;
-      _templates = [];
+      _templates = null;
     });
   }
+
+  static bool _archived(JsonMap template) => template['archived'] == true;
+
+  static final _filters = [
+    ListFilter<JsonMap>('Aktiv', (template) => !_archived(template)),
+    const ListFilter<JsonMap>('Archiviert', _archived),
+  ];
 
   @override
   void dispose() {
@@ -66,7 +73,16 @@ class _FormsAdminScreenState extends State<FormsAdminScreen> {
     });
     try {
       final templates = await FormsApi(widget.controller).templates();
-      if (mounted && !_sessionEnded) setState(() => _templates = templates);
+      if (mounted && !_sessionEnded) {
+        setState(
+          () => _templates = widget.selectMode
+              ? [
+                  for (final template in templates)
+                    if (!_archived(template)) template,
+                ]
+              : templates,
+        );
+      }
     } catch (error) {
       if (mounted) setState(() => _error = error);
     } finally {
@@ -160,103 +176,78 @@ class _FormsAdminScreenState extends State<FormsAdminScreen> {
         body: const Center(child: Text('Bitte die Formulare erneut öffnen.')),
       );
     }
-    final templates = _templates
-        .where((form) => _showArchived || form['archived'] != true)
-        .toList();
-    return AdminPage(
+    final templates = _templates;
+    return AdminListPage<JsonMap>(
       controller: widget.controller,
       title: widget.selectMode ? 'Formular auswählen' : 'Formulare',
       onRefresh: _load,
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _busy ? null : () => _edit(),
-        icon: const Icon(Icons.add),
-        label: const Text('Formular erstellen'),
-      ),
-      children: (context) => [
+      header: [
         Text(
           widget.selectMode
-              ? 'Wähle ein gespeichertes Formular oder erstelle ein neues. Mitglieder füllen es direkt in der Mitteilung aus.'
-              : 'Erstelle Formulare direkt in der App und hänge sie an Mitteilungen an. Die abgegebenen Antworten findest du bei der jeweiligen Mitteilung.',
+              ? 'Mitglieder füllen das Formular direkt in der Mitteilung aus.'
+              : 'Formulare hängst du an Mitteilungen an. Die Antworten findest '
+                    'du bei der jeweiligen Mitteilung.',
+          style: StageText.note.copyWith(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
         ),
-        const SizedBox(height: 16),
-        if (!widget.selectMode &&
-            _templates.any((form) => form['archived'] == true))
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Archivierte anzeigen'),
-            value: _showArchived,
-            onChanged: (value) => setState(() => _showArchived = value),
-          ),
-        if (_loading)
-          const Padding(
-            padding: EdgeInsets.all(32),
-            child: Center(child: CircularProgressIndicator()),
-          )
-        else if (_error != null) ...[
-          const EmptyState(
-            icon: Icons.cloud_off_outlined,
-            title: 'Formulare nicht geladen',
-            message:
-                'Zum Laden und Bearbeiten der Formulare brauchst du eine Verbindung.',
-          ),
-          OutlinedButton(
-            onPressed: _load,
-            child: const Text('Erneut versuchen'),
-          ),
-        ] else if (templates.isEmpty)
-          const EmptyState(
-            icon: Icons.description_outlined,
-            title: 'Noch keine Formulare',
-            message:
-                'Ein Formular besteht aus deinen Fragen und einer Bestätigung bei der Abgabe. Eine Unterschrift kannst du ergänzen.',
-          )
-        else
-          for (final template in templates) _tile(template),
       ],
+      items: templates,
+      row: (context, template) => _row(template),
+      searchText: (template) => textValue(template['title']),
+      searchHint: 'Formular suchen',
+      filters: widget.selectMode ? const [] : _filters,
+      createLabel: 'Formular erstellen',
+      onCreate: () {
+        if (!_busy) _edit();
+      },
+      loading: _loading,
+      error: _error == null
+          ? null
+          : 'Zum Laden und Bearbeiten der Formulare brauchst du eine '
+                'Verbindung.',
+      onRetry: _load,
+      emptyTitle: templates == null || templates.isEmpty
+          ? 'Noch keine Formulare'
+          : 'Keine aktiven Formulare',
+      emptyMessage:
+          'Ein Formular besteht aus deinen Fragen und einer Bestätigung bei '
+          'der Abgabe. Eine Unterschrift kannst du ergänzen.',
+      emptyIcon: Icons.description_outlined,
     );
   }
 
-  Widget _tile(JsonMap template) {
-    final archived = template['archived'] == true;
-    final fields = jsonList(template['fields']).length;
-    return Card(
-      margin: const EdgeInsets.only(bottom: 10),
-      child: ListTile(
-        leading: Icon(
-          archived ? Icons.archive_outlined : Icons.description_outlined,
-        ),
-        title: Text(textValue(template['title'])),
-        subtitle: Text(
-          [
-            '$fields ${fields == 1 ? 'Feld' : 'Felder'}',
-            if (template['signatureRequired'] == true) 'mit Unterschrift',
-            if (archived) 'Archiviert',
-          ].join(' · '),
-        ),
-        onTap: _busy
-            ? null
-            : () {
-                if (widget.selectMode && !archived) {
-                  Navigator.pop(context, template);
-                } else {
-                  _edit(template);
-                }
-              },
-        trailing: PopupMenuButton<String>(
-          enabled: !_busy,
-          tooltip: 'Formular verwalten',
-          onSelected: (action) {
-            if (action == 'edit') _edit(template);
-            if (action == 'archive') _archive(template);
-          },
-          itemBuilder: (_) => [
-            const PopupMenuItem(value: 'edit', child: Text('Bearbeiten')),
-            PopupMenuItem(
-              value: 'archive',
-              child: Text(archived ? 'Wieder verwenden' : 'Archivieren'),
-            ),
-          ],
-        ),
+  Widget _row(JsonMap template) {
+    final archived = _archived(template);
+    return SheetRow(
+      key: ValueKey(textValue(template['id'])),
+      icon: archived ? Icons.archive_outlined : Icons.description_outlined,
+      iconColor: archived
+          ? Theme.of(context).colorScheme.onSurfaceVariant
+          : null,
+      title: textValue(template['title']),
+      subtitle: [
+        Fmt.count(jsonList(template['fields']).length, 'Feld', 'Felder'),
+        if (template['signatureRequired'] == true) 'mit Unterschrift',
+        if (archived) 'Archiviert',
+      ].join(' · '),
+      onTap: _busy
+          ? null
+          : () => widget.selectMode
+                ? Navigator.pop(context, template)
+                : _edit(template),
+      trailing: PopupMenuButton<String>(
+        enabled: !_busy,
+        tooltip: 'Formular verwalten',
+        onSelected: (action) =>
+            action == 'edit' ? _edit(template) : _archive(template),
+        itemBuilder: (_) => [
+          const PopupMenuItem(value: 'edit', child: Text('Bearbeiten')),
+          PopupMenuItem(
+            value: 'archive',
+            child: Text(archived ? 'Wieder verwenden' : 'Archivieren'),
+          ),
+        ],
       ),
     );
   }

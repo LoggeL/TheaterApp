@@ -249,10 +249,10 @@ extension SessionController on AppController {
         return;
       }
       if (!_botCheckPassed) await _rememberBotCheck();
-      await refreshAccess(refreshData: false);
+      final early = await _checkAccessAndAsk();
       if (!_current(generation) || !hasAccess) return;
       _startSync = null;
-      await refresh(silent: true, accessChecked: true);
+      await _startRefresh(silent: true, accessChecked: true, early: early);
     } catch (error) {
       if (!_current(generation)) return;
       // A Firebase token error becomes an ApiException (see
@@ -281,10 +281,10 @@ extension SessionController on AppController {
     try {
       await Future<void>.value();
       if (!_current(generation) || _identity == null || uid == null) return;
-      await refreshAccess(refreshData: false);
+      final early = await _checkAccessAndAsk();
       if (!_current(generation) || !hasAccess) return;
       _startSync = null;
-      await refresh(silent: true, accessChecked: true);
+      await _startRefresh(silent: true, accessChecked: true, early: early);
     } catch (error) {
       if (!_current(generation)) return;
       if (error is ApiException && error.isUnauthorized ||
@@ -340,8 +340,17 @@ extension SessionController on AppController {
     final scriptIndex = results[2];
     if (!_current(generation)) return;
     _baseSnapshot = jsonMap(state?['snapshot']);
+    _snapshotTag = state?['snapshotTag'] as String?;
     // The login response is newer than cached account roles/password flags.
-    if (_user != null) _baseSnapshot['user'] = _user!.toJson();
+    final user = _user?.toJson();
+    if (user != null) {
+      final stored = readJsonMap(_baseSnapshot['user']);
+      if (stored.isEmpty ||
+          !_sameJson(AppUser.fromJson(stored).toJson(), user)) {
+        _baseSnapshot['user'] = user;
+        _snapshotTag = null;
+      }
+    }
     _replaceOutbox(
       jsonList(
         state?['outbox'],
@@ -475,6 +484,7 @@ extension SessionController on AppController {
     _error = null;
     final demo = DemoData(now: _clock());
     _baseSnapshot = demo.snapshot();
+    _snapshotTag = null;
     _scripts[DemoData.mainProductionId] = demo.script(
       DemoData.mainProductionId,
     );
@@ -693,6 +703,8 @@ extension SessionController on AppController {
       await _write(() => _store.clearAccount(_account!));
       if (!_current(generation)) return;
       _baseSnapshot = {'user': next.toJson()};
+      _snapshotTag = null;
+      _forgetAcknowledged();
       _outbox.clear();
       _scripts.clear();
       _preferences.clear();
@@ -702,7 +714,9 @@ extension SessionController on AppController {
     } else {
       // The server's own map, so the next unchanged snapshot compares equal
       // (it carries fields the app does not keep, like `provider`).
-      _baseSnapshot['user'] = jsonMap(result['user']);
+      final user = jsonMap(result['user']);
+      if (!_sameJson(_baseSnapshot['user'], user)) _snapshotTag = null;
+      _baseSnapshot['user'] = user;
     }
     if (!_current(generation)) return;
     _accessCheckedAt = _clock();
@@ -781,6 +795,7 @@ extension SessionController on AppController {
     _user = nextUser;
     _expiresAt = dateValue(response['expiresAt']);
     _baseSnapshot['user'] = nextUser.toJson();
+    _snapshotTag = null;
     _deviceToken = null;
     _deviceRegisteredAt = null;
     await _write(() async {
@@ -860,6 +875,9 @@ extension SessionController on AppController {
     _mediaCache.clear();
     _mediaCacheBytes = 0;
     _mediaLoading.clear();
+    // The old account's requests do not hold up those of the next one.
+    _mediaActive.clear();
+    _startMedia();
     _token = null;
     _account = null;
     _user = null;
@@ -873,6 +891,7 @@ extension SessionController on AppController {
     _startSync = null;
     _firstSyncPending.value = false;
     _baseSnapshot = {};
+    _snapshotTag = null;
     _events = [];
     _absences = [];
     _polls = [];
@@ -899,6 +918,7 @@ extension SessionController on AppController {
     _productionRecordsView = const [];
     _memberRecordsView = const [];
     _personRolesView = const [];
+    _forgetAcknowledged();
     _outbox.clear();
     _scripts.clear();
     _preferences.clear();
