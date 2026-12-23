@@ -9,51 +9,114 @@ const IPHONE = { isMobile: true, hasTouch: true, deviceScaleFactor: 3, locale: '
 // Rounded corners get different programs depending on where and how large they are, so sizes matter.
 const VARIANTS = [[390, 844, 'light'], [390, 844, 'dark'], [375, 667, 'light'], [430, 932, 'dark'], [844, 390, 'light']];
 
-const TABS = { today: [0, /(^|\n)Heute/], schedule: [1, /(^|\n)Termine/], scripts: [2, /(^|\n)(Drehb|Skript|Stück)/], messages: [3, /(^|\n)(Mitteil|Post)/], me: [4, /(^|\n)(Mein Bereich|Ich)/] };
-const tab = name => ({ tab: TABS[name] }), link = path => ({ link: path }), down = n => ({ down: n }), optional = pattern => ({ optional: pattern }), play = seconds => ({ play: seconds });
-const ADMIN = /^(Admin|Verwaltung)($|\n)/, HINT = /^(Los geht’s|Verstanden|Später|Schließen|Weiter|OK)$/, GAME = [tab('me'), { game: /^Bühnenlauf/ }, 3500, optional(HINT)], WARDROBE = [...GAME, /(^|\n)Garderobe/, 2500];
+const TABS = { today: [0, /(^|\n)Heute/], schedule: [1, /(^|\n)Termine/], scripts: [2, /(^|\n)Drehbuch/], messages: [3, /(^|\n)Post/], me: [4, /(^|\n)Ich/] };
+const tab = name => ({ tab: TABS[name] }), down = n => ({ down: n }), optional = pattern => ({ optional: pattern }), play = seconds => ({ play: seconds }), at = (x, y) => ({ at: [x, y] }), hints = { hints: true };
+const BACK = /^Zurück/, HINT = /^(Los geht’s|Verstanden|Später|Schließen|Weiter|OK)$/;
+// The reader's view button names the role and the way it shows the text.
+const MODE = /· (Lesen|Lernen|Meine Texte|Technik|Nur Cues|Bühne)$/, READER = [tab('scripts'), /^Lesen/, 2500, hints], ADMIN = [/^Admin($|\n)/, 800], GALLERY = [tab('me'), /^Galerien/, 2000], FIGURES = [tab('me'), /^Einstellungen/, 1000, /^Bühnenlauf-Skins/, 3500];
+const GAME = [tab('me'), { game: /^Bühnenlauf/ }, 3500, hints], WARDROBE = [...GAME, /(^|\n)Garderobe/, 2500, hints], COLLECTION = [...WARDROBE, /^Sammlung/, 2500], CRATES = [...WARDROBE, /^Kisten/, 1500];
 // [name, account, steps] in the order members usually reach the screens; the list keeps this order.
 // A step is a label to tap, a pause in ms or one of the helpers above. Every screen is scrolled and
 // touched at the end. Renamed a label? Add the new wording as an alternative (`|`).
 export const SCREENS = [
   ['heute', 'member', []],
   ['termine', 'member', [tab('schedule')]],
-  ['drehbuecher', 'member', [tab('scripts')]],
-  ['mitteilungen', 'member', [tab('messages')]],
+  ['drehbuch', 'member', [tab('scripts')]],
+  ['post', 'member', [tab('messages')]],
   ['ich', 'member', [tab('me')]],
-  ['menue', 'member', GAME],
-  ['garderobe', 'member', [...WARDROBE, /^Sammlung/, 2500]],
-  ['kostuem', 'member', [...WARDROBE, /^Sammlung/, 2500, { at: [.2, .62] }, 1500]],
-  // Cards further down open sheets that look different, and with them come other programs.
-  ...[1, 2, 3, 4, 5, 6].map(n => [`kostuem-${n + 1}`, 'member', [...WARDROBE, /^Sammlung/, 2500, down(2 * n - 1), { at: [[.5, .8, .2][n % 3], .7] }, 3500]]),
-  ['kisten', 'member', [...WARDROBE, /(^|\n)Kisten/, 1500]],
-  ['kiste-oeffnen', 'member', [...WARDROBE, /(^|\n)Kisten/, 1500, /kiste öffnen/i, 7000, { at: [.5, .5] }, 2500]],
-  ['statistik', 'member', [...WARDROBE, /^Statistik/, 1000]],
-  ['kalender', 'member', [...WARDROBE, { at: [.95, .033] }, 2500]],
+  // The logo lights up while it is tapped; no entry has this name, so the way always leads there.
+  ['logo', 'member', [{ game: /^$^/ }]],
+  // The pause leaves the menu time to prepare the stage behind it.
+  ['menue', 'member', [...GAME, 12000]],
+  ['garderobe', 'member', COLLECTION],
+  ['kostuem', 'member', [...COLLECTION, at(.2, .62), 1500, optional(/^Animation abspielen/), 2500]],
+  // Cards further down open pages that look different, and with them come other programs.
+  ...[1, 2, 3, 4, 5, 6].map(n => [`kostuem-${n + 1}`, 'member', [...COLLECTION, down(2 * n - 1), at([.5, .8, .2][n % 3], .7), 3500]]),
+  ['lauf', 'player', [...GAME, /^Vorhang auf/, play(25)]],
+  // Another stage, painted differently; `Gitter` is what lies behind an open sheet.
+  ['lauf-buehne', 'admin', [...COLLECTION, /^Bühnenbild:/, 1500, optional(/^Creepshow/), 1200, optional(/^Anlegen/), 1500, optional(/^Gitter/), 800, /^Zurück/, 1800, /^Vorhang auf/, play(15)]],
+  ['pause', 'player', [...GAME, /^Vorhang auf/, 1500, /^Pause/, 1000]],
+  ['lauf-sparsam', 'player', [...GAME, /^Spieleinstellungen/, 800, /^Sparsam/, 500, /^Fertig/, 800, /^Vorhang auf/, play(15)]],
   ['wochenprobe', 'member', [...GAME, /^Wochenprobe/, 2000]],
-  ['ton', 'member', [...GAME, { at: [.82, .033] }, 1500]],
-  ['lauf', 'player', [...GAME, /^Vorhang auf/, play(20)]],
+  ['wochenprobe-lauf', 'member', [...GAME, /^Wochenprobe/, 2000, /^Training/, play(15)]],
+  ['rangliste', 'member', [...GAME, /^Rangliste/, 2000, optional(/^Sammlung/)]],
+  ['spieleinstellungen', 'member', [...GAME, /^Spieleinstellungen/, 1000]],
+  ['filter', 'member', [...COLLECTION, /^Filter und Reihenfolge/, 1000]],
+  ['buehnenbilder', 'member', [...COLLECTION, /^Bühnenbild:/, 2000]],
+  ['effekte', 'member', [...COLLECTION, /^Effekt:/, 2000]],
+  ['fortschritt', 'member', [...WARDROBE, /^Fortschritt/, 1200]],
+  ['stueckgruppe', 'member', [...WARDROBE, /^Fortschritt/, 1200, / Rollen, noch offen/, 2000]],
+  ['kisten', 'member', CRATES],
+  ['angebote', 'member', [...CRATES, /^Alle \d+ Angebote/, 1200]],
+  ['kiste-waehlen', 'member', [...CRATES, /^Kostümkiste öffnen/, 1500]],
+  ['kiste-kostuem', 'member', [...CRATES, /^Kostümkiste öffnen/, 1500, /^Hellblau: \d/, 9000]],
+  ['kiste-mission', 'player', [...CRATES, /^Missionskiste öffnen/, 9000]],
+  ['kiste-ensemble', 'member', [...CRATES, /^Ensemble-Kiste öffnen/, 9000]],
+  ['kiste-woche', 'member', [...CRATES, /^Wochenkiste öffnen/, 9000]],
+  ['kiste-set', 'player', [...CRATES, /^Set-Kiste öffnen/, 1500, optional(/^Hellblau: \d/), 9000]],
+  ['kalender', 'member', [...WARDROBE, at(.95, .033), 2500]],
+  ['kalender-tag', 'member', [...WARDROBE, at(.95, .033), 2500, at(.18, .42), 1500]],
   ['termin-detail', 'member', [tab('schedule'), /Ensembleprobe|Szenenprobe|Leseprobe/, 1000]],
-  ['termine-kalender', 'member', [tab('schedule'), /^Kalender/]],
-  ['terminfinder', 'member', [tab('schedule'), /^Terminfinder/]],
-  ['leser', 'member', [link('productions/rig-herbst'), 2500]],
-  ['stueck', 'member', [tab('scripts'), /Das Haus|Wenn das Licht|Die |Der /, 2500]],
-  ['text-lernen', 'member', [link('productions/rig-herbst'), 1500, /^Weitere Aktionen|^Text lernen/, optional(/^Text lernen/), 1500]],
+  ['termin-antworten', 'member', [tab('schedule'), /^Antworten/, 1000]],
+  ['termine-kalender', 'member', [tab('schedule'), /^Kalender/, 800, / 1 Termin$/, 800]],
+  ['terminfinder', 'member', [tab('messages'), /^Terminfinder/, 800]],
+  ['zeitfenster', 'member', [tab('messages'), /Terminfinder ·/, 1500]],
+  ['leser', 'member', READER],
+  ['leser-szenen', 'member', [...READER, /^Szenen/, 800, at(.5, .6), 1500]],
+  ['leser-rolle', 'member', [...READER, MODE, 1000]],
+  ['leser-einstellungen', 'member', [...READER, /^Leseeinstellungen/, 1000]],
+  ['leser-suche', 'member', [...READER, /^Im Drehbuch suchen/, 1000]],
+  ['leser-merkzettel', 'member', [...READER, /^Merkzettel/, 1000]],
+  ['leser-lernen', 'member', [...READER, MODE, 1000, /^Lernen/, 1500]],
+  ['leser-buehne', 'member', [...READER, MODE, 1000, /^Bühne/, 1500]],
+  ['rolle-waehlen', 'member', [tab('scripts'), /^Rolle wählen/, 1500]],
+  ['besetzung', 'member', [tab('scripts'), /^Besetzung/, 1500]],
+  ['text-lernen', 'member', [...READER, /^Weitere Aktionen/, 600, /^Text lernen/, 1500]],
+  ['text-abfrage', 'member', [...READER, /^Weitere Aktionen/, 600, /^Text lernen/, 1500, at(.5, .955), 1500, optional(/^Aufdecken/), 800]],
   ['mitteilung', 'member', [tab('messages'), /Probenplan Januar|Kostüme bitte|Plakate verteilen/]],
   ['abstimmungen', 'member', [tab('messages'), /^Abstimmungen/]],
+  ['abstimmung', 'member', [tab('messages'), /Abstimmung ·/, 1500]],
   ['ensemble', 'member', [tab('me'), /^Unser Ensemble/, 1500]],
-  ['profil', 'member', [tab('me'), /^Unser Ensemble/, 1500, { at: [.5, .5] }, 1200]],
+  ['profil', 'member', [tab('me'), /^Unser Ensemble/, 1500, at(.5, .5), 1200]],
+  ['eigenes-profil', 'member', [tab('me'), /Profil bearbeiten/, 1200]],
   ['teilnahme', 'member', [tab('me'), /^Meine Teilnahme/, 1000]],
-  ['galerien', 'member', [tab('me'), /^Galerien/, 2000]],
-  ['galerie', 'member', [tab('me'), /^Galerien/, 2000, /Sommerstück/, 2500]],
-  ['einstellungen', 'member', [tab('me'), down(1), /^(Benachrichtigungen|Einstellungen)/, 1000]],
-  ['neuigkeiten', 'member', [tab('me'), down(2), /^(Changelog|Neuigkeiten|Was ist neu)/, 1000]],
+  ['abwesenheiten', 'member', [tab('me'), /^Abwesenheiten/, 1000]],
+  ['abwesenheit-melden', 'member', [tab('me'), /^Abwesenheiten/, 1000, /^Zeitraum melden/, 1000]],
+  ['galerien', 'member', GALLERY],
+  ['galerie', 'member', [...GALLERY, /Aufnahmen$/, 2500]],
+  ['foto', 'member', [...GALLERY, /Aufnahmen$/, 2500, /^Aufnahme 3/, 2000]],
+  ['einstellungen', 'member', [tab('me'), /^Einstellungen/, 1000]],
+  ['konto', 'member', [tab('me'), ...[/^Einstellungen/, /^Benachrichtigungen/, BACK, /^Kalender abonnieren/, BACK, /^Passwort ändern/, BACK, /^Anmeldearten/, BACK, /^Synchronisierung/].flatMap(step => [step, 1000])]],
+  ['feedback', 'member', [tab('me'), /^Feedback geben/, 1000]],
+  ['feedback-verlauf', 'member', [tab('me'), /^Feedback geben/, 1000, /^Mein Feedback/, 1500]],
+  ['ueber', 'member', [tab('me'), /^Über die App/, 1000]],
+  ['neuigkeiten', 'member', [tab('me'), /^Über die App/, 1000, /^Was ist neu/, 1200]],
   ['anmelden', null, []],
-  ['admin', 'admin', [ADMIN, 800]],
-  ['personen', 'admin', [ADMIN, 800, /^Personen & Zugänge/, 1500]],
-  ['termin-anlegen', 'admin', [tab('schedule'), /^Termin anlegen/, 1000]],
-  ['mitteilung-schreiben', 'admin', [tab('messages'), /^(Neu erstellen|Mitteilung schreiben|Schreiben)/, optional(/^Mitteilung($|\n)/), 1000]],
-  ['anwesenheit', 'admin', [ADMIN, 800, /^(Anwesenheit|Rückmeldungen)/, 1500]],
+  ['datenschutz', null, [/^Datenschutz/, 1000]],
+  ['admin', 'admin', ADMIN],
+  ['rueckmeldungen', 'admin', [...ADMIN, /^Rückmeldungen/, 1500]],
+  ['anwesenheit', 'admin', [...ADMIN, /^Rückmeldungen/, 1500, /^Anwesenheit/, 1200]],
+  ['szenen-planen', 'admin', [...ADMIN, /^Szenen planen/, 1500]],
+  ['termin-bearbeiten', 'admin', [...ADMIN, /^Rückmeldungen/, 1500, /^Termin bearbeiten/, 1500]],
+  ['termin-anlegen', 'admin', [...ADMIN, /^Termin anlegen/, 1000]],
+  ['mitteilung-anlegen', 'admin', [...ADMIN, /^Mitteilung anlegen/, 1000]],
+  ['abstimmung-anlegen', 'admin', [...ADMIN, /^Abstimmung anlegen/, 1000]],
+  ['push', 'admin', [...ADMIN, /^Push anlegen/, 1000]],
+  ['teilnahme-ensemble', 'admin', [...ADMIN, /^Teilnahme im Ensemble/, 1500]],
+  ['formular-anlegen', 'admin', [...ADMIN, /^Formulare/, 1000, /^Formular erstellen/, 1200]],
+  ['produktionen', 'admin', [...ADMIN, /^Produktionen & Besetzung/, 1500]],
+  ['besetzung-bearbeiten', 'admin', [...ADMIN, /^Produktionen & Besetzung/, 1500, /^Besetzung & Team/, 1500]],
+  ['ensembles', 'admin', [...ADMIN, /^Ensembles & Verteiler/, 1500]],
+  ['personen', 'admin', [...ADMIN, /^Personen & Zugänge/, 1500]],
+  ['zugang', 'admin', [...ADMIN, /^Personen & Zugänge/, 1500, /^Zugang verwalten/, 1500]],
+  ['rollen', 'admin', [...ADMIN, /^Rollen verwalten/, 1200]],
+  ['galerien-verwalten', 'admin', [...ADMIN, /^Galerien/, 1500]],
+  ['feedback-verwalten', 'admin', [...ADMIN, /^Feedback/, 1500]],
+  ['figuren', 'admin', FIGURES],
+  ['figuren-plan', 'admin', [...FIGURES, at(.5, .13), 2500]],
+  ['figuren-detail', 'admin', [...FIGURES, /, als .*Live$/, 2500, optional(/^Animation abspielen/), 2500]],
+  ...['Kulissen', 'Hindernisse', 'Effekte', 'Unique'].map(kind => [`figuren-${kind.toLowerCase()}`, 'admin', [...FIGURES, new RegExp(`^${kind}$`), 1500, down(1), /, (Live|Gated · .*)$/, 2500, optional(/^Animation abspielen/), 2500]]),
+  ['zeitplan', 'admin', [tab('me'), /^Einstellungen/, 1000, /^Release-Zeitplan/, 2500]],
 ];
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -80,7 +143,7 @@ export async function walk({ url, auth, accounts, password, only, variants = VAR
   const { webkit } = createRequire(import.meta.url)(process.env.PLAYWRIGHT), recorder = await readFile(new URL('shader-recorder.js', import.meta.url), 'utf8');
   const browser = await webkit.launch(), states = {}, cache = new Map();
 
-  async function open({ state, width = 390, height = 844, theme = 'light', target = '' }) {
+  async function open({ state, width = 390, height = 844, theme = 'light' }) {
     const context = await browser.newContext({ ...IPHONE, viewport: { width, height }, screen: { width, height }, colorScheme: theme, serviceWorkers: 'block', storageState: state });
     // Nothing leaves this computer; the Firebase SDK and fallback fonts are loaded once.
     await context.route(u => /^https?:$/.test(u.protocol) && !['127.0.0.1', 'localhost'].includes(u.hostname), async route => {
@@ -104,8 +167,10 @@ export async function walk({ url, auth, accounts, password, only, variants = VAR
     });
     await context.addInitScript(recorder); await context.addInitScript(touches);
     const page = await context.newPage(); page.lines = []; page.on('console', message => page.lines.push(message.text()));
-    await page.goto(origin + (target ? `/?target=${encodeURIComponent('theaterapp://app/' + target)}` : '/'), { waitUntil: 'commit' });
+    await page.goto(origin + '/', { waitUntil: 'commit' });
     await page.waitForFunction(() => window.recorderFirstFrame > 0, null, { timeout: 90000 });
+    // The game's menu prepares its stage only once the worker is done; here there is none.
+    await page.evaluate(() => { if (window.theaterShaders) window.theaterShaders.state = 'done'; });
     return page;
   }
   async function login(mail) {
@@ -117,26 +182,40 @@ export async function walk({ url, auth, accounts, password, only, variants = VAR
   }
   for (const [name, mail] of Object.entries(accounts)) { states[name] = await login(mail); log(`Angemeldet: ${name}`); }
 
-  const nodes = page => page.evaluate(() => [...document.querySelectorAll('flt-semantics-host flt-semantics')].map(e => { const b = e.getBoundingClientRect(), own = [...e.childNodes].filter(n => n.nodeType === 3 || n.localName === 'span').map(n => n.textContent).join(' '); return { label: (e.getAttribute('aria-label') || own || '').trim(), role: e.getAttribute('role') || '', x: b.x + b.width / 2, y: b.y + b.height / 2, size: b.width * b.height }; }).filter(n => n.label && n.size > 0 && n.y > 0 && n.y < innerHeight && n.x > 0 && n.x < innerWidth));
-  const find = async (page, pattern, timeout = 8000) => { for (const until = Date.now() + timeout; ;) { const hit = (await nodes(page)).filter(n => pattern.test(n.label)).sort((a, b) => a.size - b.size)[0]; if (hit || Date.now() > until) return hit; await sleep(200); } };
-  const tap = (page, x, y, hold) => page.evaluate(a => window.recorderTouch.tap(...a), [x, y, hold]), drag = (page, from, to) => { const { width, height } = page.viewportSize(); return page.evaluate(a => window.recorderTouch.drag(...a), [width / 2, height * from, height * to, 220]).then(() => sleep(600)); };
+  const nodes = page => page.evaluate(() => [...document.querySelectorAll('flt-semantics-host [id^="flt-semantic-node"]')].map(e => { const b = e.getBoundingClientRect(), own = [...e.childNodes].filter(n => n.nodeType === 3 || n.localName === 'span').map(n => n.textContent).join(' '); return { id: e.id, label: (e.getAttribute('aria-label') || own || '').trim(), role: e.getAttribute('role') || '', x: b.x + b.width / 2, y: b.y + b.height / 2, size: b.width * b.height }; }).filter(n => n.label && n.size > 0 && n.y > 0 && n.y < innerHeight && n.x > 0 && n.x < innerWidth));
+  // Rows behind the tab bar count as not there: a tap would hit the bar.
+  const reachable = (list, height) => { const bar = list.find(n => n.role === 'tab' && n.y > height - 100); return bar ? list.filter(n => n.role === 'tab' || n.y < bar.y - 36) : list; };
+  const find = async (page, pattern, timeout = 8000) => { for (const until = Date.now() + timeout; ;) { const hit = reachable(await nodes(page), page.viewportSize().height).filter(n => pattern.test(n.label)).sort((a, b) => a.size - b.size)[0]; if (hit || Date.now() > until) return hit; await sleep(200); } };
+  const tap = (page, x, y, hold) => page.evaluate(a => window.recorderTouch.tap(...a), [x, y, hold]), drag = (page, from, to, ms = 220) => { const { width, height } = page.viewportSize(); return page.evaluate(a => window.recorderTouch.drag(...a), [width / 2, height * from, height * to, ms]).then(() => sleep(600)); };
+
+  // Holds and lets go at random, starts again after a fall and at the end waits for the result.
+  async function playFor(page, ms) {
+    const { width, height } = page.viewportSize(), again = () => find(page, /^Nochmal/, 0), from = Date.now();
+    for (let round = 1; Date.now() - from < ms; round++) {
+      await tap(page, width / 2, height * .7, 150 + Math.random() * 350); await sleep(150 + Math.random() * 350);
+      const button = round % 4 === 0 && await again(); if (button) { await tap(page, button.x, button.y); await sleep(1500); }
+    }
+    for (const until = Date.now() + 15000; Date.now() < until && !await again();) await sleep(500);
+    await sleep(2500);
+  }
 
   async function record([name, account, steps], [width, height, theme]) {
-    const target = steps.find(step => step.link)?.link, state = account && states[account];
+    const state = account && states[account];
     if (account && !state) return { skipped: `Konto ${account} fehlt` };
-    const page = await open({ state: state || undefined, width, height, theme, target });
+    const page = await open({ state: state || undefined, width, height, theme });
     try {
       await page.evaluate(() => { const find = root => { for (const e of root.querySelectorAll('*')) { if (e.localName === 'flt-semantics-placeholder') return e; const inner = e.shadowRoot && find(e.shadowRoot); if (inner) return inner; } }; find(document)?.click(); });
       await sleep(3000);
-      // One-time hints cover the screens of an account that has not seen them yet.
-      for (let i = 0, hint; account && i < 3 && (hint = await find(page, HINT, 700)); i++) { await tap(page, hint.x, hint.y); await sleep(900); }
+      // One-time hints and celebrations cover the screens of an account that has not seen them yet.
+      const closeHints = async () => { for (let i = 0, hint; i < 5 && (hint = await find(page, HINT, 700)); i++) { await tap(page, hint.x, hint.y); await sleep(900); } };
+      if (account) await closeHints();
       let missing, visible;
       for (const step of steps) {
         if (typeof step === 'number') { await sleep(step); continue; }
-        if (step.link) continue;
+        if (step.hints) { await closeHints(); continue; }
         if (step.down) { for (let i = 0; i < step.down; i++) await drag(page, .75, .3); continue; }
         if (step.at) { await tap(page, width * step.at[0], Math.max(height * step.at[1], step.at[1] < .1 ? 28 : 0)); await sleep(800); continue; }
-        if (step.play) { for (const until = Date.now() + step.play * 1000; Date.now() < until;) { await tap(page, width / 2, height * .7, 250 + Math.random() * 300); await sleep(200 + Math.random() * 300); } continue; }
+        if (step.play) { await playFor(page, step.play * 1000); continue; }
         let hit;
         if (step.game) {
           // The entry only shows for those who play often; everybody gets there through the logo.
@@ -146,14 +225,17 @@ export async function walk({ url, auth, accounts, password, only, variants = VAR
         } else if (step.tab) { const bar = (await nodes(page)).filter(n => n.role === 'tab' && n.y > height - 100).sort((a, b) => a.x - b.x); hit = bar.find(n => step.tab[1].test(n.label)) ?? bar[step.tab[0]] ?? await find(page, step.tab[1], 3000); }
         else {
           hit = await find(page, step.optional ?? step, step.optional ? 1500 : 5000);
-          // Small screens: the target may be below the fold.
-          for (let i = 0; !hit && !step.optional && i < 5; i++) { await drag(page, .75, .35); hit = await find(page, step, 600); }
+          // Small screens and landscape: the target may be below the fold.
+          for (let i = 0; !hit && !step.optional && i < 14; i++) { await drag(page, .75, .35); hit = await find(page, step, 600); }
         }
         if (!hit) { if (step.optional) continue; missing = String(step.tab?.[1] ?? step); visible = (await nodes(page)).map(n => n.label.replace(/\s+/g, ' ').slice(0, 40)); break; }
         await tap(page, hit.x, hit.y); await sleep(1200);
+        // After a page has slid in, its tabs may still report where they were on the way: then choose by element.
+        if (hit.role === 'tab') { await page.evaluate(id => { const tab = document.getElementById(id); if (tab?.getAttribute('aria-selected') === 'false') tab.click(); }, hit.id); await sleep(300); }
       }
       // Below the fold and under the finger there are more shapes.
-      for (const [from, to] of [[.75, .3], [.75, .3], [.75, .3], [.75, .3], [.3, .75], [.3, .75]]) await drag(page, from, to);
+      // Slow and uneven ones leave lists between two pixels, where cut-off text and edges get programs of their own.
+      for (const way of [[.75, .3], [.731, .402, 410], [.66, .613, 330], [.75, .3], [.812, .287, 150], [.3, .75], [.383, .452, 370], [.27, .78]]) await drag(page, ...way);
       for (const n of (await nodes(page)).filter(n => n.role === 'button').slice(0, 3)) { await page.evaluate(([x, y]) => window.recorderTouch.drag(x, y, y + 60, 500), [n.x, n.y]); await sleep(300); }
       return { missing, visible, ...await page.evaluate(() => ({ programs: window.shaderPrograms, firstFrame: window.recorderFirstFrame, engine: window._flutter?.buildConfig?.engineRevision })) };
     } finally { await page.context().close(); }

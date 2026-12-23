@@ -29,8 +29,8 @@ Voraussetzungen: ein Mac, ein `playwright-core`-Paket mit installiertem WebKit (
 ```sh
 # 1. Auth-Emulator, Beispieldaten und Server wie im README starten. Release-Builds verweigern den Emulator, deshalb Debug:
 flutter build web --debug --dart-define-from-file=config/local.json --pwa-strategy=none
-# 2. Aufnehmen. Alle Bildschirme in fünf Kombinationen aus Größe und Farbschema, rund 20 Minuten:
-PLAYWRIGHT=/pfad/zu/node_modules/playwright-core node tool/shader-seed.mjs record
+# 2. Aufnehmen. Alle Bildschirme in fünf Kombinationen aus Größe und Farbschema, mit 18 Seiten gleichzeitig rund 15 Minuten:
+PLAYWRIGHT=/pfad/zu/node_modules/playwright-core node tool/shader-seed.mjs record --parallel 18
 # 3. Prüfen
 node tool/shader-seed.mjs check && flutter test test/shader_seed_test.dart
 ```
@@ -40,10 +40,10 @@ node tool/shader-seed.mjs check && flutter test test/shader_seed_test.dart
 | `--url` | Adresse des lokalen Stands, sonst `http://127.0.0.1:8787`. Andere Rechner lehnt das Werkzeug ab. |
 | `--auth` | Auth-Emulator, sonst `127.0.0.1:9099` |
 | `--accounts member=…,player=…,admin=…` | Konten im Emulator, sonst überall `admin@theater.test` |
-| `--only name,name`, `--variants 1`, `--parallel 3` | einzelne Bildschirme, weniger Kombinationen, gleichzeitige Seiten, zum Ausprobieren |
+| `--only name,name`, `--variants 1`, `--parallel 3` | einzelne Bildschirme und weniger Kombinationen zum Ausprobieren, gleichzeitige Seiten (sonst 3) |
 | `--out datei.json` | schreibt woandershin statt nach `web/shader-seed.json` |
 
-Am Ende nennt das Werkzeug je Bildschirm die Zahl neuer Programme und Ziele, die es nicht gefunden hat. Nach geänderten Beschriftungen dort in `SCREENS` (`tool/shader-walk.mjs`) die neue ergänzen. Je mehr Inhalte der lokale Stand hat, desto vollständiger die Liste. `node tool/shader-seed.mjs add datei.json` hängt die Programme einer anderen Aufnahme an, zum Beispiel einer mit `--only` und `--out`. So lässt sich ein einzelner Bildschirm nachholen.
+Am Ende nennt das Werkzeug je Bildschirm die Zahl neuer Programme und Ziele, die es nicht gefunden hat. Nach geänderten Beschriftungen dort in `SCREENS` (`tool/shader-walk.mjs`) die neue ergänzen. Je mehr Inhalte der lokale Stand hat, desto vollständiger die Liste. `node tool/shader-seed.mjs add datei.json` hängt die Programme einer anderen Aufnahme an, zum Beispiel einer mit `--only` und `--out`. So lässt sich ein einzelner Bildschirm nachholen. Zwei vollständige Aufnahmen unterscheiden sich um einzelne seltene Programme; eine zweite anzuhängen schließt diese Lücken. Vor jeder Aufnahme die Beispieldaten zurücksetzen, sie verbraucht einen Teil davon.
 
 ## Abschalten
 
