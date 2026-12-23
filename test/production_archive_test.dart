@@ -136,12 +136,13 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Romeo und Julia'), findsOneWidget);
-      expect(find.text('Neuestes Stück'), findsOneWidget);
+      expect(find.byType(ProductionCard), findsOneWidget);
       expect(find.text('Sommerstück 2026'), findsNothing);
       expect(find.text('Sommerstück 2025'), findsNothing);
       await tester.tap(find.byKey(const ValueKey('production-archive-link')));
       await tester.pumpAndSettle();
-      expect(find.text('Neuestes Stück'), findsNothing);
+      // Rows only: an archived play is never the current one.
+      expect(find.byType(ProductionCard), findsNothing);
       expect(
         tester.getTopLeft(find.text('Sommerstück 2026')).dy,
         lessThan(tester.getTopLeft(find.text('Sommerstück 2025')).dy),
@@ -175,6 +176,6 @@ void main() {
       find.byKey(const ValueKey('production-archive-link')),
       findsOneWidget,
     );
-    expect(find.text('Neuestes Stück'), findsNothing);
+    expect(find.byType(ProductionCard), findsNothing);
   });
 }

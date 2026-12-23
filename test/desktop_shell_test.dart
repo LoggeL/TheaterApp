@@ -40,11 +40,11 @@ void main() {
   ) async {
     final controller = await demoApp(tester);
     expect(find.byKey(const ValueKey('today-primary-column')), findsOneWidget);
-    await tester.tap(find.text('Termin ansehen'));
+    await tester.tap(find.byKey(const ValueKey('today-next-open')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('desktop-route-frame')), findsOneWidget);
     await selectSection(tester, 'Skript');
-    expect(find.text('Aktuelle Produktionen'), findsOneWidget);
+    expect(find.text('Drehbücher.'), findsOneWidget);
     await tester.tap(
       find.byKey(
         ValueKey('production.${controller.activeProductions.first.id}'),

@@ -665,7 +665,6 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Drehbücher.'), findsOneWidget);
-    expect(find.text('Aktuelle Produktionen'), findsOneWidget);
     expect(
       find.text('Drehbücher konnten nicht geladen werden.'),
       findsOneWidget,
@@ -674,7 +673,7 @@ void main() {
     await tester.tap(find.text('Erneut versuchen'));
     await tester.pumpAndSettle();
     expect(find.text('Drehbücher konnten nicht geladen werden.'), findsNothing);
-    expect(find.text('Neuestes Stück'), findsOneWidget);
+    expect(find.byType(ProductionCard), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

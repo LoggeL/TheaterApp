@@ -474,7 +474,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Offene Formulare'), findsOneWidget);
+      expect(find.text('Formular ausfüllen'), findsOneWidget);
       final tile = find.byKey(const ValueKey('today-form-f1'));
       expect(tile, findsOneWidget);
       expect(find.text('Konfektionsgrößen'), findsOneWidget);

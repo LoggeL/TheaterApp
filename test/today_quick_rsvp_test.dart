@@ -17,7 +17,7 @@ void main() {
   for (final answered in [false, true]) {
     testWidgets(
       answered
-          ? 'answered events collapse to a compact row on the start page'
+          ? 'an answered event says so in one line and can be changed'
           : 'open events can be answered on the start page',
       (tester) async {
         tester.view.physicalSize = const Size(390, 1400);
@@ -59,12 +59,19 @@ void main() {
         await tester.pumpAndSettle();
         final compact = find.byKey(const ValueKey('today-next-compact'));
         if (answered) {
-          expect(find.text('Bist du dabei?'), findsNothing);
+          expect(find.text('Bin dabei'), findsNothing);
           expect(compact, findsOneWidget);
           expect(find.text('Du bist dabei'), findsOneWidget);
+          // The three answers come back to change it, without leaving.
+          await tester.tap(find.text('Ändern'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Kann nicht'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.widgetWithText(FilledButton, 'Absagen'));
+          await tester.pumpAndSettle();
+          expect(controller.events.single.response, 'no');
         } else {
           expect(compact, findsNothing);
-          expect(find.text('Bist du dabei?'), findsOneWidget);
           await tester.tap(find.text('Kann nicht'));
           await tester.pumpAndSettle();
           expect(find.text('Teilnahme absagen?'), findsOneWidget);
@@ -77,14 +84,14 @@ void main() {
             [body['action'], body['eventId'], body['status']],
             ['attendance', 'next', 'yes'],
           );
-          expect(find.text('Bist du dabei?'), findsNothing);
+          expect(find.text('Bin dabei'), findsNothing);
           expect(compact, findsOneWidget);
           expect(find.text('Du bist dabei'), findsOneWidget);
           expect(find.byType(SnackBar), findsNothing);
           expect(find.text('Rückgängig'), findsNothing);
           // Open the answered event, check which occurrence the sheet names,
           // then cancel without touching the stored commitment.
-          await tester.tap(compact);
+          await tester.tap(find.text('Szenenprobe'));
           await tester.pumpAndSettle();
           expect(find.text('Rückmeldung zurücknehmen'), findsNothing);
           await tester.tap(find.text('Kann nicht'));
@@ -158,7 +165,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Bist du dabei?'), findsNothing);
+    expect(find.text('Bin dabei'), findsNothing);
     expect(find.byKey(const ValueKey('today-next-compact')), findsOneWidget);
     expect(find.text('Du bist eingeplant'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -238,7 +245,7 @@ void main() {
     expect(controller.events.single.response, 'late');
     expect(find.text('Du kommst später'), findsOneWidget);
     expect(find.byType(SnackBar), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('today-next-compact')));
+    await tester.tap(find.text('Szenenprobe'));
     await tester.pumpAndSettle();
     expect(find.text('Rückmeldung zurücknehmen'), findsNothing);
     expect(find.text('Kann nicht'), findsOneWidget);
