@@ -15,7 +15,8 @@ extension _RunnerPause on _StageRunnerScreenState {
               if (!m.done) m,
           ]
         : const <DailyMission>[];
-    final canRestart = _weeklyPlay?.ranked != true;
+    // A ranked attempt was counted at its start: nothing here ends it.
+    final canEnd = _weeklyPlay?.ranked != true;
     final hasWeeklyGhosts = _weeklyPlay != null;
     final hasSecondary = hasWeeklyGhosts || openMissions.isNotEmpty;
     final wide = hasSecondary && constraints.maxWidth >= 560;
@@ -25,7 +26,8 @@ extension _RunnerPause on _StageRunnerScreenState {
       FilledButton.icon(
         key: const ValueKey('runner-resume'),
         style: FilledButton.styleFrom(
-          backgroundColor: StageTheme.orange,
+          // White on the brand orange stays below 4.5:1.
+          backgroundColor: StageTheme.orangeDeep,
           foregroundColor: Colors.white,
           minimumSize: const Size.fromHeight(48),
         ),
@@ -37,28 +39,19 @@ extension _RunnerPause on _StageRunnerScreenState {
           child: const Text('Weiter'),
         ),
       ),
-      const SizedBox(height: 10),
-      Text(
-        'Tippen, Leertaste oder Esc zum Weiterlaufen · Esc/P für Pause',
-        textAlign: TextAlign.center,
-        style: theme.textTheme.bodySmall?.copyWith(
-          color: const Color(0xCCFFF1D6),
-          shadows: shadow,
-        ),
-      ),
-      if (canRestart) ...[
-        const SizedBox(height: 12),
-        OutlinedButton.icon(
-          key: const ValueKey('runner-pause-restart'),
-          style: OutlinedButton.styleFrom(
-            foregroundColor: const Color(0xFFFFF1D6),
-            side: const BorderSide(color: Color(0x66FFF1D6)),
+      if (_keyboard) ...[
+        const SizedBox(height: 10),
+        Text(
+          'Weiter auch mit Leertaste, Esc oder P',
+          key: const ValueKey('runner-pause-keys'),
+          textAlign: TextAlign.center,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: const Color(0xCCFFF1D6),
+            shadows: shadow,
           ),
-          onPressed: _restartFromPause,
-          icon: const Icon(Icons.replay, size: 18),
-          label: const Text('Neu starten'),
         ),
       ],
+      if (canEnd) ...[const SizedBox(height: 12), _pauseEnds(context)],
     ];
     final secondary = <Widget>[
       if (hasWeeklyGhosts) ...[
@@ -167,7 +160,63 @@ extension _RunnerPause on _StageRunnerScreenState {
     );
   }
 
+  /// The two ways out of a run that counts for nothing yet: beside each
+  /// other, below each other at large text sizes.
+  Widget _pauseEnds(BuildContext context) {
+    Widget button(String key, IconData icon, String label, VoidCallback act) =>
+        OutlinedButton(
+          key: ValueKey(key),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: const Color(0xFFFFF1D6),
+            side: const BorderSide(color: Color(0x66FFF1D6)),
+            minimumSize: const Size.fromHeight(48),
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+          ),
+          onPressed: act,
+          // Smaller rather than broken inside a word.
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 18),
+                const SizedBox(width: 8),
+                Text(label),
+              ],
+            ),
+          ),
+        );
+    final restart = button(
+      'runner-pause-restart',
+      Icons.replay,
+      'Neu starten',
+      _restartFromPause,
+    );
+    final menu = button(
+      'runner-pause-menu',
+      Icons.home_outlined,
+      'Zum Menü',
+      _leaveToMenu,
+    );
+    if (StageText.isLarge(context)) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [restart, const SizedBox(height: 8), menu],
+      );
+    }
+    return Row(
+      children: [
+        Expanded(child: restart),
+        const SizedBox(width: 8),
+        Expanded(child: menu),
+      ],
+    );
+  }
+
   Widget _pauseMissionRow(ThemeData theme, DailyMission m) {
+    // The panel is dark in both themes.
+    final green = StageTheme.accentText(StageTheme.green, Brightness.dark);
     final made = m.reachedBy(_game);
     final live = m.live(_game);
     final unit = m.unitFor(_pickupNames);
@@ -186,7 +235,7 @@ extension _RunnerPause on _StageRunnerScreenState {
           Icon(
             made ? Icons.check_circle : Icons.flag_outlined,
             size: 16,
-            color: made ? StageTheme.green : StageTheme.orange,
+            color: made ? green : StageTheme.orange,
           ),
           const SizedBox(width: 8),
           Expanded(
@@ -201,7 +250,7 @@ extension _RunnerPause on _StageRunnerScreenState {
           Text(
             progress,
             style: theme.textTheme.labelSmall?.copyWith(
-              color: made ? StageTheme.green : const Color(0xFFFFD58A),
+              color: made ? green : const Color(0xFFFFD58A),
               fontWeight: FontWeight.w700,
             ),
           ),

@@ -1,5 +1,6 @@
 import '../../../core/frame_pacing.dart';
 import '../../../core/telemetry/perf_telemetry.dart';
+import '../data/runner_quality_preferences.dart';
 import '../data/wardrobe_api.dart';
 import '../domain/stage_runner.dart';
 
@@ -16,6 +17,9 @@ class RunnerPerf {
   }) : _recorder = recorder ?? PerfTelemetry.instance.beginRun();
   final StageRunner _game;
   final PerfRunRecorder _recorder;
+
+  /// How evenly the pictures came, for the next run's [RunnerQuality].
+  final pace = RunnerPace();
 
   /// Seconds after the crash when the curtain starts to close.
   final double curtainStart;
@@ -41,6 +45,7 @@ class RunnerPerf {
       _firstStepMs = seconds * 1000;
       _recorder.clear();
     }
+    pace.frame(seconds * 1000);
     _recorder.frame(seconds * 1000, seconds: _game.time, meters: _game.meters);
   }
 

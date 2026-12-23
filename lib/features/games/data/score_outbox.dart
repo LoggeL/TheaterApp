@@ -49,6 +49,9 @@ class RunnerScoreOutbox extends ChangeNotifier {
   Future<int>? _retrying;
   RoundResult? _lastResult;
 
+  /// How often the app came back to the front, see [wake].
+  int _wakes = 0;
+
   /// How many results wait for a resend.
   int get waiting => _waiting.length;
 
@@ -67,13 +70,17 @@ class RunnerScoreOutbox extends ChangeNotifier {
     final roundId = await run.round;
     if (roundId == null || roundId.isEmpty) return null;
     final entry = _Waiting(roundId, run);
+    final wakes = _wakes;
     try {
       final result = await _submit(entry);
       _lastResult = result;
       unawaited(retry());
       return result;
     } catch (e) {
-      if (_retryable(e)) _keep(entry);
+      if (_retryable(e)) {
+        _keep(entry);
+        if (wakes != _wakes) unawaited(retry());
+      }
       rethrow;
     }
   }
@@ -85,8 +92,16 @@ class RunnerScoreOutbox extends ChangeNotifier {
     notifyListeners();
   });
 
+  /// The app is back in front: sends what waits. A request under way may have
+  /// been cut off while the app was away, and often fails only now, when
+  /// nobody asks any more; it is then sent once more right away.
+  Future<int> wake() {
+    _wakes++;
+    return _waiting.isEmpty && !retrying ? Future.value(0) : retry();
+  }
+
   Future<int> _retryAll() async {
-    var sent = 0;
+    var sent = 0, wakes = _wakes;
     notifyListeners();
     while (_waiting.isNotEmpty) {
       final entry = _waiting.first;
@@ -94,7 +109,11 @@ class RunnerScoreOutbox extends ChangeNotifier {
         _lastResult = await _submit(entry);
         sent++;
       } catch (e) {
-        if (_retryable(e)) return sent;
+        if (_retryable(e)) {
+          if (wakes == _wakes) return sent;
+          wakes = _wakes;
+          continue;
+        }
         if (kDebugMode) debugPrint('Bühnenlauf: Ergebnis verworfen: $e');
       }
       _waiting.remove(entry);

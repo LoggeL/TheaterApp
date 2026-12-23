@@ -105,6 +105,29 @@ class _Audio implements WebAudio {
   }
 }
 
+/// Takes sounds decoded ahead ([_ahead]), unless it runs at another rate.
+class _AheadAudio extends _Audio implements WebAudioAhead {
+  _AheadAudio({this.suits = true});
+  final bool suits;
+  @override
+  WebAudioClip? ready(Object decoded, double volume, WebAudioChannel channel) =>
+      suits ? _Clip(this, decoded as int) : null;
+}
+
+/// Stands in for decoding without an audio context: the first byte is the
+/// sound, as with [_Audio.decode].
+class _Ahead {
+  final asked = <int>[];
+  final pending = <int, Completer<Object>>{};
+  bool fails = false;
+  Future<Object> call(Uint8List bytes) async {
+    asked.add(bytes.first);
+    if (fails) throw UnsupportedError('no offline context');
+    if (pending[bytes.first] case final completion?) return completion.future;
+    return bytes.first;
+  }
+}
+
 class _Clip implements WebAudioClip {
   _Clip(this.audio, this.id);
   final _Audio audio;
@@ -516,6 +539,188 @@ void main() {
         audio.log.where((event) => event == 'play 250 loop'),
         hasLength(1),
       );
+    });
+
+    testWidgets('after the tap the music is decoded before the effects', (
+      tester,
+    ) async {
+      final audio = _Audio();
+      final sound = WebRunnerSound(bundle: _Bundle(), open: () => audio);
+      addTearDown(sound.dispose);
+      sound
+        ..useTune(Uint8List.fromList([250, 1, 2, 3]))
+        ..prepare()
+        ..startMusic();
+      await tester.pump();
+      expect(audio.decoded.first, 250);
+      expect(audio.decoded, hasLength(_assets.length));
+    });
+  });
+
+  group('browser audio decoded in the resting menu', () {
+    final music = _assets.length - 1;
+
+    testWidgets('needs no audio context, begins with the music and leaves '
+        'nothing to decode for the tap', (tester) async {
+      final audio = _AheadAudio(), ahead = _Ahead();
+      var opened = 0;
+      final sound = WebRunnerSound(
+        bundle: _Bundle(),
+        decodeAhead: ahead.call,
+        open: () {
+          opened++;
+          return audio;
+        },
+      );
+      addTearDown(sound.dispose);
+      sound.warmUp();
+      await tester.pump();
+      expect(ahead.asked, isEmpty, reason: 'the menu settles first');
+      await tester.pump(WebRunnerSound.aheadPause);
+      await tester.pump();
+      expect(ahead.asked.first, music);
+      expect(ahead.asked.toSet(), {for (var i = 0; i <= music; i++) i});
+      expect(ahead.asked, hasLength(_assets.length));
+      expect(opened, 0);
+
+      sound
+        ..prepare()
+        ..startMusic();
+      expect(opened, 1, reason: 'within the tap');
+      expect(audio.log, ['resume']);
+      await tester.pump();
+      expect(audio.decoded, isEmpty);
+      expect(audio.log, contains('play $music loop'));
+      sound.play(RunnerSfx.rose);
+      expect(audio.log.last, 'play ${RunnerSfx.rose.index} once');
+    });
+
+    testWidgets('the music of the worn backdrop goes first; another one '
+        'takes its place', (tester) async {
+      final audio = _AheadAudio(), ahead = _Ahead();
+      final sound = WebRunnerSound(
+        bundle: _Bundle(),
+        decodeAhead: ahead.call,
+        open: () => audio,
+      );
+      addTearDown(sound.dispose);
+      sound
+        ..warmUp()
+        ..useTune(Uint8List.fromList([250, 1, 2, 3]));
+      await tester.pump();
+      await tester.pump(WebRunnerSound.aheadPause);
+      await tester.pump();
+      expect(ahead.asked.first, 250);
+      expect(ahead.asked, isNot(contains(music)));
+      sound.useTune(Uint8List.fromList([251, 1, 2, 3]));
+      await tester.pump(WebRunnerSound.aheadPause);
+      await tester.pump();
+      expect(ahead.asked.last, 251);
+      sound
+        ..prepare()
+        ..startMusic();
+      await tester.pump();
+      expect(audio.log.where((e) => e.endsWith('loop')), ['play 251 loop']);
+      expect(audio.decoded, isEmpty);
+    });
+
+    testWidgets('a tap in the middle takes over: one sound is waited for, '
+        'the others are decoded as before', (tester) async {
+      final audio = _AheadAudio(), ahead = _Ahead();
+      final slow = ahead.pending[music] = Completer<Object>();
+      final sound = WebRunnerSound(
+        bundle: _Bundle(),
+        decodeAhead: ahead.call,
+        open: () => audio,
+      );
+      addTearDown(sound.dispose);
+      sound.warmUp();
+      await tester.pump();
+      await tester.pump(WebRunnerSound.aheadPause);
+      expect(ahead.asked, [music]);
+      sound
+        ..prepare()
+        ..startMusic();
+      await tester.pump();
+      expect(audio.decoded.toSet(), {for (var i = 0; i < music; i++) i});
+      expect(audio.log, ['resume']);
+      slow.complete(music);
+      await tester.pump();
+      expect(ahead.asked, [music]);
+      expect(audio.log, contains('play $music loop'));
+      expect(audio.decoded, isNot(contains(music)));
+    });
+
+    testWidgets('one that gets stuck does not keep the run silent', (
+      tester,
+    ) async {
+      final audio = _AheadAudio(), ahead = _Ahead();
+      ahead.pending[music] = Completer<Object>();
+      final sound = WebRunnerSound(
+        bundle: _Bundle(),
+        decodeAhead: ahead.call,
+        open: () => audio,
+      );
+      addTearDown(sound.dispose);
+      sound.warmUp();
+      await tester.pump();
+      await tester.pump(WebRunnerSound.aheadPause);
+      sound
+        ..prepare()
+        ..startMusic();
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump();
+      expect(audio.log, contains('play $music loop'));
+    });
+
+    for (final (why, suits, fails) in [
+      ('without an offline context', true, true),
+      ('at another output rate', false, false),
+    ]) {
+      testWidgets('$why everything is decoded after the tap', (tester) async {
+        final audio = _AheadAudio(suits: suits),
+            ahead = _Ahead()..fails = fails;
+        final sound = WebRunnerSound(
+          bundle: _Bundle(),
+          decodeAhead: ahead.call,
+          open: () => audio,
+        );
+        addTearDown(sound.dispose);
+        sound.warmUp();
+        await tester.pump();
+        await tester.pump(WebRunnerSound.aheadPause);
+        await tester.pump();
+        sound
+          ..prepare()
+          ..startMusic();
+        await tester.pump();
+        expect(audio.decoded.toSet(), {for (var i = 0; i <= music; i++) i});
+        expect(audio.log, contains('play $music loop'));
+      });
+    }
+
+    testWidgets('muted nothing is decoded; gone, nothing follows', (
+      tester,
+    ) async {
+      final ahead = _Ahead();
+      WebRunnerSound make() => WebRunnerSound(
+        bundle: _Bundle(),
+        decodeAhead: ahead.call,
+        open: _AheadAudio.new,
+      );
+      final left = make()..warmUp();
+      await tester.pump();
+      left.dispose();
+      await tester.pump(WebRunnerSound.aheadPause);
+      expect(ahead.asked, isEmpty);
+
+      SharedPreferences.setMockInitialValues({'stageRunner.sound': false});
+      final muted = make()..warmUp();
+      addTearDown(muted.dispose);
+      await tester.pump();
+      await tester.pump(WebRunnerSound.aheadPause);
+      await tester.pump();
+      expect(ahead.asked, isEmpty);
     });
   });
 }
