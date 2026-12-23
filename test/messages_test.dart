@@ -38,6 +38,9 @@ Future<(TestServer, dynamic)> setUpController(
   addTearDown(tester.view.reset);
   final server = TestServer();
   server.data['messages'] = messages;
+  // Only messages: what else waits for an answer is up to the Post tests.
+  server.data['polls'] = <JsonMap>[];
+  server.data['slotPools'] = <JsonMap>[];
   server.data['capabilities'] = {'pushConfigured': true};
   final controller = server.controller();
   await signIn(controller);
@@ -57,7 +60,7 @@ void main() {
   });
 
   testWidgets(
-    'the messages tab groups by date, filters unread and marks all read',
+    'the Post tab groups messages by date, filters unread and marks all read',
     (tester) async {
       final (server, controller) = await setUpController(
         tester,
@@ -74,17 +77,15 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: StageTheme.build(Brightness.light),
-          home: Scaffold(
-            body: MessagesScreen(controller: controller, embedded: true),
-          ),
+          home: Scaffold(body: CommunicationScreen(controller: controller)),
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Mitteilungen.'), findsOneWidget);
+      expect(find.text('Post.'), findsOneWidget);
       expect(find.text('1 ungelesene Mitteilung'), findsOneWidget);
       expect(find.text('Heute'), findsOneWidget);
       expect(find.text('Früher'), findsOneWidget);
-      await tester.tap(find.text('Ungelesen · 1'));
+      await tester.tap(find.text('Ungelesen'));
       await tester.pumpAndSettle();
       expect(find.text('Kostümprobe'), findsOneWidget);
       expect(find.text('Sommerfest'), findsNothing);

@@ -4,10 +4,13 @@ import '../../../core/app_controller.dart';
 import '../../../shared/feedback.dart';
 import '../../../shared/navigation.dart';
 import '../../../shared/widgets.dart';
-import '../../../shared/widgets/one_line_segmented_button.dart';
-import '../../../shared/widgets/visible_listenable_builder.dart';
+import '../../polls/ui/widgets/list_page.dart';
+import '../../polls/ui/widgets/poll_updates.dart';
 import 'message_composer_screen.dart';
+import 'post_filter.dart';
 import 'widgets/message_list.dart';
+import 'widgets/post_digest.dart';
+import 'widgets/post_rows.dart';
 
 /// Short, relative time of a message or push, e.g. "Heute, 18:30".
 String messageTime(DateTime date, DateTime now) {
@@ -31,185 +34,261 @@ const _weekdays = [
   'Sonntag',
 ];
 
+/// "Alle als gelesen markieren", for the head of a list with unread messages.
+class ReadAllButton extends StatelessWidget {
+  const ReadAllButton({super.key, required this.controller});
+  final AppController controller;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: 'Alle als gelesen markieren',
+    onPressed: () async {
+      try {
+        await controller.performAction({'action': 'message.readAll'});
+      } catch (e) {
+        if (context.mounted) showProblem(context, e);
+      }
+    },
+    icon: const Icon(Icons.done_all),
+  );
+}
+
+/// The messages and what came with them: with a [head] the Post tab in one of
+/// its filters, without it a page of its own with only the messages.
 class MessagesScreen extends StatefulWidget {
   const MessagesScreen({
     super.key,
     required this.controller,
-    this.embedded = false,
-    this.switcher,
+    this.head,
+    this.filter = PostFilter.all,
     this.floatingActionButton,
   });
   final AppController controller;
 
-  /// Shown as a main tab below the app bar instead of as its own page.
-  final bool embedded;
+  /// The tab's header and filters, in place of the page's own app bar.
+  final Widget? head;
 
-  /// Shown below the header, e.g. to switch to the polls.
-  final Widget? switcher;
+  /// What the tab shows; the polls have a list of their own.
+  final PostFilter filter;
 
-  /// Replaces the own compose button, e.g. by the shared one of the tab.
+  /// The tab's button, in place of the page's own.
   final Widget? floatingActionButton;
   @override
   State<MessagesScreen> createState() => _MessagesScreenState();
 }
 
-enum _MessageFilter { all, unread, openForms }
-
 class _MessagesScreenState extends State<MessagesScreen> {
-  _MessageFilter _filter = _MessageFilter.all;
+  /// So many of the open tasks show at once; the messages stay in reach.
+  static const _shownTasks = 4;
 
-  Future<void> _readAll() async {
-    try {
-      await widget.controller.performAction({'action': 'message.readAll'});
-    } catch (e) {
-      if (mounted) showProblem(context, e);
-    }
-  }
+  PostFilter _ownFilter = PostFilter.all;
+  bool _allTasks = false;
 
   @override
-  Widget build(BuildContext context) => VisibleListenableBuilder(
-    listenable: widget.controller,
+  Widget build(BuildContext context) => PollUpdates(
+    controller: widget.controller,
     builder: (context, _) {
-      final c = widget.controller, digest = MessageDigest.of(c);
-      final admin = digest.admin;
-      final unread = digest.unread, forms = digest.openForms;
-      final sections = switch (_filter) {
-        _MessageFilter.all => digest.all,
-        _MessageFilter.unread => digest.unreadOnly,
-        _MessageFilter.openForms => digest.withOpenForm,
-      };
-      final readAll = IconButton(
-        tooltip: 'Alle als gelesen markieren',
-        onPressed: _readAll,
-        icon: const Icon(Icons.done_all),
-      );
-      final margin = StageSpace.page(context);
-      return Scaffold(
-        appBar: widget.embedded
-            ? null
-            : AppBar(
-                title: const Text('Mitteilungen'),
-                actions: [if (unread > 0) readAll],
-              ),
-        floatingActionButton:
-            widget.floatingActionButton ??
-            (admin
-                ? FloatingActionButton.extended(
-                    tooltip: 'Mitteilung schreiben',
-                    onPressed: () =>
-                        openPage(context, MessageComposerScreen(controller: c)),
-                    icon: const Icon(Icons.edit_outlined),
-                    label: const Text('Schreiben'),
-                  )
-                : null),
-        body: RefreshIndicator(
-          onRefresh: () => refreshWithFeedback(context, c),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 760),
-              child: CustomScrollView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                slivers: [
-                  SliverPadding(
-                    padding: EdgeInsets.symmetric(horizontal: margin),
-                    sliver: SliverToBoxAdapter(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (widget.embedded)
-                            StageHeader(
-                              'Mitteilungen.',
-                              subtitle: unread > 0
-                                  ? Fmt.count(
-                                      unread,
-                                      'ungelesene Mitteilung',
-                                      'ungelesene Mitteilungen',
-                                    )
-                                  : forms > 0
-                                  ? Fmt.count(
-                                      forms,
-                                      'offenes Formular',
-                                      'offene Formulare',
-                                    )
-                                  : 'Nachrichten der Theaterleitung',
-                              actions: [if (unread > 0) readAll],
-                            ),
-                          const SizedBox(height: StageSpace.s),
-                          if (widget.switcher != null) ...[
-                            widget.switcher!,
-                            const SizedBox(height: StageSpace.m),
-                          ],
-                          if (digest.entries.isNotEmpty)
-                            Align(
-                              alignment: Alignment.centerLeft,
-                              child: OneLineSegmentedButton<_MessageFilter>(
-                                segments: [
-                                  const ButtonSegment(
-                                    value: _MessageFilter.all,
-                                    label: Text('Alle'),
-                                  ),
-                                  ButtonSegment(
-                                    value: _MessageFilter.unread,
-                                    label: Text(
-                                      unread == 0
-                                          ? 'Ungelesen'
-                                          : 'Ungelesen · $unread',
-                                    ),
-                                  ),
-                                  ButtonSegment(
-                                    value: _MessageFilter.openForms,
-                                    tooltip: 'Offene Formulare',
-                                    label: Text(
-                                      forms == 0
-                                          ? 'Formulare'
-                                          : 'Formulare · $forms',
-                                    ),
-                                  ),
-                                ],
-                                selected: {_filter},
-                                showSelectedIcon: false,
-                                onSelectionChanged: (s) =>
-                                    setState(() => _filter = s.single),
-                              ),
-                            ),
-                          if (digest.entries.isEmpty)
-                            EmptyState(
-                              icon: Icons.chat_bubble_outline,
-                              title: 'Noch keine Mitteilungen',
-                              message: admin
-                                  ? 'Schreib dem Ensemble eine Nachricht. Sie bleibt hier zum Nachlesen.'
-                                  : 'Nachrichten der Theaterleitung findest du hier.',
-                            )
-                          else if (sections.isEmpty)
-                            _filter == _MessageFilter.openForms
-                                ? const EmptyState(
-                                    icon: Icons.description_outlined,
-                                    title: 'Keine offenen Formulare',
-                                    message:
-                                        'Du hast alle Formulare abgegeben.',
-                                  )
-                                : const EmptyState(
-                                    icon: Icons.mark_email_read_outlined,
-                                    title: 'Alles gelesen',
-                                    message: 'Du bist auf dem neuesten Stand.',
-                                  ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  ...messageSectionSlivers(
-                    c,
-                    sections,
-                    admin: admin,
-                    margin: margin,
-                  ),
-                  const SliverToBoxAdapter(child: SizedBox(height: 96)),
-                ],
-              ),
-            ),
-          ),
+      final digest = PostDigest.of(widget.controller);
+      final filter = widget.head == null ? _ownFilter : widget.filter;
+      return Kept(
+        value: (
+          digest,
+          filter,
+          _allTasks,
+          widget.head,
+          widget.floatingActionButton,
         ),
+        builder: (context) => _page(context, digest, filter),
       );
     },
   );
+
+  Widget _page(BuildContext context, PostDigest digest, PostFilter filter) {
+    final c = widget.controller, messages = digest.messages;
+    final slivers = switch (filter) {
+      PostFilter.unread => _messages(messages, messages.unreadOnly),
+      PostFilter.forms => _forms(messages),
+      PostFilter.slots => _slots(digest),
+      _ when widget.head == null => _messages(messages, messages.all),
+      _ => _everything(digest),
+    };
+    if (widget.head != null) {
+      return ListPage(
+        controller: c,
+        head: widget.head,
+        floatingActionButton: widget.floatingActionButton,
+        slivers: slivers,
+      );
+    }
+    return ListPage(
+      controller: c,
+      appBar: AppBar(
+        title: const Text('Mitteilungen'),
+        actions: [if (messages.unread > 0) ReadAllButton(controller: c)],
+      ),
+      head: messages.entries.isEmpty
+          ? null
+          : FilterChips(
+              options: [
+                const FilterOption(PostFilter.all, 'Alle'),
+                FilterOption(
+                  PostFilter.unread,
+                  'Ungelesen',
+                  count: messages.unread,
+                ),
+                FilterOption(
+                  PostFilter.forms,
+                  'Formulare',
+                  count: messages.formsOpen.length,
+                ),
+              ],
+              selected: filter,
+              onSelected: (value) => setState(() => _ownFilter = value),
+            ),
+      floatingActionButton: messages.admin
+          ? FloatingActionButton.extended(
+              tooltip: 'Mitteilung schreiben',
+              onPressed: () =>
+                  openPage(context, MessageComposerScreen(controller: c)),
+              icon: const Icon(Icons.edit_outlined),
+              label: const Text('Schreiben'),
+            )
+          : null,
+      slivers: slivers,
+    );
+  }
+
+  /// What waits for an answer, then the messages.
+  List<Widget> _everything(PostDigest digest) {
+    if (digest.isEmpty) {
+      return [
+        ListBox(
+          child: FirstSyncPlaceholder(
+            controller: widget.controller,
+            child: _nothing(digest.messages),
+          ),
+        ),
+      ];
+    }
+    final tasks = digest.tasks;
+    // One more than fits would only trade a row for a button.
+    final all = _allTasks || tasks.length <= _shownTasks + 1;
+    return [
+      ListSection(
+        title: 'Wartet auf dich',
+        count: tasks.length,
+        entries: all ? tasks : tasks.sublist(0, _shownTasks),
+        row: (task) => PostTaskRow(
+          key: ValueKey('task-${task.id}'),
+          controller: widget.controller,
+          task: task,
+        ),
+      ),
+      if (!all)
+        ListBox(
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton(
+              onPressed: () => setState(() => _allTasks = true),
+              child: Text('Alle ${tasks.length} zeigen'),
+            ),
+          ),
+        ),
+      if (digest.messages.entries.isNotEmpty)
+        ..._messages(digest.messages, digest.messages.all),
+    ];
+  }
+
+  Widget _nothing(MessageDigest messages) => EmptyState(
+    icon: Icons.chat_bubble_outline,
+    title: 'Noch keine Mitteilungen',
+    message: messages.admin
+        ? 'Schreib dem Ensemble eine Nachricht. Sie bleibt hier zum Nachlesen.'
+        : 'Nachrichten der Theaterleitung findest du hier.',
+  );
+
+  List<Widget> _messages(
+    MessageDigest messages,
+    List<MessageSection> sections,
+  ) => [
+    if (messages.entries.isEmpty)
+      ListBox(
+        child: FirstSyncPlaceholder(
+          controller: widget.controller,
+          child: _nothing(messages),
+        ),
+      )
+    else if (sections.isEmpty)
+      const ListBox(
+        child: EmptyState(
+          icon: Icons.mark_email_read_outlined,
+          title: 'Alles gelesen',
+          message: 'Du bist auf dem neuesten Stand.',
+        ),
+      ),
+    for (final section in sections)
+      ListSection(
+        title: section.title,
+        entries: section.entries,
+        row: (entry) => MessageRow(
+          key: ValueKey('message-${entry.id}'),
+          controller: widget.controller,
+          entry: entry,
+          admin: messages.admin,
+        ),
+      ),
+  ];
+
+  List<Widget> _forms(MessageDigest messages) {
+    Widget row(MessageEntry entry) => FormRow(
+      key: ValueKey('form-${entry.id}'),
+      controller: widget.controller,
+      entry: entry,
+    );
+    return [
+      if (messages.formsOpen.isEmpty)
+        const ListBox(
+          child: Padding(
+            padding: EdgeInsets.only(top: StageSpace.m),
+            child: EmptyRow('Keine offenen Formulare', icon: Icons.task_alt),
+          ),
+        ),
+      ListSection(
+        title: 'Wartet auf dich',
+        count: messages.formsOpen.length,
+        entries: messages.formsOpen,
+        row: row,
+      ),
+      ListSection(title: 'Erledigt', entries: messages.formsDone, row: row),
+      ListSection(
+        title: 'Nicht an dich',
+        entries: messages.formsForOthers,
+        row: row,
+      ),
+    ];
+  }
+
+  List<Widget> _slots(PostDigest digest) {
+    Widget row(SlotEntry entry) => SlotRow(
+      key: ValueKey('slots-${entry.pool.id}'),
+      controller: widget.controller,
+      entry: entry,
+    );
+    return [
+      if (digest.slotsWaiting.isEmpty)
+        const ListBox(
+          child: Padding(
+            padding: EdgeInsets.only(top: StageSpace.m),
+            child: EmptyRow('Keine Zeit zu wählen', icon: Icons.task_alt),
+          ),
+        ),
+      ListSection(
+        title: 'Wartet auf dich',
+        count: digest.slotsWaiting.length,
+        entries: digest.slotsWaiting,
+        row: row,
+      ),
+      ListSection(title: 'Erledigt', entries: digest.slotsDone, row: row),
+    ];
+  }
 }

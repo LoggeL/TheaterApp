@@ -113,7 +113,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.byType(SyncScreen), findsNothing);
-      expect(find.text('Mitteilungen.'), findsOneWidget);
+      expect(find.text('Post.'), findsOneWidget);
       await finish(tester, c);
     });
   }
@@ -332,7 +332,7 @@ void main() {
     await finish(tester, c);
   });
 
-  testWidgets('links from Heute open the matching Mitteilungen segment', (
+  testWidgets('links from Heute open the matching filter of the Post tab', (
     tester,
   ) async {
     setWidth(tester, 390);
@@ -341,8 +341,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(
       find.descendant(
-        of: find.byType(SegmentedButton<bool>),
-        matching: find.textContaining('Abstimmungen'),
+        of: find.byType(ChoiceChip),
+        matching: find.text('Abstimmungen'),
       ),
     );
     await tester.pumpAndSettle();

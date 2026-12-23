@@ -6,6 +6,7 @@ import '../../../../core/app_controller.dart';
 import '../../../../core/models.dart';
 import '../../../../shared/navigation.dart';
 import '../../../../shared/widgets.dart';
+import '../../../polls/ui/widgets/poll_list.dart' show deadlineDay;
 import '../../domain/message_selectors.dart';
 import '../message_detail_screen.dart';
 import 'message_author.dart';
@@ -55,6 +56,27 @@ class MessageEntry {
 
   String get id => textValue(message['id']);
   String get title => textValue(message['title']);
+
+  late final String formTitle = textValue(
+    readJsonMap(message['form'])['title'],
+    title,
+  );
+
+  /// The day on which the form no longer takes answers; from its start on.
+  late final DateTime? formClosesAt = switch (dateValue(
+    readJsonMap(message['form'])['deleteAfter'],
+  )) {
+    null => null,
+    final day => DateTime(day.year, day.month, day.day),
+  };
+
+  /// "bis morgen", "bis Mi. 30. Dez.": the last day to hand in the form.
+  late final String formDeadline = switch (formClosesAt) {
+    null => '',
+    final end =>
+      'bis ${deadlineDay(DateTime(end.year, end.month, end.day - 1), _now)}',
+  };
+
   bool get hasLink => textValue(message['link']).isNotEmpty;
 
   late final TheaterMember? author = _controller.memberById(
@@ -112,8 +134,7 @@ typedef MessageSection = ({String title, List<MessageEntry> entries});
 /// All messages with their counts, derived once per data state and day.
 class MessageDigest {
   MessageDigest._(this._user, this.entries, this._version, this._day)
-    : unread = entries.where((e) => e.unread).length,
-      openForms = entries.where((e) => e.form == MessageForm.open).length;
+    : unread = entries.where((e) => e.unread).length;
 
   factory MessageDigest.of(AppController controller) {
     final now = controller.now.toLocal(), day = DateUtils.dateOnly(now);
@@ -138,7 +159,7 @@ class MessageDigest {
   final int _version;
   final DateTime _day;
   final List<MessageEntry> entries;
-  final int unread, openForms;
+  final int unread;
 
   bool get admin => _user?.isAdmin == true;
 
@@ -146,9 +167,25 @@ class MessageDigest {
   late final List<MessageSection> unreadOnly = _sections(
     entries.where((e) => e.unread),
   );
-  late final List<MessageSection> withOpenForm = _sections(
-    entries.where((e) => e.form == MessageForm.open),
-  );
+
+  /// Forms to hand in, those behind the member, and forms for others that
+  /// only admins see.
+  late final List<MessageEntry> formsOpen = [
+    for (final entry in entries)
+      if (entry.form == MessageForm.open) entry,
+  ];
+  late final List<MessageEntry> formsDone = [
+    for (final entry in entries)
+      if (entry.form == MessageForm.submitted ||
+          entry.form == MessageForm.closed && !entry.forOthers)
+        entry,
+  ];
+  late final List<MessageEntry> formsForOthers = [
+    for (final entry in entries)
+      if (entry.form == MessageForm.forOthers ||
+          entry.form == MessageForm.closed && entry.forOthers)
+        entry,
+  ];
 
   static List<MessageSection> _sections(Iterable<MessageEntry> entries) {
     final sections = <MessageSection>[];
@@ -161,34 +198,6 @@ class MessageDigest {
     return sections;
   }
 }
-
-/// The slivers of [sections]: a heading and a lazily built sheet for each.
-List<Widget> messageSectionSlivers(
-  AppController controller,
-  List<MessageSection> sections, {
-  required bool admin,
-  required double margin,
-  double top = StageSpace.xl,
-}) => [
-  for (final (i, section) in sections.indexed) ...[
-    SliverPadding(
-      padding: EdgeInsets.symmetric(horizontal: margin),
-      sliver: SliverToBoxAdapter(
-        child: SectionHead(section.title, top: i == 0 ? top : StageSpace.xl),
-      ),
-    ),
-    SliverRowSheet.builder(
-      padding: EdgeInsets.symmetric(horizontal: margin),
-      itemCount: section.entries.length,
-      itemBuilder: (context, i) => MessageRow(
-        key: ValueKey('message-${section.entries[i].id}'),
-        controller: controller,
-        entry: section.entries[i],
-        admin: admin,
-      ),
-    ),
-  ],
-];
 
 /// One message in a list: who, what, when, and whether it is new.
 class MessageRow extends StatelessWidget {

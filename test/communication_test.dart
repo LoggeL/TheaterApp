@@ -202,12 +202,13 @@ void main() {
     expect(pollsToVote(member).map((p) => p.id), ['tech']);
   });
 
-  testWidgets('the Mitteilungen tab switches between messages and polls', (
+  testWidgets('the Post tab shows everything and filters the polls', (
     tester,
   ) async {
     final server = TestServer();
     server.data['messages'] = [message('m1', 'Kostümprobe')];
     server.data['polls'] = [poll('p', 'Welche Bühne?')];
+    server.data['slotPools'] = <JsonMap>[];
     final controller = await signedIn(
       tester,
       server,
@@ -217,19 +218,22 @@ void main() {
       app(Scaffold(body: CommunicationScreen(controller: controller))),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Mitteilungen.'), findsOneWidget);
-    expect(find.text('Kostümprobe'), findsOneWidget);
-    expect(find.text('Welche Bühne?'), findsNothing);
+    expect(find.text('Post.'), findsOneWidget);
+    expect(find.text('1 zu beantworten · 1 ungelesen'), findsOneWidget);
+    // What waits for an answer stands above the messages.
+    expect(
+      tester.getTopLeft(find.text('Welche Bühne?')).dy,
+      lessThan(tester.getTopLeft(find.text('Kostümprobe')).dy),
+    );
 
-    await tester.tap(find.text('Abstimmungen · 1 offen'));
+    await tester.tap(find.text('Abstimmungen'));
     await tester.pumpAndSettle();
-    expect(find.text('Mitteilungen.'), findsOneWidget);
-    expect(find.text('1 offene Abstimmung für dich'), findsOneWidget);
+    expect(find.text('Post.'), findsOneWidget);
     expect(find.text('Welche Bühne?'), findsOneWidget);
     expect(find.text('Noch nicht abgestimmt'), findsOneWidget);
     expect(find.text('Kostümprobe'), findsNothing);
 
-    await tester.tap(find.text('Mitteilungen · 1'));
+    await tester.tap(find.text('Alle'));
     await tester.pumpAndSettle();
     expect(find.text('Kostümprobe'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -268,11 +272,11 @@ void main() {
         },
       ),
     ];
+    server.data['polls'] = <JsonMap>[];
+    server.data['slotPools'] = <JsonMap>[];
     final controller = await signedIn(tester, server);
     await tester.pumpWidget(
-      app(
-        Scaffold(body: MessagesScreen(controller: controller, embedded: true)),
-      ),
+      app(Scaffold(body: CommunicationScreen(controller: controller))),
     );
     await tester.pumpAndSettle();
     expect(unreadMessageCount(controller), 0);

@@ -1,110 +1,84 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/app_controller.dart';
-import '../../../shared/feedback.dart';
 import '../../../shared/navigation.dart';
 import '../../../shared/widgets.dart';
 import 'poll_editor_screen.dart';
+import 'widgets/list_page.dart';
 import 'widgets/poll_list.dart';
 import 'widgets/poll_updates.dart';
 
+/// All polls, first those that wait for the member's vote. With a [head] a
+/// filter of the Post tab, without it a page of its own.
 class PollsScreen extends StatelessWidget {
   const PollsScreen({
     super.key,
     required this.controller,
-    this.embedded = false,
-    this.switcher,
+    this.head,
     this.floatingActionButton,
   });
   final AppController controller;
 
-  /// Shown as the Abstimmungen segment of the Mitteilungen tab: no app bar,
-  /// the tab's header and [switcher] on top.
-  final bool embedded;
+  /// The tab's header and filters, in place of the page's own app bar.
+  final Widget? head;
 
-  /// Shown below the header, e.g. to switch back to the messages.
-  final Widget? switcher;
-
-  /// Replaces the own create button, e.g. by the shared one of the tab.
+  /// The tab's button, in place of the page's own.
   final Widget? floatingActionButton;
 
   @override
   Widget build(BuildContext context) => PollUpdates(
     controller: controller,
     builder: (context, _) {
-      final c = controller, digest = PollDigest.of(c);
-      final waiting = digest.waiting.length;
-      final margin = StageSpace.page(context);
-      return Scaffold(
-        appBar: embedded ? null : AppBar(title: const Text('Abstimmungen')),
-        floatingActionButton:
-            floatingActionButton ??
-            (c.user?.isAdmin == true
-                ? FloatingActionButton.extended(
-                    tooltip: 'Abstimmung erstellen',
-                    onPressed: () =>
-                        openPage(context, PollEditorScreen(controller: c)),
-                    icon: const Icon(Icons.add),
-                    label: const Text('Neue Abstimmung'),
-                  )
-                : null),
-        body: RefreshIndicator(
-          onRefresh: () => refreshWithFeedback(context, c),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 760),
-              child: CustomScrollView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                slivers: [
-                  SliverPadding(
-                    padding: EdgeInsets.symmetric(horizontal: margin),
-                    sliver: SliverToBoxAdapter(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (embedded)
-                            StageHeader(
-                              'Mitteilungen.',
-                              subtitle: waiting == 0
-                                  ? 'Fragen an das Ensemble'
-                                  : waiting == 1
-                                  ? '1 offene Abstimmung für dich'
-                                  : '$waiting offene Abstimmungen für dich',
-                            ),
-                          const SizedBox(height: StageSpace.s),
-                          ?switcher,
-                          if (digest.isEmpty)
-                            const EmptyState(
-                              icon: Icons.poll_outlined,
-                              title: 'Noch keine Abstimmungen',
-                              message:
-                                  'Offene Fragen an euer Ensemble erscheinen hier.',
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  ...pollSectionSlivers(
-                    c,
-                    'Offen',
-                    digest.open,
-                    margin: margin,
-                    top: embedded ? StageSpace.xl : 0,
-                  ),
-                  ...pollSectionSlivers(
-                    c,
-                    'Abgeschlossen',
-                    digest.closed,
-                    margin: margin,
-                    top: embedded || digest.open.isNotEmpty ? StageSpace.xl : 0,
-                  ),
-                  const SliverToBoxAdapter(child: SizedBox(height: 96)),
-                ],
-              ),
-            ),
-          ),
-        ),
+      final digest = PollDigest.of(controller);
+      return Kept(
+        value: (digest, head, floatingActionButton),
+        builder: (context) => _page(context, digest),
       );
     },
   );
+
+  Widget _page(BuildContext context, PollDigest digest) {
+    Widget row(PollEntry entry) => PollRow(
+      key: ValueKey('poll-${entry.poll.id}'),
+      controller: controller,
+      entry: entry,
+    );
+    return ListPage(
+      controller: controller,
+      appBar: head == null ? AppBar(title: const Text('Abstimmungen')) : null,
+      head: head,
+      floatingActionButton: head != null
+          ? floatingActionButton
+          : controller.user?.isAdmin == true
+          ? FloatingActionButton.extended(
+              tooltip: 'Abstimmung erstellen',
+              onPressed: () =>
+                  openPage(context, PollEditorScreen(controller: controller)),
+              icon: const Icon(Icons.add),
+              label: const Text('Neue Abstimmung'),
+            )
+          : null,
+      slivers: [
+        if (digest.isEmpty)
+          ListBox(
+            child: FirstSyncPlaceholder(
+              controller: controller,
+              child: const EmptyState(
+                icon: Icons.poll_outlined,
+                title: 'Noch keine Abstimmungen',
+                message: 'Offene Fragen an euer Ensemble erscheinen hier.',
+              ),
+            ),
+          ),
+        ListSection(
+          title: 'Wartet auf dich',
+          count: digest.waiting.length,
+          entries: digest.waiting,
+          row: row,
+        ),
+        ListSection(title: 'Läuft noch', entries: digest.running, row: row),
+        ListSection(title: 'Beendet', entries: digest.closed, row: row),
+      ],
+    );
+  }
 }

@@ -8,6 +8,20 @@ import '../../../../shared/widgets.dart';
 import '../../domain/poll_selectors.dart';
 import '../poll_detail_screen.dart';
 
+/// The day something ends as in "bis …": "heute", "morgen", "Mi. 30. Dez.".
+String deadlineDay(DateTime end, DateTime now) {
+  final today = now.toLocal();
+  return switch (DateTime.utc(
+    end.year,
+    end.month,
+    end.day,
+  ).difference(DateTime.utc(today.year, today.month, today.day)).inDays) {
+    0 => 'heute',
+    1 => 'morgen',
+    _ => Fmt.shortDate.format(end),
+  };
+}
+
 /// Where a poll stands for the member.
 enum PollState { waiting, voted, forOthers, closed }
 
@@ -29,7 +43,8 @@ class PollEntry {
   /// "bis heute, 18:00", "bis Mi. 30. Dez., 18:00"; empty without a deadline
   /// and once the poll has ended.
   late final String deadline = switch (poll.closesAt?.toLocal()) {
-    final end? when state != PollState.closed => 'bis ${_day(end)}',
+    final end? when state != PollState.closed =>
+      'bis ${deadlineDay(end, _now)}, ${Fmt.time(end)}',
     _ => '',
   };
 
@@ -38,21 +53,6 @@ class PollEntry {
     poll.voteCountLabel,
     if (deadline.isNotEmpty) deadline,
   ].join(' · ');
-
-  String _day(DateTime end) {
-    final today = _now.toLocal();
-    final days = DateTime.utc(
-      end.year,
-      end.month,
-      end.day,
-    ).difference(DateTime.utc(today.year, today.month, today.day)).inDays;
-    final day = switch (days) {
-      0 => 'heute',
-      1 => 'morgen',
-      _ => Fmt.shortDate.format(end),
-    };
-    return '$day, ${Fmt.time(end)}';
-  }
 }
 
 /// The member's polls by what they ask for, derived once per data state and
@@ -114,9 +114,6 @@ class PollDigest {
   final running = <PollEntry>[];
   final closed = <PollEntry>[];
 
-  /// [waiting] before [running].
-  late final List<PollEntry> open = [...waiting, ...running];
-
   bool get isEmpty => waiting.isEmpty && running.isEmpty && closed.isEmpty;
 }
 
@@ -170,28 +167,3 @@ class PollRow extends StatelessWidget {
     );
   }
 }
-
-/// The slivers of one group of polls: a heading and a lazily built sheet.
-List<Widget> pollSectionSlivers(
-  AppController controller,
-  String title,
-  List<PollEntry> entries, {
-  required double margin,
-  double top = StageSpace.xl,
-}) => [
-  if (entries.isNotEmpty) ...[
-    SliverPadding(
-      padding: EdgeInsets.symmetric(horizontal: margin),
-      sliver: SliverToBoxAdapter(child: SectionHead(title, top: top)),
-    ),
-    SliverRowSheet.builder(
-      padding: EdgeInsets.symmetric(horizontal: margin),
-      itemCount: entries.length,
-      itemBuilder: (context, i) => PollRow(
-        key: ValueKey('poll-${entries[i].poll.id}'),
-        controller: controller,
-        entry: entries[i],
-      ),
-    ),
-  ],
-];
