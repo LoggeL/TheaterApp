@@ -104,6 +104,7 @@ class _MessageComposerScreenState extends State<MessageComposerScreen> {
     dirty: _dirty && !_busy,
     isNew: true,
     saving: _busy,
+    sends: true,
     missing: _title.text.trim().isEmpty
         ? EditorGap('Betreff', focus: _titleFocus)
         : _body.text.trim().isEmpty

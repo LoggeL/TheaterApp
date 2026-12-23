@@ -81,6 +81,7 @@ class _PushAdminScreenState extends State<PushAdminScreen> {
     dirty: _dirty && !_busy,
     isNew: true,
     saving: _busy,
+    sends: true,
     missing: _title.text.trim().isEmpty
         ? EditorGap('Titel', focus: _titleFocus)
         : _body.text.trim().isEmpty

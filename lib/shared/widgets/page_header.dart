@@ -207,10 +207,15 @@ class StageHeaderScope extends InheritedWidget {
   const StageHeaderScope({
     super.key,
     this.logo,
+    this.showLogo = true,
     this.actions = const [],
     required super.child,
   });
   final Widget? logo;
+
+  /// Without it, e.g. where the logo stands beside the section, the title
+  /// starts in line with the content below.
+  final bool showLogo;
   final List<Widget> actions;
 
   static StageHeaderScope? maybeOf(BuildContext context) =>
@@ -218,7 +223,9 @@ class StageHeaderScope extends InheritedWidget {
 
   @override
   bool updateShouldNotify(StageHeaderScope oldWidget) =>
-      logo != oldWidget.logo || actions != oldWidget.actions;
+      logo != oldWidget.logo ||
+      showLogo != oldWidget.showLogo ||
+      actions != oldWidget.actions;
 }
 
 /// The one head of a main section, 60 high: logo, title with the orange full
@@ -247,7 +254,9 @@ class StageHeader extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final scope = StageHeaderScope.maybeOf(context);
     final buttons = [...actions, ...?scope?.actions];
-    final logo = scope?.logo ?? const BrandLogo(size: logoSize);
+    final logo = scope?.showLogo == false
+        ? null
+        : scope?.logo ?? const BrandLogo(size: logoSize);
     final text = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -280,8 +289,7 @@ class StageHeader extends StatelessWidget {
           builder: (context, constraints) {
             final room =
                 constraints.maxWidth -
-                logoSize -
-                StageSpace.m -
+                (logo == null ? 0 : logoSize + StageSpace.m) -
                 buttons.length * _actionSize;
             // With large text on a small phone the title gets its own line
             // instead of breaking inside a word.
@@ -290,7 +298,7 @@ class StageHeader extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(children: [logo, const Spacer(), bar]),
+                  Row(children: [?logo, const Spacer(), bar]),
                   text,
                   const SizedBox(height: StageSpace.s),
                 ],
@@ -301,8 +309,10 @@ class StageHeader extends StatelessWidget {
               heightFactor: 1,
               child: Row(
                 children: [
-                  logo,
-                  const SizedBox(width: StageSpace.m),
+                  if (logo != null) ...[
+                    logo,
+                    const SizedBox(width: StageSpace.m),
+                  ],
                   Expanded(child: text),
                   bar,
                 ],

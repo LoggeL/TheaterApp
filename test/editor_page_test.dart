@@ -192,6 +192,20 @@ void main() {
       'Termin speichern',
     ),
     (
+      'ready to send',
+      const EditorStatus(dirty: true, isNew: true, sends: true),
+      'Bereit zum Senden',
+      true,
+      'Termin speichern',
+    ),
+    (
+      'sending',
+      const EditorStatus(dirty: true, saving: true, sends: true),
+      'Wird gesendet …',
+      false,
+      'Termin speichern',
+    ),
+    (
       'refused',
       const EditorStatus(dirty: true, error: 'Der Titel ist zu lang.'),
       'Der Titel ist zu lang.',
@@ -222,6 +236,37 @@ void main() {
     expect(state.builds, before);
     await tester.tap(find.byKey(const ValueKey('save')));
     expect(saved, 1);
+    await finish(tester, controller);
+  });
+
+  testWidgets('the bar stays above the keyboard, messages above the bar', (
+    tester,
+  ) async {
+    final controller = await open(tester);
+    final bar = find.byType(BottomActionBar);
+    ScaffoldMessenger.of(
+      tester.element(bar),
+    ).showSnackBar(const SnackBar(content: Text('Nicht gespeichert.')));
+    await tester.pumpAndSettle();
+    double message() => tester
+        .getBottomLeft(
+          find.descendant(
+            of: find.byType(SnackBar),
+            matching: find.byType(Material),
+          ),
+        )
+        .dy;
+    expect(tester.getBottomLeft(bar).dy, 700);
+    expect(message(), lessThanOrEqualTo(tester.getTopLeft(bar).dy));
+
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await tester.pumpAndSettle();
+    expect(tester.getBottomLeft(bar).dy, 400);
+    expect(message(), lessThanOrEqualTo(tester.getTopLeft(bar).dy));
+    expect(
+      tester.getBottomLeft(find.byType(SingleChildScrollView)).dy,
+      tester.getTopLeft(bar).dy,
+    );
     await finish(tester, controller);
   });
 

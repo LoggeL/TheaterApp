@@ -43,6 +43,7 @@ class EditorStatus {
     required this.dirty,
     this.isNew = false,
     this.saving = false,
+    this.sends = false,
     this.missing,
     this.problem,
     this.error,
@@ -54,6 +55,9 @@ class EditorStatus {
   /// Creating instead of editing: may be saved without further input.
   final bool isNew;
   final bool saving;
+
+  /// The input goes out to people instead of being saved.
+  final bool sends;
 
   /// The first empty required field.
   final EditorGap? missing;
@@ -70,13 +74,17 @@ class EditorStatus {
   EditorGap? get _gap => saving ? null : problem ?? missing;
 
   String get _text => saving
-      ? 'Wird gespeichert …'
+      ? sends
+            ? 'Wird gesendet …'
+            : 'Wird gespeichert …'
       : problem != null
       ? problem!.text
       : missing != null
       ? 'Noch fehlt: ${missing!.text}'
       : error ??
-            (dirty
+            (sends
+                ? 'Bereit zum Senden'
+                : dirty
                 ? 'Ungespeicherte Änderungen'
                 : isNew
                 ? 'Bereit zum Speichern'
@@ -153,12 +161,8 @@ class EditorPage extends StatelessWidget {
       permission: permission,
       allowed: allowed,
       actions: actions,
-      body: (context) => Column(
-        children: [
-          Expanded(child: _body(context)),
-          _follow((_) => _bar(status())),
-        ],
-      ),
+      body: _body,
+      bottomBar: _follow((_) => _bar(status())),
     );
     return _follow(
       (child) => DiscardGuard(dirty: status().dirty, child: child),

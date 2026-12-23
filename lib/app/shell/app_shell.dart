@@ -359,11 +359,9 @@ class _ShellHeadState extends State<_ShellHead> {
   Object? _state;
   List<Widget> _actions = const [];
 
-  // Wide screens have the logo on the rail.
   late Widget _logo = _buildLogo();
-  Widget _buildLogo() => widget.wide
-      ? const SizedBox.shrink()
-      : HeaderLogo(controller: widget.controller, size: StageHeader.logoSize);
+  Widget _buildLogo() =>
+      HeaderLogo(controller: widget.controller, size: StageHeader.logoSize);
 
   @override
   void didUpdateWidget(_ShellHead oldWidget) {
@@ -399,7 +397,13 @@ class _ShellHeadState extends State<_ShellHead> {
             AdminShortcutButton(controller: c, onPressed: widget.onAdmin),
         ];
       }
-      return StageHeaderScope(logo: _logo, actions: _actions, child: child!);
+      return StageHeaderScope(
+        logo: _logo,
+        // Wide screens have it on the rail.
+        showLogo: !widget.wide,
+        actions: _actions,
+        child: child!,
+      );
     },
   );
 }

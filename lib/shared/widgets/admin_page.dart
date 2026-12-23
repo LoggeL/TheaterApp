@@ -4,6 +4,7 @@ import '../../app/theme/stage_tokens.dart';
 import '../../core/account_permissions.dart';
 import '../../core/app_controller.dart';
 import '../feedback.dart';
+import 'bottom_action_bar.dart';
 import 'visible_listenable_builder.dart';
 
 /// The frame of every management page: app bar and [body], shown only to
@@ -17,6 +18,7 @@ class AdminScaffold extends StatelessWidget {
     required this.body,
     this.actions,
     this.floatingActionButton,
+    this.bottomBar,
     this.permission,
     this.allowed,
   });
@@ -27,6 +29,10 @@ class AdminScaffold extends StatelessWidget {
 
   /// The page's create action, shown only to those allowed to open the page.
   final Widget? floatingActionButton;
+
+  /// Stays below [body], above the keyboard; shown like
+  /// [floatingActionButton].
+  final Widget? bottomBar;
 
   /// The right that opens the page (e.g. `events`); admins only when not set.
   final String? permission;
@@ -48,6 +54,9 @@ class AdminScaffold extends StatelessWidget {
     builder: (context, _) => Scaffold(
       appBar: AppBar(title: Text(title), actions: actions),
       floatingActionButton: _allowed ? floatingActionButton : null,
+      bottomNavigationBar: _allowed && bottomBar != null
+          ? AboveKeyboard(child: bottomBar!)
+          : null,
       body: _allowed
           ? body(context)
           : Center(

@@ -194,6 +194,24 @@ void main() {
     );
   });
 
+  testWidgets('without a logo the title starts at the edge of the page', (
+    tester,
+  ) async {
+    await pumpBlock(
+      tester,
+      const StageHeaderScope(
+        showLogo: false,
+        child: Column(children: [StageHeader('Termine.')]),
+      ),
+      width: 390,
+    );
+    expect(find.byType(BrandLogo), findsNothing);
+    expect(
+      tester.getTopLeft(find.text('Termine.')).dx,
+      tester.getTopLeft(find.byType(StageHeader)).dx,
+    );
+  });
+
   testWidgets('headings are announced as such, rows as buttons', (
     tester,
   ) async {
