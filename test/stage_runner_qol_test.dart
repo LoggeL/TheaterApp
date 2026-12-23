@@ -1341,6 +1341,68 @@ void main() {
     );
 
     testWidgets(
+      'Zurück führt vom Ergebnis ins Menü und erst von dort aus dem Spiel',
+      (tester) async {
+        final controller = await _demoController();
+        final sound = _SpySound();
+        addTearDown(sound.dispose);
+        final games = <StageRunner>[];
+        await _pumpApp(
+          tester,
+          Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => StageRunnerScreen(
+                      controller: controller,
+                      random: Random(4),
+                      sound: sound,
+                      onRun: games.add,
+                    ),
+                  ),
+                ),
+                child: const Text('Launch'),
+              ),
+            ),
+          ),
+          size: const Size(390, 600),
+        );
+        await tester.tap(find.text('Launch'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('runner-start')));
+        await tester.pump();
+        await _runUntilFinished(tester);
+        await tester.pumpAndSettle();
+
+        // Also when the result itself is scrolled out of the list.
+        await tester.drag(find.byType(ListView), const Offset(0, -2000));
+        await tester.pumpAndSettle();
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('runner-result')), findsNothing);
+        expect(find.byKey(const ValueKey('runner-start')), findsOneWidget);
+        expect(find.byType(StageRunnerScreen), findsOneWidget);
+
+        // The next run starts from there as usual.
+        await tester.tap(find.byKey(const ValueKey('runner-start')));
+        await tester.pump();
+        expect(games, hasLength(2));
+        await _runUntilFinished(tester);
+        await tester.pumpAndSettle();
+
+        // The system's back does the same; the second one leaves the game.
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('runner-start')), findsOneWidget);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.byType(StageRunnerScreen), findsNothing);
+        expect(find.text('Launch'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
       'Enter startet fokussierten Vorhang-auf-Button; Garderoben-Button springt bei Kisten auf Tab 1',
       (tester) async {
         final server = TestServer();

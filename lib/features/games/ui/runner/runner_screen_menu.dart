@@ -186,17 +186,24 @@ extension _RunnerMenu on _StageRunnerScreenState {
         onPressed: () => _openWardrobe(initialTab: crates > 0 ? 1 : 0),
       );
     }
-    return KeyedSubtree(
-      key: _phase == _Phase.finished
-          ? const ValueKey('runner-result-actions')
-          : null,
-      child: RunnerActionBar(
-        // Another run's button starts over with its own focus.
-        key: ValueKey((_phase, weekly?.ranked)),
-        primary: primary,
-        secondary: secondary,
-        edge: edge,
-      ),
+    final bar = RunnerActionBar(
+      // Another run's button starts over with its own focus.
+      key: ValueKey((_phase, weekly?.ranked)),
+      primary: primary,
+      secondary: secondary,
+      edge: edge,
+    );
+    if (_phase != _Phase.finished) return bar;
+    // Back leads from the result to the menu, and only from there out of the
+    // game. It stands here as the bar is always built, unlike the list.
+    return BackStep(
+      key: const ValueKey('runner-result-actions'),
+      onBack: () {
+        if (mounted && _phase == _Phase.finished) {
+          _update(() => _phase = _Phase.intro);
+        }
+      },
+      child: bar,
     );
   }
 

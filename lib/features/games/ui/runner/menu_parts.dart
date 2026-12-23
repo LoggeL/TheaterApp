@@ -341,6 +341,52 @@ class MenuBlock extends StatelessWidget {
   }
 }
 
+/// While shown, going back (the arrow, the system's key or gesture) calls
+/// [onBack] instead of leaving the page. An entry in the page's own history:
+/// unlike a [PopScope] it does not wake the page's other ones, which ask
+/// before a run is abandoned.
+class BackStep extends StatefulWidget {
+  const BackStep({super.key, required this.onBack, required this.child});
+  final VoidCallback onBack;
+  final Widget child;
+
+  @override
+  State<BackStep> createState() => _BackStepState();
+}
+
+class _BackStepState extends State<BackStep> {
+  LocalHistoryEntry? _entry;
+
+  @override
+  void initState() {
+    super.initState();
+    // The page's history may not change while it is being built.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final entry = _entry = LocalHistoryEntry(
+        onRemove: () {
+          // Gone with this widget: nobody went back.
+          if (_entry == null) return;
+          _entry = null;
+          widget.onBack();
+        },
+      );
+      ModalRoute.of(context)?.addLocalHistoryEntry(entry);
+    });
+  }
+
+  @override
+  void dispose() {
+    final entry = _entry;
+    _entry = null;
+    entry?.remove();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
 /// A short text that gets smaller rather than break in the middle of a word:
 /// large text on a small phone. Texts of several words may still wrap, unless
 /// [line] keeps them on one.
