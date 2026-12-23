@@ -18,7 +18,7 @@ Zeichnet die App in Safari eine Form zum ersten Mal, übersetzt das System dafü
 4. Bei einem Fehler endet der Worker. Nach einem verlorenen WebGL-Kontext wärmt die App in dieser Sitzung nicht mehr und setzt beim nächsten Start aus. Dasselbe gilt für den Start nach einer Sitzung, die im Vordergrund mitten im Wärmen endete (möglicher Absturz).
 5. Beides zählt das Gerät (`localStorage.theaterShaderFails`). Nach dem zweiten Mal wärmt es nicht mehr, `state` ist dann `off`. Ein vollständiger Durchlauf setzt den Zähler zurück. Er gilt für eine Fassung aus Engine, Liste und Worker: Ändert sich eine davon, versucht es das Gerät erneut. Eine neue App-Version allein reicht nicht, weil am Vorwärmen dann nichts anders ist.
 
-Davon unabhängig erholt sich die App in Flutter mit Engine 83675ed2 nicht von einem verlorenen Kontext: `onContextLost` in `canvaskit/surface.dart` der Engine wirft, bevor eine neue Zeichenfläche entsteht, und der Bildschirm bleibt bis zum Neuladen leer. Nach einem Flutter-Update mit `WEBGL_lose_context` erneut prüfen.
+Davon unabhängig erholt sich die App in Flutter mit Engine 83675ed2 nicht von einem verlorenen Kontext: `onContextLost` in `canvaskit/surface.dart` der Engine wirft, bevor eine neue Zeichenfläche entsteht, und der Bildschirm bleibt bis zum Neuladen leer. Kommt der Kontext nicht binnen drei Sekunden zurück und ist die App im Vordergrund, zeigt `web/flutter_bootstrap.js` deshalb neben Flutters Fläche den Hinweis „Die Anzeige wurde unterbrochen.“ mit „Neu laden“ (Farben in `web/index.html`). Von selbst lädt die Seite nie neu, es könnte etwas Ungespeichertes offen sein. Ersetzt Flutter die Zeichenfläche selbst, erscheint kein Hinweis. Nach einem Flutter-Update mit `WEBGL_lose_context` erneut prüfen.
 
 ## Liste neu aufnehmen
 

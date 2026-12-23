@@ -309,6 +309,55 @@
     } catch (_) { stop('error'); }
   }
 
+  // Flutter does not recover from a lost WebGL context (docs/shader-warmup.md): the picture stays empty or frozen.
+  // Then a notice next to Flutter's own view offers to load the page again. It never does that by itself, there may
+  // be something half typed in. A context that comes back, a surface Flutter replaced and a page in the background
+  // do not count.
+  const GRACE_MS = 3000, interrupted = new Map();
+  let newest = null, graceTimer = 0, notice = null;
+  const contextHidden = () => document.visibilityState === 'hidden';
+  // Only a surface in the page has a place there; of the others Flutter draws with the newest.
+  const inUse = canvas => 'isConnected' in canvas ? canvas.isConnected : canvas === newest;
+  const showNotice = () => {
+    notice = document.createElement('div');
+    notice.id = 'theater-interrupted';
+    notice.innerHTML = '<div role="alertdialog" aria-modal="true" aria-labelledby="theater-interrupted-text">' +
+      '<p id="theater-interrupted-text">Die Anzeige wurde unterbrochen.</p><button type="button">Neu laden</button></div>';
+    const button = notice.querySelector('button');
+    button.addEventListener('click', () => { button.disabled = true; window.location.reload(); });
+    document.body.append(notice);
+    button.focus();
+  };
+  const checkLost = () => {
+    graceTimer = 0;
+    if (notice || contextHidden()) return;
+    for (const [canvas, gl] of interrupted) if (gl.isContextLost() && inUse(canvas)) return showNotice();
+    interrupted.clear();
+  };
+  const awaitContext = () => {
+    if (graceTimer) clearTimeout(graceTimer);
+    graceTimer = interrupted.size && !notice && !contextHidden() ? setTimeout(checkLost, GRACE_MS) : 0;
+  };
+  for (const type of [window.HTMLCanvasElement, window.OffscreenCanvas]) {
+    const surface = type && type.prototype;
+    if (!surface || typeof surface.getContext !== 'function') continue;
+    const {getContext} = surface, seen = new WeakSet();
+    surface.getContext = function (kind, ...options) {
+      const gl = getContext.call(this, kind, ...options);
+      if (gl && /^webgl/.test(kind) && !seen.has(this)) {
+        seen.add(this);
+        if (!('isConnected' in this)) newest = this;
+        this.addEventListener('webglcontextlost', () => { interrupted.set(this, gl); awaitContext(); });
+        this.addEventListener('webglcontextrestored', () => {
+          interrupted.delete(this);
+          if (notice && !interrupted.size) { notice.remove(); notice = null; }
+        });
+      }
+      return gl;
+    };
+  }
+  if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('visibilitychange', awaitContext);
+
   // Serve the renderer with the app so the offline cache includes it.
   // Cap overlay WebGL surfaces on mobile/WebKit to stay well within Safari's WebGL context limit.
   _flutter.loader.load({
