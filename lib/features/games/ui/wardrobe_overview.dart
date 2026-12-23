@@ -526,7 +526,11 @@ class CollectionSummaryCard extends StatelessWidget {
         // The button's own node keeps its tap; only the text says more.
         : TextButton(
             key: const ValueKey('wardrobe-summary-crates'),
-            style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+            // In line with the edges of the card's other lines.
+            style: TextButton.styleFrom(
+              minimumSize: const Size(48, 48),
+              padding: EdgeInsets.zero,
+            ),
             onPressed: onCrates,
             child: Row(
               mainAxisSize: MainAxisSize.min,
