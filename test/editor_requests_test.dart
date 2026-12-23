@@ -1,0 +1,433 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:theater_app/app/theme/stage_theme.dart';
+import 'package:theater_app/core/app_controller.dart';
+import 'package:theater_app/core/models.dart';
+import 'package:theater_app/data/demo_data.dart';
+import 'package:theater_app/features/events/events.dart';
+import 'package:theater_app/features/forms/ui/form_editor_screen.dart';
+import 'package:theater_app/features/messages/ui/message_composer_screen.dart';
+import 'package:theater_app/features/messages/ui/push_admin_screen.dart';
+import 'package:theater_app/features/polls/polls.dart';
+import 'package:theater_app/features/slots/slots.dart';
+
+import 'app_controller_test.dart' show TestServer, jsonResponse, signIn;
+
+/// What every editor sends to the server, complete: an entry that uses every
+/// field keeps all of them when only its title is changed, and a new one
+/// starts with the known defaults. The expected requests were recorded with
+/// the editors as they were before they moved to the shared editor page.
+void main() {
+  setUpAll(() => initializeDateFormatting('de'));
+
+  String utc(DateTime local) => local.toUtc().toIso8601String();
+
+  Future<AppController> open(
+    WidgetTester tester,
+    TestServer server,
+    Widget Function(AppController) screen,
+  ) async {
+    tester.view.physicalSize = const Size(1000, 6000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final controller = server.controller();
+    await signIn(controller);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: StageTheme.build(Brightness.light),
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(builder: (_) => screen(controller)),
+            ),
+            child: const Text('öffnen'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('öffnen'));
+    await tester.pumpAndSettle();
+    return controller;
+  }
+
+  Future<void> enter(WidgetTester tester, String label, String text) async {
+    await tester.enterText(find.widgetWithText(TextField, label), text);
+    await tester.pump();
+  }
+
+  /// Presses the save button and compares the one request sent.
+  Future<void> expectSent(
+    WidgetTester tester,
+    AppController controller,
+    TestServer server,
+    Finder save,
+    JsonMap expected, {
+    String? confirm,
+  }) async {
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    if (confirm != null) {
+      await tester.tap(find.text(confirm));
+      await tester.pumpAndSettle();
+    }
+    expect(server.actionBodies, [expected]);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    controller.dispose();
+  }
+
+  TestServer server({List<String> features = const [], bool push = true}) =>
+      TestServer()
+        ..data['capabilities'] = {'pushConfigured': push, 'features': features};
+
+  final play = DemoData.mainProductionId;
+
+  group('event', () {
+    final save = find.widgetWithText(FilledButton, 'Termin speichern');
+
+    testWidgets('new', (tester) async {
+      final s = server(features: ['autoAccept']);
+      final c = await open(
+        tester,
+        s,
+        (c) =>
+            EventEditorScreen(controller: c, initialDay: DateTime(2026, 9, 15)),
+      );
+      await enter(tester, 'Titel', '  Leseprobe ');
+      await expectSent(tester, c, s, save, {
+        'action': 'event.save',
+        'id': null,
+        'version': null,
+        'title': 'Leseprobe',
+        'description': '',
+        'startsAt': utc(DateTime(2026, 9, 15, 19)),
+        'endsAt': utc(DateTime(2026, 9, 15, 21)),
+        'place': 'Kolpingheim',
+        'locked': false,
+        'autoAccept': false,
+        'type': 'rehearsal',
+        'productionId': null,
+        'roleIds': [],
+        'personIds': [],
+        'productionIds': [],
+        'sceneIds': [],
+        'push': true,
+      });
+    });
+
+    JsonMap stored({bool everyone = false}) => {
+      'id': 'e',
+      'version': 7,
+      'title': 'Durchlauf',
+      'description': 'Bitte Textbuch mitbringen.\nZweite Zeile.',
+      'startsAt': utc(DateTime(2026, 9, 15, 18, 30)),
+      'endsAt': utc(DateTime(2026, 9, 16, 0, 45)),
+      'place': 'Großer Saal',
+      'locked': true,
+      'autoAccept': true,
+      'type': 'technical',
+      'productionId': play,
+      'sceneIds': ['s-1', 's-2'],
+      'roleIds': everyone ? [] : ['role-3'],
+      'personIds': everyone ? [] : [2, 4],
+      'productionIds': everyone ? [] : [play],
+    };
+
+    for (final everyone in [false, true]) {
+      testWidgets('changed, for ${everyone ? 'everyone' : 'a selection'}', (
+        tester,
+      ) async {
+        final s = server(features: ['autoAccept'])
+          ..data['events'] = [stored(everyone: everyone)];
+        final c = await open(
+          tester,
+          s,
+          (c) => EventEditorScreen(controller: c, event: c.events.single),
+        );
+        await enter(tester, 'Titel', 'Durchlauf Akt 1');
+        await expectSent(tester, c, s, save, {
+          ...stored(everyone: everyone),
+          'action': 'event.save',
+          'title': 'Durchlauf Akt 1',
+          'push': false,
+        });
+      });
+    }
+  });
+
+  group('poll', () {
+    final save = find.widgetWithText(FilledButton, 'Speichern');
+
+    testWidgets('new', (tester) async {
+      final s = server(features: ['pollPush', 'pollMultiSelect']);
+      final c = await open(tester, s, (c) => PollEditorScreen(controller: c));
+      await enter(tester, 'Frage', 'Wann grillen wir?');
+      await enter(tester, 'Antwort 1', 'Freitag');
+      await enter(tester, 'Antwort 2', 'Samstag');
+      await expectSent(tester, c, s, save, {
+        'action': 'poll.save',
+        'id': null,
+        'version': null,
+        'title': 'Wann grillen wir?',
+        'description': '',
+        'anonymous': true,
+        'roleIds': [],
+        'personIds': [],
+        'productionIds': [],
+        'allowMultiple': false,
+        'options': [
+          {'label': 'Freitag'},
+          {'label': 'Samstag'},
+        ],
+        'closesAt': null,
+        'push': true,
+      });
+    });
+
+    for (final everyone in [false, true]) {
+      testWidgets('changed, for ${everyone ? 'everyone' : 'a selection'}', (
+        tester,
+      ) async {
+        final s = server(features: ['pollPush', 'pollMultiSelect'])
+          ..data['polls'] = [
+            {
+              'id': 'p',
+              'version': 3,
+              'title': 'Essen?',
+              'description': 'Für die Premierenfeier.',
+              'anonymous': false,
+              'allowMultiple': true,
+              'roleIds': everyone ? [] : ['role-1'],
+              'personIds': everyone ? [] : [3],
+              'productionIds': everyone ? [] : [play],
+              'closesAt': '2030-01-02T19:30:00.000Z',
+              'participantCount': 1,
+              'options': [
+                {'id': 'a', 'label': 'Pizza', 'votes': 1},
+                {'id': 'b', 'label': 'Salat', 'votes': 0},
+                {'id': 'c', 'label': 'Suppe', 'votes': 0},
+              ],
+            },
+          ];
+        final c = await open(
+          tester,
+          s,
+          (c) => PollEditorScreen(controller: c, poll: c.polls.single),
+        );
+        await enter(tester, 'Frage', 'Was essen wir?');
+        await expectSent(tester, c, s, save, {
+          'action': 'poll.save',
+          'id': 'p',
+          'version': 3,
+          'title': 'Was essen wir?',
+          'description': 'Für die Premierenfeier.',
+          'anonymous': false,
+          'roleIds': everyone ? [] : ['role-1'],
+          'personIds': everyone ? [] : [3],
+          'productionIds': everyone ? [] : [play],
+          'allowMultiple': true,
+          'options': [
+            {'id': 'a', 'label': 'Pizza'},
+            {'id': 'b', 'label': 'Salat'},
+            {'id': 'c', 'label': 'Suppe'},
+          ],
+          'closesAt': '2030-01-02T19:30:00.000Z',
+        });
+      });
+    }
+  });
+
+  group('slot pool', () {
+    final save = find.text('Speichern');
+
+    testWidgets('new', (tester) async {
+      final s = server();
+      final c = await open(
+        tester,
+        s,
+        (c) => SlotPoolEditorScreen(controller: c),
+      );
+      await enter(tester, 'Titel', 'Fototermin');
+      await tester.tap(find.byKey(const ValueKey('slot-minutes')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('60 Minuten').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Slots hinzufügen'));
+      await tester.pumpAndSettle(const Duration(seconds: 5));
+      await expectSent(tester, c, s, save, {
+        'action': 'slotPool.save',
+        'id': null,
+        'version': null,
+        'title': 'Fototermin',
+        'description': '',
+        'place': 'Kolpingheim',
+        'type': 'other',
+        'roleIds': [],
+        'personIds': [],
+        'productionIds': [],
+        'slots': [
+          for (final hour in [10, 11])
+            {
+              'startsAt': utc(DateTime(2026, 9, 13, hour)),
+              'endsAt': utc(DateTime(2026, 9, 13, hour + 1)),
+              'capacity': 1,
+            },
+        ],
+      });
+    });
+
+    for (final everyone in [false, true]) {
+      testWidgets('changed, for ${everyone ? 'everyone' : 'a selection'}', (
+        tester,
+      ) async {
+        final slots = [
+          {
+            'id': 's1',
+            'startsAt': '2026-09-19T08:00:00.000Z',
+            'endsAt': '2026-09-19T08:15:00.000Z',
+            'capacity': 2,
+          },
+          {
+            'id': 's2',
+            'startsAt': '2026-09-20T08:00:00.000Z',
+            'endsAt': '2026-09-20T08:45:00.000Z',
+            'capacity': 5,
+          },
+        ];
+        final s = server()
+          ..data['slotPools'] = [
+            {
+              'id': 'pool',
+              'version': 4,
+              'title': 'Anprobe',
+              'description': 'Bitte pünktlich.',
+              'place': 'Fundus',
+              'type': 'costume',
+              'roleIds': everyone ? [] : ['role-2'],
+              'personIds': everyone ? [] : [5],
+              'productionIds': everyone ? [] : [play],
+              'slots': [
+                for (final slot in slots) {...slot, 'booked': 1, 'people': []},
+              ],
+            },
+          ];
+        final c = await open(
+          tester,
+          s,
+          (c) => SlotPoolEditorScreen(controller: c, pool: c.slotPools.single),
+        );
+        await enter(tester, 'Titel', 'Kostümanprobe');
+        await expectSent(tester, c, s, save, {
+          'action': 'slotPool.save',
+          'id': 'pool',
+          'version': 4,
+          'title': 'Kostümanprobe',
+          'description': 'Bitte pünktlich.',
+          'place': 'Fundus',
+          'type': 'costume',
+          'roleIds': everyone ? [] : ['role-2'],
+          'personIds': everyone ? [] : [5],
+          'productionIds': everyone ? [] : [play],
+          'slots': slots,
+        });
+      });
+    }
+  });
+
+  testWidgets('form changed', (tester) async {
+    final template = {
+      'id': 'f',
+      'version': 2,
+      'title': 'Anmeldung',
+      'description': 'Für die Freizeit.',
+      'fields': [
+        {'id': 'n', 'type': 'text', 'label': 'Name', 'required': true},
+        {
+          'id': 'z',
+          'type': 'choice',
+          'label': 'Zimmer',
+          'required': false,
+          'options': ['Einzel', 'Doppel'],
+        },
+      ],
+      'signatureRequired': true,
+      'confirmationText': 'Alles stimmt.',
+      'deleteAfter': '2027-03-01',
+    };
+    final s = server(features: ['forms']);
+    final c = await open(
+      tester,
+      s,
+      (c) => FormEditorScreen(controller: c, template: template),
+    );
+    await enter(tester, 'Formularname', 'Anmeldung 2027');
+    await expectSent(tester, c, s, find.text('Formular speichern'), {
+      ...template,
+      'action': 'form.save',
+      'title': 'Anmeldung 2027',
+    });
+  });
+
+  group('message', () {
+    for (final everyone in [true, false]) {
+      testWidgets('to ${everyone ? 'everyone' : 'a selection'}', (
+        tester,
+      ) async {
+        final s = server();
+        final c = await open(
+          tester,
+          s,
+          (c) => MessageComposerScreen(controller: c),
+        );
+        await enter(tester, 'Betreff', 'Fest');
+        await enter(tester, 'Nachricht', 'Bitte eintragen.');
+        if (!everyone) {
+          await tester.tap(find.text('Auswahl'));
+          await tester.pumpAndSettle();
+          await chooseRole(tester, 'Technik');
+        }
+        await expectSent(tester, c, s, find.byType(FilledButton).last, {
+          'action': 'message.send',
+          'title': 'Fest',
+          'body': 'Bitte eintragen.',
+          'link': '',
+          'linkLabel': '',
+          'audience': everyone ? 'all' : 'selected',
+          'roleIds': everyone ? [] : ['role-3'],
+          'recipientPersonIds': [],
+          'productionIds': [],
+          'push': true,
+        }, confirm: 'Veröffentlichen');
+      });
+    }
+  });
+
+  testWidgets('push', (tester) async {
+    final s = server();
+    s.override = (request) => request.url.path.contains('/admin/push')
+        ? Future.value(
+            jsonResponse({'configured': true, 'devices': [], 'jobs': []}),
+          )
+        : null;
+    final c = await open(tester, s, (c) => PushAdminScreen(controller: c));
+    await enter(tester, 'Titel', 'Später');
+    await enter(tester, 'Text', 'Probe beginnt um 20 Uhr.');
+    await expectSent(tester, c, s, find.byType(FilledButton).last, {
+      'action': 'push.send',
+      'title': 'Später',
+      'body': 'Probe beginnt um 20 Uhr.',
+      'audience': 'all',
+      'roleIds': [],
+      'recipientPersonIds': [],
+      'productionIds': [],
+    }, confirm: 'Senden');
+  });
+}
+
+/// Chooses a role once „Auswahl“ is on.
+Future<void> chooseRole(WidgetTester tester, String role) async {
+  await tester.tap(find.widgetWithText(FilterChip, role));
+  await tester.pumpAndSettle();
+}
