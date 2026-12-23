@@ -16,7 +16,7 @@ extension _RunnerMenu on _StageRunnerScreenState {
         _missionsCard(),
       if (_weeklyShown) _weeklyCard(),
       ?_collectionCard(),
-      _ranking(context),
+      _ranking(),
       _rules(),
     ];
     List<Widget> spaced(List<Widget> items) => [
@@ -380,48 +380,64 @@ extension _RunnerMenu on _StageRunnerScreenState {
     );
   }
 
-  /// The rankings: this month, all time, and who has the most complete
-  /// collection.
-  Widget _ranking(BuildContext context) => MenuPart(
-    inputs: [
-      _menu.board,
-      _ranked && _monthShown,
-      _monthly,
-      _board,
-      _loadingBoard,
-      _boardError,
-      _collectionShown,
-      _collection,
-      _loadingCollection,
-      _collectionError,
-      _wardrobe?.gala.masks,
-    ],
-    builder: (context) => RunnerRankingCard(
-      view: _menu.board,
-      onView: _menu.setBoard,
-      monthShown: _ranked && _monthShown,
-      monthly: _monthly,
-      board: _board,
-      boardNote: _ranked
-          ? null
-          : controller.isDemo
-          ? 'In der Demo gibt es keine Bestenliste.'
-          : 'Die Bestenliste ist auf diesem Server noch nicht verfügbar.',
-      boardLoading: _loadingBoard,
-      boardError: _boardError,
-      onRetryBoard: _loadBoard,
-      me: controller.user?.personId,
-      collectionShown: _collectionShown,
-      collection: _collection,
-      collectionLoading: _loadingCollection,
-      collectionError: _collectionError,
-      onRetryCollection: _loadCollection,
-      maskOf: (trophy) => GalaMask(
-        trophy: trophy,
-        path: _wardrobe?.gala.masks[trophy],
-        controller: controller,
-        size: 20,
+  /// The ranking chosen last, in a few rows; all of them on a page of their
+  /// own.
+  Widget _ranking() {
+    final monthShown = _ranked && _monthShown;
+    return MenuPart(
+      inputs: [
+        _menu.board,
+        monthShown,
+        _monthly,
+        _board,
+        _loadingBoard,
+        _boardError,
+        _collectionShown,
+        _collection,
+        _loadingCollection,
+        _collectionError,
+        _wardrobe?.gala.masks,
+      ],
+      builder: (context) => RunnerRankingCard(
+        view: _menu.board,
+        onAll: () => openRunnerRanking(
+          this.context,
+          controller,
+          preferences: _menu,
+          monthShown: monthShown,
+          monthly: _monthly,
+          board: _board,
+          collectionShown: _collectionShown,
+          collection: _collection,
+          maskOf: _mask,
+        ),
+        monthShown: monthShown,
+        monthly: _monthly,
+        board: _board,
+        boardNote: _ranked
+            ? null
+            : controller.isDemo
+            ? 'In der Demo gibt es keine Bestenliste.'
+            : 'Die Bestenliste ist auf diesem Server noch nicht verfügbar.',
+        boardLoading: _loadingBoard,
+        boardError: _boardError,
+        onRetryBoard: _loadBoard,
+        me: controller.user?.personId,
+        collectionShown: _collectionShown,
+        collection: _collection,
+        collectionLoading: _loadingCollection,
+        collectionError: _collectionError,
+        onRetryCollection: _loadCollection,
+        maskOf: _mask,
       ),
-    ),
+    );
+  }
+
+  /// The mask of the last Monatsgala, as the server drew it.
+  Widget _mask(GalaTrophy trophy) => GalaMask(
+    trophy: trophy,
+    path: _wardrobe?.gala.masks[trophy],
+    controller: controller,
+    size: 20,
   );
 }

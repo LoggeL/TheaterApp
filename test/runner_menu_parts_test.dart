@@ -258,6 +258,48 @@ void main() {
     });
   });
 
+  for (final brightness in Brightness.values) {
+    testWidgets('places are readable, medals too (${brightness.name})', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        width: 320,
+        text: 2,
+        Column(
+          children: [
+            for (var i = 1; i <= 4; i++)
+              RunnerRankRow(
+                rank: i,
+                name: 'Testmitglied',
+                own: i == 4,
+                trailing: '9.300',
+              ),
+          ],
+        ),
+        brightness: brightness,
+      );
+      expect(tester.takeException(), isNull);
+      for (final medal in tester.widgetList<CircleAvatar>(
+        find.byType(CircleAvatar),
+      )) {
+        final label = (medal.child! as Text).style!.color!;
+        expect(
+          StageTheme.contrast(label, medal.backgroundColor!),
+          greaterThanOrEqualTo(4.5),
+        );
+      }
+      final own = tester.renderObject<RenderParagraph>(find.text('4.'));
+      expect(
+        StageTheme.contrast(
+          own.text.style!.color!,
+          StageTheme.selectedTint(brightness),
+        ),
+        greaterThanOrEqualTo(4.5),
+      );
+    });
+  }
+
   testWidgets('a part is built again only for what it shows', (tester) async {
     var builds = 0;
     late StateSetter update;

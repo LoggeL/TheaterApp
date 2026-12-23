@@ -636,7 +636,6 @@ void main() {
             body: SingleChildScrollView(
               child: RunnerRankingCard(
                 view: RunnerBoardView.score,
-                onView: (_) {},
                 board: Leaderboard.fromJson({
                   'top': [
                     {
