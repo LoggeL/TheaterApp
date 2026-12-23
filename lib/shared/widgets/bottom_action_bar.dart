@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../app/theme/stage_tokens.dart';
 import '../layout/breakpoints.dart';
+import 'whole_words.dart';
 
 /// The bar at the bottom of a page: its state on the left, the page's main
 /// [action] on the right; below each other when the text is large or the
@@ -130,23 +131,29 @@ class BottomActionBar extends StatelessWidget {
           const SizedBox(width: StageSpace.s),
         ],
         Expanded(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                message!,
-                style: StageText.chip.copyWith(color: scheme.onSurface),
-              ),
-              if (detail != null)
-                Text(
-                  detail!,
-                  style: StageText.note.copyWith(
-                    fontSize: 12,
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
+          child: WholeWords(
+            texts: [
+              (message!, StageText.chip),
+              if (detail != null) (detail!, StageText.note),
             ],
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  message!,
+                  style: StageText.chip.copyWith(color: scheme.onSurface),
+                ),
+                if (detail != null)
+                  Text(
+                    detail!,
+                    style: StageText.note.copyWith(
+                      fontSize: 12,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ],

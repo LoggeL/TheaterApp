@@ -46,13 +46,7 @@ class TileGroup extends StatelessWidget {
               titleMaxLines: null,
               subtitle: t.subtitle,
               subtitleColor: t.subtitleColor,
-              trailing:
-                  t.trailing ??
-                  Icon(
-                    Icons.chevron_right,
-                    size: 22,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
+              trailing: t.trailing,
               onTap: t.onTap,
             ),
         ],

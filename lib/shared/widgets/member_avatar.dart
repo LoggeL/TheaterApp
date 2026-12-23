@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../app/theme/stage_tokens.dart';
 import '../../core/app_controller.dart';
 import 'protected_image.dart';
 
@@ -19,6 +20,23 @@ class MemberAvatar extends StatelessWidget {
 
   /// [Alignment.topCenter] keeps the face of a portrait photo in the circle.
   final Alignment alignment;
+
+  Widget _initials(BuildContext context) {
+    final text = Center(
+      child: Text(
+        initials,
+        style: TextStyle(
+          color: Theme.of(context).colorScheme.onSecondaryContainer,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+    // The circle does not grow with the text.
+    return StageText.isLarge(context)
+        ? MediaQuery.withClampedTextScaling(maxScaleFactor: 1.2, child: text)
+        : text;
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -31,29 +49,13 @@ class MemberAvatar extends StatelessWidget {
             shape: BoxShape.circle,
             color: scheme.secondaryContainer,
           ),
-          child: Center(
-            child: Text(
-              initials,
-              style: TextStyle(
-                color: scheme.onSecondaryContainer,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
+          child: _initials(context),
         ),
       );
     }
     final fallback = ColoredBox(
       color: scheme.secondaryContainer,
-      child: Center(
-        child: Text(
-          initials,
-          style: TextStyle(
-            color: scheme.onSecondaryContainer,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-      ),
+      child: _initials(context),
     );
     final dpr = MediaQuery.devicePixelRatioOf(context);
     final decodeWidth = (diameter * dpr).round().clamp(64, 256);

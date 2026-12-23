@@ -10,6 +10,7 @@ import '../navigation.dart';
 import '../widgets/admin_list_page.dart' show SearchField;
 import '../widgets/bottom_action_bar.dart';
 import '../widgets/empty_state.dart';
+import '../widgets/filter_chips.dart';
 import '../widgets/member_avatar.dart';
 import '../widgets/page_header.dart';
 import '../widgets/row_sheet.dart';
@@ -305,6 +306,7 @@ class _AudiencePickerScreenState extends State<AudiencePickerScreen> {
                     sliver: SliverToBoxAdapter(
                       child: Wrap(
                         spacing: StageSpace.s,
+                        runSpacing: FilterChips.runSpacing(context),
                         children: [
                           for (final (id, name, count) in roles)
                             FilterChip(
