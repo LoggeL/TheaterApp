@@ -226,7 +226,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('60 Minuten').last);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Slots hinzufügen'));
+      await tester.tap(find.text('Zeitfenster hinzufügen'));
       await tester.pumpAndSettle(const Duration(seconds: 5));
       await expectSent(tester, c, s, save, {
         'action': 'slotPool.save',
