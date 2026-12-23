@@ -13,6 +13,20 @@ class Recipients {
     this.personIds = const {},
     this.productionIds = const {},
   });
+
+  /// For data where no roles, plays and people at all mean everyone (events,
+  /// polls, slot pools). There a selection that is not [chosen] must not be
+  /// saved: it would reach everyone.
+  factory Recipients.fromIds(
+    Iterable<String> roleIds,
+    Iterable<int> personIds,
+    Iterable<String> productionIds,
+  ) => Recipients(
+    everyone: roleIds.isEmpty && personIds.isEmpty && productionIds.isEmpty,
+    roleIds: roleIds.toSet(),
+    personIds: personIds.toSet(),
+    productionIds: productionIds.toSet(),
+  );
   final bool everyone;
   final Set<String> roleIds, productionIds;
   final Set<int> personIds;
@@ -46,7 +60,8 @@ class Recipients {
   };
 }
 
-/// Chooses [Recipients] and shows how many people they reach.
+/// Chooses [Recipients] and shows how many people they reach, with all
+/// choices spread out in the form. New forms use the compact `AudienceField`.
 class RecipientSelector extends StatelessWidget {
   const RecipientSelector({
     super.key,

@@ -57,12 +57,29 @@ void main() {
       );
       await tester.pumpAndSettle();
       // The running event is also the earliest one still ahead.
-      expect(find.text('LÄUFT GERADE'), findsOneWidget);
-      expect(find.text('ALS NÄCHSTES'), findsNothing);
+      expect(find.textContaining('Läuft gerade · '), findsOneWidget);
+      expect(find.textContaining('Als Nächstes'), findsNothing);
+      // A performance stands out by its filled date and is named in words.
+      Color dateFill(String title) =>
+          ((tester
+                      .widget<Container>(
+                        find.descendant(
+                          of: find.descendant(
+                            of: find.widgetWithText(EventCard, title),
+                            matching: find.byType(EventDateBlock),
+                          ),
+                          matching: find.byType(Container),
+                        ),
+                      )
+                      .decoration!
+                  as BoxDecoration)
+              .color)!;
+      expect(dateFill('Premiere'), StageTheme.orangeDeep);
+      expect(dateFill('Laufende Probe').a, lessThan(1));
       expect(
         find.descendant(
           of: find.widgetWithText(EventCard, 'Premiere'),
-          matching: find.byType(EventKindPill),
+          matching: find.bySemanticsLabel(RegExp('Aufführung')),
         ),
         findsOneWidget,
       );
@@ -83,14 +100,17 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(ChoiceChip, 'Vergangen'));
       await tester.pumpAndSettle();
-      final past = find.widgetWithText(EventCard, 'Alte Probe');
+      // The past steps back in colour, without a translucent layer.
       expect(
-        tester
-            .widget<Opacity>(
-              find.descendant(of: past, matching: find.byType(Opacity)),
-            )
-            .opacity,
-        lessThan(1),
+        tester.widget<Text>(find.text('Alte Probe')).style!.color,
+        StageTheme.build(brightness).colorScheme.onSurfaceVariant,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(EventCard),
+          matching: find.byType(Opacity),
+        ),
+        findsNothing,
       );
       expect(
         tester

@@ -1,24 +1,20 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
-import '../../../../app/theme/stage_theme.dart';
 
+import '../../../../app/theme/stage_theme.dart';
+import '../../../../app/theme/stage_tokens.dart';
 import '../../../../core/app_controller.dart';
 import '../../../../core/models.dart';
 import '../../../../shared/feedback.dart';
+import '../../../../shared/format.dart';
 import '../event_style.dart';
 import 'rsvp_actions.dart';
+import 'rsvp_bar.dart';
 import 'rsvp_status_badge.dart';
 
 class RsvpPanel extends StatefulWidget {
-  const RsvpPanel({
-    super.key,
-    required this.controller,
-    required this.event,
-    this.compact = false,
-  });
+  const RsvpPanel({super.key, required this.controller, required this.event});
   final AppController controller;
   final TheaterEvent event;
-  final bool compact;
   @override
   State<RsvpPanel> createState() => _RsvpPanelState();
 }
@@ -80,119 +76,6 @@ class _RsvpPanelState extends State<RsvpPanel> {
     );
   }
 
-  Widget _choice(
-    String status,
-    String label,
-    IconData icon,
-    VoidCallback action,
-  ) {
-    // The implicit yes of an auto-accepted event shows as chosen.
-    final implicit =
-        !_editingLate && status == 'yes' && widget.event.implicitYes;
-    final selected = _editingLate
-        ? status == 'late'
-        : widget.event.response == status || implicit;
-    final enabled =
-        !_busy &&
-        (status == 'no'
-            ? widget.controller.canDecline(widget.event)
-            : widget.controller.canRespondTo(widget.event));
-    final color = responseColor(
-      status,
-      dark: Theme.of(context).brightness == Brightness.dark,
-    );
-    if (widget.compact) {
-      return Semantics(
-        selected: selected,
-        inMutuallyExclusiveGroup: true,
-        child: OutlinedButton.icon(
-          onPressed: enabled ? action : null,
-          style: OutlinedButton.styleFrom(
-            foregroundColor: color,
-            backgroundColor: selected ? color.withValues(alpha: .11) : null,
-            minimumSize: const Size(0, 48),
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
-            textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-            ),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
-            ),
-          ),
-          icon: Icon(icon, size: 18),
-          label: Text(implicit ? '$label · automatisch' : label),
-        ),
-      );
-    }
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      // One of three exclusive choices, announced like a radio button.
-      child: Semantics(
-        container: true,
-        button: true,
-        selected: selected,
-        inMutuallyExclusiveGroup: true,
-        enabled: enabled,
-        child: Material(
-          color: selected
-              ? color.withValues(alpha: .11)
-              : Theme.of(context).cardColor,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-            side: BorderSide(
-              color: selected
-                  ? color.withValues(alpha: .45)
-                  : Theme.of(
-                      context,
-                    ).colorScheme.outlineVariant.withValues(alpha: .5),
-            ),
-          ),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(14),
-            onTap: enabled ? action : null,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
-              child: Row(
-                children: [
-                  Icon(icon, color: color),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          label,
-                          style: const TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        if (implicit)
-                          Text(
-                            'automatisch',
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                      ],
-                    ),
-                  ),
-                  Icon(
-                    selected
-                        ? Icons.radio_button_checked
-                        : Icons.radio_button_unchecked,
-                    color: selected
-                        ? color
-                        : Theme.of(context).colorScheme.outline,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final e = widget.event;
@@ -212,63 +95,29 @@ class _RsvpPanelState extends State<RsvpPanel> {
               : 'Bist du dabei?',
           style: Theme.of(context).textTheme.titleLarge,
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: StageSpace.m),
         if (canRespond)
-          if (widget.compact)
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                _choice(
-                  'yes',
-                  'Bin dabei',
-                  Icons.thumb_up_alt_outlined,
-                  () => _save('yes'),
-                ),
-                _choice(
-                  'late',
-                  'Komme später',
-                  Icons.schedule,
-                  () => setState(() {
+          RsvpChoices(
+            // The implicit yes of an auto-accepted event shows as chosen.
+            selected: _editingLate
+                ? 'late'
+                : e.implicitYes
+                ? 'yes'
+                : hasResponse(e.response)
+                ? e.response
+                : null,
+            implicit: !_editingLate && e.implicitYes,
+            onYes: _busy ? null : () => _save('yes'),
+            onLate: _busy
+                ? null
+                : () => setState(() {
                     _editingLate = true;
                     _arrival = e.expectedArrivalAt;
                   }),
-                ),
-                _choice(
-                  'no',
-                  'Kann nicht',
-                  Icons.thumb_down_alt_outlined,
-                  () => declineEvent(context, widget.controller, e),
-                ),
-              ],
-            )
-          else
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _choice(
-                  'yes',
-                  'Bin dabei',
-                  Icons.thumb_up_alt_outlined,
-                  () => _save('yes'),
-                ),
-                _choice(
-                  'late',
-                  'Komme später',
-                  Icons.schedule,
-                  () => setState(() {
-                    _editingLate = true;
-                    _arrival = e.expectedArrivalAt;
-                  }),
-                ),
-                _choice(
-                  'no',
-                  'Kann nicht',
-                  Icons.thumb_down_alt_outlined,
-                  () => declineEvent(context, widget.controller, e),
-                ),
-              ],
-            )
+            onNo: _busy || !canDecline
+                ? null
+                : () => declineEvent(context, widget.controller, e),
+          )
         else
           Align(
             alignment: Alignment.centerLeft,
@@ -289,7 +138,7 @@ class _RsvpPanelState extends State<RsvpPanel> {
           ),
         if (canRespond && !canDecline)
           Padding(
-            padding: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.only(top: 10),
             child: Text(
               'Ab einer Stunde vor Beginn ist keine Absage mehr möglich. '
               'Bitte melde dich direkt bei der Probenleitung.',
@@ -316,7 +165,7 @@ class _RsvpPanelState extends State<RsvpPanel> {
                 title: Text(
                   _arrival == null
                       ? 'Uhrzeit optional'
-                      : '${DateFormat.Hm('de').format(_arrival!)} Uhr',
+                      : '${Fmt.time(_arrival!)} Uhr',
                 ),
                 onTap: _pickTime,
                 trailing: _arrival == null
@@ -367,7 +216,7 @@ class _RsvpPanelState extends State<RsvpPanel> {
                       Text(
                         e.expectedArrivalAt == null
                             ? 'Später · Uhrzeit offen'
-                            : 'Voraussichtlich ${DateFormat.Hm('de').format(e.expectedArrivalAt!)} Uhr',
+                            : 'Voraussichtlich ${Fmt.time(e.expectedArrivalAt!)} Uhr',
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                       const SizedBox(height: 5),

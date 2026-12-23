@@ -262,6 +262,10 @@ void main() {
           }
           return null;
         };
+        // Tall enough that the create button covers no row.
+        tester.view.physicalSize = const Size(800, 900);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
         await signIn(controller);
         expect(controller.user?.isAdmin, isTrue);
         expect(

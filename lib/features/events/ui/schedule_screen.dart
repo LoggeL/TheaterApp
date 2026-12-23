@@ -282,8 +282,6 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   Widget _buildSchedule(BuildContext context, double maxWidth) {
     final desktop =
         maxWidth >= 1000 && MediaQuery.textScalerOf(context).scale(14) <= 21;
-    // Outer horizontal SliverPadding is 44px; EventCard inner padding is 34px.
-    final showBadgeLabel = maxWidth - 44 - 34 >= 270;
     final now = widget.controller.now;
     final allEvents = widget.controller.events;
     final pastFirst = !_calendar && _filter == 3;
@@ -413,7 +411,6 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                           event: event,
                           controller: widget.controller,
                           isNext: event.id == nextId,
-                          showBadgeLabel: showBadgeLabel,
                         ),
                       ),
                     ],
@@ -641,12 +638,14 @@ class _AgendaTile extends StatelessWidget {
               const SizedBox(height: 6),
               EventMarker(marker),
             ],
+            if (pending) ...[
+              const SizedBox(height: 6),
+              RsvpStatusBadge(status: event.response, emphasizeOpen: true),
+            ],
           ],
         ),
         trailing: event.cancelled && !past
             ? const CancelledPill()
-            : pending
-            ? RsvpStatusBadge(status: event.response, emphasizeOpen: true)
             : !past && !event.addressedToMe
             ? const NotInvitedPill()
             : const Icon(Icons.chevron_right),

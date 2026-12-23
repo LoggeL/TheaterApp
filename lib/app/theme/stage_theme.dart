@@ -2,6 +2,8 @@ import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 
+import 'stage_tokens.dart';
+
 abstract final class StageTheme {
   static const orange = Color(0xFFE96131);
   static const ink = Color(0xFF202823);
@@ -114,6 +116,13 @@ abstract final class StageTheme {
       brightness == Brightness.dark
       ? const Color(0xFF65311F)
       : const Color(0xFFFFE4D8);
+
+  /// Accent text on [selectedTint], e.g. „Antworten“ in an event row.
+  static Color onSelectedTint(Brightness brightness) =>
+      brightness == Brightness.dark
+      ? const Color(0xFFFFE4D8)
+      : const Color(0xFF8F2F0F);
+
   static final _themes = <(Brightness, TargetPlatform), ThemeData>{};
 
   /// The app theme for [brightness]. Built once per brightness (and target
@@ -147,22 +156,11 @@ abstract final class StageTheme {
     return base.copyWith(
       scaffoldBackgroundColor: scheme.surface,
       textTheme: base.textTheme.copyWith(
-        headlineLarge: base.textTheme.headlineLarge?.copyWith(
-          fontSize: 36,
-          fontWeight: FontWeight.w800,
-          letterSpacing: -1.4,
-        ),
-        headlineMedium: base.textTheme.headlineMedium?.copyWith(
-          fontWeight: FontWeight.w800,
-          letterSpacing: -0.8,
-        ),
-        titleLarge: base.textTheme.titleLarge?.copyWith(
-          fontWeight: FontWeight.w700,
-          letterSpacing: -0.4,
-        ),
-        titleMedium: base.textTheme.titleMedium?.copyWith(
-          fontWeight: FontWeight.w700,
-        ),
+        headlineLarge: base.textTheme.headlineLarge?.merge(StageText.page),
+        headlineMedium: base.textTheme.headlineMedium?.merge(StageText.detail),
+        headlineSmall: base.textTheme.headlineSmall?.merge(StageText.spotlight),
+        titleLarge: base.textTheme.titleLarge?.merge(StageText.section),
+        titleMedium: base.textTheme.titleMedium?.merge(StageText.rowStrong),
         bodyLarge: base.textTheme.bodyLarge?.copyWith(height: 1.5),
       ),
       appBarTheme: AppBarTheme(
@@ -172,48 +170,54 @@ abstract final class StageTheme {
         centerTitle: false,
         elevation: 0,
         scrolledUnderElevation: 0,
+        titleTextStyle: base.textTheme.titleLarge?.copyWith(
+          fontSize: 20,
+          letterSpacing: -.3,
+          fontWeight: FontWeight.w700,
+          color: scheme.onSurface,
+        ),
       ),
       cardTheme: CardThemeData(
         elevation: 0,
         surfaceTintColor: Colors.transparent,
         margin: EdgeInsets.zero,
         color: dark ? inkCard : Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        shape: const RoundedRectangleBorder(borderRadius: StageRadius.sheetAll),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: dark ? inkCard : Colors.white,
         contentPadding: const EdgeInsets.symmetric(
-          horizontal: 18,
-          vertical: 17,
+          horizontal: StageSpace.l,
+          vertical: StageSpace.l,
         ),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: StageRadius.controlAll,
           borderSide: BorderSide(color: scheme.outlineVariant),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: StageRadius.controlAll,
           borderSide: BorderSide(color: scheme.outlineVariant),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          minimumSize: const Size(48, 52),
-          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
+          minimumSize: const Size(48, 48),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+          shape: const RoundedRectangleBorder(
+            borderRadius: StageRadius.controlAll,
           ),
-          textStyle: base.textTheme.labelLarge?.copyWith(
-            fontSize: 15,
-            fontWeight: FontWeight.w700,
-          ),
+          textStyle: base.textTheme.labelLarge?.merge(StageText.button),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           minimumSize: const Size(48, 48),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
+          shape: const RoundedRectangleBorder(
+            borderRadius: StageRadius.controlAll,
+          ),
+          textStyle: base.textTheme.labelLarge?.copyWith(
+            fontWeight: FontWeight.w700,
           ),
         ),
       ),
@@ -231,7 +235,9 @@ abstract final class StageTheme {
         backgroundColor: scheme.surface,
         showDragHandle: true,
         shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(StageRadius.bottomSheet),
+          ),
         ),
       ),
       dividerTheme: DividerThemeData(
@@ -260,10 +266,12 @@ abstract final class StageTheme {
               },
       ),
       chipTheme: ChipThemeData(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        shape: const RoundedRectangleBorder(
+          borderRadius: StageRadius.controlAll,
+        ),
         side: BorderSide(color: scheme.outlineVariant),
         labelStyle: base.textTheme.labelLarge?.copyWith(
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.w700,
         ),
         selectedColor: selectedTint(brightness),
         showCheckmark: false,
@@ -286,8 +294,8 @@ abstract final class StageTheme {
       ),
       listTileTheme: ListTileThemeData(
         iconColor: scheme.primary,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 18),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        contentPadding: const EdgeInsets.symmetric(horizontal: StageSpace.l),
+        shape: const RoundedRectangleBorder(borderRadius: StageRadius.sheetAll),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
@@ -296,10 +304,25 @@ abstract final class StageTheme {
           ),
         ),
       ),
+      // Filled instead of lifted: a shadow is painted again in every frame
+      // of the list scrolling below it.
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        backgroundColor: scheme.primary,
+        foregroundColor: scheme.onPrimary,
+        elevation: 0,
+        focusElevation: 0,
+        hoverElevation: 0,
+        highlightElevation: 0,
+        shape: const RoundedRectangleBorder(
+          borderRadius: StageRadius.sheetAll,
+        ),
+      ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
         width: null,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        shape: const RoundedRectangleBorder(
+          borderRadius: StageRadius.controlAll,
+        ),
       ),
       tooltipTheme: TooltipThemeData(
         waitDuration: const Duration(milliseconds: 400),

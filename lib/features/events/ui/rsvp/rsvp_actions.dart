@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
 import '../../../../core/app_controller.dart';
 import '../../../../core/models.dart';
 import '../../../../shared/feedback.dart';
+import '../../../../shared/format.dart';
 import '../../../../shared/navigation.dart';
 import '../../../absences/ui/absences_screen.dart';
 import '../../domain/event_format.dart';
@@ -165,7 +165,7 @@ class _LateArrivalDialogState extends State<_LateArrivalDialog> {
   bool get _valid =>
       _arrival.isAfter(widget.start) && _arrival.isBefore(widget.end);
 
-  String _time(DateTime t) => DateFormat.Hm('de').format(t);
+  String _time(DateTime t) => Fmt.time(t);
 
   Future<void> _pickTime() async {
     final time = await showTimePicker(

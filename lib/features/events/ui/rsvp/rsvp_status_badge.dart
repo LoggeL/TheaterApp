@@ -1,16 +1,15 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
 import '../../../../app/theme/stage_theme.dart';
+import '../../../../app/theme/stage_tokens.dart';
 import '../../../../core/app_controller.dart';
 import '../../../../core/models.dart';
+import '../../../../shared/format.dart';
 import '../../domain/event_format.dart';
 import '../event_style.dart';
 
-final _hmFormat = DateFormat.Hm('de');
-
-Color statusColor(String status) => responseColor(status);
-
+/// The own response to an event: a thumb, a calendar for the implicit yes, a
+/// clock with the arrival time, or „Antworten“ while it is still open.
 class RsvpStatusBadge extends StatelessWidget {
   const RsvpStatusBadge({
     super.key,
@@ -20,6 +19,7 @@ class RsvpStatusBadge extends StatelessWidget {
     this.onDark = false,
     this.emphasizeOpen = false,
     this.showLabel = false,
+    this.onAnswer,
   });
 
   /// A response, or 'auto' for the implicit yes of an auto-accepted event
@@ -28,54 +28,69 @@ class RsvpStatusBadge extends StatelessWidget {
   final DateTime? expectedArrivalAt;
   final bool locked, onDark;
 
-  /// Draws an open, still answerable response in the accent colour.
+  /// Shows an open, still answerable response as „Antworten“.
   final bool emphasizeOpen;
 
-  /// Spells out an open response next to the icon: 'Offen' while it can
-  /// still be given, 'Geschlossen' once responses are closed.
+  /// Spells out a response that is otherwise an icon only: 'Offen',
+  /// 'Geschlossen' once responses are closed, 'Eingeplant'.
   final bool showLabel;
+
+  /// Makes „Antworten“ a button; otherwise a tap goes to what is below.
+  final VoidCallback? onAnswer;
+
+  static const double _height = 32;
 
   @override
   Widget build(BuildContext context) {
+    final brightness = onDark ? Brightness.dark : Theme.of(context).brightness;
+    if (emphasizeOpen && status == 'open' && !locked) {
+      return _answer(context, brightness);
+    }
     final arrival = status == 'late' && expectedArrivalAt != null
-        ? _hmFormat.format(expectedArrivalAt!.toLocal())
+        ? Fmt.time(expectedArrivalAt!.toLocal())
         : null;
-    final short =
-        arrival ??
-        (showLabel && status == 'auto' ? 'Eingeplant' : null) ??
-        (showLabel && status == 'open'
-            ? locked
-                  ? 'Geschlossen'
-                  : 'Offen'
-            : null);
-    final implicit = status == 'auto';
+    final short = switch (status) {
+      'late' => arrival ?? 'Später',
+      'auto' when showLabel => 'Eingeplant',
+      'open' when showLabel => locked ? 'Geschlossen' : 'Offen',
+      _ => null,
+    };
     final label = [
-      status == 'open'
-          ? 'Rückmeldung offen'
-          : implicit
-          ? 'Eingeplant'
-          : statusText(status),
+      switch (status) {
+        'open' => 'Rückmeldung offen',
+        'auto' => 'Eingeplant',
+        _ => statusText(status),
+      },
       if (status == 'late') arrival ?? 'Uhrzeit offen',
       if (locked) 'Rückmeldung geschlossen',
     ].join(' · ');
-    final pending = emphasizeOpen && status == 'open' && !locked;
     final icon = switch (status) {
       'yes' => Icons.thumb_up_alt,
       'no' => Icons.thumb_down_alt,
       'late' => Icons.schedule,
       'auto' => Icons.event_available_outlined,
-      _ when pending => Icons.mark_email_unread_outlined,
-      _ => Icons.help_outline,
+      _ => locked ? Icons.lock_outline : Icons.help_outline,
     };
-    final dark = onDark || Theme.of(context).brightness == Brightness.dark;
-    final (fill: _, foreground: color) = StageTheme.tintedLabel(
-      pending
-          ? dark
-                ? const Color(0xFFFFB18A)
-                : StageTheme.orangeTone.light
-          : responseColor(status, dark: dark),
-      dark ? Brightness.dark : Brightness.light,
-      alpha: pending ? .16 : .12,
+    final (:fill, foreground: color) = StageTheme.tintedLabel(
+      responseColor(status, dark: brightness == Brightness.dark),
+      brightness,
+    );
+    final content = Row(
+      mainAxisSize: MainAxisSize.min,
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Icon(icon, size: short == null ? 22 : 16, color: color),
+        if (short != null) ...[
+          const SizedBox(width: 5),
+          Flexible(
+            child: Text(short, style: StageText.chip.copyWith(color: color)),
+          ),
+        ],
+        if (locked && status != 'open') ...[
+          const SizedBox(width: 4),
+          Icon(Icons.lock_outline, size: 12, color: color),
+        ],
+      ],
     );
     return Tooltip(
       message: label,
@@ -83,39 +98,69 @@ class RsvpStatusBadge extends StatelessWidget {
       child: Semantics(
         label: label,
         excludeSemantics: true,
-        child: Container(
-          height: 32,
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          decoration: BoxDecoration(
-            color: color.withValues(alpha: pending ? .16 : .12),
-            borderRadius: BorderRadius.circular(16),
-            // The implicit yes is outlined: planned, but not said by oneself.
-            border: pending || implicit
-                ? Border.all(color: color.withValues(alpha: .55))
-                : null,
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 16, color: color),
-              if (short != null) ...[
-                const SizedBox(width: 5),
-                Text(
-                  short,
-                  style: TextStyle(
-                    color: color,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                  ),
+        child: short == null
+            ? ConstrainedBox(
+                constraints: const BoxConstraints(
+                  minWidth: _height,
+                  minHeight: _height,
                 ),
-              ],
-              if (locked && short != 'Geschlossen') ...[
-                const SizedBox(width: 4),
-                Icon(Icons.lock_outline, size: 12, color: color),
-              ],
-            ],
+                child: content,
+              )
+            : _pill(fill, content),
+      ),
+    );
+  }
+
+  Widget _pill(Color fill, Widget child) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: fill,
+      borderRadius: StageRadius.controlAll,
+    ),
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: _height),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        child: child,
+      ),
+    ),
+  );
+
+  Widget _answer(BuildContext context, Brightness brightness) {
+    final foreground = StageTheme.onSelectedTint(brightness);
+    final fill = StageTheme.selectedTint(brightness);
+    final text = Text(
+      'Antworten',
+      style: StageText.chip.copyWith(color: foreground),
+    );
+    if (onAnswer == null) {
+      return Semantics(
+        label: 'Rückmeldung offen',
+        excludeSemantics: true,
+        child: _pill(
+          fill,
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [Flexible(child: text)],
           ),
         ),
+      );
+    }
+    return Semantics(
+      label: 'Rückmeldung offen',
+      child: TextButton(
+        style: TextButton.styleFrom(
+          backgroundColor: fill,
+          foregroundColor: foreground,
+          minimumSize: const Size(44, 36),
+          padding: const EdgeInsets.symmetric(horizontal: StageSpace.m),
+          shape: const RoundedRectangleBorder(
+            borderRadius: StageRadius.controlAll,
+          ),
+          // Taps count on 48 around the button.
+          tapTargetSize: MaterialTapTargetSize.padded,
+        ),
+        onPressed: onAnswer,
+        child: text,
       ),
     );
   }
