@@ -39,7 +39,7 @@ class _MemberEditorScreenState extends State<MemberEditorScreen> {
   late final Set<String> _initialRoles;
   final _nameField = GlobalKey();
   final _nameFocus = FocusNode();
-  bool _busy = false, _saved = false, _touched = false;
+  bool _busy = false, _saving = false, _saved = false, _touched = false;
 
   /// Why the server refused to save; shown in the bar until the next try.
   String? _error;
@@ -84,7 +84,7 @@ class _MemberEditorScreenState extends State<MemberEditorScreen> {
     final messenger = ScaffoldMessenger.of(context);
     final known = widget.controller.members.map((m) => m.id).toSet();
     setState(() {
-      _busy = true;
+      _busy = _saving = true;
       _error = null;
     });
     try {
@@ -123,7 +123,7 @@ class _MemberEditorScreenState extends State<MemberEditorScreen> {
     } catch (e) {
       if (mounted) setState(() => _error = userMessage(e));
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _busy = _saving = false);
     }
   }
 
@@ -268,7 +268,7 @@ class _MemberEditorScreenState extends State<MemberEditorScreen> {
       status: () => EditorStatus(
         dirty: _dirty && !_busy,
         isNew: member == null,
-        saving: _busy,
+        saving: _saving,
         missing: _nameMissing
             ? EditorGap('Name', field: _nameField, focus: _nameFocus)
             : null,

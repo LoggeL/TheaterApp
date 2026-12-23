@@ -930,14 +930,7 @@ void main() {
     );
     // They live in "Produktionen & Besetzung" now and need no account list.
     expect(find.byType(ScriptRolesScreen), findsOneWidget);
-    expect(
-      tester
-          .widget<FilterChip>(
-            find.byKey(const ValueKey('script-roles-unassigned')),
-          )
-          .selected,
-      isTrue,
-    );
+    expect(tester.widget<ChoiceChip>(_chip('Ohne Besetzung')).selected, isTrue);
     expect(loads, 0);
     await tester.pumpWidget(const SizedBox());
   });
