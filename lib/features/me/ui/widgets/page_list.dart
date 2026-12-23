@@ -18,10 +18,12 @@ class PageList extends StatelessWidget {
     super.key,
     required this.children,
     this.onRefresh,
+    this.controller,
     this.maxWidth = Breakpoints.readableWidth,
   });
   final List<Widget> children;
   final Future<void> Function()? onRefresh;
+  final ScrollController? controller;
   final double maxWidth;
 
   @override
@@ -29,6 +31,7 @@ class PageList extends StatelessWidget {
     builder: (context, constraints) {
       final side = pageSide(constraints.maxWidth, maxWidth: maxWidth);
       final list = ListView(
+        controller: controller,
         physics: onRefresh == null
             ? null
             : const AlwaysScrollableScrollPhysics(),
