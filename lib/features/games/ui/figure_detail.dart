@@ -8,6 +8,7 @@ import '../../../core/app_controller.dart';
 import '../../../shared/navigation.dart';
 import '../../../shared/widgets.dart';
 import '../data/wardrobe_api.dart';
+import 'runner/menu_parts.dart';
 import 'stage_runner_art.dart';
 import 'stage_runner_look.dart';
 import 'wardrobe/card_light.dart';
@@ -652,23 +653,24 @@ class _FigureDetailPageState extends State<FigureDetailPage> {
         ),
       ],
     );
-    final bar = BottomActionBar(
-      action: worn
-          ? FilledButton.tonalIcon(
+    // The bar of the game's other pages, its button as wide as the page.
+    final bar = RunnerActionBar(
+      primary: worn
+          ? const RunnerBarAction(
+              icon: Icons.check,
+              label: 'Angelegt',
               onPressed: null,
-              icon: const Icon(Icons.check),
-              label: const Text('Angelegt'),
             )
-          : FilledButton.icon(
+          : RunnerBarAction(
               key: const ValueKey('figure-wear'),
+              icon: Icons.checkroom,
+              label: 'Anlegen',
               onPressed: widget.busy || widget.onWear == null
                   ? null
                   : () {
                       Navigator.pop(context);
                       widget.onWear!(item);
                     },
-              icon: const Icon(Icons.checkroom),
-              label: const Text('Anlegen'),
             ),
     );
     return Scaffold(

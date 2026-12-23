@@ -745,20 +745,28 @@ class _OutfitFields extends StatelessWidget {
           ? CrossAxisAlignment.start
           : CrossAxisAlignment.center,
       children: [
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text(
-            kind.singular,
-            maxLines: 1,
-            style: StageText.chip.copyWith(color: scheme.onSurface),
+        // A long name shrinks within its line, so all names stand on one.
+        SizedBox(
+          height: MediaQuery.textScalerOf(
+            context,
+          ).scale(StageText.chip.fontSize! * StageText.chip.height!),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: flat ? Alignment.bottomLeft : Alignment.bottomCenter,
+            child: Text(
+              kind.singular,
+              maxLines: 1,
+              style: StageText.chip.copyWith(color: scheme.onSurface),
+            ),
           ),
         ),
-        if (tally != null)
-          Text(
-            '${tally.owned}/${tally.total}',
-            maxLines: 1,
-            style: StageText.small.copyWith(color: scheme.onSurfaceVariant),
-          ),
+        // Without anything to count the line stays free: the fields are
+        // alike in height, and their names on one line.
+        Text(
+          tally == null ? '' : '${tally.owned}/${tally.total}',
+          maxLines: 1,
+          style: StageText.small.copyWith(color: scheme.onSurfaceVariant),
+        ),
       ],
     );
     return Semantics(

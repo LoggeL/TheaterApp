@@ -794,6 +794,11 @@ void main() {
       expect(tester.takeException(), isNull);
       final wear = find.byKey(const ValueKey('figure-wear')).hitTestable();
       expect(wear, findsOneWidget);
+      // On a phone held upright the button is as wide as the page.
+      if (size.width < size.height) {
+        expect(tester.getRect(wear).left, 16);
+        expect(tester.getRect(wear).right, size.width - 16);
+      }
       await tester.tap(wear);
       await tester.pump();
       expect(worn, ['character.linak']);

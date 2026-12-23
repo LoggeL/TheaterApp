@@ -455,6 +455,48 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  for (final (size, scale) in [
+    (const Size(390, 844), 1.0),
+    (const Size(320, 700), 2.0),
+    (const Size(1280, 800), 1.0),
+  ]) {
+    testWidgets('the fields are alike, also one without a number '
+        '(${size.width}×${size.height}, text ×$scale)', (tester) async {
+      final json = layoutWardrobe();
+      // The backdrops are there for everybody: nothing to collect.
+      for (final item in (json['catalog'] as Map)['items'] as List) {
+        if ((item as Map)['kind'] == 'backdrop') item['reward'] = true;
+      }
+      await pumpLayoutWardrobe(tester, json, size: size, textScale: scale);
+      Rect field(String kind) =>
+          tester.getRect(find.byKey(ValueKey('wardrobe-kind-$kind')));
+      double name(String kind, String text) => tester
+          .getRect(
+            find.descendant(
+              of: find.byKey(ValueKey('wardrobe-kind-$kind')),
+              matching: find.text(text),
+            ),
+          )
+          .bottom;
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('wardrobe-kind-backdrop')),
+          matching: find.textContaining('/'),
+        ),
+        findsNothing,
+      );
+      expect(field('backdrop').height, field('character').height);
+      expect(
+        name('backdrop', 'Bühnenbild') - field('backdrop').top,
+        moreOrLessEquals(
+          name('character', 'Figur') - field('character').top,
+          epsilon: 1,
+        ),
+      );
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
   testWidgets('what a play lacks is one line until asked for', (tester) async {
     await pumpLayoutWardrobe(
       tester,
