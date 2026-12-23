@@ -134,6 +134,156 @@
     }
   }
 
+  // Safari blocks the page while Metal compiles a shader program the app draws with for the first time.
+  // A worker compiles the known ones ahead of that, and programs it did not know are kept for the next
+  // start (web/shader-warmup.js, docs/shader-warmup.md). Only for WebKit, which runs the CanvasKit build.
+  // `window.theaterShaders` holds this session's numbers for the performance telemetry.
+  const gl2 = window.WebGL2RenderingContext && window.WebGL2RenderingContext.prototype;
+  if (nav.vendor === 'Apple Computer, Inc.' && gl2 && window.OffscreenCanvas && window.Worker) {
+    const FLAG = 'theaterShaderWarmup', LIST = 'shader-seed.json';
+    const now = () => performance.now();
+    const store = (key, value) => { try { value === null ? localStorage.removeItem(key) : localStorage.setItem(key, value); } catch (_) {} };
+    // 'off': switched off on this device; 'skip': the last session lost its graphics context;
+    // 'running': the last session ended in the foreground while warming, so it may have crashed.
+    let flag = null;
+    try { flag = localStorage.getItem(FLAG); } catch (_) {}
+    const allowed = flag === null, off = flag === 'off';
+    if (!allowed && !off) store(FLAG, flag = null);
+    const engine = (_flutter.buildConfig || {}).engineRevision || '';
+    const stats = window.theaterShaders = {
+      state: allowed ? 'start' : off ? 'off' : 'skipped',
+      programs: 0, waitMs: 0, maxWaitMs: 0, lastAt: 0,
+      seed: 0, seedMs: 0, learned: 0, learnedMs: 0, unknown: 0, unknownMs: 0,
+      warmed: 0, startMs: 0, restMs: 0, contextsLost: 0,
+    };
+    let worker = null, known = null, active = null, fresh = null, timer = 0, firstFrameAt = 0, collect = true, listed = false;
+    const contexts = new WeakSet(), waiting = [], unsaved = [], used = [];
+    const {linkProgram, getProgramParameter} = gl2;
+    const hidden = () => document.visibilityState === 'hidden';
+    const stop = state => {
+      if (worker) worker.terminate();
+      worker = null;
+      stats.state = state;
+      // Without the lists nothing can be told apart; the totals go on.
+      if (!known) { collect = false; waiting.length = 0; }
+      if (flag === 'running') store(FLAG, flag = null);
+    };
+    const lost = () => {
+      stats.contextsLost++;
+      stop('lost');
+      if (!off) store(FLAG, flag = 'skip');
+    };
+    const spawn = message => {
+      const next = new Worker('shader-warmup.js');
+      next.onerror = () => { if (worker === next) stop('error'); else next.terminate(); };
+      next.postMessage(message);
+      return next;
+    };
+    const mark = running => {
+      if (flag === 'running' && !running) store(FLAG, flag = null);
+      if (flag === null && running) store(FLAG, flag = 'running');
+    };
+    // The same hash as in the worker.
+    const hash = ({v, f}) => {
+      let h = 0x811c9dc5;
+      for (const text of [v, f]) for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+      return h >>> 0;
+    };
+    // Runs well after the frame that needed the programs.
+    const classify = () => {
+      timer = 0;
+      if (!known) return;
+      for (const program of waiting.splice(0)) {
+        const key = hash(program), kind = known.get(key) || 'unknown';
+        stats[kind]++;
+        stats[kind + 'Ms'] += program.ms;
+        if (kind === 'learned') used.push(key);
+        if (!known.has(key)) { known.set(key, kind); unsaved.push(program); }
+      }
+      if (unsaved.length && engine) {
+        // Not one of the first programs is in the list: it was recorded for other devices.
+        const foreign = listed && stats.programs >= 8 && stats.seed === 0 ? LIST : null;
+        const saver = spawn({type: 'save', engine, used, foreign,
+          programs: unsaved.splice(0).map(({v, f, early}) => ({v, f, early}))});
+        saver.onmessage = () => saver.terminate();
+      }
+      store('theaterShaderStats', JSON.stringify({...stats, at: Date.now(), engine}));
+    };
+    const later = () => { if (!timer) timer = setTimeout(classify, 4000); };
+    // Asking for the link status is where the page waits for the compiler; Skia does it right after linking.
+    gl2.linkProgram = function (program) {
+      if (!contexts.has(this)) {
+        contexts.add(this);
+        this.canvas.addEventListener('webglcontextlost', lost);
+      }
+      fresh = program;
+      active = {v: '', f: '', ms: 0, early: !firstFrameAt || now() - firstFrameAt < 1500};
+      for (const shader of this.getAttachedShaders(program) || []) {
+        const source = this.getShaderSource(shader) || '';
+        active[source.includes('gl_Position') ? 'v' : 'f'] = source;
+      }
+      return linkProgram.call(this, program);
+    };
+    gl2.getProgramParameter = function (program, name) {
+      if (program !== fresh) return getProgramParameter.call(this, program, name);
+      fresh = null;
+      const from = now(), result = getProgramParameter.call(this, program, name), ms = now() - from;
+      active.ms = ms;
+      stats.programs++; stats.waitMs += ms; stats.lastAt = from + ms;
+      if (ms > stats.maxWaitMs) stats.maxWaitMs = ms;
+      if (collect) waiting.push(active);
+      active = null;
+      later();
+      return result;
+    };
+    const unhook = state => {
+      gl2.linkProgram = linkProgram;
+      gl2.getProgramParameter = getProgramParameter;
+      stop(state);
+    };
+    const begin = warm => {
+      worker = spawn({type: 'start', seed: LIST, engine, warm});
+      worker.onmessage = ({data}) => {
+        switch (data.type) {
+          case 'known':
+            known = new Map([...data.learned.map(key => [key, 'learned']), ...data.seed.map(key => [key, 'seed'])]);
+            listed = data.seed.length > 0;
+            if (waiting.length) later();
+            if (!warm) stop(stats.state);
+            break;
+          case 'start': stats.warmed = data.programs; stats.startMs = data.ms; stats.state = 'rest'; break;
+          case 'done': stats.warmed += data.programs; stats.restMs = data.ms; stop('done'); break;
+          case 'lost': lost(); break;
+          // With an empty list or without the browser features nothing of this stays active.
+          case 'off': case 'unsupported': unhook(data.type); break;
+          default: stop('error');
+        }
+      };
+      if (!warm) return;
+      mark(!hidden());
+      if (hidden()) worker.postMessage({type: 'pause'});
+    };
+    try {
+      if (allowed) begin(true);
+      window.addEventListener('flutter-first-frame', () => {
+        firstFrameAt = now();
+        // The rest would compete with the first picture for the compiler.
+        setTimeout(() => {
+          if (!allowed) begin(false);
+          else if (worker) worker.postMessage({type: 'rest'});
+        }, 1500);
+      }, {once: true});
+      document.addEventListener('visibilitychange', () => {
+        if (timer && hidden()) { clearTimeout(timer); classify(); }
+        if (!worker || !allowed) return;
+        mark(!hidden());
+        worker.postMessage({type: hidden() ? 'pause' : 'resume'});
+      });
+      // Leaving the page is not a crash.
+      window.addEventListener('pagehide', () => mark(false));
+    } catch (_) { stop('error'); }
+  }
+
   // Serve the renderer with the app so the offline cache includes it.
   // Cap overlay WebGL surfaces on mobile/WebKit to stay well within Safari's WebGL context limit.
   _flutter.loader.load({

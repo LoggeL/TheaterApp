@@ -384,8 +384,8 @@ test('content-addressed web files are cached for a year; entry points and unhash
   const directory = await temporary(t);
   const h = '0123456789abcdef';
   const files = {
-    immutable: [`main.${h}.dart.js`, `main.${h}.dart.mjs`, `main.${h}.dart.wasm`, `web-renderer/${h}/skwasm.wasm`, `flutter_bootstrap.${h}.js`, `pwa.${h}.js`, `favicon.${h}.png`, `icons/Icon-maskable-192.${h}.png`, `web-renderer/${h}/canvaskit.wasm`, `web-renderer/${h}/canvaskit.js`, `web-assets/${h}/assets/FontManifest.json`, `web-assets/${h}/assets/fonts/Roboto.ttf`],
-    noStore: ['index.html', 'main.dart.js', 'main.dart.mjs', 'flutter_bootstrap.js', 'flutter.js', 'pwa.js', 'manifest.json', `manifest.${h}.json`, 'theater-service-worker.js', 'firebase-messaging-sw.js', 'firebase-web-config.js', 'release-assets.json', 'version.json', 'assets/FontManifest.json', 'canvaskit/canvaskit.js', `main.${h.slice(0, 8)}.dart.js`, `other.${h}.js`],
+    immutable: [`main.${h}.dart.js`, `main.${h}.dart.mjs`, `main.${h}.dart.wasm`, `web-renderer/${h}/skwasm.wasm`, `flutter_bootstrap.${h}.js`, `pwa.${h}.js`, `shader-warmup.${h}.js`, `shader-seed.${h}.json`, `favicon.${h}.png`, `icons/Icon-maskable-192.${h}.png`, `web-renderer/${h}/canvaskit.wasm`, `web-renderer/${h}/canvaskit.js`, `web-assets/${h}/assets/FontManifest.json`, `web-assets/${h}/assets/fonts/Roboto.ttf`],
+    noStore: ['index.html', 'main.dart.js', 'main.dart.mjs', 'flutter_bootstrap.js', 'flutter.js', 'pwa.js', 'shader-warmup.js', 'shader-seed.json', 'manifest.json', `manifest.${h}.json`, 'theater-service-worker.js', 'firebase-messaging-sw.js', 'firebase-web-config.js', 'release-assets.json', 'version.json', 'assets/FontManifest.json', 'canvaskit/canvaskit.js', `main.${h.slice(0, 8)}.dart.js`, `other.${h}.js`],
     hour: ['favicon.png', 'icons/Icon-192.png', 'assets/fonts/Roboto.ttf', 'canvaskit/canvaskit.wasm'],
   };
   for (const name of Object.values(files).flat()) {
@@ -492,7 +492,8 @@ async function webBuild(t, index) {
     'vendor/passkeys-2.4.0.js': await readFile(source('vendor/passkeys-2.4.0.js'), 'utf8'),
     'pwa.js': await readFile(source('pwa.js'), 'utf8'),
     'main.dart.js': 'main __image_picker_web-file-input',
-    'flutter_bootstrap.js': "_flutter.loader.load({config: {assetBase: './', canvasKitBaseUrl: 'canvaskit/'}, mainJsPath: 'main.dart.js'});",
+    'flutter_bootstrap.js': "new Worker('shader-warmup.js').postMessage({seed: 'shader-seed.json'}); _flutter.loader.load({config: {assetBase: './', canvasKitBaseUrl: 'canvaskit/'}, mainJsPath: 'main.dart.js'});",
+    'shader-warmup.js': 'warm-up worker', 'shader-seed.json': '{"engine":"","programs":[]}',
     'privacy.html': 'privacy', 'favicon.png': 'favicon', 'icons/apple-touch-icon.png': 'touch', 'icons/Icon-192.png': 'icon',
     'manifest.json': JSON.stringify({icons: [{src: 'icons/Icon-192.png', sizes: '192x192'}]}),
     'assets/FontManifest.json': '[]', 'assets/fonts/Roboto-Regular.ttf': 'font',
@@ -538,6 +539,24 @@ test('the worker reloads exactly the files the server does not serve as immutabl
     await response.arrayBuffer();
     assert.equal(/immutable/.test(response.headers.get('cache-control')), !build.fresh.includes(path), path);
   }
+});
+
+test('the shader warm-up is versioned and kept offline for the browsers that use it', async t => {
+  const directory = await webBuild(t), read = name => readFile(join(directory, name), 'utf8');
+  const release = JSON.parse(await read('release-assets.json')), bootstrap = await read(release.bootstrap);
+  assert.match(release.shaderWarmup, /^shader-warmup\.[a-f0-9]{16}\.js$/); assert.match(release.shaderSeed, /^shader-seed\.[a-f0-9]{16}\.json$/);
+  assert(bootstrap.includes(`'${release.shaderWarmup}'`)); assert(bootstrap.includes(`'${release.shaderSeed}'`));
+  assert.equal(await read(release.shaderWarmup), 'warm-up worker');
+  const build = JSON.parse((await read('theater-service-worker.js')).match(/^const BUILD = (\{.*\});$/m)[1]);
+  // Safari starts with the full CanvasKit build; Chrome on Android must not load the list for nothing.
+  for (const name of [release.shaderWarmup, release.shaderSeed]) {
+    assert(build.renderers.canvaskit.includes('/' + name)); assert(!build.assets.includes('/' + name)); assert(!build.fresh.includes('/' + name));
+  }
+  // Another list reaches the browser under another name, also through a new page.
+  await writeFile(join(directory, 'shader-seed.json'), '{"engine":"","programs":[],"changed":true}');
+  await run(process.execPath, [new URL('../../tool/version-web.mjs', import.meta.url).pathname, directory]);
+  const next = JSON.parse(await read('release-assets.json'));
+  assert.notEqual(next.shaderSeed, release.shaderSeed); assert.notEqual(next.bootstrap, release.bootstrap); assert.equal(next.shaderWarmup, release.shaderWarmup);
 });
 
 test('the app bundles every listed font face and no unused ones', async () => {
