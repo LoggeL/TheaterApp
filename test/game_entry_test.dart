@@ -75,7 +75,7 @@ void main() {
     expect(_railLabels(tester), [
       'Heute',
       'Termine',
-      'Skript',
+      'Drehbuch',
       'Post',
       'Ich',
       'Bühnenlauf',
@@ -184,7 +184,7 @@ void main() {
     expect(_railLabels(tester), [
       'Heute',
       'Termine',
-      'Skript',
+      'Drehbuch',
       'Post',
       'Ich',
       'Admin',

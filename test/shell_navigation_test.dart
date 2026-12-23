@@ -182,7 +182,7 @@ void main() {
       expect(c.user!.isAdmin, isTrue);
       expect(find.byType(NavigationRail), findsNothing);
       expect(find.byType(AppNavigationBarItem), findsNWidgets(5));
-      for (final label in ['Heute', 'Termine', 'Skript', 'Post', 'Ich']) {
+      for (final label in ['Heute', 'Termine', 'Drehbuch', 'Post', 'Ich']) {
         expect(
           find.descendant(
             of: find.byType(AppNavigationBar),

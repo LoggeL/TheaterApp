@@ -179,7 +179,7 @@ List<AppDestination> appNavigationDestinations(
       status: badges.eventText,
     ),
     const AppDestination(
-      'Skript',
+      'Drehbuch',
       Icons.auto_stories_outlined,
       Icons.auto_stories,
     ),

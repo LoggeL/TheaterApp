@@ -42,7 +42,7 @@ void main() {
     await _loadRoboto();
   });
 
-  const labels = ['Heute', 'Termine', 'Skript', 'Post', 'Ich'];
+  const labels = ['Heute', 'Termine', 'Drehbuch', 'Post', 'Ich'];
 
   for (final width in [320.0, 360.0]) {
     for (final scale in [1.0, 1.5, 2.0]) {
@@ -129,7 +129,7 @@ void main() {
       of: find.byType(AppNavigationRail),
       matching: find.text(label),
     );
-    final paragraph = tester.renderObject<RenderParagraph>(rail('Skript'));
+    final paragraph = tester.renderObject<RenderParagraph>(rail('Drehbuch'));
     expect(paragraph.maxLines, 1);
     expect(paragraph.didExceedMaxLines, isFalse);
     expect(

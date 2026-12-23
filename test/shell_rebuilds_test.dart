@@ -75,7 +75,7 @@ const _screens = [
   CommunicationScreen,
   MyAreaScreen,
 ];
-const _labels = ['Heute', 'Termine', 'Skript', 'Post', 'Ich'];
+const _labels = ['Heute', 'Termine', 'Drehbuch', 'Post', 'Ich'];
 
 void main() {
   setUpAll(() => initializeDateFormatting('de'));
