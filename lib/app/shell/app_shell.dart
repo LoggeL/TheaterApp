@@ -182,6 +182,8 @@ class _AppShellState extends State<AppShell> {
                           child: QuietMediaQuery(
                             // The bar below covers the bottom inset.
                             removeBottom: true,
+                            // Level with the logo on the rail.
+                            addTop: wide ? StageSpace.m : 0,
                             child: _ShellSections(
                               controller: c,
                               selection: _selection,
@@ -331,14 +333,19 @@ class _ShellSectionsState extends State<_ShellSections> {
             SectionSlot(
               active: i == shown,
               revision: _revision,
-              builder: (context) =>
-                  _StandInHead(child: widget.sections[i](context)),
+              builder: _ownHead.contains(i)
+                  ? widget.sections[i]
+                  : (context) =>
+                        _StandInHead(child: widget.sections[i](context)),
             ),
         ],
       );
     },
   );
 }
+
+/// Sections that bring their own [StageHeader].
+final _ownHead = {AppSection.today.index, AppSection.scripts.index};
 
 /// The head above a section that does not bring its own [StageHeader] yet.
 class _StandInHead extends StatelessWidget {

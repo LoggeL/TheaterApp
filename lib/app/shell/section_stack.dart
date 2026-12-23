@@ -109,11 +109,15 @@ class QuietMediaQuery extends StatefulWidget {
     super.key,
     required this.child,
     this.removeBottom = false,
+    this.addTop = 0,
   });
   final Widget child;
 
   /// Below [child] stands something that covers the system's bottom inset.
   final bool removeBottom;
+
+  /// Air above [child] beside the system's top inset.
+  final double addTop;
 
   @override
   State<QuietMediaQuery> createState() => _QuietMediaQueryState();
@@ -129,6 +133,11 @@ class _QuietMediaQueryState extends State<QuietMediaQuery> {
       _data = widget.removeBottom
           ? data.removeViewPadding(removeBottom: true)
           : data;
+      if (widget.addTop > 0) {
+        _data = _data!.copyWith(
+          padding: _data!.padding + EdgeInsets.only(top: widget.addTop),
+        );
+      }
     }
     return MediaQuery(data: _data!, child: widget.child);
   }

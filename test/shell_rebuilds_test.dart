@@ -140,9 +140,13 @@ void main() {
     for (final counts in [opened, closed]) {
       expect(counts['AppShell'], isNull);
       expect(counts['AppNavigationBarItem'], isNull);
-      for (final screen in _screens) {
+      // "Heute", which is on top, looks itself whether it shows and then
+      // returns the content it has.
+      for (final screen in _screens.skip(1)) {
         expect(counts['$screen'], isNull, reason: '$screen');
       }
+      expect(counts['StageHeader'], isNull);
+      expect(_sum(counts), lessThan(400));
     }
     await tester.pumpWidget(const SizedBox());
     c.dispose();

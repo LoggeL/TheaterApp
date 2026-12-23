@@ -55,7 +55,16 @@ class CountedIcon extends StatelessWidget {
     final icon = Icon(this.icon, color: color);
     return count == 0
         ? icon
-        : Badge(label: Text(count > 99 ? '99+' : '$count'), child: icon);
+        : Badge(
+            // Like the icon it sits on, the badge hardly grows.
+            label: Text(
+              count > 99 ? '99+' : '$count',
+              textScaler: MediaQuery.textScalerOf(
+                context,
+              ).clamp(maxScaleFactor: 1.3),
+            ),
+            child: icon,
+          );
   }
 }
 
@@ -345,10 +354,15 @@ class AppNavigationRail extends StatelessWidget {
       ),
       selectedIconTheme: IconThemeData(color: scheme.onSurface),
       unselectedIconTheme: IconThemeData(color: scheme.onSurfaceVariant),
-      selectedLabelTextStyle: StageText.chip.copyWith(color: scheme.onSurface),
-      unselectedLabelTextStyle: StageText.chip.copyWith(
-        color: scheme.onSurfaceVariant,
-        fontWeight: FontWeight.w500,
+      // The rail uses these as they are: only the theme's names the font.
+      selectedLabelTextStyle: theme.textTheme.labelLarge?.merge(
+        StageText.chip.copyWith(color: scheme.onSurface),
+      ),
+      unselectedLabelTextStyle: theme.textTheme.labelLarge?.merge(
+        StageText.chip.copyWith(
+          color: scheme.onSurfaceVariant,
+          fontWeight: FontWeight.w500,
+        ),
       ),
       selectedIndex: game && gameOpen
           ? slot
