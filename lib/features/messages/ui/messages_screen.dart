@@ -76,7 +76,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
   /// So many of the open tasks show at once; the messages stay in reach.
   static const _shownTasks = 4;
 
-  PostFilter _ownFilter = PostFilter.all;
+  late PostFilter _ownFilter = widget.filter;
   bool _allTasks = false;
 
   @override

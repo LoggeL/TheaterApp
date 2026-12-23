@@ -12,6 +12,7 @@ import '../../../shared/navigation.dart';
 import '../../../shared/widgets.dart';
 import '../../events/events.dart';
 import '../../messages/ui/messages_screen.dart';
+import '../../messages/ui/post_filter.dart';
 import '../../polls/ui/polls_screen.dart';
 import '../../scripts/domain/scene_numbers.dart';
 import '../../scripts/ui/production_card.dart';
@@ -33,6 +34,7 @@ class TodayScreen extends StatefulWidget {
     required this.onPlan,
     required this.onScripts,
     this.onMessages,
+    this.onForms,
     this.onPolls,
   });
   final AppController controller;
@@ -40,6 +42,10 @@ class TodayScreen extends StatefulWidget {
 
   /// Switches to the messages tab; without it the list opens as a page.
   final VoidCallback? onMessages;
+
+  /// Switches to the open forms in the messages tab; without it the list
+  /// opens as a page.
+  final VoidCallback? onForms;
 
   /// Switches to the polls in the messages tab; without it the list opens
   /// as a page.
@@ -99,6 +105,13 @@ class _TodayScreenState extends State<TodayScreen> {
   void _openMessages() => widget.onMessages != null
       ? widget.onMessages!()
       : openPage(context, MessagesScreen(controller: _controller));
+
+  void _openForms() => widget.onForms != null
+      ? widget.onForms!()
+      : openPage(
+          context,
+          MessagesScreen(controller: _controller, filter: PostFilter.forms),
+        );
 
   void _openPolls() => widget.onPolls != null
       ? widget.onPolls!()
@@ -339,6 +352,7 @@ class _TodayScreenState extends State<TodayScreen> {
         controller: _controller,
         onPlan: () => widget.onPlan(),
         onMessages: _openMessages,
+        onForms: _openForms,
         onPolls: _openPolls,
         onMultiVote: (id) => setState(() => _pinnedPoll = id),
         onPollDone: () => setState(() => _pinnedPoll = null),

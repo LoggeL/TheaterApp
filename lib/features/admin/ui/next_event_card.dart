@@ -80,6 +80,15 @@ class NextEventCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _Numbers(event: event, groups: groups, onTap: responses),
+            // Nobody has to look at it, but "38 dabei" are not 38 answers.
+            if (groups.automatic.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: StageSpace.xs),
+                child: Text(
+                  'davon ${groups.automatic.length} automatisch dabei',
+                  style: StageText.note.copyWith(color: SpotlightCard.muted),
+                ),
+              ),
             const SizedBox(height: StageSpace.m),
             if (ahead)
               _ButtonPair(

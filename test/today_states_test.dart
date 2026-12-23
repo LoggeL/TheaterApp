@@ -317,7 +317,11 @@ void main() {
     expect(find.text('Zu erledigen 4', findRichText: true), findsOneWidget);
     expect(find.text('2 ungelesene Mitteilungen'), findsOneWidget);
     expect(find.text('Titel a · Titel b'), findsOneWidget);
-    expect(find.text('2 offene Formulare'), findsOneWidget);
+    // It leads to the forms, not to the whole list.
+    await tester.tap(find.text('2 offene Formulare'));
+    await tester.pumpAndSettle();
+    expect(find.text('Formular c'), findsOneWidget);
+    expect(find.text('Titel a'), findsNothing);
     await _close(tester, controller);
   });
 

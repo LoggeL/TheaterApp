@@ -116,6 +116,7 @@ class _AppShellState extends State<AppShell> {
         onPlan: () => _open(AppSection.schedule),
         onScripts: () => _open(AppSection.scripts),
         onMessages: _openPost,
+        onForms: () => _openPost(PostFilter.forms),
         onPolls: () => _openPost(PostFilter.polls),
       ),
     ),

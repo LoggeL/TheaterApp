@@ -30,6 +30,7 @@ class TodayTasks extends StatefulWidget {
     required this.controller,
     required this.onPlan,
     required this.onMessages,
+    required this.onForms,
     required this.onPolls,
     required this.onMultiVote,
     required this.onPollDone,
@@ -45,7 +46,7 @@ class TodayTasks extends StatefulWidget {
   /// A vote in [poll] waits to be sent.
   final bool pollQueued;
   final AppController controller;
-  final VoidCallback onPlan, onMessages, onPolls;
+  final VoidCallback onPlan, onMessages, onForms, onPolls;
   final ValueChanged<String> onMultiVote;
   final VoidCallback onPollDone;
 
@@ -199,7 +200,7 @@ class _TodayTasksState extends State<TodayTasks> {
           subtitleWidget: _Preview(
             forms.take(3).map(TodayTasks.formTitle).join(' · '),
           ),
-          onTap: widget.onMessages,
+          onTap: widget.onForms,
         ),
       if (poll != null)
         PollTask(
