@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 
 import '../core/app_controller.dart';
 import '../core/device_services.dart';
@@ -9,6 +8,7 @@ import '../core/telemetry/perf_telemetry.dart';
 import 'background_sync.dart';
 import 'brand.dart';
 import 'deep_links.dart';
+import 'german_localizations.dart';
 import 'page_transitions.dart';
 import 'platform/app_update.dart';
 import 'session_gate.dart';
@@ -244,7 +244,7 @@ class _TheaterAppState extends State<TheaterApp> with WidgetsBindingObserver {
           scaffoldMessengerKey: _messenger,
           locale: const Locale('de'),
           supportedLocales: const [Locale('de')],
-          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          localizationsDelegates: germanLocalizations,
           theme: withStagePageTransitions(StageTheme.build(Brightness.light)),
           darkTheme: withStagePageTransitions(
             StageTheme.build(Brightness.dark),
