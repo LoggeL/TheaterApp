@@ -42,7 +42,7 @@ extension _RunnerSettings on _StageRunnerScreenState {
         showDragHandle: true,
         builder: (sheetContext) => StatefulBuilder(
           builder: (context, updateSheet) => ListenableBuilder(
-            listenable: _motion,
+            listenable: Listenable.merge([_motion, _qualities]),
             builder: (context, _) {
               final reduced = MediaQuery.disableAnimationsOf(context);
               return _SettingsSheet(
@@ -98,6 +98,15 @@ extension _RunnerSettings on _StageRunnerScreenState {
                             color: Theme.of(context).colorScheme.error,
                           ),
                         ),
+                    ],
+                  ),
+                  _SettingsSection(
+                    title: 'Darstellung',
+                    children: [
+                      _QualityChoice(
+                        preferences: _qualities,
+                        later: _phase == _Phase.playing,
+                      ),
                     ],
                   ),
                   if (ghosts)
@@ -282,4 +291,47 @@ class _SettingsSection extends StatelessWidget {
       ...children,
     ],
   );
+}
+
+/// How much of the picture runs draw. A choice made in the pause waits for the
+/// next run ([later]).
+class _QualityChoice extends StatelessWidget {
+  const _QualityChoice({required this.preferences, required this.later});
+  final RunnerQualityPreferences preferences;
+  final bool later;
+
+  static String note(RunnerQualityChoice choice) => switch (choice) {
+    RunnerQualityChoice.auto =>
+      'Zeigt alles, bei warmem Gerät oder im Stromsparmodus ruhiger.',
+    RunnerQualityChoice.full => 'Zeigt alles.',
+    RunnerQualityChoice.calm => 'Der Glanz steht still, die Spur ist dünner.',
+    RunnerQualityChoice.sparse =>
+      'Ohne Spur, die Bühne steht still, Geister nur als Umriss.',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final chosen = preferences.choice;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: StageSpace.xs),
+        FilterChips(
+          options: [
+            for (final choice in RunnerQualityChoice.values)
+              FilterOption(choice, choice.label),
+          ],
+          selected: chosen,
+          onSelected: preferences.setChoice,
+        ),
+        const SizedBox(height: StageSpace.xs),
+        Text(
+          '${note(chosen)} Ändert nur das Bild, nicht den Lauf.'
+          '${later ? ' Gilt ab dem nächsten Lauf.' : ''}',
+          key: const ValueKey('runner-quality-note'),
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ],
+    );
+  }
 }

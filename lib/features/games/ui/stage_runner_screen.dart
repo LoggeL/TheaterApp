@@ -8,16 +8,17 @@ import 'package:flutter/services.dart';
 
 import '../../../app/shell/app_navigation.dart';
 import '../../../app/theme/stage_theme.dart';
-import '../../../app/theme/stage_tokens.dart';
 import '../../../core/app_controller.dart';
 import '../../../shared/feedback.dart';
 import '../../../shared/layout/breakpoints.dart';
 import '../../../shared/layout/content_width.dart';
 import '../../../shared/navigation.dart';
+import '../../../shared/widgets.dart';
 import '../data/leaderboard_api.dart';
 import '../data/missions_api.dart';
 import '../data/runner_menu_preferences.dart';
 import '../data/runner_motion_preferences.dart';
+import '../data/runner_quality_preferences.dart';
 import '../data/score_outbox.dart';
 import '../data/wardrobe_api.dart';
 import '../data/weekly_api.dart';
@@ -31,6 +32,7 @@ import 'runner/runner_painter.dart';
 import 'runner/runner_paints.dart';
 import 'runner/runner_pictures.dart';
 import 'runner/runner_rehearsal.dart';
+import 'runner_calm_trail.dart';
 import 'runner_menu.dart';
 import 'runner_news.dart';
 import 'runner_volume_settings.dart';
@@ -105,6 +107,7 @@ class StageRunnerScreen extends StatefulWidget {
     this.onRun,
     this.sound,
     this.motionPreferences,
+    this.qualityPreferences,
     this.menuPreferences,
     this.news = runnerNews,
   });
@@ -124,6 +127,9 @@ class StageRunnerScreen extends StatefulWidget {
 
   @visibleForTesting
   final RunnerMotionPreferences? motionPreferences;
+
+  @visibleForTesting
+  final RunnerQualityPreferences? qualityPreferences;
 
   /// Fixed in tests for reproducible courses.
   final Random? random;
@@ -163,6 +169,12 @@ class _StageRunnerScreenState extends State<StageRunnerScreen>
   late final RunnerSound _sound = widget.sound ?? RunnerSound();
   late final RunnerMotionPreferences _motion =
       widget.motionPreferences ?? RunnerMotionPreferences();
+
+  /// How much of the picture runs draw, and what the current one does: fixed
+  /// at its start, also when the settings change in its pause.
+  late final RunnerQualityPreferences _qualities =
+      widget.qualityPreferences ?? RunnerQualityPreferences();
+  RunnerQuality _quality = RunnerQuality.full;
   bool _systemReducedMotion = false,
       _settingsOpen = false,
       _overlayActive = false,
@@ -175,7 +187,10 @@ class _StageRunnerScreenState extends State<StageRunnerScreen>
   int _seenWaiting = 0;
 
   bool get _sceneryMotion =>
-      _motion.ready && _motion.sceneryMotion && !_systemReducedMotion;
+      _motion.ready &&
+      _motion.sceneryMotion &&
+      !_systemReducedMotion &&
+      _quality != RunnerQuality.sparse;
 
   /// The wardrobe, if the server offers it, and the progress after the last
   /// run.
@@ -349,6 +364,8 @@ class _StageRunnerScreenState extends State<StageRunnerScreen>
     // The browser's audio context still opens in the start gesture.
     _sound.enabled.addListener(_soundChanged);
     _motion.addListener(_motionChanged);
+    // Read now, for the first run.
+    unawaited(_qualities.loaded);
     if (_sound case final RunnerMusic music) music.warmUp();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _news = _offerNews();
@@ -763,6 +780,7 @@ class _StageRunnerScreenState extends State<StageRunnerScreen>
     _sound.enabled.removeListener(_soundChanged);
     _motion.removeListener(_motionChanged);
     if (widget.motionPreferences == null) _motion.dispose();
+    if (widget.qualityPreferences == null) _qualities.dispose();
     _menu.removeListener(_menuChanged);
     if (widget.menuPreferences == null) _menu.dispose();
     _painter?.dispose();
@@ -880,6 +898,7 @@ class _StageRunnerScreenState extends State<StageRunnerScreen>
     final game = _game = weekly == null
         ? StageRunner(random: widget.random)
         : StageRunner(seed: weekly.seed);
+    _quality = _qualities.quality;
     _weeklyPlay = weekly;
     _weeklyResult = null;
     _recorder = weekly?.ranked ?? false
@@ -899,7 +918,9 @@ class _StageRunnerScreenState extends State<StageRunnerScreen>
           );
     _ghostSkins?.dispose();
     _ghostSkins = null;
-    if (ghosts != null && ghosts.ghosts.isNotEmpty) {
+    if (ghosts != null &&
+        ghosts.ghosts.isNotEmpty &&
+        _quality != RunnerQuality.sparse) {
       // The named ones first: they show from the start. With the ghosts
       // off nothing loads until they are turned on.
       _ghostSkins = GhostSkins(controller, onLoaded: _frame.tick)
@@ -919,7 +940,11 @@ class _StageRunnerScreenState extends State<StageRunnerScreen>
       },
     );
     // Its own dice, so courses stay reproducible.
-    _trail = RunnerTrail();
+    _trail = switch (_quality) {
+      RunnerQuality.full => RunnerTrail(),
+      RunnerQuality.calm => RunnerCalmTrail(),
+      RunnerQuality.sparse => RunnerCalmTrail(trail: false),
+    };
     _progress = null;
     _watch = _missionsOn ? MissionWatch(_missions) : null;
     _missionBanner.value = null;
@@ -1156,7 +1181,10 @@ class _StageRunnerScreenState extends State<StageRunnerScreen>
     if (_game.over && _game.sinceOver >= runnerCurtainEnd) {
       _ticker.stop();
       _sound.stopMusic();
-      _perf?.finish(_wardrobe);
+      if (_perf case final perf?) {
+        perf.finish(_wardrobe);
+        _qualities.ran(perf.pace);
+      }
       _perf = null;
       _finish(_run);
     }
