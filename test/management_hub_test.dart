@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:theater_app/app/theme/stage_theme.dart';
@@ -12,7 +13,8 @@ import 'package:theater_app/features/admin/admin.dart';
 import 'package:theater_app/features/rehearsal/rehearsal.dart';
 
 import 'app_controller_test.dart' show TestServer, fixedNow, signIn;
-import 'probentag_fixture.dart' show ensembleServer, setDevice, stageApp;
+import 'probentag_fixture.dart'
+    show ensembleServer, loadRoboto, setDevice, stageApp;
 
 JsonMap _event(
   String id,
@@ -391,6 +393,36 @@ void main() {
       await tester.tap(find.text('Weniger zeigen'));
       await tester.pumpAndSettle();
       expect(find.text('Abstimmung endet morgen'), findsNothing);
+    });
+
+    testWidgets('keeps day and time of an event on one line', (tester) async {
+      await loadRoboto(); // real letter widths
+      final server = ensembleServer();
+      server.data['capabilities'] = {'pushConfigured': false};
+      final start = fixedNow.add(const Duration(days: 3));
+      (server.data['events'] as List).add({
+        'id': 'foto',
+        'title': 'Fototermin fürs Programmheft',
+        'type': 'rehearsal',
+        'startsAt': start.toUtc().toIso8601String(),
+        'endsAt': start.add(const Duration(hours: 2)).toUtc().toIso8601String(),
+      });
+      await show(tester, server);
+      final line = find.textContaining('Fototermin fürs Programmheft · ');
+      await tester.scrollUntilVisible(line, 200);
+      final text = tester.renderObject<RenderParagraph>(
+        find.descendant(of: line, matching: find.byType(RichText)),
+      );
+      final shown = text.text.toPlainText();
+      final boxes = text.getBoxesForSelection(
+        TextSelection(
+          baseOffset: shown.indexOf(' · ') + 3,
+          extentOffset: shown.length,
+        ),
+      );
+      expect({for (final box in boxes) box.top}, hasLength(1), reason: shown);
+      // The row is narrow enough to need the second line.
+      expect(text.size.height, greaterThan(boxes.first.toRect().height * 1.5));
     });
 
     testWidgets('reminds from the line, after asking and naming the people', (

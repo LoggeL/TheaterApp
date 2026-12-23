@@ -17,12 +17,16 @@ String relativeDay(DateTime day, DateTime now) {
   };
 }
 
-/// 'morgen, 19:00' for a row that names [event].
+/// 'morgen, 19:00' for a row that names [event]; stays on one line, so that
+/// no date ends as 'Sa. 26.' above 'Dez.'.
 String eventMoment(TheaterEvent event, DateTime now) {
   final start = event.startsAt;
   return start == null
       ? 'Datum offen'
-      : '${relativeDay(start, now)}, ${Fmt.time(start)}';
+      : '${relativeDay(start, now)}, ${Fmt.time(start)}'.replaceAll(
+          ' ',
+          '\u00a0',
+        );
 }
 
 /// 'Morgen, Do. 24. Dez. · 19:00–21:00' for the head of a page or card.
