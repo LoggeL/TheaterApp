@@ -27,12 +27,6 @@ extension _RunnerMenu on _StageRunnerScreenState {
     ];
     return LayoutBuilder(
       builder: (context, constraints) {
-        if (kIsWeb && _phase == _Phase.intro) {
-          _schedulePrewarm(
-            constraints.biggest,
-            MediaQuery.devicePixelRatioOf(context),
-          );
-        }
         final safe = MediaQuery.paddingOf(context);
         if (constraints.maxWidth < _twoColumns) {
           final pad = pagePadding(context, maxWidth: 640, top: 8, bottom: 16);

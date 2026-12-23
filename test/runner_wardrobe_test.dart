@@ -2045,6 +2045,51 @@ void main() {
       expect(RunnerArt.pixelReads, 2);
     });
 
+    test('the optional cells of a file are read once per device', () async {
+      SharedPreferences.setMockInitialValues({});
+      Future<ui.Image> decode(String set) async {
+        final codec = await ui.instantiateImageCodec(
+          File(
+            'server/src/wardrobe/images/obstacles-$set.webp',
+          ).readAsBytesSync(),
+        );
+        return (await codec.getNextFrame()).image;
+      }
+
+      final image = await decode('creepshow'), other = await decode('freiheit');
+      const path = '/games/runner/skins/obstacles-c.webp?v=1';
+      const cells = [
+        RunnerSprite.pile,
+        RunnerSprite.trussAssembly,
+        RunnerSprite.tallCrate,
+        RunnerSprite.threeCrates,
+      ];
+      Future<List<bool>> ask(ui.Image image, String path) => Future.wait([
+        for (final cell in cells) RunnerArt.draws(image, cell, path: path),
+      ]);
+      RunnerArt.forgetCells();
+      final found = await ask(image, path);
+      final foundOther = await ask(other, '$path.b');
+      expect(found, [true, false, true, true]);
+      expect(foundOther, everyElement(isTrue));
+      expect(RunnerArt.pixelReads, 2);
+      // The app starts anew.
+      RunnerArt.forgetCells();
+      expect(await ask(image, path), found);
+      expect(await ask(other, '$path.b'), foundOther);
+      expect(RunnerArt.pixelReads, 0);
+      // Another version of the file is another file.
+      await ask(image, '/games/runner/skins/obstacles-c.webp?v=2');
+      expect(RunnerArt.pixelReads, 1);
+      // Something else under its name does no harm.
+      SharedPreferences.setMockInitialValues({
+        RunnerArt.cellsKey: ['', 'x', '1 $path', '1111$path'],
+      });
+      RunnerArt.forgetCells();
+      expect(await ask(image, path), found);
+      expect(RunnerArt.pixelReads, 1);
+    });
+
     test('a failed read is not kept: the next one tries again', () async {
       RunnerArt.forgetCells();
       for (final fail in [

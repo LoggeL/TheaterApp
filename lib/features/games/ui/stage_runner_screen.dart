@@ -29,6 +29,7 @@ import 'next_drop.dart';
 import 'runner/runner_painter.dart';
 import 'runner/runner_paints.dart';
 import 'runner/runner_pictures.dart';
+import 'runner/runner_rehearsal.dart';
 import 'runner_menu.dart';
 import 'runner_news.dart';
 import 'runner_volume_settings.dart';
@@ -262,12 +263,14 @@ class _StageRunnerScreenState extends State<StageRunnerScreen>
   bool _paused = false;
   int _resumeCountdown = 0;
   Timer? _countdownTimer;
-  // Staggered idle pre-warming of Web GPU decoration textures while on the
-  // intro menu, eliminating the synchronous first-frame bake spike on Start.
-  Timer? _prewarmTimer;
-  Size? _prewarmSize;
-  double _prewarmRatio = 0;
-  int _prewarmStep = 0;
+
+  /// Prepares the stage behind the menu, on the web. The server can switch the
+  /// drawing off (`noRunnerRehearsal`).
+  late final RunnerRehearsal _rehearsal = RunnerRehearsal(
+    painter: _stagePainter,
+    allowed: () => !controller.supports('noRunnerRehearsal'),
+    ghostSkins: GhostSkins(controller),
+  );
 
   AppController get controller => widget.controller;
   bool get _ranked => leaderboardAvailable(controller);
@@ -647,7 +650,7 @@ class _StageRunnerScreenState extends State<StageRunnerScreen>
   @override
   void dispose() {
     _countdownTimer?.cancel();
-    _prewarmTimer?.cancel();
+    _rehearsal.dispose();
     _outbox.removeListener(_outboxChanged);
     // Left during a run: the rest of the app gets the usual bar back. Only
     // Android has that bar; in browsers the call would only drop the
@@ -852,8 +855,7 @@ class _StageRunnerScreenState extends State<StageRunnerScreen>
     _heldOver.clear();
     _countdownTimer?.cancel();
     _countdownTimer = null;
-    _prewarmTimer?.cancel();
-    _prewarmTimer = null;
+    _rehearsal.stop();
     _resumeCountdown = 0;
     _saveError = null;
     _unrankedOffline = false;
@@ -1373,7 +1375,7 @@ class _StageRunnerScreenState extends State<StageRunnerScreen>
       ),
       body: AnnotatedRegion(
         value: playing ? runnerBarsPlaying : runnerBarsDefault,
-        child: playing ? _stage(context) : _menuBody(context),
+        child: playing ? _stage(context) : _rehearsing(context),
       ),
     );
     final guarded = DiscardGuard(
@@ -1423,33 +1425,16 @@ class _StageRunnerScreenState extends State<StageRunnerScreen>
     _play(WeeklyPlay(challenge: week));
   }
 
-  /// Incrementally pre-bakes Web GPU decoration textures across idle frames
-  /// while the user views the intro menu so "Vorhang auf" starts with zero
-  /// synchronous `toImageSync` spikes.
-  void _schedulePrewarm(Size size, double ratio) {
-    if (!kIsWeb || _phase != _Phase.intro || size.isEmpty || ratio <= 0) return;
-    if (_prewarmSize == size && _prewarmRatio == ratio) return;
-    _prewarmTimer?.cancel();
-    _prewarmSize = size;
-    _prewarmRatio = ratio;
-    _prewarmStep = 0;
-    _scheduleNextPrewarmStep(size, ratio);
-  }
-
-  void _scheduleNextPrewarmStep(Size size, double ratio) {
-    _prewarmTimer = Timer(const Duration(milliseconds: 24), () {
-      _prewarmTimer = null;
-      if (!mounted ||
-          _phase != _Phase.intro ||
-          _prewarmSize != size ||
-          _prewarmRatio != ratio) {
-        return;
-      }
-      final painter = _stagePainter(ratio);
-      final more = painter.prewarmStep(size, _prewarmStep++);
-      if (more) _scheduleNextPrewarmStep(size, ratio);
-    });
-  }
+  /// The menu with the rehearsal of the next run behind it (browsers only).
+  Widget _rehearsing(BuildContext context) => RunnerRehearsal.enabled
+      ? RunnerRehearsalStage(
+          rehearsal: _rehearsal,
+          art: _art,
+          reducedMotion: _systemReducedMotion,
+          ghosts: _weeklyShown,
+          child: _menuBody(context),
+        )
+      : _menuBody(context);
 
   /// The stage's painter, kept across rebuilds (its laid-out texts and
   /// shader stay); a new one only for another pixel ratio.
@@ -1500,8 +1485,6 @@ class _StageRunnerScreenState extends State<StageRunnerScreen>
     // Called while building: the pause shows in this very build.
     _countdownTimer?.cancel();
     _countdownTimer = null;
-    _prewarmTimer?.cancel();
-    _prewarmTimer = null;
     _resumeCountdown = 0;
     _paused = true;
     _activePointers.clear();

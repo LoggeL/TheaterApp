@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../domain/stage_runner.dart';
+import 'runner_batches.dart';
 import 'runner_paints.dart';
 
 /// Flutter's CanvasKit [ui.ImageShader] keeps the passed [ui.Image] handle
@@ -121,8 +122,8 @@ class RunnerDecorationCache {
   ui.Image? _stallsAtlas;
   double _stallsAtlasInvScale = 1;
   List<_StallRowInfo> _stallRows = const [];
-  Float32List? _stallsTransforms;
-  Float32List? _stallsRects;
+  RunnerFloatViews? _stallsTransforms;
+  RunnerFloatViews? _stallsRects;
   ui.Vertices? _spotConesVertices;
   ui.Vertices? _wingsVertices;
 
@@ -517,8 +518,8 @@ class RunnerDecorationCache {
       if (atlas != null && rows.isNotEmpty) {
         final pad = shaking ? s * .02 : 0.0;
         final invScale = _stallsAtlasInvScale;
-        final transforms = _stallsTransforms!;
-        final rects = _stallsRects!;
+        final transforms = _stallsTransforms!.buffer;
+        final rects = _stallsRects!.buffer;
         final maxSprites = transforms.length ~/ 4;
         var count = 0;
         for (var i = 0; i < rows.length; i++) {
@@ -543,8 +544,8 @@ class RunnerDecorationCache {
         if (count > 0) {
           canvas.drawRawAtlas(
             atlas,
-            Float32List.sublistView(transforms, 0, count * 4),
-            Float32List.sublistView(rects, 0, count * 4),
+            _stallsTransforms!.first(count * 4),
+            _stallsRects!.first(count * 4),
             null,
             null,
             null,
@@ -757,8 +758,8 @@ class RunnerDecorationCache {
 
     final maxPerRow = (w / minPeriod).ceil() + 3;
     final maxSprites = rowCount * maxPerRow;
-    _stallsTransforms = Float32List(maxSprites * 4);
-    _stallsRects = Float32List(maxSprites * 4);
+    _stallsTransforms = RunnerFloatViews(Float32List(maxSprites * 4));
+    _stallsRects = RunnerFloatViews(Float32List(maxSprites * 4));
   }
 
   ui.Picture _ensureSpotlightsPic(double s, double w, double floorY) {
