@@ -746,7 +746,10 @@ void main() {
       final games = await pumpGame(tester, controller);
       final card = find.byKey(const ValueKey('runner-weekly'));
       expect(
-        find.descendant(of: card, matching: find.textContaining('Versuch 2')),
+        find.descendant(
+          of: card,
+          matching: find.textContaining('2 Versuche offen'),
+        ),
         findsOneWidget,
       );
       await tester.ensureVisible(card);
@@ -830,7 +833,7 @@ void main() {
         weekly.calls.where((c) => c == 'GET leaderboard?period=month').length,
         monthlyBefore + 1,
       );
-      expect(find.text('Neuer persönlicher Bestwert!'), findsNothing);
+      expect(find.textContaining('Neuer Bestwert'), findsNothing);
       expect(find.text('Neuer Wochen- und persönlicher Bestwert!'), findsNothing);
     });
 
@@ -850,7 +853,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
       await untilCurtain(tester);
 
-      expect(find.text('Neuer persönlicher Bestwert!'), findsOneWidget);
+      expect(find.textContaining('Neuer Bestwert'), findsOneWidget);
     });
 
     testWidgets('a ranked weekly run celebrates passing the all-time best '

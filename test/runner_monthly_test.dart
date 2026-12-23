@@ -272,10 +272,8 @@ void main() {
       // Place 11 is beyond the first ten, yet the own row shows highlighted.
       expect(_own('Testmitglied'), findsOneWidget);
       expect(_own('120'), findsOneWidget);
-      // "Dein Stand": the best of all time with this month's place.
-      expect(find.text('830'), findsOneWidget);
-      expect(find.text('Platz 11 diesen Monat'), findsOneWidget);
-      expect(find.text('Platz 12 von 14'), findsNothing);
+      // The hero: the best of all time with this month's place.
+      expect(find.text('Bestwert 830 · Platz 11 im Monat'), findsOneWidget);
 
       await tester.tap(_inSwitch('Allzeit'));
       await tester.pump();
@@ -305,7 +303,7 @@ void main() {
       expect(_inSwitch('Punkte'), findsOneWidget);
       expect(_inSwitch('Sammlung'), findsOneWidget);
       expect(find.text('Person 1'), findsOneWidget);
-      expect(find.text('Platz 12 von 14'), findsOneWidget);
+      expect(find.text('Bestwert 830 · Platz 12 von 14'), findsOneWidget);
       expect(find.text('kaputt'), findsNothing);
       await tester.pumpWidget(const SizedBox());
     });
@@ -328,7 +326,7 @@ void main() {
       expect(_inSwitch('Monat'), findsNothing);
       expect(_inSwitch('Punkte'), findsOneWidget);
       expect(find.text('Person 1'), findsOneWidget);
-      expect(find.text('Platz 12 von 14'), findsOneWidget);
+      expect(find.text('Bestwert 830 · Platz 12 von 14'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     });
   });

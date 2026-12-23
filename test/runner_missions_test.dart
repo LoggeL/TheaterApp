@@ -731,9 +731,25 @@ void main() {
         ),
       );
       await tester.pump(const Duration(milliseconds: 200));
-      expect(find.text('Tagesmissionen'), findsOneWidget);
-      expect(find.text('Leicht · Lauf 1 m in einem Durchgang'), findsOneWidget);
-      expect(find.text('0/25 Rosen · +600 m für die Kisten'), findsOneWidget);
+      expect(find.text('Heute'), findsOneWidget);
+      expect(find.text('Lauf 1 m in einem Durchgang'), findsOneWidget);
+      // The details are a tap away.
+      Future<void> unfold(String slot) async {
+        final row = find.byKey(ValueKey('mission-$slot'));
+        await tester.ensureVisible(row);
+        await tester.tap(row);
+        await tester.pump();
+      }
+
+      await unfold('medium');
+      expect(
+        find.text('Mittel · 0/25 Rosen · +600 m für die Kisten'),
+        findsOneWidget,
+      );
+      await unfold('hard');
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('mission-reroll-hard')),
+      );
       await tester.tap(find.byKey(const ValueKey('mission-reroll-hard')));
       await tester.pumpAndSettle();
       expect(
@@ -744,7 +760,8 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
       expect(calls, contains('POST missions/reroll'));
-      expect(find.text('Schwer · Bleib 2 m am Boden'), findsOneWidget);
+      expect(find.text('Bleib 2 m am Boden'), findsOneWidget);
+      await unfold('easy');
       expect(find.byKey(const ValueKey('mission-reroll-easy')), findsNothing);
 
       await tester.tap(find.text('Vorhang auf'));
@@ -764,16 +781,12 @@ void main() {
       expect(banner, isTrue);
       final stats = jsonMap(submitted!['missionStats']);
       expect(stats.keys, containsAll(['rose', 'ground', 'ceiling', 'passed']));
-      expect(
-        find.text(
-          'Mission geschafft: Lauf 1 m in einem Durchgang · +300 m für die Kisten',
-        ),
-        findsOneWidget,
-      );
+      expect(find.text('Mission: Lauf 1 m in einem Durchgang'), findsOneWidget);
+      expect(find.text('+300 m'), findsOneWidget);
       expect(find.byKey(const ValueKey('runner-missions-all')), findsOneWidget);
-      expect(find.textContaining('Missionen +1.300 m'), findsOneWidget);
+      expect(find.text('+1.000 m'), findsOneWidget);
       expect(sound.played, contains(RunnerSfx.jackpot));
-      expect(find.text('3/3 geschafft'), findsOneWidget);
+      expect(find.text('Alle 3 Missionen geschafft'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     });
 
@@ -801,7 +814,7 @@ void main() {
         StageRunnerScreen(controller: controller, sound: _Sound()),
       );
       await tester.pump(const Duration(milliseconds: 200));
-      expect(find.text('Tagesmissionen'), findsNothing);
+      expect(find.byKey(const ValueKey('runner-missions')), findsNothing);
       await _pump(
         tester,
         WardrobeScreen(controller: controller, sound: _Sound()),

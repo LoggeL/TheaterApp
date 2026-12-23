@@ -289,7 +289,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('Platz 12 von 14'), findsOneWidget);
+      expect(find.text('Bestwert 830 · Platz 12 von 14'), findsOneWidget);
       // All ten best and the own place are shown: nothing more to open.
       expect(find.byKey(const ValueKey('ranking-all')), findsNothing);
 
@@ -380,7 +380,7 @@ void main() {
   });
 
   group('menu', () {
-    testWidgets('hero, standing, ensemble, ranking and missions in order', (
+    testWidgets('hero, missions, collection, ensemble and ranking in order', (
       tester,
     ) async {
       final (controller, _) = await _server(collection: _collection);
@@ -392,19 +392,17 @@ void main() {
       expect(find.text('Vorhang auf'), findsOneWidget);
       // Four of six figures and the other items: 4 of 6 collectible.
       expect(find.text('4 von 6'), findsOneWidget);
-      expect(find.text('Sammlung · Platz 12'), findsOneWidget);
-      expect(find.text('1.250'), findsOneWidget, reason: 'the gage');
-      expect(find.text('Kisten'), findsOneWidget);
-      expect(find.text('noch 1.200 m bis zur nächsten Kiste'), findsOneWidget);
-      expect(
-        find.text('Nächstes Ziel: noch 6,6 km bis Ensemble-Kiste'),
-        findsOneWidget,
-      );
+      expect(find.text('1.250 Gage'), findsOneWidget);
+      expect(find.text('2 Kisten bereit'), findsOneWidget);
+      expect(find.text('Nächste Kiste: noch 1.200 m'), findsOneWidget);
+      expect(find.text('Ensemble: noch 6,6 km bis zur Kiste'), findsOneWidget);
       double top(String key) => tester.getTopLeft(find.byKey(ValueKey(key))).dy;
-      expect(top('runner-hero'), lessThan(top('runner-stand')));
+      // What the day brings comes before the collection.
+      expect(top('runner-hero'), lessThan(top('runner-missions')));
+      expect(top('runner-missions'), lessThan(top('runner-stand')));
       expect(top('runner-stand'), lessThan(top('ensemble-strip')));
-      expect(top('ensemble-strip'), lessThan(top('runner-missions')));
-      expect(top('runner-missions'), lessThan(top('runner-ranking')));
+      expect(top('ensemble-strip'), lessThan(top('runner-ranking')));
+      expect(top('runner-ranking'), lessThan(top('runner-rules')));
       await tester.pumpWidget(const SizedBox());
     });
 
@@ -431,23 +429,22 @@ void main() {
   });
 
   group('missions', () {
-    testWidgets('finished ones fold into one line, open ones stay', (
+    testWidgets('all done fold into one line, which opens and stays so', (
       tester,
     ) async {
-      final (controller, _) = await _server();
+      final (controller, _) = await _server(missions: () => _missions(done: 3));
       await _pump(
         tester,
         StageRunnerScreen(controller: controller, sound: _Sound()),
       );
-      expect(find.text('2/3 geschafft'), findsOneWidget);
-      expect(find.text('Schwer · Lauf 300 m'), findsOneWidget);
-      expect(find.text('Leicht · Lauf 100 m'), findsNothing);
-      expect(find.text('2 Missionen geschafft'), findsOneWidget);
+      expect(find.textContaining('3 von 3'), findsOneWidget);
+      expect(find.text('Lauf 300 m'), findsNothing);
+      expect(find.text('Alle 3 Missionen geschafft'), findsOneWidget);
 
       await tester.tap(find.byKey(const ValueKey('missions-done-toggle')));
       await tester.pump();
-      expect(find.text('Leicht · Lauf 100 m'), findsOneWidget);
-      expect(find.text('Mittel · Lauf 200 m'), findsOneWidget);
+      expect(find.text('Lauf 100 m'), findsOneWidget);
+      expect(find.text('Lauf 300 m'), findsOneWidget);
       final stored = await SharedPreferences.getInstance();
       expect(stored.getBool(RunnerMenuPreferences.doneMissionsKey), isTrue);
 
@@ -457,19 +454,31 @@ void main() {
         tester,
         StageRunnerScreen(controller: controller, sound: _Sound()),
       );
-      expect(find.text('Leicht · Lauf 100 m'), findsOneWidget);
+      expect(find.text('Lauf 100 m'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     });
 
-    testWidgets('all done is one short line', (tester) async {
-      final (controller, _) = await _server(missions: () => _missions(done: 3));
+    testWidgets('a line each; the details open with a tap', (tester) async {
+      final (controller, _) = await _server();
       await _pump(
         tester,
         StageRunnerScreen(controller: controller, sound: _Sound()),
       );
-      expect(find.text('3/3 geschafft'), findsOneWidget);
-      expect(find.text('Alle 3 geschafft'), findsOneWidget);
-      expect(find.textContaining('Lauf 100 m'), findsNothing);
+      expect(find.textContaining('2 von 3'), findsOneWidget);
+      expect(find.text('Lauf 100 m'), findsOneWidget);
+      expect(find.text('Lauf 300 m'), findsOneWidget);
+      expect(find.text('fertig'), findsNWidgets(2));
+      expect(find.byKey(const ValueKey('missions-done-toggle')), findsNothing);
+      expect(find.textContaining('Schwer'), findsNothing);
+      expect(find.byKey(const ValueKey('mission-reroll-hard')), findsNothing);
+
+      await tester.tap(find.text('Lauf 300 m'));
+      await tester.pump();
+      expect(find.textContaining('Schwer · 20/100 m'), findsOneWidget);
+      expect(find.byKey(const ValueKey('mission-reroll-hard')), findsOneWidget);
+      await tester.tap(find.text('Lauf 300 m'));
+      await tester.pump();
+      expect(find.byKey(const ValueKey('mission-reroll-hard')), findsNothing);
       await tester.pumpWidget(const SizedBox());
     });
   });

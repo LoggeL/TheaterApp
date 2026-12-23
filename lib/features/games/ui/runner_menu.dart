@@ -2,437 +2,316 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../../app/theme/stage_theme.dart';
-import '../../../shared/widgets/page_header.dart';
+import '../../../app/theme/stage_tokens.dart';
+import '../../../shared/widgets.dart' show SpotlightCard, SpotlightTone;
 import '../data/leaderboard_api.dart';
 import '../data/runner_menu_preferences.dart';
 import '../data/wardrobe_api.dart' show GalaTrophy;
 import '../data/weekly_api.dart' show WeeklyTrophies, WeeklyTrophy;
 import '../domain/berlin_time.dart';
 import 'gala.dart';
+import 'runner/menu_parts.dart';
+import 'runner/runner_result.dart';
+import 'runner/runner_rules.dart';
+import 'wardrobe/wardrobe_texts.dart';
 
 export '../domain/berlin_time.dart';
+export 'runner/menu_parts.dart';
+export 'runner/runner_result.dart';
+export 'runner/runner_rules.dart';
 
 final _number = NumberFormat.decimalPattern('de');
 
-/// The Bühnenlauf menu ("Hub") in its parts, top down: [RunnerHero] (the
-/// worn figure and the big start), [RunnerStandCard] (the own standing),
-/// then the Ensemble-Strecke, [RunnerRankingCard] and the Tagesmissionen.
+/// The Bühnenlauf menu ("Hub") in its parts, top down: [RunnerHero] (who is
+/// worn, the own best and the next crate), the day's missions,
+/// [RunnerWeeklyCard], [RunnerCollectionCard] and [RunnerRankingCard]. The
+/// start itself stays below them, in the [RunnerActionBar].
 
-/// The dark stage the hero stands on, in light and dark mode alike.
-final _stageTheme = StageTheme.build(Brightness.dark);
+/// "Bestwert 4.180 · Platz 12 im Monat": the own best run with the place in
+/// this month's list where there is one ([monthShown]), else with the one of
+/// all time.
+String runnerBestText(
+  int best, {
+  int? rank,
+  int players = 0,
+  int? monthRank,
+  bool monthShown = false,
+}) => [
+  'Bestwert ${_number.format(best)}',
+  if (monthRank != null)
+    'Platz $monthRank im Monat'
+  else if (rank != null)
+    monthShown
+        ? 'Allzeit Platz $rank'
+        : players > 0
+        ? 'Platz $rank von $players'
+        : 'Platz $rank',
+].join(' · ');
 
-/// The worn figure and the start: the first thing on the menu, on a dark
-/// stage under a spotlight.
+/// Who is worn, on the dark stage: the figure, its name and role, the own
+/// best and the way to the next crate. A plain surface: no gradient, no clip.
 class RunnerHero extends StatelessWidget {
   const RunnerHero({
     super.key,
     required this.figure,
     required this.name,
-    required this.onStart,
-    this.autofocusStart = false,
-    this.startFocusNode,
-    this.story,
-    this.note,
-    this.wardrobe,
-  });
-
-  /// The worn figure, about 88 × 116.
-  final Widget figure;
-  final String name;
-  final String? story;
-
-  /// Null while the game is not ready yet.
-  final VoidCallback? onStart;
-
-  /// Focuses "Vorhang auf" for desktop keyboard start when no overlay is open.
-  final bool autofocusStart;
-
-  /// Optional focus node for the start button so the screen can focus it
-  /// once initial overlays (e.g. news dialog) have been checked.
-  final FocusNode? startFocusNode;
-
-  /// A short line under the start, e.g. the open Tagesbonus.
-  final Widget? note;
-
-  /// The way into the wardrobe.
-  final Widget? wardrobe;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = _stageTheme;
-    return Theme(
-      data: theme,
-      child: Card(
-        key: const ValueKey('runner-hero'),
-        clipBehavior: Clip.antiAlias,
-        color: const Color(0xFF1B211D),
-        child: DecoratedBox(
-          decoration: const BoxDecoration(
-            gradient: RadialGradient(
-              center: Alignment(-.65, -1.1),
-              radius: 1.25,
-              colors: [Color(0x55E96131), Color(0x00E96131)],
-            ),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    SizedBox(width: 88, height: 116, child: figure),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Eyebrow(
-                            'Am Flugseil',
-                            color: StageTheme.onInkAccent,
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            name,
-                            key: const ValueKey('runner-hero-name'),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.titleLarge,
-                          ),
-                          if (story != null) ...[
-                            const SizedBox(height: 6),
-                            Text(
-                              story!,
-                              maxLines: 4,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: const Color(0xCCF2F3ED),
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                FilledButton.icon(
-                  key: const ValueKey('runner-start'),
-                  focusNode: startFocusNode,
-                  autofocus: autofocusStart,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: StageTheme.orange,
-                    foregroundColor: Colors.white,
-                    minimumSize: const Size.fromHeight(56),
-                    textStyle: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  onPressed: onStart,
-                  icon: const Icon(Icons.play_arrow, size: 28),
-                  label: const Text('Vorhang auf'),
-                ),
-                if (note != null) ...[const SizedBox(height: 10), note!],
-                if (wardrobe != null) ...[
-                  const SizedBox(height: 10),
-                  wardrobe!,
-                ],
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// One figure of the own standing: a value with its label.
-class _Stat extends StatelessWidget {
-  const _Stat({
-    required this.icon,
-    required this.value,
-    required this.label,
-    this.detail,
-    this.secondaryDetail,
-    this.highlight = false,
-    this.onTap,
-    super.key,
-  });
-  final IconData icon;
-  final String value, label;
-
-  /// A second, stronger line, e.g. the place in the ranking.
-  final String? detail;
-
-  /// Additional subtle context below [detail], e.g. all-time rank beside month.
-  final String? secondaryDetail;
-  final bool highlight;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final color = highlight ? StageTheme.orange : null;
-    return Material(
-      color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: .45),
-      borderRadius: BorderRadius.circular(16),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(icon, size: 18, color: color ?? theme.hintColor),
-              const SizedBox(height: 4),
-              Text(
-                value,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleLarge?.copyWith(color: color),
-              ),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall,
-              ),
-              if (detail != null)
-                Text(
-                  detail!,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: theme.colorScheme.primary,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              if (secondaryDetail != null)
-                Text(
-                  secondaryDetail!,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.hintColor,
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// "Dein Stand": best points and place, gage, waiting crates and the
-/// collection as "X von Y" with its bar; the crates and the collection lead
-/// into the wardrobe ([onWardrobe]). Figures the server does not know are
-/// left out.
-class RunnerStandCard extends StatelessWidget {
-  const RunnerStandCard({
-    super.key,
+    this.role,
     this.best,
-    this.rank,
-    this.players = 0,
-    this.gage,
-    this.crates,
-    this.collected,
-    this.collectible,
-    this.collectionRank,
-    this.monthRank,
-    this.monthShown = false,
     this.nextCrate,
     this.nextCrateFraction,
-    this.onWardrobe,
-    this.onCrates,
+    this.bonusOpen = false,
+    this.story,
+    this.loading = false,
   });
 
-  /// Best points of a run, and its place among [players].
-  final int? best, rank;
-  final int players;
+  /// The worn figure, 72 × 92.
+  final Widget figure;
 
-  /// The place in this month's ranking; shown instead of [rank] when known.
-  final int? monthRank;
+  /// Whoever is worn ("Elena"), and as whom ("als Lucy").
+  final String name;
+  final String? role;
 
-  /// Whether the monthly ranking is active (labels an all-time fallback).
-  final bool monthShown;
-  final int? gage, crates;
-  final int? collected, collectible;
+  /// [runnerBestText]; null before the first run.
+  final String? best;
 
-  /// The place in the collection ranking.
-  final int? collectionRank;
-
-  /// "noch 376 Punkte bis zur nächsten Kiste" with its share of the way.
+  /// [nextCrateShort] with its share of the way.
   final String? nextCrate;
   final double? nextCrateFraction;
-  final VoidCallback? onWardrobe;
 
-  /// Direct jump to the wardrobe's crates/gage tab; falls back to [onWardrobe].
-  final VoidCallback? onCrates;
+  /// Whether today's first run still counts twice for the crates.
+  final bool bonusOpen;
 
-  /// Whether there is anything to show at all.
-  static bool has({int? best, int? crates, int? collectible}) =>
-      best != null || crates != null || (collectible ?? 0) > 0;
+  /// Why the figure hangs up there and how to steer; for the first visit.
+  final String? story;
+
+  /// Whether the wardrobe is still on its way: grey lines keep the room of
+  /// what it brings.
+  final bool loading;
+
+  static const _text = Color(0xFFF2F3ED);
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final cratesTarget = onCrates ?? onWardrobe;
-    final stats = <Widget>[
-      if (best != null)
-        _Stat(
-          key: const ValueKey('stand-best'),
-          icon: Icons.emoji_events_outlined,
-          value: _number.format(best),
-          label: 'Bestwert',
-          detail: monthRank != null
-              ? 'Platz $monthRank diesen Monat'
-              : rank == null
-              ? null
-              : players > 0
-              ? 'Platz $rank von $players'
-              : 'Platz $rank',
-          secondaryDetail: monthRank != null && rank != null
-              ? 'Allzeit #$rank'
-              : monthRank == null && rank != null && monthShown
-              ? 'Allzeit'
-              : null,
+    final surface = SpotlightCard.background(
+      SpotlightTone.ink,
+      Theme.of(context).brightness,
+    );
+    Widget waiting(double width, double height) => MenuWait(
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: _text.withValues(alpha: .12),
+            borderRadius: BorderRadius.circular(6),
+          ),
+          child: SizedBox(width: width, height: height),
         ),
-      if (gage != null)
-        _Stat(
-          key: const ValueKey('stand-gage'),
-          icon: Icons.payments_outlined,
-          value: _number.format(gage),
-          label: 'Gage',
-          onTap: cratesTarget,
-        ),
-      if (crates != null)
-        _Stat(
-          key: const ValueKey('stand-crates'),
-          icon: Icons.inventory_2_outlined,
-          value: '$crates',
-          label: crates == 1 ? 'Kiste' : 'Kisten',
-          detail: crates! > 0 ? 'bereit' : null,
-          highlight: crates! > 0,
-          onTap: cratesTarget,
-        ),
-    ];
-    final total = collectible ?? 0;
-    final have = collected ?? 0;
-    return Card(
-      key: const ValueKey('runner-stand'),
+      ),
+    );
+    return Material(
+      key: const ValueKey('runner-hero'),
+      color: surface,
+      borderRadius: StageRadius.sheetAll,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+        padding: const EdgeInsets.all(StageSpace.l),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Padding(
-              padding: const EdgeInsets.only(left: 4, bottom: 10),
-              child: Text('Dein Stand', style: theme.textTheme.titleMedium),
-            ),
-            if (stats.isNotEmpty)
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  // Side by side while each keeps about 90 pixels.
-                  final perRow = constraints.maxWidth >= stats.length * 96
-                      ? stats.length
-                      : 2;
-                  final width =
-                      (constraints.maxWidth - (perRow - 1) * 8) / perRow;
-                  return Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final s in stats) SizedBox(width: width, child: s),
-                    ],
-                  );
-                },
-              ),
-            if (total > 0) ...[
-              const SizedBox(height: 8),
-              InkWell(
-                key: const ValueKey('stand-collection'),
-                borderRadius: BorderRadius.circular(12),
-                onTap: onWardrobe,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(4, 6, 0, 6),
+            Row(
+              children: [
+                SizedBox(width: 72, height: 92, child: figure),
+                const SizedBox(width: StageSpace.l),
+                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      Row(
-                        children: [
-                          const Icon(
-                            Icons.style_outlined,
-                            size: 18,
-                            color: StageTheme.orange,
+                      Text(
+                        name,
+                        key: const ValueKey('runner-hero-name'),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: StageText.spotlight.copyWith(color: _text),
+                      ),
+                      if (role != null)
+                        Text(
+                          role!,
+                          key: const ValueKey('runner-hero-role'),
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                          style: StageText.note.copyWith(
+                            color: SpotlightCard.muted,
                           ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              collectionRank == null
-                                  ? 'Sammlung'
-                                  : 'Sammlung · Platz $collectionRank',
-                              style: theme.textTheme.labelLarge,
+                        )
+                      else if (loading)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: waiting(120, 14),
+                        ),
+                      if (best != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Text(
+                            best!,
+                            key: const ValueKey('stand-best'),
+                            style: StageText.chip.copyWith(
+                              color: StageTheme.onInkAccent,
                             ),
                           ),
-                          Text(
-                            '$have von $total',
-                            style: theme.textTheme.labelLarge?.copyWith(
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          if (onWardrobe != null)
-                            Icon(Icons.chevron_right, color: theme.hintColor),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      LinearProgressIndicator(
-                        value: (have / total).clamp(0, 1).toDouble(),
-                        minHeight: 8,
-                        borderRadius: BorderRadius.circular(5),
-                        color: StageTheme.orange,
-                      ),
+                        ),
                     ],
                   ),
                 ),
+              ],
+            ),
+            if (story != null) ...[
+              const SizedBox(height: StageSpace.m),
+              Text(
+                story!,
+                style: StageText.note.copyWith(color: SpotlightCard.muted),
+              ),
+              const SizedBox(height: StageSpace.s),
+              Text(
+                runnerSteering,
+                style: StageText.chip.copyWith(color: _text),
               ),
             ],
-            if (nextCrate != null) ...[
-              const SizedBox(height: 6),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.inventory_2_outlined,
-                      size: 16,
-                      color: theme.hintColor,
+            if (nextCrate != null || bonusOpen) ...[
+              const SizedBox(height: StageSpace.m),
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: StageSpace.s,
+                runSpacing: StageSpace.xs,
+                children: [
+                  if (nextCrate != null)
+                    Text(
+                      nextCrate!,
+                      key: const ValueKey('stand-next-crate'),
+                      style: StageText.note.copyWith(color: _text),
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        nextCrate!,
-                        key: const ValueKey('stand-next-crate'),
-                        style: theme.textTheme.bodySmall,
-                      ),
-                    ),
-                    if (nextCrateFraction != null)
-                      SizedBox(
-                        width: 56,
-                        child: LinearProgressIndicator(
-                          value: nextCrateFraction,
-                          minHeight: 5,
-                          borderRadius: BorderRadius.circular(3),
-                        ),
-                      ),
-                  ],
+                  if (bonusOpen) const _BonusMark(),
+                ],
+              ),
+            ] else if (loading)
+              MenuWait(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: StageSpace.m),
+                  child: waiting(180, 18),
                 ),
               ),
+            if (nextCrateFraction case final fraction?) ...[
+              const SizedBox(height: StageSpace.s),
+              RunnerBar(fraction, track: _text.withValues(alpha: .16)),
             ],
           ],
         ),
       ),
+    );
+  }
+}
+
+/// "erster Lauf ×2", on the hero while today's Tagesbonus is open.
+class _BonusMark extends StatelessWidget {
+  const _BonusMark();
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    key: const ValueKey('runner-daily-bonus'),
+    decoration: const BoxDecoration(
+      color: Color(0xFF4A4433),
+      borderRadius: BorderRadius.all(Radius.circular(10)),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: StageSpace.s,
+        vertical: 2,
+      ),
+      child: Text(
+        'erster Lauf ×2',
+        semanticsLabel: dailyBonusHint,
+        style: StageText.small.copyWith(color: const Color(0xFFFFD58A)),
+      ),
+    ),
+  );
+}
+
+/// "Sammlung": how much of the collection is there, and a line each for what
+/// waits in the wardrobe: crates, gage and the Ensemble-Strecke. What the
+/// server does not know is left out.
+class RunnerCollectionCard extends StatelessWidget {
+  const RunnerCollectionCard({
+    super.key,
+    this.gage,
+    this.crates,
+    this.collected,
+    this.collectible,
+    this.ensemble,
+    this.onWardrobe,
+    this.onCrates,
+  });
+  final int? gage, crates;
+  final int? collected, collectible;
+
+  /// The line of the Ensemble-Strecke (`EnsembleStrip`).
+  final Widget? ensemble;
+
+  /// Into the wardrobe: its collection, and its crates and gage.
+  final VoidCallback? onWardrobe, onCrates;
+
+  @override
+  Widget build(BuildContext context) {
+    final total = collectible ?? 0, have = collected ?? 0;
+    final waiting = crates ?? 0;
+    return MenuBlock(
+      key: const ValueKey('runner-stand'),
+      icon: Icons.checkroom,
+      title: 'Sammlung',
+      value: total > 0
+          ? Text(
+              '${_number.format(have)} von ${_number.format(total)}',
+              style: StageText.chip.copyWith(
+                fontSize: 14,
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
+            )
+          : null,
+      headKey: const ValueKey('stand-collection'),
+      onTap: onWardrobe,
+      children: [
+        if (total > 0)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              StageSpace.l,
+              0,
+              StageSpace.l,
+              StageSpace.s,
+            ),
+            child: RunnerBar(have / total),
+          ),
+        if (waiting > 0)
+          MenuRow(
+            key: const ValueKey('stand-crates'),
+            icon: Icons.inventory_2_outlined,
+            strong: true,
+            title: waiting == 1
+                ? '1 Kiste bereit'
+                : '${_number.format(waiting)} Kisten bereit',
+            value: onCrates == null ? null : 'Öffnen',
+            accent: true,
+            onTap: onCrates,
+          ),
+        if (gage != null)
+          MenuRow(
+            key: const ValueKey('stand-gage'),
+            icon: Icons.payments_outlined,
+            title: gageText(gage!),
+            value: onCrates == null || gage == 0 ? null : 'Ausgeben',
+            accent: true,
+            onTap: onCrates,
+          ),
+        ?ensemble,
+      ],
     );
   }
 }
@@ -485,89 +364,122 @@ class WeeklyTrophyBadges extends StatelessWidget {
   }
 }
 
-/// The way into the Wochenprobe on the menu: the week's attempts, how long
-/// its course stays and the own place.
+/// "1 Lauf wartet auf Verbindung. Jetzt senden": results kept in the offline
+/// outbox, sent again by a tap.
+class RunnerOutboxNote extends StatelessWidget {
+  const RunnerOutboxNote({
+    super.key,
+    required this.waiting,
+    this.sending = false,
+    required this.onRetry,
+  });
+  final int waiting;
+  final bool sending;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final brightness = Theme.of(context).brightness;
+    return Material(
+      key: const ValueKey('runner-outbox-banner'),
+      color: StageTheme.selectedTint(brightness),
+      borderRadius: StageRadius.sheetAll,
+      child: MenuRow(
+        key: const ValueKey('runner-outbox-retry'),
+        icon: Icons.cloud_upload_outlined,
+        title: waiting == 1
+            ? '1 Lauf wartet auf Verbindung.'
+            : '$waiting Läufe warten auf Verbindung.',
+        value: sending ? 'Sende …' : 'Jetzt senden',
+        valueColor: StageTheme.onSelectedTint(brightness),
+        leads: false,
+        onTap: sending ? null : onRetry,
+      ),
+    );
+  }
+}
+
+/// "2 Versuche offen", "Alle Versuche genutzt".
+String weeklyOpenText(int used, int max) => switch (max - used) {
+  <= 0 => 'Alle Versuche genutzt',
+  1 => '1 Versuch offen',
+  final n => '$n Versuche offen',
+};
+
+/// "noch 4 Tage 23 Std." until the next course.
+String weeklyLeftText(DateTime endsAt, DateTime now) {
+  final left = endsAt.difference(now);
+  if (left <= Duration.zero) return 'die neue Strecke ist da';
+  final days = left.inDays, hours = left.inHours % 24;
+  if (days > 0) {
+    return 'noch $days ${days == 1 ? 'Tag' : 'Tage'}'
+        '${hours > 0 ? ' $hours Std.' : ''}';
+  }
+  if (hours > 0) return 'noch $hours Std.';
+  return 'noch ${left.inMinutes < 1 ? 1 : left.inMinutes} Min.';
+}
+
+/// The way into the Wochenprobe on the menu, in one line: the attempts left,
+/// how long its course stays and the own place.
 class RunnerWeeklyCard extends StatelessWidget {
   const RunnerWeeklyCard({
     super.key,
     required this.onOpen,
     this.week,
-    this.startsAt,
     this.endsAt,
     this.used = 0,
     this.max = 3,
     this.rank,
     this.reward = false,
-    this.now,
+    required this.now,
   });
   final VoidCallback onOpen;
 
   /// Null until the week is known.
   final String? week;
-  final DateTime? startsAt, endsAt;
+  final DateTime? endsAt;
   final int used, max;
   final int? rank;
 
   /// Whether last week's reward waits to be seen.
   final bool reward;
-  final DateTime? now;
+  final DateTime Function() now;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final scheme = Theme.of(context).colorScheme;
     final ends = endsAt;
-    final lines = week == null || ends == null
-        ? 'Eine Strecke für alle, drei Wertungsläufe pro Woche'
-        : '${weeklyAttemptsText(used, max)} · '
-              '${weeklyCountdown(ends, now ?? DateTime.now())}';
-    return Card(
-      key: const ValueKey('runner-weekly'),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onOpen,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 14, 12, 14),
-          child: Row(
-            children: [
-              const Icon(Icons.event_repeat, color: StageTheme.orange),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Wochenprobe', style: theme.textTheme.titleMedium),
-                    const SizedBox(height: 2),
-                    Text(lines, style: theme.textTheme.bodySmall),
-                    if (reward)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 4),
-                        child: Text(
-                          'Deine Belohnung von letzter Woche wartet',
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            color: StageTheme.orange,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
+    return MenuBlock(
+      icon: Icons.event_repeat,
+      title: 'Wochenprobe',
+      note: week == null || ends == null
+          ? const Text('Eine Strecke für alle, jede Woche neu')
+          : RunnerClockText(
+              (now) =>
+                  '${weeklyOpenText(used, max)} · ${weeklyLeftText(ends, now)}',
+              now: now,
+            ),
+      value: rank == null
+          ? null
+          : Text(
+              'Platz $rank',
+              style: StageText.chip.copyWith(
+                fontSize: 14,
+                color: scheme.primary,
               ),
-              if (rank != null)
-                Padding(
-                  padding: const EdgeInsets.only(left: 8),
-                  child: Text(
-                    'Platz $rank',
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      color: theme.colorScheme.primary,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-              Icon(Icons.chevron_right, color: theme.hintColor),
-            ],
+            ),
+      headKey: const ValueKey('runner-weekly'),
+      onTap: onOpen,
+      children: [
+        if (reward)
+          MenuRow(
+            key: const ValueKey('runner-weekly-reward'),
+            icon: Icons.redeem,
+            strong: true,
+            title: 'Deine Belohnung von letzter Woche wartet',
+            onTap: onOpen,
           ),
-        ),
-      ),
+      ],
     );
   }
 }
@@ -736,10 +648,7 @@ class _RunnerRankingCardState extends State<RunnerRankingCard> {
     ],
   );
 
-  static const _loading = Padding(
-    padding: EdgeInsets.symmetric(vertical: 12),
-    child: Center(child: CircularProgressIndicator()),
-  );
+  static const _loading = MenuPlaceholder(rows: 3);
 
   /// The first rows, "Alle anzeigen" for the rest, and the own row apart
   /// when it is not among those shown.
