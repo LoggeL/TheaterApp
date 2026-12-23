@@ -11,6 +11,8 @@ import 'package:theater_app/core/device_services.dart';
 import 'package:theater_app/core/models.dart';
 import 'package:theater_app/features/forms/ui/form_response_screen.dart';
 import 'package:theater_app/features/messages/domain/message_selectors.dart';
+import 'package:theater_app/features/messages/ui/communication_screen.dart';
+import 'package:theater_app/features/messages/ui/message_detail_screen.dart';
 import 'package:theater_app/features/messages/ui/messages_screen.dart';
 import 'package:theater_app/features/polls/ui/poll_detail_screen.dart';
 import 'package:theater_app/features/polls/ui/polls_screen.dart';
@@ -162,6 +164,12 @@ void main() {
         router.handle(const AppTarget('messages', 'msg-dl'));
         await tester.pumpAndSettle();
         expect(communicationPollsSegment(controller).value, isFalse);
+        expect(find.byType(MessageDetailScreen), findsOneWidget);
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        expect(find.byType(MessagesScreen), findsOneWidget);
+        expect(find.byType(PollsScreen), findsNothing);
+        expect(find.text('Wichtige Info'), findsOneWidget);
 
         await tester.pumpWidget(const SizedBox());
         controller.dispose();
@@ -488,7 +496,7 @@ void main() {
       controller.dispose();
     });
 
-    testWidgets('MessagesScreen filters open forms cleanly at 320px width', (
+    testWidgets('the Post tab filters open forms cleanly at 320px width', (
       tester,
     ) async {
       tester.view.devicePixelRatio = 1;
@@ -512,7 +520,7 @@ void main() {
         MaterialApp(
           theme: StageTheme.build(Brightness.light),
           home: Scaffold(
-            body: MessagesScreen(controller: controller, embedded: true),
+            body: CommunicationScreen(controller: controller),
           ),
         ),
       );
@@ -521,7 +529,7 @@ void main() {
       expect(find.text('Kostümabfrage'), findsOneWidget);
       expect(find.text('Probenstart'), findsOneWidget);
 
-      await tester.tap(find.text('Formulare · 1'));
+      await tester.tap(find.text('Formulare'));
       await tester.pumpAndSettle();
       expect(find.text('Kostümabfrage'), findsOneWidget);
       expect(find.text('Probenstart'), findsNothing);

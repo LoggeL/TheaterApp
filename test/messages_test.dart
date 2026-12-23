@@ -38,6 +38,9 @@ Future<(TestServer, dynamic)> setUpController(
   addTearDown(tester.view.reset);
   final server = TestServer();
   server.data['messages'] = messages;
+  // Only messages: what else waits for an answer is up to the Post tests.
+  server.data['polls'] = <JsonMap>[];
+  server.data['slotPools'] = <JsonMap>[];
   server.data['capabilities'] = {'pushConfigured': true};
   final controller = server.controller();
   await signIn(controller);
@@ -57,7 +60,7 @@ void main() {
   });
 
   testWidgets(
-    'the messages tab groups by date, filters unread and marks all read',
+    'the Post tab groups messages by date, filters unread and marks all read',
     (tester) async {
       final (server, controller) = await setUpController(
         tester,
@@ -74,17 +77,15 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: StageTheme.build(Brightness.light),
-          home: Scaffold(
-            body: MessagesScreen(controller: controller, embedded: true),
-          ),
+          home: Scaffold(body: CommunicationScreen(controller: controller)),
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Mitteilungen.'), findsOneWidget);
+      expect(find.text('Post.'), findsOneWidget);
       expect(find.text('1 ungelesene Mitteilung'), findsOneWidget);
-      expect(find.text('HEUTE'), findsOneWidget);
-      expect(find.text('FRÜHER'), findsOneWidget);
-      await tester.tap(find.text('Ungelesen · 1'));
+      expect(find.text('Heute'), findsOneWidget);
+      expect(find.text('Früher'), findsOneWidget);
+      await tester.tap(find.text('Neu'));
       await tester.pumpAndSettle();
       expect(find.text('Kostümprobe'), findsOneWidget);
       expect(find.text('Sommerfest'), findsNothing);
@@ -97,6 +98,85 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('a long list builds only the messages in view', (tester) async {
+    final (_, controller) = await setUpController(
+      tester,
+      messages: [
+        for (var i = 0; i < 300; i++)
+          message(
+            'm$i',
+            'Mitteilung Nummer $i',
+            read: true,
+            createdAt: '2026-08-01T10:00:00Z',
+          ),
+      ],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: StageTheme.build(Brightness.light),
+        home: MessagesScreen(controller: controller),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Mitteilung Nummer 0'), findsOneWidget);
+    expect(
+      find.textContaining('Mitteilung Nummer', skipOffstage: false),
+      findsAtLeastNWidgets(10),
+    );
+    expect(
+      find
+          .textContaining('Mitteilung Nummer', skipOffstage: false)
+          .evaluate()
+          .length,
+      lessThan(40),
+    );
+  });
+
+  testWidgets('a message without a known author shows an icon, no character '
+      'the font lacks', (tester) async {
+    final m = message('m1', 'Willkommen', extra: {'authorId': 9999});
+    final (_, controller) = await setUpController(tester, messages: [m]);
+    for (final page in [
+      MessagesScreen(controller: controller) as Widget,
+      MessageDetailScreen(controller: controller, message: m),
+    ]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          key: UniqueKey(),
+          theme: StageTheme.build(Brightness.light),
+          home: page,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.mail_outline), findsOneWidget);
+      expect(find.text('✉'), findsNothing);
+    }
+  });
+
+  testWidgets('a linked message says offline that it is not loaded yet', (
+    tester,
+  ) async {
+    final (server, dynamic c) = await setUpController(tester);
+    final controller = c as AppController;
+    server.offline = true;
+    await controller.refresh();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: StageTheme.build(Brightness.light),
+        home: MessageTargetScreen(controller: controller, messageId: 'm9'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Mitteilung noch nicht geladen'), findsOneWidget);
+    expect(find.text('Mitteilung nicht verfügbar'), findsNothing);
+    server
+      ..offline = false
+      ..data['messages'] = [message('m9', 'Neue Probe')];
+    await tester.tap(find.text('Erneut versuchen'));
+    await tester.pumpAndSettle();
+    expect(find.text('Neue Probe'), findsOneWidget);
+  });
 
   testWidgets('admins see the read status, remind the rest and open links', (
     tester,
