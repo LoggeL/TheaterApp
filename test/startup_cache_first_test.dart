@@ -207,6 +207,33 @@ void main() {
       expect(session.server.count('GET', '/snapshot'), 3);
     });
 
+    test(
+      'an unchanged sync redraws for a new day or a started event',
+      () async {
+        final session = Session(FirebaseServer());
+        await session.signInOnce();
+        final c = session.controller(GatedIdentity(session.uid)..release());
+        addTearDown(c.dispose);
+        await c.init();
+        await c.refresh(silent: true);
+        var notified = 0;
+        c.addListener(() => notified++);
+        final start = c.events
+            .map((e) => e.startsAt!)
+            .firstWhere((at) => at.isAfter(session.now));
+        session.now = start.subtract(const Duration(seconds: 1));
+        await c.refresh(silent: true);
+        expect(notified, 1, reason: 'the day changed');
+        await c.refresh(silent: true);
+        expect(notified, 1);
+        session.now = start;
+        await c.refresh(silent: true);
+        expect(notified, 2, reason: 'the event began');
+        await c.refresh(silent: true);
+        expect(notified, 2);
+      },
+    );
+
     test('a changed user still redraws once', () async {
       final session = Session(FirebaseServer());
       await session.signInOnce();

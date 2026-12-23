@@ -425,7 +425,7 @@ extension SyncController on AppController {
       // Nothing new: keep the projected view and the stored copy. Only the
       // in-memory time of the last check moves on.
       if (unchanged) {
-        quietEnd = quietStart;
+        quietEnd = quietStart && !_timeChangedView();
         return;
       }
       _rebuild();
@@ -465,6 +465,24 @@ extension SyncController on AppController {
         if (!quietEnd) _notify();
       }
     }
+  }
+
+  /// Whether the time alone changed what is shown since the listeners were
+  /// last told: a new day, or an event or poll that began or ended. Screens
+  /// do not rebuild just for being shown again.
+  bool _timeChangedView() {
+    final from = _notifiedAt, now = _clock();
+    if (from == null) return false;
+    final before = from.toLocal(), today = now.toLocal();
+    if (before.day != today.day ||
+        before.month != today.month ||
+        before.year != today.year) {
+      return true;
+    }
+    bool passed(DateTime? at) =>
+        at != null && at.isAfter(from) && !at.isAfter(now);
+    return _events.any((e) => passed(e.startsAt) || passed(e.endsAt)) ||
+        _polls.any((p) => passed(p.closesAt));
   }
 
   /// Whether two snapshots carry the same data; `serverTime` differs on

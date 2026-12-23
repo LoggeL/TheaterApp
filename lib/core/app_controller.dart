@@ -371,8 +371,13 @@ class AppController extends ChangeNotifier {
       ..addAll(next);
   }
 
+  /// When listeners were last told to show the current state.
+  DateTime? _notifiedAt;
+
   void _notify() {
-    if (!_disposed) notifyListeners();
+    if (_disposed) return;
+    _notifiedAt = _clock();
+    notifyListeners();
   }
 
   void clearError() {
