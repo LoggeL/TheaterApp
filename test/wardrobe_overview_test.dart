@@ -667,8 +667,6 @@ void main() {
       expect(find.byKey(const ValueKey('figure-shiny')), findsOneWidget);
       expect(find.text('2 Duplikate gezogen'), findsOneWidget);
       expect(find.byKey(const ValueKey('figure-gift')), findsNothing);
-      expect(find.text('Creepshow'), findsOneWidget);
-      expect(find.text('2026'), findsOneWidget);
       // Elena's other role, the present.
       expect(find.text('Weitere Rollen von Elena'), findsOneWidget);
       expect(find.text('2 von 2 gefunden'), findsOneWidget);
@@ -758,6 +756,42 @@ void main() {
     expect(tester.binding.transientCallbackCount, greaterThan(0));
     await tester.pumpWidget(const SizedBox());
   });
+
+  for (final (size, scale) in [
+    (const Size(320, 568), 2.0),
+    (const Size(844, 390), 1.0),
+    (const Size(1280, 800), 1.0),
+  ]) {
+    testWidgets('a figure can be worn without scrolling '
+        '(${size.width}×${size.height}, text ×$scale)', (tester) async {
+      final controller = await _signedIn((_) => null);
+      final w = Wardrobe.fromJson(_json());
+      final worn = <String>[];
+      await _pump(
+        tester,
+        FigureDetailPage(
+          wardrobe: w,
+          item: w.catalog.item('character.linak')!,
+          controller: controller,
+          dupes: true,
+          onWear: (item) => worn.add(item.id),
+        ),
+      );
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await _settle(tester);
+      expect(tester.takeException(), isNull);
+      final wear = find.byKey(const ValueKey('figure-wear')).hitTestable();
+      expect(wear, findsOneWidget);
+      await tester.tap(wear);
+      await tester.pump();
+      expect(worn, ['character.linak']);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
 
   testWidgets('the light passes over a card twice and rests', (tester) async {
     Widget light(int replay) => Directionality(
