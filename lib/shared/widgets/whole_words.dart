@@ -29,8 +29,9 @@ class WholeWords extends StatelessWidget {
   static final _separators = RegExp(r'[\s\-–/]+');
   static final _widths = <(String, double?, FontWeight?), double>{};
 
-  /// Width of [text] on one line at its original size.
-  static double _width(BuildContext context, String text, TextStyle style) {
+  /// Width of [text] on one line at its original size; the same text is
+  /// measured only once.
+  static double lineWidth(BuildContext context, String text, TextStyle style) {
     if (_widths.length > 600) _widths.clear();
     return _widths[(text, style.fontSize, style.fontWeight)] ??= () {
       final painter = TextPainter(
@@ -57,7 +58,8 @@ class WholeWords extends StatelessWidget {
   ) {
     var longest = 0.0;
     for (final word in text.split(_separators)) {
-      if (word.isNotEmpty) longest = max(longest, _width(context, word, style));
+      if (word.isEmpty) continue;
+      longest = max(longest, lineWidth(context, word, style));
     }
     return longest;
   }
@@ -104,7 +106,7 @@ class WholeWords extends StatelessWidget {
   ) {
     final scale = MediaQuery.textScalerOf(context).scale(10) / 10;
     for (final label in labels) {
-      final line = _width(context, label, style);
+      final line = lineWidth(context, label, style);
       if (line * scale > width - 1) return false;
     }
     return true;

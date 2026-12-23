@@ -7,6 +7,7 @@ import '../../shared/navigation.dart';
 import '../../shared/widgets/visible_listenable_builder.dart';
 import '../theme/stage_theme.dart';
 import '../theme/stage_tokens.dart';
+import 'app_navigation.dart';
 
 /// The one line above the navigation bar that concerns the whole app: the
 /// demo with its sample data, or changes that failed. Being offline is a
@@ -139,15 +140,9 @@ class SyncStatusButton extends StatelessWidget {
       tooltip: syncStatusLabel(c),
       onPressed: () => openPage(context, SyncScreen(controller: c)),
       icon: ExcludeSemantics(
-        child: Badge(
-          isLabelVisible: waiting > 0,
-          label: Text('$waiting'),
-          child: Icon(
-            c.isOffline
-                ? Icons.cloud_off_outlined
-                : Icons.cloud_upload_outlined,
-            size: 22,
-          ),
+        child: CountedIcon(
+          c.isOffline ? Icons.cloud_off_outlined : Icons.cloud_upload_outlined,
+          waiting,
         ),
       ),
     );

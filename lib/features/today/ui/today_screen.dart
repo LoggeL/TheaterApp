@@ -121,13 +121,10 @@ class _TodayScreenState extends State<TodayScreen> {
 
     final day = now.toLocal();
     final name = _controller.user?.firstName ?? '';
-    final header = _header(
-      [name, day.year, day.month, day.day],
-      () => StageHeader(
-        name.isEmpty ? 'Hallo.' : 'Hallo, $name.',
-        subtitle: Fmt.weekdayDate.format(day),
-      ),
-    );
+    final header = _header([
+      name,
+    ], () => StageHeader(name.isEmpty ? 'Hallo.' : 'Hallo, $name.'));
+    final date = Fmt.weekdayDate.format(day);
 
     // On a new device there is nothing to show before the first sync.
     if (_controller.lastSync == null && !_controller.isDemo) {
@@ -138,9 +135,10 @@ class _TodayScreenState extends State<TodayScreen> {
           _controller.busy;
       if (error != null || waiting) {
         return _shown = _page(
-          [header, error],
+          [header, date, error],
           () => _layout(
             header,
+            date,
             top: error == null
                 ? const LoadingRows()
                 : LoadError(
@@ -170,9 +168,10 @@ class _TodayScreenState extends State<TodayScreen> {
           );
     final install = !_controller.isDemo;
     return _shown = _page(
-      [header, top, tasks, later, install],
+      [header, date, top, tasks, later, install],
       () => _layout(
         header,
+        date,
         top: top,
         tasks: tasks,
         later: later,
@@ -350,71 +349,70 @@ class _TodayScreenState extends State<TodayScreen> {
   /// The parts below each other; in wide windows the events on the left and
   /// the tasks beside them.
   Widget _layout(
-    Widget header, {
+    Widget header,
+    String date, {
     required Widget top,
     Widget? tasks,
     Widget? later,
     bool install = false,
-  }) => RefreshIndicator(
-    onRefresh: () => refreshWithFeedback(context, _controller),
-    child: LayoutBuilder(
-      builder: (context, constraints) {
-        final width = constraints.maxWidth;
-        final wide =
-            tasks != null &&
-            width >= Breakpoints.todayTwoColumn &&
-            MediaQuery.textScalerOf(context).scale(20) <= 27;
-        final maxWidth = wide
-            ? Breakpoints.wideWidth
-            : Breakpoints.readableWidth;
-        final side = math.max(
-          StageSpace.pageForWidth(width),
-          (width - maxWidth) / 2,
-        );
-        final events = [top, ?later];
-        final rest = [
-          ?tasks,
-          if (install) const PwaInstallCard(homeHint: true),
-        ];
-        return ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.fromLTRB(side, 0, side, StageSpace.xxl),
-          children: [
-            header,
-            const SizedBox(height: StageSpace.s),
-            if (wide)
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    flex: 6,
-                    child: Column(
-                      key: const ValueKey('today-primary-column'),
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: events,
+  }) => LayoutBuilder(
+    builder: (context, constraints) {
+      final width = constraints.maxWidth;
+      final wide =
+          tasks != null &&
+          width >= Breakpoints.todayTwoColumn &&
+          MediaQuery.textScalerOf(context).scale(20) <= 27;
+      final maxWidth = wide ? Breakpoints.wideWidth : Breakpoints.readableWidth;
+      final side = math.max(
+        StageSpace.pageForWidth(width),
+        (width - maxWidth) / 2,
+      );
+      final events = [top, ?later];
+      final rest = [?tasks, if (install) const PwaInstallCard(homeHint: true)];
+      return StagePage(
+        header: header,
+        side: side,
+        child: RefreshIndicator(
+          onRefresh: () => refreshWithFeedback(context, _controller),
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: EdgeInsets.fromLTRB(side, 0, side, StageSpace.xxl),
+            children: [
+              StageSubtitle(date),
+              if (wide)
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      flex: 6,
+                      child: Column(
+                        key: const ValueKey('today-primary-column'),
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: events,
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: StageSpace.xl),
-                  Expanded(
-                    flex: 5,
-                    child: Column(
-                      key: const ValueKey('today-secondary-column'),
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: rest,
+                    const SizedBox(width: StageSpace.xl),
+                    Expanded(
+                      flex: 5,
+                      child: Column(
+                        key: const ValueKey('today-secondary-column'),
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: rest,
+                      ),
                     ),
-                  ),
-                ],
-              )
-            else ...[
-              top,
-              if (tasks != null) const SizedBox(height: StageSpace.xl),
-              ...rest,
-              ?later,
+                  ],
+                )
+              else ...[
+                top,
+                if (tasks != null) const SizedBox(height: StageSpace.xl),
+                ...rest,
+                ?later,
+              ],
             ],
-          ],
-        );
-      },
-    ),
+          ),
+        ),
+      );
+    },
   );
 }
 

@@ -54,6 +54,8 @@ class _AppShellState extends State<AppShell> {
   /// as they are.
   bool _focused = false;
 
+  final _sectionsKey = GlobalKey();
+
   ValueNotifier<int> get _selection =>
       AppNavigationScope.selectionOf(context) ?? _ownSelection;
 
@@ -83,11 +85,18 @@ class _AppShellState extends State<AppShell> {
 
   void _select(int index) {
     final selection = _selection;
-    if (index == selection.value) {
-      // The active section again: back to its start.
-      Navigator.of(context).popUntil((route) => route.isFirst);
+    if (index != selection.value) {
+      selection.value = index;
+      return;
     }
-    selection.value = index;
+    // The active section again: back to its start, first from a page above
+    // it, then in its list.
+    final navigator = Navigator.of(context);
+    if (navigator.canPop()) {
+      navigator.popUntil((route) => route.isFirst);
+    } else if (_sectionsKey.currentContext case final sections?) {
+      scrollSectionToStart(sections);
+    }
   }
 
   void _open(AppSection section) => _select(section.index);
@@ -182,6 +191,7 @@ class _AppShellState extends State<AppShell> {
                                 onFocusChange: (focused) =>
                                     setState(() => _focused = focused),
                                 child: _ShellSections(
+                                  key: _sectionsKey,
                                   controller: c,
                                   selection: _selection,
                                   wide: wide,
@@ -273,6 +283,7 @@ class _ShellBuilderState extends State<_ShellBuilder> {
 /// The sections themselves, of which one shows.
 class _ShellSections extends StatefulWidget {
   const _ShellSections({
+    super.key,
     required this.controller,
     required this.selection,
     required this.wide,

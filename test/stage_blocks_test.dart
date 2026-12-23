@@ -40,13 +40,13 @@ void main() {
   final blocks = <Widget>[
     StageHeader(
       'Hallo, Maximiliane.',
-      subtitle: 'Mittwoch, 23. Dezember',
       actions: [
         IconButton(onPressed: () {}, icon: const Icon(Icons.calendar_month)),
         IconButton(onPressed: () {}, icon: const Icon(Icons.add)),
         IconButton(onPressed: () {}, icon: const Icon(Icons.more_vert)),
       ],
     ),
+    const StageSubtitle('Mittwoch, 23. Dezember'),
     const PageHeader('Drehbücher.', eyebrow: 'Bühne', subtitle: 'Alle Stücke'),
     SectionHead('Demnächst', count: 9, action: 'Alle Termine', onAction: () {}),
     FilterChips<int>(
@@ -165,7 +165,7 @@ void main() {
     }
   }
 
-  testWidgets('the header is 60 high and takes the shell\'s logo and actions', (
+  testWidgets('the header is 52 high and takes the shell\'s logo and actions', (
     tester,
   ) async {
     await pumpBlock(
@@ -183,7 +183,8 @@ void main() {
       ),
       width: 390,
     );
-    expect(tester.getSize(find.byType(StageHeader)).height, 60);
+    // It stays in place and takes this from every list.
+    expect(tester.getSize(find.byType(StageHeader)).height, 52);
     expect(find.byKey(const ValueKey('logo')), findsOneWidget);
     expect(tester.getSize(find.byTooltip('Admin')), const Size(44, 44));
     // The full stop is coloured, the text stays one title.
@@ -208,6 +209,8 @@ void main() {
       width: 390,
     );
     expect(find.byType(BrandLogo), findsNothing);
+    // As high as the logo on the rail beside it.
+    expect(tester.getSize(find.byType(StageHeader)).height, 60);
     expect(
       tester.getTopLeft(find.text('Termine.')).dx,
       tester.getTopLeft(find.byType(StageHeader)).dx,

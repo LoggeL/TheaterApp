@@ -358,39 +358,42 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   Widget _narrow(BuildContext context, SchedulePlan plan) {
     final side = StageSpace.page(context);
     final (:id, :settle) = _answeringNow(plan);
-    return RefreshIndicator(
-      onRefresh: () => refreshWithFeedback(context, controller),
-      child: CustomScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        slivers: [
-          SliverPadding(
-            padding: EdgeInsets.symmetric(horizontal: side),
-            sliver: SliverToBoxAdapter(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _header(),
-                  ?_slotNotice(plan),
-                  if (_calendar) _calendarPart() else _filters(plan),
-                ],
+    return StagePage(
+      header: _header(),
+      side: side,
+      child: RefreshIndicator(
+        onRefresh: () => refreshWithFeedback(context, controller),
+        child: CustomScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          slivers: [
+            SliverPadding(
+              padding: EdgeInsets.symmetric(horizontal: side),
+              sliver: SliverToBoxAdapter(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ?_slotNotice(plan),
+                    if (_calendar) _calendarPart() else _filters(plan),
+                  ],
+                ),
               ),
             ),
-          ),
-          ..._sections(
-            context,
-            plan,
-            padding: EdgeInsets.symmetric(horizontal: side),
-            calendar: _calendar ? _calendarSection() : null,
-            answering: ScheduleAnswering(
-              id: id,
-              settle: settle,
-              onAnswer: (event) => _update(() => _answering = event),
-              // Shows once the answer has changed the event.
-              onAnswered: (event) => _answering = event,
+            ..._sections(
+              context,
+              plan,
+              padding: EdgeInsets.symmetric(horizontal: side),
+              calendar: _calendar ? _calendarSection() : null,
+              answering: ScheduleAnswering(
+                id: id,
+                settle: settle,
+                onAnswer: (event) => _update(() => _answering = event),
+                // Shows once the answer has changed the event.
+                onAnswered: (event) => _answering = event,
+              ),
             ),
-          ),
-          const SliverToBoxAdapter(child: SizedBox(height: StageSpace.xl)),
-        ],
+            const SliverToBoxAdapter(child: SizedBox(height: StageSpace.xl)),
+          ],
+        ),
       ),
     );
   }
@@ -412,78 +415,67 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     final side = StageSpace.page(context);
     final padding = EdgeInsets.fromLTRB(side, 0, StageSpace.l, 0);
     final scheme = Theme.of(context).colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: EdgeInsets.symmetric(horizontal: side),
-          child: _header(),
-        ),
-        Expanded(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SizedBox(
-                width: _listWidth,
-                child: RefreshIndicator(
-                  onRefresh: () => refreshWithFeedback(context, controller),
-                  child: CustomScrollView(
-                    key: const PageStorageKey('schedule-agenda'),
-                    primary: false,
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    slivers: [
-                      SliverPadding(
-                        padding: padding,
-                        sliver: SliverToBoxAdapter(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              ?_slotNotice(plan),
-                              if (_calendar)
-                                _calendarPart()
-                              else
-                                _filters(plan),
-                            ],
-                          ),
-                        ),
+    return StagePage(
+      header: _header(),
+      side: side,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            width: _listWidth,
+            child: RefreshIndicator(
+              onRefresh: () => refreshWithFeedback(context, controller),
+              child: CustomScrollView(
+                key: const PageStorageKey('schedule-agenda'),
+                primary: false,
+                physics: const AlwaysScrollableScrollPhysics(),
+                slivers: [
+                  SliverPadding(
+                    padding: padding,
+                    sliver: SliverToBoxAdapter(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          ?_slotNotice(plan),
+                          if (_calendar) _calendarPart() else _filters(plan),
+                        ],
                       ),
-                      ..._sections(
-                        context,
-                        plan,
-                        padding: padding,
-                        calendar: calendar,
-                        selectedId: selected?.id,
-                        onSelect: (event) =>
-                            _update(() => _selectedId = event.id),
-                      ),
-                      const SliverToBoxAdapter(
-                        child: SizedBox(height: StageSpace.xl),
-                      ),
-                    ],
+                    ),
                   ),
-                ),
+                  ..._sections(
+                    context,
+                    plan,
+                    padding: padding,
+                    calendar: calendar,
+                    selectedId: selected?.id,
+                    onSelect: (event) => _update(() => _selectedId = event.id),
+                  ),
+                  const SliverToBoxAdapter(
+                    child: SizedBox(height: StageSpace.xl),
+                  ),
+                ],
               ),
-              VerticalDivider(width: 1, color: scheme.outlineVariant),
-              Expanded(
-                child: selected == null
-                    ? EmptyState(
-                        icon: Icons.event_available_outlined,
-                        title: 'Kein Termin ausgewählt',
-                        message: _calendar && _day != null
-                            ? nothingPlannedOn(_day!)
-                            : '',
-                      )
-                    : EventDetailContent(
-                        key: ValueKey(selected.id),
-                        controller: controller,
-                        event: selected,
-                        embedded: true,
-                      ),
-              ),
-            ],
+            ),
           ),
-        ),
-      ],
+          VerticalDivider(width: 1, color: scheme.outlineVariant),
+          Expanded(
+            child: selected == null
+                ? EmptyState(
+                    icon: Icons.event_available_outlined,
+                    title: 'Kein Termin ausgewählt',
+                    message: _calendar && _day != null
+                        ? nothingPlannedOn(_day!)
+                        : '',
+                  )
+                : EventDetailContent(
+                    key: ValueKey(selected.id),
+                    controller: controller,
+                    event: selected,
+                    embedded: true,
+                  ),
+          ),
+        ],
+      ),
     );
   }
 }
