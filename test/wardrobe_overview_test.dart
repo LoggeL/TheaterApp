@@ -424,6 +424,19 @@ void main() {
         ),
       );
       expect(done.uniqueText, 'Unique freigeschaltet');
+      const combined = UniqueFigureProgress(
+        play: 'X und Y',
+        have: 4,
+        total: 4,
+        unlocked: true,
+      );
+      const both = PlayTally(
+        title: 'X',
+        tally: Tally(1, 2),
+        unique: UniqueFigureProgress(play: 'X', have: 1, total: 2),
+        extraUniques: [combined],
+      );
+      expect(both.uniqueText, 'Unique: noch 1 Rolle · Kombi fertig');
       // Without the unique figures (older apps) none at all.
       expect(
         WardrobeOverview.of(
@@ -702,6 +715,70 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('figure-play')));
     await tester.pump();
     expect(find.byTooltip('Animation abspielen'), findsOneWidget);
+    // Played on, it rests by itself after two rounds.
+    await tester.tap(find.byKey(const ValueKey('figure-play')));
+    await tester.pump();
+    expect(find.byTooltip('Animation anhalten'), findsOneWidget);
+    for (var i = 0; i < 2 * showcasePeriod + 1; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+    await tester.pump();
+    expect(find.byTooltip('Animation abspielen'), findsOneWidget);
+    expect(tester.binding.transientCallbackCount, 0);
+    // A tap on the figure plays it again.
+    await tester.tap(find.byKey(const ValueKey('figure-stage')));
+    await tester.pump();
+    expect(find.byTooltip('Animation anhalten'), findsOneWidget);
+    expect(tester.binding.transientCallbackCount, greaterThan(0));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the light passes over a card twice and rests', (tester) async {
+    Widget light(int replay) => Directionality(
+      textDirection: TextDirection.ltr,
+      child: Column(
+        children: [
+          Expanded(child: HoloOverlay(animate: true, replay: replay)),
+          Expanded(child: ShineOverlay(animate: true, replay: replay)),
+        ],
+      ),
+    );
+    await tester.pumpWidget(light(0));
+    await tester.pump(const Duration(seconds: 6));
+    // The shine is done after 5.2 s, the foil after 8.4 s.
+    expect(tester.binding.transientCallbackCount, 1);
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump();
+    expect(tester.binding.transientCallbackCount, 0);
+    // The same again changes nothing, another number starts over.
+    await tester.pumpWidget(light(0));
+    expect(tester.binding.transientCallbackCount, 0);
+    await tester.pumpWidget(light(1));
+    expect(tester.binding.transientCallbackCount, 2);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('something complete is ticked off with an icon', (tester) async {
+    await _pump(
+      tester,
+      Scaffold(
+        body: CollectionSummaryCard(
+          overview: WardrobeOverview.of(Wardrobe.fromJson(_json())),
+          waitingCrates: 0,
+        ),
+      ),
+    );
+    // Not every font has the character for it.
+    expect(find.textContaining('✓'), findsNothing);
+    final done = find.descendant(
+      of: find.byKey(const ValueKey('wardrobe-rarity-hellblau')),
+      matching: find.byType(TallyDone),
+    );
+    expect(done, findsOneWidget);
+    expect(
+      find.descendant(of: done, matching: find.byIcon(Icons.check_circle)),
+      findsOneWidget,
+    );
     await tester.pumpWidget(const SizedBox());
   });
 }

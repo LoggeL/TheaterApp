@@ -604,7 +604,9 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
                 (t) =>
                     t.kind == CrateTargetKind.play &&
                     t.play == role.play &&
-                    (t.year == null || role.year == null || t.year == role.year),
+                    (t.year == null ||
+                        role.year == null ||
+                        t.year == role.year),
               )
               .firstOrNull;
           if (playTarget != null) sources.add('Kiste „${playTarget.title}“');
@@ -727,9 +729,11 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
     final sources = !owned && !item.unique && !item.reward && hint == null
         ? _sourcesOf(w, item)
         : const <String>[];
-    final canGoToCrates = !owned && !item.unique && !item.reward && hint == null;
+    final canGoToCrates =
+        !owned && !item.unique && !item.reward && hint == null;
     final showUniqueParts =
         !owned && item.unique && unique != null && !unique.itemSet;
+    var replay = 0;
     showModalBottomSheet<void>(
       isScrollControlled: true,
       context: context,
@@ -747,15 +751,23 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
                   SizedBox(
                     width: 96,
                     height: 120,
-                    child: WardrobeCard(
-                      item: item,
-                      wardrobe: w,
-                      controller: controller,
-                      art: _base,
-                      worn: worn,
-                      animateShine: true,
-                      showRole: false,
-                      small: true,
+                    // A tap lets the light pass over it again.
+                    child: StatefulBuilder(
+                      builder: (context, setState) => GestureDetector(
+                        excludeFromSemantics: true,
+                        onTap: () => setState(() => replay++),
+                        child: WardrobeCard(
+                          item: item,
+                          wardrobe: w,
+                          controller: controller,
+                          art: _base,
+                          worn: worn,
+                          animateShine: true,
+                          replay: replay,
+                          showRole: false,
+                          small: true,
+                        ),
+                      ),
                     ),
                   ),
                   const SizedBox(width: 16),
@@ -780,7 +792,9 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
                                   ? uniqueRoleLine(playing, unique)
                                   : playing.line,
                               key: const ValueKey('wardrobe-role'),
-                              style: Theme.of(sheetContext).textTheme.titleSmall,
+                              style: Theme.of(
+                                sheetContext,
+                              ).textTheme.titleSmall,
                             ),
                         const SizedBox(height: 4),
                         Text(
@@ -1220,7 +1234,9 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
                     ),
               bottom: TabBar(
                 isScrollable: largeText,
-                tabAlignment: largeText ? TabAlignment.start : TabAlignment.fill,
+                tabAlignment: largeText
+                    ? TabAlignment.start
+                    : TabAlignment.fill,
                 tabs: [
                   Tab(
                     key: const ValueKey('wardrobe-tab-collection'),
@@ -2059,8 +2075,10 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
       for (final r in catalog.rarities.reversed)
         if (w.lockedRarities.contains(r.id) &&
             catalog.hasCollectibleRarity(r.id))
-          if ((w.lockProgress(r), r.hint) case (final progress, final hint)
-              when progress != null || hint != null)
+          if ((w.lockProgress(r), r.hint) case (
+            final progress,
+            final hint,
+          ) when progress != null || hint != null)
             (
               r.id,
               [
@@ -2132,11 +2150,7 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
           ],
         ),
         for (final (id, text) in lockedNotes)
-          Text(
-            text,
-            key: ValueKey('wardrobe-odds-locked-$id'),
-            style: quiet,
-          ),
+          Text(text, key: ValueKey('wardrobe-odds-locked-$id'), style: quiet),
         if (dupeGage.isNotEmpty)
           Text(
             'Duplikat-Gage: ${dupeGage.join(' · ')}',
@@ -2450,7 +2464,8 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
           label: const Text('Nur besessen'),
           selected: _ownership == _OwnershipFilter.owned,
           onSelected: (on) => setState(
-            () => _ownership = on ? _OwnershipFilter.owned : _OwnershipFilter.all,
+            () =>
+                _ownership = on ? _OwnershipFilter.owned : _OwnershipFilter.all,
           ),
         ),
         _missingChip(tally),
@@ -2463,8 +2478,9 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
             ),
             selected: _ownership == _OwnershipFilter.buyable,
             onSelected: (on) => setState(
-              () => _ownership =
-                  on ? _OwnershipFilter.buyable : _OwnershipFilter.all,
+              () => _ownership = on
+                  ? _OwnershipFilter.buyable
+                  : _OwnershipFilter.all,
             ),
           ),
           FilterChip(
@@ -2672,7 +2688,11 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
         SliverPadding(
           padding: EdgeInsets.fromLTRB(padding.left, 12, padding.right, 4),
           sliver: SliverToBoxAdapter(
-            child: _tallyHeader(context, '${kind.plural}: ${tally.text}', tally),
+            child: _tallyHeader(
+              context,
+              '${kind.plural}: ${tally.text}',
+              tally,
+            ),
           ),
         ),
       SliverPadding(
@@ -2765,7 +2785,8 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
         (p == _techFilter
             ? i.role?.isFunction == true
             : i.role?.production == p);
-    var play = allYears.containsKey(_play) || (allHasTech && _play == _techFilter)
+    var play =
+        allYears.containsKey(_play) || (allHasTech && _play == _techFilter)
         ? _play
         : null;
     var person = allPeople.containsKey(_person) ? _person : null;
@@ -2847,8 +2868,7 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
     final uniques = [
       if (_unique && person == null)
         for (final i in allUniqueCards)
-          if (matchesUniquePlay(i) &&
-              _matchesCommonFilters(w, i, queryTokens))
+          if (matchesUniquePlay(i) && _matchesCommonFilters(w, i, queryTokens))
             i,
     ];
     final filtered = [
@@ -2895,9 +2915,7 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
         : null;
     final rarityOptions = [
       for (final r in overview.rarities) (r.rarity.id, r.rarity.name),
-      if (_unique &&
-          catalog.uniqueRarity != null &&
-          allUniqueCards.isNotEmpty)
+      if (_unique && catalog.uniqueRarity != null && allUniqueCards.isNotEmpty)
         (catalog.uniqueRarity!.id, catalog.uniqueRarity!.name),
     ];
     final activeRarity = rarityOptions.any((o) => o.$1 == _rarityFilter)
@@ -2967,12 +2985,16 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
                         style: theme.textTheme.titleSmall,
                       ),
                     ),
-                    Text(
-                      groupTally.complete
-                          ? 'alle ${groupTally.total} ✓'
-                          : '${groupTally.owned}/${groupTally.total}',
-                      style: theme.textTheme.bodySmall,
-                    ),
+                    if (groupTally.complete)
+                      TallyDone(
+                        'alle ${groupTally.total}',
+                        style: theme.textTheme.bodySmall,
+                      )
+                    else
+                      Text(
+                        '${groupTally.owned}/${groupTally.total}',
+                        style: theme.textTheme.bodySmall,
+                      ),
                   ],
                 ),
               ),

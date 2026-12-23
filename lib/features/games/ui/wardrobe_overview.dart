@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' show NumberFormat;
 
 import '../../../app/theme/stage_theme.dart';
 import '../data/wardrobe_api.dart';
@@ -86,7 +86,8 @@ class PlayTally {
       : 'noch offen: ${missing.map((m) => '${m.$2} × ${m.$1.name}').join(', ')}';
 
   /// The way to the unique figure without its secret: "Unique: noch 4
-  /// Rollen", "Unique freigeschaltet"; null without one.
+  /// Rollen", "Unique freigeschaltet"; null without one. Announced in the
+  /// same words, so a done one is written out instead of ticked off.
   String? get uniqueText {
     final u = unique;
     if (u == null) return null;
@@ -111,9 +112,9 @@ class PlayTally {
     final openExtra = extraUniques.where((e) => !e.unlocked).firstOrNull;
     if (u.unlocked && openExtra != null) {
       final left = (openExtra.total - openExtra.have).clamp(0, openExtra.total);
-      return 'Unique ✓ · Kombi: noch $left';
+      return 'Unique fertig · Kombi: noch $left';
     }
-    return openExtra != null ? '$base · +Kombi' : '$base · Kombi ✓';
+    return openExtra != null ? '$base · +Kombi' : '$base · Kombi fertig';
   }
 }
 
@@ -294,13 +295,87 @@ class TallyBar extends StatelessWidget {
   final double height;
 
   @override
-  Widget build(BuildContext context) => LinearProgressIndicator(
-    value: fraction,
-    minHeight: height,
-    borderRadius: BorderRadius.circular(height),
-    color: color,
-    backgroundColor: (color ?? Theme.of(context).colorScheme.primary)
-        .withValues(alpha: .16),
+  Widget build(BuildContext context) {
+    final fill = color ?? Theme.of(context).colorScheme.primary;
+    return Semantics(
+      value: '${(fraction * 100).floor()} %',
+      child: CustomPaint(
+        size: Size(double.infinity, height),
+        painter: _TallyPainter(
+          fraction,
+          fill,
+          fill.withValues(alpha: .16),
+          Directionality.of(context),
+        ),
+      ),
+    );
+  }
+}
+
+/// Two filled round shapes, the same as the cards': a progress indicator
+/// cuts its bar with a clip, which is a drawing of its own.
+class _TallyPainter extends CustomPainter {
+  _TallyPainter(this.fraction, this.fill, this.track, this.direction);
+  final double fraction;
+  final Color fill, track;
+  final TextDirection direction;
+  static final _paint = Paint();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final r = Radius.circular(size.height / 2);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(Offset.zero & size, r),
+      _paint..color = track,
+    );
+    if (fraction <= 0) return;
+    final w = (size.width * fraction).clamp(size.height, size.width);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(
+          direction == TextDirection.ltr ? 0 : size.width - w,
+          0,
+          w,
+          size.height,
+        ),
+        r,
+      ),
+      _paint..color = fill,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_TallyPainter old) =>
+      old.fraction != fraction ||
+      old.fill != fill ||
+      old.track != track ||
+      old.direction != direction;
+}
+
+/// The count of something complete with its tick, which is an icon: not
+/// every font has the character.
+class TallyDone extends StatelessWidget {
+  const TallyDone(this.text, {super.key, this.style});
+  final String text;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    spacing: 4,
+    children: [
+      Flexible(
+        child: Text(text, style: style, semanticsLabel: '$text, komplett'),
+      ),
+      Icon(
+        Icons.check_circle,
+        size: MediaQuery.textScalerOf(context).scale(14),
+        color: StageTheme.accentText(
+          StageTheme.green,
+          Theme.of(context).brightness,
+        ),
+      ),
+    ],
   );
 }
 
@@ -613,12 +688,16 @@ class CollectionSummaryCard extends StatelessWidget {
                                 height: 4,
                               ),
                               const SizedBox(height: 2),
-                              Text(
-                                r.tally.complete
-                                    ? '${r.tally.owned} ✓'
-                                    : '${r.tally.owned}/${r.tally.total}',
-                                style: theme.textTheme.bodySmall,
-                              ),
+                              if (r.tally.complete)
+                                TallyDone(
+                                  '${r.tally.owned}',
+                                  style: theme.textTheme.bodySmall,
+                                )
+                              else
+                                Text(
+                                  '${r.tally.owned}/${r.tally.total}',
+                                  style: theme.textTheme.bodySmall,
+                                ),
                             ],
                           ),
                         ),

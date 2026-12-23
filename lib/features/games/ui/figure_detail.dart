@@ -103,19 +103,26 @@ Future<RunnerArt?> dressFigure(
   );
 }
 
-/// A small stage with the figure of [art] on the flying wire, looping
-/// through its run, flight and cheer ([showcasePose]). Still (cheering)
-/// when [playing] is off or animations are turned off.
+/// A small stage with the figure of [art] on the flying wire, going through
+/// its run, flight and cheer ([showcasePose]): [rounds] times, or on and on
+/// without a number. Still (cheering) when [playing] is off from the start
+/// or animations are turned off.
 class FigureShowcase extends StatefulWidget {
   const FigureShowcase({
     super.key,
     required this.art,
     this.glow = const Color(0xFF5E98D9),
     this.playing = true,
+    this.rounds,
+    this.onRest,
   });
   final RunnerArt art;
   final Color glow;
   final bool playing;
+  final int? rounds;
+
+  /// All [rounds] are played; the figure rests in its cheer.
+  final VoidCallback? onRest;
 
   @override
   State<FigureShowcase> createState() => _FigureShowcaseState();
@@ -123,10 +130,21 @@ class FigureShowcase extends StatefulWidget {
 
 class _FigureShowcaseState extends State<FigureShowcase>
     with SingleTickerProviderStateMixin {
+  int get _rounds => widget.rounds ?? 1;
   late final AnimationController _loop = AnimationController(
     vsync: this,
-    duration: Duration(milliseconds: (showcasePeriod * 1000).round()),
+    duration: Duration(milliseconds: (showcasePeriod * _rounds * 1000).round()),
+    value: _cheer,
   );
+
+  /// The place within a round.
+  late final Animation<double> _phase = _loop.drive(
+    Animatable.fromCallback((v) => v * _rounds % 1),
+  );
+
+  /// The end of the last round, which is a cheer: the pose the cards show.
+  double get _cheer => (_rounds - .02) / _rounds;
+  bool _started = false;
   final _rimCache = RunnerRimCache();
   final _stageCache = _ShowcaseStageCache();
 
@@ -143,14 +161,20 @@ class _FigureShowcaseState extends State<FigureShowcase>
   }
 
   void _run() {
-    final still = !widget.playing || MediaQuery.disableAnimationsOf(context);
-    if (still) {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _loop.value = _cheer;
+    } else if (!widget.playing) {
       _loop.stop();
-      // A cheer: the pose the cards show.
-      if (!widget.playing) return;
-      _loop.value = 5 / showcasePeriod;
     } else if (!_loop.isAnimating) {
-      _loop.repeat();
+      if (!_started || _loop.value >= _cheer) _loop.value = 0;
+      _started = true;
+      if (widget.rounds == null) {
+        _loop.repeat();
+      } else {
+        _loop.animateTo(_cheer).then((_) {
+          if (mounted) widget.onRest?.call();
+        });
+      }
     }
   }
 
@@ -168,7 +192,7 @@ class _FigureShowcaseState extends State<FigureShowcase>
       size: Size.infinite,
       painter: _ShowcasePainter(
         widget.art,
-        _loop,
+        _phase,
         widget.glow,
         _rimCache,
         _stageCache,
@@ -415,6 +439,11 @@ class _FigureDetailPageState extends State<FigureDetailPage> {
   RunnerArt? _dressed;
   bool _dressing = true, _playing = true;
 
+  /// The rounds a figure plays before it rests.
+  static const _rounds = 2;
+
+  void _togglePlay() => setState(() => _playing = !_playing);
+
   Wardrobe? _rolesForWardrobe;
   String? _rolesForId;
   List<WardrobeItem> _cachedOtherRoles = const [];
@@ -460,7 +489,7 @@ class _FigureDetailPageState extends State<FigureDetailPage> {
     setState(() {
       _item = other;
       _dressed = null;
-      _dressing = true;
+      _dressing = _playing = true;
     });
     _dress();
   }
@@ -729,6 +758,8 @@ class _FigureDetailPageState extends State<FigureDetailPage> {
     final holo = item.unique;
     final shiny = w.isShiny(item);
     final animated = dressed != null;
+    // With animations turned off there is nothing to play.
+    final still = MediaQuery.disableAnimationsOf(context);
     final playing = w.roleOf(item);
     final who = item.unique ? item.name : nameInRole(item.name, playing);
     return Semantics(
@@ -762,6 +793,8 @@ class _FigureDetailPageState extends State<FigureDetailPage> {
                         art: dressed,
                         glow: glow,
                         playing: _playing,
+                        rounds: _rounds,
+                        onRest: () => setState(() => _playing = false),
                       )
                     : Padding(
                         padding: const EdgeInsets.all(24),
@@ -779,6 +812,15 @@ class _FigureDetailPageState extends State<FigureDetailPage> {
                     child: HoloOverlay(animate: _playing, strength: .35),
                   ),
                 ),
+              if (animated && !still)
+                Positioned.fill(
+                  child: GestureDetector(
+                    key: const ValueKey('figure-stage'),
+                    behavior: HitTestBehavior.opaque,
+                    excludeFromSemantics: true,
+                    onTap: _togglePlay,
+                  ),
+                ),
               if (_dressing)
                 const Positioned(
                   right: 12,
@@ -789,7 +831,7 @@ class _FigureDetailPageState extends State<FigureDetailPage> {
                     child: CircularProgressIndicator(strokeWidth: 2),
                   ),
                 ),
-              if (animated)
+              if (animated && !still)
                 Positioned(
                   right: 6,
                   bottom: 6,
@@ -798,7 +840,7 @@ class _FigureDetailPageState extends State<FigureDetailPage> {
                     tooltip: _playing
                         ? 'Animation anhalten'
                         : 'Animation abspielen',
-                    onPressed: () => setState(() => _playing = !_playing),
+                    onPressed: _togglePlay,
                     icon: Icon(_playing ? Icons.pause : Icons.play_arrow),
                   ),
                 ),
