@@ -14,6 +14,7 @@ class RunnerPerf {
     required this.curtainStart,
     PerfRunRecorder? recorder,
     this.sound,
+    this.quality,
   }) : _recorder = recorder ?? PerfTelemetry.instance.beginRun();
   final StageRunner _game;
   final PerfRunRecorder _recorder;
@@ -26,6 +27,9 @@ class RunnerPerf {
 
   /// Whether sound is on, asked at the end of the run.
   final bool Function()? sound;
+
+  /// How much of the picture this run draws; it stays so to the end.
+  final RunnerQuality? quality;
   Object? _lastObstacle;
   Object? _debut;
   bool _crashed = false, _curtain = false;
@@ -97,6 +101,7 @@ class RunnerPerf {
       fx: worn(WardrobeKind.fx),
       end: end,
       sound: sound?.call(),
+      quality: quality?.name,
       firstStepMs: _firstStepMs,
     );
   }

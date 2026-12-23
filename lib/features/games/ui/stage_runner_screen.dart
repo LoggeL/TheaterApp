@@ -930,6 +930,7 @@ class _StageRunnerScreenState extends State<StageRunnerScreen>
       game,
       curtainStart: runnerCurtainStart,
       sound: () => _sound.enabled.value,
+      quality: _quality,
     );
     final fx = _fx = RunnerFx(
       // Training counts for no list: no record to break.
