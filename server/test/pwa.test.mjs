@@ -564,8 +564,8 @@ test('the app bundles every listed font face and no unused ones', async () => {
   const listed = [...pubspec.matchAll(/- asset: (assets\/fonts\/roboto\/[\w-]+\.ttf)/g)].map(match => match[1].split('/').pop()).sort();
   const files = (await readdir(new URL('../../assets/fonts/roboto/', import.meta.url))).filter(name => name.endsWith('.ttf')).sort();
   assert.deepEqual(files, listed);
-  // Light (w300) is used once; Medium-, Bold- and Black-Italic and Thin are not.
-  assert.deepEqual(listed, ['Roboto-Black.ttf', 'Roboto-Bold.ttf', 'Roboto-Italic.ttf', 'Roboto-Light.ttf', 'Roboto-Medium.ttf', 'Roboto-Regular.ttf']);
+  // Light (w300), Thin and the italics of the heavier faces are not used.
+  assert.deepEqual(listed, ['Roboto-Black.ttf', 'Roboto-Bold.ttf', 'Roboto-Italic.ttf', 'Roboto-Medium.ttf', 'Roboto-Regular.ttf']);
 });
 
 test('web index styles do not conflict with Flutter full-page body pinning on iOS', async () => {
