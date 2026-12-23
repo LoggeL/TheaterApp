@@ -192,11 +192,7 @@ extension _RunnerMenu on _StageRunnerScreenState {
     // game. It stands here as the bar is always built, unlike the list.
     return BackStep(
       key: const ValueKey('runner-result-actions'),
-      onBack: () {
-        if (mounted && _phase == _Phase.finished) {
-          _update(() => _phase = _Phase.intro);
-        }
-      },
+      onBack: _toMenu,
       child: bar,
     );
   }
@@ -220,10 +216,11 @@ extension _RunnerMenu on _StageRunnerScreenState {
     final p = _progress ?? w?.progress;
     final bonus = _bonusOpen;
     final first = _firstVisit;
-    final loading = _dressable && w == null;
+    final loading = _dressable && w == null && !_wardrobeFailed;
     return MenuPart(
       inputs: [
         w,
+        loading,
         art,
         best,
         own?.rank,
@@ -279,7 +276,27 @@ extension _RunnerMenu on _StageRunnerScreenState {
     if (!_dressable) return null;
     final w = _wardrobe;
     if (w == null) {
-      return const MenuWait(child: MenuPlaceholder(rows: 4, sheet: true));
+      return _wardrobeFailed
+          ? MenuPart(
+              inputs: const [],
+              builder: (context) => MenuBlock(
+                icon: Icons.checkroom,
+                title: 'Sammlung',
+                children: [
+                  MenuRow(
+                    key: const ValueKey('runner-wardrobe-retry'),
+                    icon: Icons.cloud_off_outlined,
+                    title: 'Garderobe nicht geladen',
+                    note: 'Bis dahin läufst du im Grundkostüm.',
+                    value: 'Neu laden',
+                    accent: true,
+                    leads: false,
+                    onTap: _loadWardrobe,
+                  ),
+                ],
+              ),
+            )
+          : const MenuWait(child: MenuPlaceholder(rows: 4, sheet: true));
     }
     final crates = _waitingCrates;
     final run = _progress?.ensemble;

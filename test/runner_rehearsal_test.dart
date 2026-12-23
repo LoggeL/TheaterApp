@@ -257,11 +257,11 @@ void main() {
     final step = rehearsal.step;
     expect(rehearsal.done, isFalse);
 
-    final finger = await tester.startGesture(const Offset(200, 220));
+    final finger = await tester.startGesture(const Offset(200, 180));
     await _pass(tester, 1000);
     expect(rehearsal.step, step);
     await finger.up();
-    await tester.flingFrom(const Offset(200, 220), const Offset(0, -60), 900);
+    await tester.flingFrom(const Offset(200, 180), const Offset(0, -60), 900);
     // The menu coasts on for a while.
     await tester.pump(const Duration(milliseconds: 16));
     final position = tester

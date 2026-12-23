@@ -1,6 +1,6 @@
 part of '../stage_runner_screen.dart';
 
-/// The dialog behind the gear.
+/// The sheet behind the gear.
 extension _RunnerSettings on _StageRunnerScreenState {
   Future<void> _showSettings() async {
     if (_settingsOpen) return;
@@ -15,10 +15,8 @@ extension _RunnerSettings on _StageRunnerScreenState {
     var saveRequest = 0;
     final ghosts = _weeklyShown;
     final volumes = _sound is RunnerVolumes ? _sound as RunnerVolumes : null;
-    // More than the scenery's motion: a section each.
-    final sections = ghosts || volumes != null;
     // Turning the music slider lets the music be heard right away: in a paused
-    // run it resumes the run's music while the dialog is open; in the menu it
+    // run it resumes the run's music while the sheet is open; in the menu it
     // starts a short preview. Adjusting only effects does not resume music.
     var musicHeard = false;
     var previewedMusic = false;
@@ -37,109 +35,93 @@ extension _RunnerSettings on _StageRunnerScreenState {
     }
 
     try {
-      await showDialog<void>(
+      await showModalBottomSheet<void>(
         context: context,
-        builder: (dialogContext) => StatefulBuilder(
-          builder: (context, updateDialog) => ListenableBuilder(
+        isScrollControlled: true,
+        useSafeArea: true,
+        showDragHandle: true,
+        builder: (sheetContext) => StatefulBuilder(
+          builder: (context, updateSheet) => ListenableBuilder(
             listenable: _motion,
             builder: (context, _) {
               final reduced = MediaQuery.disableAnimationsOf(context);
-              return AlertDialog(
-                scrollable: true,
-                insetPadding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 24,
-                ),
+              return _SettingsSheet(
                 // The volumes, and with the Wochenprobe its ghosts, are
                 // chosen here too, also in the pause of a run: they apply
                 // at once.
-                title: Text(sections ? 'Spieleinstellungen' : 'Bewegung'),
-                content: SizedBox(
-                  width: 420,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                sections: [
+                  if (volumes != null)
+                    RunnerVolumeSettings(
+                      key: const ValueKey('runner-volumes'),
+                      sound: _sound,
+                      volumes: volumes,
+                      onMusicAdjust: hearMusic,
+                    ),
+                  _SettingsSection(
+                    title: 'Bewegung',
                     children: [
-                      if (volumes != null) ...[
-                        RunnerVolumeSettings(
-                          key: const ValueKey('runner-volumes'),
-                          sound: _sound,
-                          volumes: volumes,
-                          onMusicAdjust: hearMusic,
-                        ),
-                        const Divider(height: 32),
-                      ],
-                      if (sections)
-                        Text(
-                          'Bewegung',
-                          style: Theme.of(context).textTheme.titleSmall,
-                        ),
                       SwitchListTile(
                         key: const ValueKey('runner-scenery-motion'),
                         contentPadding: EdgeInsets.zero,
                         title: const Text('Bühne bewegen'),
+                        subtitle: Text(
+                          reduced
+                              ? 'Auf deinem Gerät ist „Bewegung reduzieren“ aktiv.'
+                              : 'Hintergrund, Vorhänge, Licht und Publikum. '
+                                    'Hindernisse und Requisiten bewegen sich immer.',
+                        ),
                         value:
                             _motion.ready && _motion.sceneryMotion && !reduced,
                         onChanged: !_motion.ready || reduced
                             ? null
                             : (value) async {
                                 final request = ++saveRequest;
-                                updateDialog(() => saveError = null);
+                                updateSheet(() => saveError = null);
                                 try {
                                   await _motion.setSceneryMotion(value);
                                 } catch (_) {
-                                  if (!dialogContext.mounted ||
+                                  if (!sheetContext.mounted ||
                                       request != saveRequest) {
                                     return;
                                   }
-                                  updateDialog(
+                                  updateSheet(
                                     () => saveError =
                                         'Die Auswahl gilt für jetzt, konnte aber nicht auf diesem Gerät gespeichert werden.',
                                   );
                                 }
                               },
                       ),
-                      const SizedBox(height: 12),
-                      const Text(
-                        'Gilt für Hintergrund, Vorhänge, Licht und Publikum. Hindernisse und Sammelobjekte bewegen sich weiter.',
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        reduced
-                            ? 'Auf deinem Gerät ist „Bewegung reduzieren“ aktiv.'
-                            : 'Deine Auswahl wird auf diesem Gerät gespeichert.',
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                      if (saveError != null) ...[
-                        const SizedBox(height: 12),
+                      if (saveError != null)
                         Text(
                           saveError!,
-                          style: TextStyle(
+                          style: StageText.note.copyWith(
                             color: Theme.of(context).colorScheme.error,
                           ),
                         ),
-                      ],
-                      if (ghosts) ...[
-                        const Divider(height: 32),
-                        GhostModeChoice(
-                          key: const ValueKey('runner-ghosts'),
-                          preferences: _menu,
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'Gilt für Wertungsläufe und Training der Wochenprobe.',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ],
                     ],
                   ),
-                ),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(dialogContext),
-                    child: const Text('Fertig'),
-                  ),
+                  if (ghosts)
+                    Builder(
+                      builder: (context) => Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          GhostModeChoice(
+                            key: const ValueKey('runner-ghosts'),
+                            preferences: _menu,
+                          ),
+                          Text(
+                            'Gilt für Wertungsläufe und Training der Wochenprobe.',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ],
+                      ),
+                    ),
                 ],
+                onRules: () => showRunnerRules(
+                  context,
+                  art: _art,
+                  name: _wardrobe?.wornCharacterName() ?? 'Engel Logge',
+                ),
               );
             },
           ),
@@ -161,4 +143,143 @@ extension _RunnerSettings on _StageRunnerScreenState {
     }
     // An interrupted run stays paused until the player resumes it.
   }
+}
+
+/// The settings one below the other, with "Fertig" always in reach above them
+/// and the way to the rules at the end.
+class _SettingsSheet extends StatelessWidget {
+  const _SettingsSheet({required this.sections, required this.onRules});
+  final List<Widget> sections;
+  final VoidCallback onRules;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    const side = EdgeInsets.symmetric(horizontal: StageSpace.xl);
+    // Merged, as the font comes from the theme's own styles.
+    final text = theme.textTheme;
+    final quiet = text.bodySmall!
+        .merge(StageText.note)
+        .copyWith(color: scheme.onSurfaceVariant);
+    return Theme(
+      // One look for the headings and notes of all sections.
+      data: theme.copyWith(
+        textTheme: text.copyWith(
+          titleSmall: text.titleSmall!
+              .merge(StageText.section)
+              .copyWith(color: scheme.onSurface),
+          bodySmall: quiet,
+        ),
+        listTileTheme: theme.listTileTheme.copyWith(
+          titleTextStyle: text.bodyLarge!
+              .merge(StageText.row)
+              .copyWith(fontSize: 15, color: scheme.onSurface),
+          subtitleTextStyle: quiet,
+        ),
+      ),
+      child: ConstrainedBox(
+        // Below the handle, and always a strip of the page above it to tap.
+        constraints: BoxConstraints(
+          maxHeight:
+              MediaQuery.sizeOf(context).height * .92 -
+              kMinInteractiveDimension,
+        ),
+        child: SafeArea(
+          child: Column(
+            key: const ValueKey('runner-settings-sheet'),
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(
+                  left: StageSpace.xl,
+                  right: StageSpace.m,
+                  bottom: StageSpace.xs,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Semantics(
+                        header: true,
+                        child: const FitWord(
+                          'Spieleinstellungen',
+                          style: StageText.spotlight,
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('Fertig'),
+                    ),
+                  ],
+                ),
+              ),
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.only(bottom: StageSpace.m),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final section in sections) ...[
+                        Padding(padding: side, child: section),
+                        const Divider(
+                          height: StageSpace.xl,
+                          indent: StageSpace.xl,
+                          endIndent: StageSpace.xl,
+                        ),
+                      ],
+                      Padding(
+                        // Together with the row's own margin the sheet's.
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: StageSpace.xl - StageSpace.l,
+                        ),
+                        child: MenuRow(
+                          key: const ValueKey('runner-settings-rules'),
+                          icon: Icons.help_outline,
+                          title: 'So wird gespielt',
+                          onTap: onRules,
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(
+                          StageSpace.xl,
+                          StageSpace.s,
+                          StageSpace.xl,
+                          0,
+                        ),
+                        child: Text(
+                          'Alles wird auf diesem Gerät gespeichert.',
+                          style: quiet,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A heading and what is chosen below it.
+class _SettingsSection extends StatelessWidget {
+  const _SettingsSection({required this.title, required this.children});
+  final String title;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Semantics(
+        header: true,
+        child: Text(title, style: Theme.of(context).textTheme.titleSmall),
+      ),
+      ...children,
+    ],
+  );
 }

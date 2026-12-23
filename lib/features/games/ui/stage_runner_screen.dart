@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 
 import '../../../app/shell/app_navigation.dart';
 import '../../../app/theme/stage_theme.dart';
+import '../../../app/theme/stage_tokens.dart';
 import '../../../core/app_controller.dart';
 import '../../../shared/feedback.dart';
 import '../../../shared/layout/breakpoints.dart';
@@ -171,6 +172,10 @@ class _StageRunnerScreenState extends State<StageRunnerScreen>
   Wardrobe? _wardrobe;
   RunnerProgress? _progress;
 
+  /// The wardrobe did not come: the menu says so and offers another try
+  /// instead of waiting on.
+  bool _wardrobeFailed = false;
+
   /// The day's Tagesmissionen (`runnerMissions`), the watch of the current
   /// run, its live progress pill and its banner when the run makes one.
   DailyMissions? _missions;
@@ -305,6 +310,9 @@ class _StageRunnerScreenState extends State<StageRunnerScreen>
       onShow: () {
         if (_ranked && _outbox.waiting > 0) {
           unawaited(_retryOutbox(silent: true));
+        }
+        if (_wardrobeFailed && _phase != _Phase.playing) {
+          unawaited(_loadWardrobe());
         }
         if (_paused || _resumeCountdown > 0) return;
         if (_sound case final RunnerMusic music) music.resumeMusic();
@@ -505,6 +513,7 @@ class _StageRunnerScreenState extends State<StageRunnerScreen>
 
   /// Only the worn costume is loaded; without it the default one plays.
   Future<void> _loadWardrobe() async {
+    if (_wardrobeFailed) setState(() => _wardrobeFailed = false);
     try {
       final w = await loadWardrobe(controller);
       // A late reply must not undo what was worn in the wardrobe meanwhile.
@@ -531,6 +540,9 @@ class _StageRunnerScreenState extends State<StageRunnerScreen>
       }
     } catch (e) {
       if (kDebugMode) debugPrint('Bühnenlauf: Garderobe nicht geladen: $e');
+      if (mounted && _wardrobe == null) {
+        setState(() => _wardrobeFailed = true);
+      }
     }
   }
 
@@ -1276,8 +1288,21 @@ class _StageRunnerScreenState extends State<StageRunnerScreen>
     }
   }
 
+  /// Whether to name the keys in the pause: at a computer, or once one of
+  /// them was pressed (a keyboard at a tablet).
+  bool _keysUsed = false;
+  bool get _keyboard =>
+      _keysUsed ||
+      switch (defaultTargetPlatform) {
+        TargetPlatform.macOS ||
+        TargetPlatform.windows ||
+        TargetPlatform.linux => true,
+        _ => false,
+      };
+
   KeyEventResult _key(FocusNode node, KeyEvent event) {
     final key = event.logicalKey;
+    if (event is KeyDownEvent) _keysUsed = true;
     if (key == LogicalKeyboardKey.escape || key == LogicalKeyboardKey.keyP) {
       if (_game.over || _settingsOpen) return KeyEventResult.ignored;
       if (event is KeyDownEvent) {
@@ -1305,6 +1330,37 @@ class _StageRunnerScreenState extends State<StageRunnerScreen>
     return KeyEventResult.handled;
   }
 
+  /// From the result back to the menu.
+  void _toMenu() {
+    if (!mounted || _phase != _Phase.finished) return;
+    setState(() => _phase = _Phase.intro);
+  }
+
+  /// Ends a paused run without a result, after asking: like leaving the page
+  /// with it, but into the menu. Not offered in a ranked attempt.
+  Future<void> _leaveToMenu() async {
+    if (_weeklyPlay?.ranked == true) return;
+    final run = _run;
+    if (!await _confirmLeaveRun(context)) return;
+    if (!mounted || run != _run || _phase != _Phase.playing || _game.over) {
+      return;
+    }
+    // Late replies to this run's start concern nobody any more.
+    _run++;
+    _countdownTimer?.cancel();
+    _countdownTimer = null;
+    _ticker.stop();
+    _sound.stopMusic();
+    _perf?.finish(_wardrobe, end: 'quit');
+    _perf = null;
+    _missionBanner.value = null;
+    setState(() {
+      _phase = _Phase.intro;
+      _paused = false;
+      _resumeCountdown = 0;
+    });
+  }
+
   /// Pauses an active run and asks before abandoning it (mobile back swipe,
   /// AppBar back button, or desktop NavigationRail switch).
   Future<bool> _confirmLeaveRun(BuildContext context) async {
@@ -1326,14 +1382,37 @@ class _StageRunnerScreenState extends State<StageRunnerScreen>
   Widget build(BuildContext context) {
     final phone = runnerCoversRail(MediaQuery.sizeOf(context));
     final playing = _phase == _Phase.playing;
+    final finished = _phase == _Phase.finished;
+    // On a small phone or with large text "Zum Menü" keeps only its picture.
+    final roomy =
+        MediaQuery.sizeOf(context).width >= 360 && !StageText.isLarge(context);
     final scaffold = Scaffold(
       appBar: PreferredSize(
         preferredSize: const Size.fromHeight(kToolbarHeight),
         child: ExcludeFocus(
           excluding: playing,
           child: AppBar(
-            title: const Text('Bühnenlauf'),
+            title: finished
+                ? const FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text('Ergebnis'),
+                  )
+                : const Text('Bühnenlauf'),
             actions: [
+              if (finished)
+                if (roomy)
+                  TextButton(
+                    key: const ValueKey('runner-to-menu'),
+                    onPressed: _toMenu,
+                    child: const Text('Zum Menü'),
+                  )
+                else
+                  IconButton(
+                    key: const ValueKey('runner-to-menu'),
+                    tooltip: 'Zum Menü',
+                    icon: const Icon(Icons.home_outlined),
+                    onPressed: _toMenu,
+                  ),
               if (playing && !_game.over)
                 IconButton(
                   key: const ValueKey('runner-pause-button'),
