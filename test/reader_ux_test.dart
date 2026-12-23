@@ -63,6 +63,10 @@ Future<void> _close(WidgetTester tester, AppController controller) async {
 String _cueId(AppController controller, bool Function(ScriptCue) test) =>
     controller.scripts[_productionId]!.cues.firstWhere(test).id;
 
+/// The line above a cue: the speaker, followed by the microphone if any.
+Finder _speaker(String name) =>
+    find.textContaining(RegExp('^${RegExp.escape(name)}(   Mikro .+)?\$'));
+
 void main() {
   group('pure helpers', () {
     const roles = [
@@ -173,13 +177,13 @@ void main() {
 
     await _open(tester, controller);
     const label = 'LENA (Alex Bühnenfreund)';
-    expect(find.text('LENA'), findsWidgets);
-    expect(find.text(label), findsNothing);
+    expect(_speaker('LENA'), findsWidgets);
+    expect(_speaker(label), findsNothing);
     await toggle();
-    expect(find.text(label), findsWidgets);
+    expect(_speaker(label), findsWidgets);
     await tester.drag(find.text(_lenaText).first, const Offset(0, -250));
     await tester.pumpAndSettle();
-    expect(find.text('OSKAR (Robin Spielmann)'), findsWidgets);
+    expect(_speaker('OSKAR (Robin Spielmann)'), findsWidgets);
     expect(
       controller.preferences['reader.$_productionId.showActorNames'],
       true,
@@ -190,10 +194,10 @@ void main() {
     );
     await tester.pumpWidget(const SizedBox.shrink());
     await _open(tester, controller);
-    expect(find.text(label), findsWidgets);
+    expect(_speaker(label), findsWidgets);
     await toggle();
-    expect(find.text(label), findsNothing);
-    expect(find.text('LENA'), findsWidgets);
+    expect(_speaker(label), findsNothing);
+    expect(_speaker('LENA'), findsWidgets);
     await _close(tester, controller);
   });
 

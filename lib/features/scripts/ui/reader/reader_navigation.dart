@@ -42,7 +42,7 @@ extension _ReaderNavigation on _ScriptReaderScreenState {
     int? row;
     var edge = 0.0;
     if (before != null) {
-      for (final position in _positions.itemPositions.value) {
+      for (final position in _listControl.positions) {
         if (position.index >= before.length ||
             position.itemTrailingEdge <= 0 ||
             position.itemLeadingEdge >= 1) {
@@ -80,7 +80,7 @@ extension _ReaderNavigation on _ScriptReaderScreenState {
     var pinnedVisible = false;
     final pinned = _pinnedSceneId;
     final count = _entries.length;
-    for (final position in _positions.itemPositions.value) {
+    for (final position in _listControl.positions) {
       if (position.itemTrailingEdge <= 0 || position.itemLeadingEdge >= 1) {
         continue;
       }
@@ -228,20 +228,20 @@ extension _ReaderNavigation on _ScriptReaderScreenState {
     required double alignment,
     bool animate = true,
   }) async {
-    if (!mounted || !_itemScroll.isAttached) return;
+    if (!mounted || !_listControl.isAttached) return;
     final entry = _entries[index];
     _pinnedSceneId = entry.cue?.sceneId ?? entry.scene?.id;
     _autoScrolling = true;
     try {
       if (animate && !MediaQuery.disableAnimationsOf(context)) {
-        await _itemScroll.scrollTo(
-          index: index,
+        await _listControl.scrollTo(
+          index,
           duration: const Duration(milliseconds: 320),
           curve: Curves.easeOutCubic,
           alignment: alignment,
         );
       } else {
-        _itemScroll.jumpTo(index: index, alignment: alignment);
+        _listControl.jumpTo(index, alignment: alignment);
       }
       await WidgetsBinding.instance.endOfFrame;
     } finally {

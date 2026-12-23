@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 
 import '../../../app/shell/app_navigation.dart';
 import '../../../app/shell/app_section.dart';
@@ -27,6 +26,7 @@ import 'annotations/cue_comments_screen.dart';
 import 'annotations/private_note_editor.dart';
 import 'line_learning_screen.dart';
 import 'widgets/cue_card.dart';
+import 'widgets/reader_list.dart';
 import 'widgets/reader_sheet_frame.dart';
 import 'widgets/reader_style.dart';
 import 'widgets/scene_heading.dart';
@@ -101,8 +101,7 @@ final _stageThemes = Expando<ThemeData>('stage reader theme');
 
 class _ScriptReaderScreenState extends State<ScriptReaderScreen>
     with WidgetsBindingObserver {
-  final _itemScroll = ItemScrollController();
-  final _positions = ItemPositionsListener.create();
+  final _listControl = ReaderListController();
   final _searchController = TextEditingController();
   final _searchFocus = FocusNode();
   Timer? _saveTimer;
@@ -224,7 +223,7 @@ class _ScriptReaderScreenState extends State<ScriptReaderScreen>
       productionId: widget.productionId,
     )..addListener(_commentCounts.clear);
     _cardChanges = Listenable.merge([_marks, _live, _comments]);
-    _positions.itemPositions.addListener(_onPositionsChanged);
+    _listControl.moved.addListener(_onPositionsChanged);
     _readerId = widget.controller.user?.id;
     _stamp = widget.controller.scriptStamp(widget.productionId);
     widget.controller.addListener(_stampChanged);
@@ -259,7 +258,7 @@ class _ScriptReaderScreenState extends State<ScriptReaderScreen>
     _comments.dispose();
     _marks.dispose();
     WidgetsBinding.instance.removeObserver(this);
-    _positions.itemPositions.removeListener(_onPositionsChanged);
+    _listControl.moved.removeListener(_onPositionsChanged);
     _searchController.dispose();
     _searchFocus.dispose();
     super.dispose();

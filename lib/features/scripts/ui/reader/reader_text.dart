@@ -72,15 +72,13 @@ extension _ReaderText on _ScriptReaderScreenState {
     final start = _listStart;
     // Rows are kept, so that a jump does not rebuild the ones in view.
     final rows = <int, Widget>{};
-    final list = ScrollablePositionedList.builder(
+    final list = ReaderList(
       key: sameLayout ? last!.list.key : UniqueKey(),
-      initialScrollIndex: start.index,
+      initialIndex: start.index,
       initialAlignment: start.alignment,
-      itemScrollController: _itemScroll,
-      itemPositionsListener: _positions,
+      controller: _listControl,
       itemCount: _entries.length,
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 36),
-      minCacheExtent: 600,
       itemBuilder: (context, index) =>
           rows[index] ??= _buildEntry(layout.entries[index], layout, query),
     );

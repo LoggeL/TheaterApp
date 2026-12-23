@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 import 'package:theater_app/core/app_controller.dart';
 import 'package:theater_app/data/demo_data.dart';
 import 'package:theater_app/data/local_store.dart';
 import 'package:theater_app/features/scripts/scripts.dart';
+import 'package:theater_app/features/scripts/ui/widgets/reader_list.dart';
 
 import 'app_controller_test.dart' show TestServer, signIn;
 
@@ -304,7 +304,7 @@ void main() {
       var notifications = 0;
       controller.addListener(() => notifications++);
 
-      final list = find.byType(ScrollablePositionedList);
+      final list = find.byType(ReaderList);
       for (var i = 0; i < 6; i++) {
         await tester.drag(list, const Offset(0, -500));
         await tester.pumpAndSettle();
@@ -401,10 +401,7 @@ void main() {
       addTearDown(controller.dispose);
       await controller.loadScript(id);
       await open(tester, controller);
-      await tester.drag(
-        find.byType(ScrollablePositionedList),
-        const Offset(0, -1500),
-      );
+      await tester.drag(find.byType(ReaderList), const Offset(0, -1500));
       await tester.pumpAndSettle();
 
       // Another account takes over before the reader closes.
