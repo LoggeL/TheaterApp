@@ -132,6 +132,15 @@ abstract final class StageTheme {
   static ThemeData build(Brightness brightness) =>
       _themes[(brightness, defaultTargetPlatform)] ??= _create(brightness);
 
+  /// A label on two lines is centred in its button.
+  static Widget _centered(
+    BuildContext context,
+    Set<WidgetState> states,
+    Widget? child,
+  ) => child == null
+      ? const SizedBox.shrink()
+      : DefaultTextStyle.merge(textAlign: TextAlign.center, child: child);
+
   static ThemeData _create(Brightness brightness) {
     final dark = brightness == Brightness.dark;
     final scheme =
@@ -153,6 +162,7 @@ abstract final class StageTheme {
       // InkRipple renders smoothly without custom shader compilation.
       splashFactory: kIsWeb ? InkRipple.splashFactory : null,
     );
+    final dialog = dark ? inkCard : scheme.surface;
     return base.copyWith(
       scaffoldBackgroundColor: scheme.surface,
       textTheme: base.textTheme.copyWith(
@@ -208,6 +218,7 @@ abstract final class StageTheme {
             borderRadius: StageRadius.controlAll,
           ),
           textStyle: base.textTheme.labelLarge?.merge(StageText.button),
+          foregroundBuilder: _centered,
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
@@ -219,6 +230,7 @@ abstract final class StageTheme {
           textStyle: base.textTheme.labelLarge?.copyWith(
             fontWeight: FontWeight.w700,
           ),
+          foregroundBuilder: _centered,
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(
@@ -240,6 +252,12 @@ abstract final class StageTheme {
           ),
         ),
       ),
+      // The app's own surfaces, like the sheets from below, instead of the
+      // pink ones Material derives from the accent.
+      dialogTheme: DialogThemeData(backgroundColor: dialog),
+      datePickerTheme: DatePickerThemeData(backgroundColor: dialog),
+      timePickerTheme: TimePickerThemeData(backgroundColor: dialog),
+      popupMenuTheme: PopupMenuThemeData(color: dark ? inkCard : Colors.white),
       dividerTheme: DividerThemeData(
         color: scheme.outlineVariant.withValues(alpha: .45),
         space: 1,
