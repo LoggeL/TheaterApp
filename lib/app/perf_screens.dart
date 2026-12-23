@@ -9,6 +9,7 @@ import '../features/accounts/ui/accounts_admin_screen.dart'
     show AccountsAdminScreen;
 import '../features/auth/ui/account_providers_screen.dart'
     show AccountProvidersScreen;
+import '../features/auth/ui/passkeys_screen.dart' show PasskeysScreen;
 import '../features/auth/ui/password_screen.dart' show PasswordScreen;
 import '../features/casting/ui/casting_screen.dart' show CastingScreen;
 import '../features/casting/ui/production_overview_screen.dart'
@@ -27,12 +28,20 @@ import '../features/events/admin/event_editor_screen.dart'
 import '../features/events/admin/events_admin_screen.dart'
     show EventsAdminScreen;
 import '../features/events/ui/event_detail_screen.dart' show EventDetailScreen;
+import '../features/feedback/ui/feedback_admin_screen.dart'
+    show FeedbackAdminScreen;
 import '../features/feedback/ui/feedback_form_screen.dart'
     show FeedbackFormScreen;
 import '../features/feedback/ui/feedback_ticket_screen.dart'
     show FeedbackTicketScreen;
 import '../features/feedback/ui/my_feedback_screen.dart' show MyFeedbackScreen;
+import '../features/forms/ui/form_editor_screen.dart' show FormEditorScreen;
+import '../features/forms/ui/form_response_screen.dart' show FormResponseScreen;
+import '../features/forms/ui/form_submissions_screen.dart'
+    show FormSubmissionsScreen;
+import '../features/forms/ui/forms_admin_screen.dart' show FormsAdminScreen;
 import '../features/galleries/ui/gallery_editor_screen.dart' show GalleryEditor;
+import '../features/galleries/ui/gallery_lightbox.dart' show GalleryLightbox;
 import '../features/galleries/ui/gallery_list_screen.dart'
     show GalleryListScreen;
 import '../features/galleries/ui/gallery_screen.dart' show GalleryScreen;
@@ -42,8 +51,9 @@ import '../features/games/ui/wardrobe_screen.dart' show WardrobeScreen;
 import '../features/messages/ui/message_composer_screen.dart'
     show MessageComposerScreen;
 import '../features/messages/ui/message_detail_screen.dart'
-    show MessageDetailScreen;
+    show MessageDetailScreen, MessageTargetScreen;
 import '../features/messages/ui/messages_screen.dart' show MessagesScreen;
+import '../features/messages/ui/push_admin_screen.dart' show PushAdminScreen;
 import '../features/participation/ui/participation_screen.dart'
     show ParticipationScreen;
 import '../features/polls/ui/poll_detail_screen.dart' show PollDetailScreen;
@@ -53,6 +63,8 @@ import '../features/productions/admin/ensembles_admin_screen.dart'
     show EnsemblesAdminScreen;
 import '../features/productions/admin/production_editor_screen.dart'
     show ProductionEditorScreen;
+import '../features/productions/admin/productions_admin_screen.dart'
+    show ProductionsAdminScreen;
 import '../features/profile/ui/profile_screen.dart' show ProfileScreen;
 import '../features/rehearsal/ui/attendance_screen.dart'
     show AttendanceEditorScreen;
@@ -97,9 +109,15 @@ const Map<Type, String> perfScreenNames = {
   EventDetailScreen: 'EventDetailScreen',
   EventEditorScreen: 'EventEditorScreen',
   EventsAdminScreen: 'EventsAdminScreen',
+  FeedbackAdminScreen: 'FeedbackAdminScreen',
   FeedbackFormScreen: 'FeedbackFormScreen',
   FeedbackTicketScreen: 'FeedbackTicketScreen',
+  FormEditorScreen: 'FormEditorScreen',
+  FormResponseScreen: 'FormResponseScreen',
+  FormSubmissionsScreen: 'FormSubmissionsScreen',
+  FormsAdminScreen: 'FormsAdminScreen',
   GalleryEditor: 'GalleryEditor',
+  GalleryLightbox: 'GalleryLightbox',
   GalleryListScreen: 'GalleryListScreen',
   GalleryScreen: 'GalleryScreen',
   LineLearningScreen: 'LineLearningScreen',
@@ -108,9 +126,11 @@ const Map<Type, String> perfScreenNames = {
   MembersScreen: 'MembersScreen',
   MessageComposerScreen: 'MessageComposerScreen',
   MessageDetailScreen: 'MessageDetailScreen',
+  MessageTargetScreen: 'MessageTargetScreen',
   MessagesScreen: 'MessagesScreen',
   MyFeedbackScreen: 'MyFeedbackScreen',
   ParticipationScreen: 'ParticipationScreen',
+  PasskeysScreen: 'PasskeysScreen',
   PasswordScreen: 'PasswordScreen',
   PersonPickerScreen: 'PersonPickerScreen',
   PollDetailScreen: 'PollDetailScreen',
@@ -119,7 +139,9 @@ const Map<Type, String> perfScreenNames = {
   ProductionArchiveScreen: 'ProductionArchiveScreen',
   ProductionEditorScreen: 'ProductionEditorScreen',
   ProductionOverviewScreen: 'ProductionOverviewScreen',
+  ProductionsAdminScreen: 'ProductionsAdminScreen',
   ProfileScreen: 'ProfileScreen',
+  PushAdminScreen: 'PushAdminScreen',
   ResponsesAdminScreen: 'ResponsesAdminScreen',
   RolesAdminScreen: 'RolesAdminScreen',
   RunnerWeeklyScreen: 'RunnerWeeklyScreen',
