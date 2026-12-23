@@ -151,8 +151,47 @@ void main() {
       'poolId': 'pool-1',
       'slotId': 's1',
     });
+    expect(find.textContaining('Gebucht: '), findsOneWidget);
     expect(tester.takeException(), isNull);
     await finish(tester, controller);
+  });
+
+  testWidgets('offline nothing is called done, only noted', (tester) async {
+    await surface(tester, const Size(360, 1600));
+    final server = SlotServer(role: 'admin')..data['slotPools'] = [pool()];
+    final controller = await start(server);
+    server.offline = true;
+    await tester.pumpWidget(
+      screen(SlotPoolScreen(controller: controller, poolId: 'pool-1')),
+    );
+    await tester.tap(find.byTooltip('Terminfinder verwalten'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Buchung schließen'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Schließen vorgemerkt – wird bei Verbindung gesendet.'),
+      findsOneWidget,
+    );
+    expect(find.text('Buchung geschlossen.'), findsNothing);
+    await finish(tester, controller);
+
+    final member = SlotServer()..data['slotPools'] = [pool()];
+    final own = await start(member);
+    member.offline = true;
+    await tester.pumpWidget(
+      screen(SlotPoolScreen(controller: own, poolId: 'pool-1')),
+    );
+    await tester.tap(find.text('1 frei'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('${hm('2026-09-19T08:00:00Z')} Uhr buchen'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Buchung vorgemerkt – wird bei Verbindung gesendet.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Gebucht:'), findsNothing);
+    expect(tester.takeException(), isNull);
+    await finish(tester, own);
   });
 
   testWidgets('the own slot is highlighted and can be released', (
