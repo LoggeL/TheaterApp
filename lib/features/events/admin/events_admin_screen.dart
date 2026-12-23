@@ -38,6 +38,10 @@ class _Series extends _Entry {
   _Series(TheaterEvent first) : events = [first];
   final List<TheaterEvent> events;
   TheaterEvent get next => events.first;
+
+  /// What the events of one row share.
+  Object get key => keyOf(next);
+  static Object keyOf(TheaterEvent e) => (e.seriesId, e.title, e.kind);
 }
 
 /// A day of the calendar without events.
@@ -80,7 +84,7 @@ class _EventsAdminScreenState extends State<EventsAdminScreen> {
   List<_Entry> _entries = const [];
 
   /// The series whose events are listed below their row.
-  final _open = <String>{};
+  final _open = <Object>{};
 
   List<_Entry> _items() {
     final events = widget.controller.events, now = widget.controller.now;
@@ -112,7 +116,7 @@ class _EventsAdminScreenState extends State<EventsAdminScreen> {
         ahead.add(_Single(e, past: false));
         continue;
       }
-      final key = (e.seriesId, e.title, e.kind);
+      final key = _Series.keyOf(e);
       if (series[key] case final known?) {
         known.events.add(e);
       } else {
@@ -168,14 +172,12 @@ class _EventsAdminScreenState extends State<EventsAdminScreen> {
       event: event,
       past: past,
     ),
-    _Series(:final events, :final next) => _SeriesRow(
-      key: ValueKey('${next.seriesId}-${next.kind}-${next.title}'),
+    _Series(:final events, :final key) => _SeriesRow(
+      key: ValueKey(key),
       controller: widget.controller,
       events: events,
-      open: _open.contains(next.seriesId),
-      onToggle: () => setState(
-        () => _open.remove(next.seriesId) || _open.add(next.seriesId!),
-      ),
+      open: _open.contains(key),
+      onToggle: () => setState(() => _open.remove(key) || _open.add(key)),
     ),
     _EmptyDay(:final day) => Padding(
       padding: const EdgeInsets.symmetric(horizontal: StageSpace.l),
