@@ -145,11 +145,13 @@ class RsvpChoice extends StatelessWidget {
   static const double _beside = 2 * _side + _iconSize + _iconGap;
 
   /// The calm plane of an answer that is not given. Flat instead of outlined:
-  /// a thin rounded outline needs shader programs of its own.
-  static Color plane({required bool dark, bool enabled = true}) =>
-      (dark ? Colors.white : StageTheme.ink).withValues(
-        alpha: enabled ? .14 : .07,
-      );
+  /// a thin rounded outline needs shader programs of its own. Warm on light
+  /// ground, where grey would look unavailable.
+  static Color plane({required bool dark, bool enabled = true}) => dark
+      ? Colors.white.withValues(alpha: enabled ? .14 : .07)
+      : enabled
+      ? StageTheme.orange.withValues(alpha: .26)
+      : StageTheme.ink.withValues(alpha: .07);
 
   @override
   Widget build(BuildContext context) {
