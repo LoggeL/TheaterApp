@@ -36,9 +36,11 @@ void main() {
     gate.complete(
       http.Response.bytes(_pixel, 200, headers: {'content-type': 'image/png'}),
     );
-    // The answer is read outside of the test's own clock.
-    await tester.runAsync(() => controller.mediaBytes('/media/maria'));
-    await tester.pumpAndSettle();
+    for (var i = 0; i < 20 && find.byType(Image).evaluate().isEmpty; i++) {
+      // Part of the way the answer takes lies outside of the test's clock.
+      await tester.runAsync(pumpEventQueue);
+      await tester.pump();
+    }
     expect(find.text('MW'), findsNothing);
     expect(
       find.ancestor(of: find.byType(Image), matching: find.byType(ClipOval)),
