@@ -42,7 +42,7 @@ void main() {
       final c = server.controller(clock: runningClock(tester));
       await signIn(c);
       // A browser keeps the lower 32 bits of a timer's milliseconds.
-      var planned = 0, overflows = 0;
+      var planned = 0, overflows = 0, timers = 0;
       await runZoned(
         () async {
           await tester.pumpWidget(
@@ -68,6 +68,8 @@ void main() {
         zoneSpecification: ZoneSpecification(
           createTimer: (self, parent, zone, duration, callback) {
             final ms = duration.inMilliseconds, kept = ms.toSigned(32);
+            // A loop ends here instead of filling the memory.
+            if (++timers > 500) throw StateError('Timers without end');
             planned++;
             if (kept != ms) overflows++;
             return parent.createTimer(
