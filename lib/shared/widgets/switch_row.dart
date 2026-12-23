@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../../app/theme/stage_tokens.dart';
 import 'row_sheet.dart';
+import 'whole_words.dart';
 
 /// A switch as a row of a [RowSheet], in the type and spacing of a
-/// [SheetRow]. The whole row toggles.
+/// [SheetRow] and like it without [icon] at large text sizes on a phone. The
+/// whole row toggles.
 class SwitchRow extends StatelessWidget {
   const SwitchRow({
     super.key,
@@ -31,6 +33,14 @@ class SwitchRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     const corner = Radius.circular(StageRadius.sheet);
+    final icon = rowsWithoutIcons(context) ? null : this.icon;
+    Widget whole(Widget child) => WholeWords(
+      texts: [
+        (title, StageText.row),
+        if (subtitle != null) (subtitle!, StageText.note),
+      ],
+      child: child,
+    );
     return ListTileTheme.merge(
       horizontalTitleGap: StageSpace.m,
       minTileHeight: 64,
@@ -51,16 +61,19 @@ class SwitchRow extends StatelessWidget {
             bottom: last ? corner : Radius.zero,
           ),
         ),
-        secondary: icon == null ? null : IconBlock(icon!),
-        title: Text(
-          title,
-          style: StageText.row.copyWith(color: scheme.onSurface),
+        secondary: icon == null ? null : IconBlock(icon),
+        title: whole(
+          Text(title, style: StageText.row.copyWith(color: scheme.onSurface)),
         ),
         subtitle: subtitle == null
             ? null
-            : Text(
-                subtitle!,
-                style: StageText.note.copyWith(color: scheme.onSurfaceVariant),
+            : whole(
+                Text(
+                  subtitle!,
+                  style: StageText.note.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
               ),
         value: value,
         onChanged: onChanged,
