@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <title>Grafik-Prüfung · Theater-App</title>
+  <style>
+    :root { color-scheme: light dark; --page: #F8F6F0; --card: #fff; --text: #202823; --muted: #59635D; --accent: #B83E16; }
+    @media (prefers-color-scheme: dark) { :root { --page: #171C19; --card: #202823; --text: #F8F6F0; --muted: #B4BDB7; --accent: #FFA584; } }
+    body { margin: 0 auto; max-width: 640px; padding: max(20px, env(safe-area-inset-top)) 16px 40px; background: var(--page); color: var(--text); font: 16px/1.45 system-ui, sans-serif; }
+    h1 { font-size: 24px; margin: 8px 0 4px; } h2 { font-size: 18px; margin: 0 0 8px; }
+    p { margin: 0 0 12px; } .muted { color: var(--muted); }
+    section { background: var(--card); border-radius: 16px; padding: 16px; margin-top: 16px; }
+    dl { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; margin: 0; } dd { margin: 0; font-variant-numeric: tabular-nums; text-align: right; }
+    .verdict { font-weight: 700; margin-bottom: 8px; }
+    button { font: inherit; font-weight: 700; min-height: 48px; padding: 0 20px; border: 0; border-radius: 12px; background: #B83E16; color: #fff; } button:disabled { opacity: .5; }
+  </style>
+</head>
+<body>
+  <h1>Grafik-Prüfung</h1>
+  <p class="muted">Zeigt, ob die App auf diesem Gerät ihre Grafik vorbereitet und was das bringt. Es werden keine Daten gesendet.</p>
+  <section><h2>Letzter App-Start</h2><p class="verdict" id="session-verdict">Noch keine Zahlen.</p><dl id="session"></dl>
+    <p class="muted" id="session-note" hidden>Dazu die App in Safari öffnen, durch einige Bereiche blättern und danach hierher zurückkehren. Die App vom Home-Bildschirm hat einen eigenen Speicher und ist hier nicht zu sehen.</p></section>
+  <section><h2>Probelauf</h2><p>Übersetzt 24 neue Grafikprogramme einmal ohne und einmal mit Vorbereitung. Dauert bis zu einer Minute; die Seite kann dabei kurz stehen bleiben.</p>
+    <p><button id="run">Probelauf starten</button></p><p class="verdict" id="trial-verdict" aria-live="polite"></p><dl id="trial"></dl></section>
+  <section><h2>Gerät</h2><dl id="device"></dl></section>
+  <script>
+    'use strict';
+    const $ = id => document.getElementById(id), now = () => performance.now(), sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const rows = (id, entries) => { $(id).textContent = ''; for (const [name, value] of entries) { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = name; dd.textContent = value; $(id).append(dt, dd); } };
+    const ms = value => Math.round(value).toLocaleString('de-DE') + ' ms';
+
+    let stats = null;
+    try { stats = JSON.parse(localStorage.getItem('theaterShaderStats')); } catch (_) {}
+    if (stats) {
+      const states = { start: 'läuft', rest: 'läuft', done: 'fertig', off: 'abgeschaltet', skipped: 'ausgesetzt', lost: 'Grafik verloren, abgebrochen', error: 'Fehler, abgebrochen', unsupported: 'nicht möglich' };
+      const known = stats.seed + stats.learned, total = known + stats.unknown, share = total ? Math.round(100 * known / total) : 0;
+      $('session-verdict').textContent = !total ? 'Zu wenig Zahlen: bitte in der App weiterblättern.'
+        : stats.seed === 0 ? 'Die mitgelieferte Liste passt nicht zu diesem Gerät.'
+        : `${share} % der Programme waren bekannt.`;
+      rows('session', [['Zeitpunkt', new Date(stats.at).toLocaleString('de-DE')], ['Vorbereitung', states[stats.state] || stats.state],
+        ['Vorbereitet', `${stats.warmed} in ${ms(stats.startMs + stats.restMs)}`], ['Neue Programme', stats.programs], ['Wartezeit gesamt', ms(stats.waitMs)], ['Längste Wartezeit', ms(stats.maxWaitMs)],
+        ['In der Liste', `${stats.seed} · ${ms(stats.seedMs)}`], ['Gelernt', `${stats.learned} · ${ms(stats.learnedMs)}`], ['Unbekannt', `${stats.unknown} · ${ms(stats.unknownMs)}`], ['Grafik verloren', stats.contextsLost]]);
+    } else $('session-note').hidden = false;
+
+    const context = document.createElement('canvas').getContext('webgl2');
+    const info = context && context.getExtension('WEBGL_debug_renderer_info');
+    rows('device', [['Grafik', !context ? 'kein WebGL 2' : info ? context.getParameter(info.UNMASKED_RENDERER_WEBGL) : 'WebGL 2'],
+      ['Übersetzen im Hintergrund', context && context.getExtension('KHR_parallel_shader_compile') ? 'ja' : 'nein'],
+      ['Grafik im zweiten Thread', window.OffscreenCanvas && window.Worker ? 'ja' : 'nein'],
+      ['System', (navigator.userAgent.match(/OS ([\d_]+) like Mac/) || navigator.userAgent.match(/Version\/([\d.]+)/) || ['', '?'])[1].replace(/_/g, '.')]]);
+
+    // A random number in every source keeps the system's own cache out of the comparison.
+    const salted = list => {
+      const value = (Math.random() * .9 + .05).toFixed(7), end = (text, line) => { const i = text.lastIndexOf('}'); return text.slice(0, i) + line + text.slice(i); };
+      return { ...list, engine: '', first: 0, sources: list.sources.map(s => s.includes('gl_Position') ? end(s, `if(gl_Position.x<-1e30)gl_Position.y=${value};`) : s.includes('sk_FragColor') ? end(s, `if(sk_FragColor.x<-1e3)sk_FragColor.y=${value};`) : s) };
+    };
+    // What Skia does: link and ask for the result at once.
+    async function onPage(list) {
+      const gl = document.createElement('canvas').getContext('webgl2'), waits = [];
+      for (const { v, f } of list.programs) {
+        const from = now(), program = gl.createProgram();
+        for (const [type, source] of [[gl.VERTEX_SHADER, list.sources[v]], [gl.FRAGMENT_SHADER, list.sources[f]]]) { const shader = gl.createShader(type); gl.shaderSource(shader, source); gl.compileShader(shader); gl.attachShader(program, shader); }
+        gl.linkProgram(program);
+        if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error('Ein Programm ließ sich nicht übersetzen.');
+        waits.push(now() - from);
+        if (waits.length % 4 === 0) await sleep(0);
+      }
+      const lose = gl.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext();
+      return { sum: waits.reduce((a, b) => a + b, 0), max: Math.max(...waits) };
+    }
+    const inWorker = list => new Promise((resolve, reject) => {
+      const worker = new Worker('shader-warmup.js'), end = (settle, value) => { worker.terminate(); settle(value); };
+      worker.onerror = () => end(reject, new Error('Der Hintergrund-Thread ist abgestürzt.'));
+      worker.onmessage = ({ data }) => { if (data.type === 'done') end(resolve, data.ms); else if (['error', 'lost', 'unsupported', 'off'].includes(data.type)) end(reject, new Error('Vorbereitung nicht möglich: ' + (data.message || data.type))); };
+      worker.postMessage({ type: 'start', seed: list, engine: '', warm: true }); worker.postMessage({ type: 'rest' });
+    });
+    $('run').onclick = async () => {
+      $('run').disabled = true; rows('trial', []);
+      try {
+        const list = await fetch('shader-seed.json').then(response => response.json());
+        if (!list.programs.length) throw new Error('Die Vorbereitung ist zurzeit abgeschaltet.');
+        list.programs = list.programs.slice(0, 24);
+        const without = [], ahead = [], worker = [];
+        for (let round = 1; round <= 2; round++) {
+          $('trial-verdict').textContent = `Runde ${round} von 2 …`; await sleep(300);
+          without.push(await onPage(salted(list)));
+          const next = salted(list); worker.push(await inWorker(next)); ahead.push(await onPage(next));
+        }
+        const mean = (list, key) => list.reduce((sum, r) => sum + (key ? r[key] : r), 0) / list.length, before = mean(without, 'sum'), after = mean(ahead, 'sum');
+        $('trial-verdict').textContent = after < before * .5 ? `Vorbereiten wirkt: ${ms(before)} werden zu ${ms(after)}.` : before < 100 ? 'Dieses Gerät übersetzt so schnell, dass Vorbereiten kaum etwas ändert.' : 'Vorbereiten bringt auf diesem Gerät wenig.';
+        rows('trial', [['Programme', list.programs.length], ['Warten ohne Vorbereitung', ms(before)], ['Längste Pause ohne', ms(Math.max(...without.map(r => r.max)))], ['Warten mit Vorbereitung', ms(after)], ['Längste Pause mit', ms(Math.max(...ahead.map(r => r.max)))], ['Dauer im Hintergrund', ms(mean(worker))]]);
+      } catch (error) { $('trial-verdict').textContent = error.message; }
+      $('run').disabled = false;
+    };
+  </script>
+</body>
+</html>
