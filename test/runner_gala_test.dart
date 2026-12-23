@@ -179,7 +179,7 @@ void main() {
   setUpAll(() => initializeDateFormatting('de'));
 
   group('data', () {
-    test('the wardrobe tells of the own gala and counts its crates', () {
+    test('the wardrobe tells of the own gala and counts its crates', () async {
       final w = Wardrobe.fromJson(
         _wardrobeJson(
           gala: {
@@ -205,19 +205,17 @@ void main() {
         GalaTrophy.gold,
       ]);
       expect(w.progress.galaCrates, 3);
-      expect(w.progress.waiting, 3);
-      expect(crateWaiting(w), isTrue);
+      expect(waitingCrates(await _signedIn((_) => null), w), 3);
       expect(crateTargetSubtitle(w.gala.crate!), 'Alles aus dem Fundus');
     });
 
-    test('older servers send nothing of it', () {
+    test('older servers send nothing of it', () async {
       final w = Wardrobe.fromJson(_wardrobeJson());
       expect(w.gala.crates, 0);
       expect(w.gala.unseen, isNull);
       expect(w.gala.trophies, isEmpty);
       expect(w.gala.crate, isNull);
-      expect(w.progress.waiting, 0);
-      expect(crateWaiting(w), isFalse);
+      expect(waitingCrates(await _signedIn((_) => null), w), 0);
     });
 
     test(

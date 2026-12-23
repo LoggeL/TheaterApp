@@ -288,25 +288,48 @@ void main() {
       },
     );
 
-    test('the wardrobe counts the Wochenkisten with all waiting crates', () {
-      final w = Wardrobe.fromJson(_wardrobe(crates: 2, galaCrates: 1));
-      expect(w.weekly.crates, 2);
-      expect(w.weekly.trophies.text, '2× Wochensieger, 1× Silber');
-      expect(w.weekly.crate?.kind, CrateTargetKind.weekly);
-      expect(w.weekly.crate?.shinyChance, 0.15);
-      expect(crateTargetSubtitle(w.weekly.crate!), 'Alles aus dem Fundus');
-      expect(w.progress.weeklyCrates, 2);
-      expect(w.progress.waiting, 3);
-      expect(crateWaiting(w), isTrue);
-    });
+    test(
+      'the wardrobe counts the Wochenkisten with all waiting crates',
+      () async {
+        final w = Wardrobe.fromJson(_wardrobe(crates: 2, galaCrates: 1));
+        expect(w.weekly.crates, 2);
+        expect(w.weekly.trophies.text, '2× Wochensieger, 1× Silber');
+        expect(w.weekly.crate?.kind, CrateTargetKind.weekly);
+        expect(w.weekly.crate?.shinyChance, 0.15);
+        expect(crateTargetSubtitle(w.weekly.crate!), 'Alles aus dem Fundus');
+        expect(w.progress.weeklyCrates, 2);
+        // The Gala-Kiste stays out: this server has no Monatsgala.
+        expect(waitingCrates(await _signedIn((_) => null), w), 2);
+      },
+    );
 
-    test('older servers have none', () {
+    test('older servers have none', () async {
       final w = Wardrobe.fromJson(_wardrobe(weekly: false));
       expect(w.weekly.crates, 0);
       expect(w.weekly.crate, isNull);
       expect(w.weekly.trophies.isEmpty, isTrue);
-      expect(w.progress.waiting, 0);
-      expect(crateWaiting(w), isFalse);
+      expect(waitingCrates(await _signedIn((_) => null), w), 0);
+    });
+
+    test('a run counts the crates anew until the wardrobe is read', () async {
+      final controller = await _signedIn(
+        (_) => null,
+        features: [..._features, 'runnerMonthlyGala'],
+      );
+      final w = Wardrobe.fromJson(_wardrobe(crates: 2));
+      final run = RunnerProgress.fromJson({
+        'crates': 1,
+        'dupes': true,
+        'weeklyCrates': 2,
+        'galaCrates': 1,
+        // Of a kind this server does not offer: the wardrobe has no way to
+        // open it, so the menu does not promise it either.
+        'packCrates': 4,
+      });
+      expect(waitingCrates(controller, w, run: run), 4);
+      expect(waitingCrates(controller, null, run: run), 4);
+      expect(waitingCrates(controller, w, run: w.progress), 2);
+      expect(waitingCrates(controller, null), 0);
     });
 
     test('only the progress tells the count: still counted', () {

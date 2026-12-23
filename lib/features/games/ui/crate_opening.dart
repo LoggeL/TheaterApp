@@ -1246,7 +1246,11 @@ class _CrateOpeningPageState extends State<CrateOpeningPage>
                     horizontal: StageSpace.l,
                     vertical: StageSpace.s,
                   ),
-                  child: _outcomeLine(line),
+                  child: Text(
+                    line,
+                    textAlign: TextAlign.center,
+                    style: _outcomeStyle,
+                  ),
                 ),
               ),
             ],
@@ -1462,32 +1466,11 @@ class _CrateOpeningPageState extends State<CrateOpeningPage>
     letterSpacing: 5,
   );
 
-  /// "Duplikat → +40 Gage": the arrow is an icon, Roboto has no such
-  /// character and WebKit would show an empty box.
-  Widget _outcomeLine(String line) {
-    const style = TextStyle(
-      color: Colors.white,
-      fontSize: 16,
-      fontWeight: FontWeight.w800,
-    );
-    final parts = line.split(' → ');
-    return Wrap(
-      alignment: WrapAlignment.center,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: 6,
-      children: [
-        for (final (i, part) in parts.indexed) ...[
-          if (i > 0)
-            const Icon(
-              Icons.arrow_forward_rounded,
-              size: 18,
-              color: Colors.white,
-            ),
-          Text(part, textAlign: TextAlign.center, style: style),
-        ],
-      ],
-    );
-  }
+  static const _outcomeStyle = TextStyle(
+    color: Colors.white,
+    fontSize: 16,
+    fontWeight: FontWeight.w800,
+  );
 
   /// One line of progress below the outcome, e.g. the set it belongs to.
   Widget _contextLine(({IconData icon, String text, bool highlight}) chip) {

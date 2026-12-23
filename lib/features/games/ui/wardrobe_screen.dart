@@ -26,6 +26,7 @@ import 'gala.dart';
 import 'missions_card.dart';
 import 'next_drop.dart';
 import 'pack_goals_card.dart';
+import 'runner/menu_parts.dart' show FitWord, MenuBlock;
 import 'stage_runner_art.dart';
 import 'stage_runner_fx.dart' show obstacleName;
 import 'stage_runner_look.dart';

@@ -296,18 +296,16 @@ Future<void> _pump(WidgetTester tester, Widget home) async {
   await tester.pump();
 }
 
-/// The line "[from] → [to]" of an opened crate; its arrow is an icon, because
-/// the bundled font has no such character.
-void _expectOutcome(String from, String to) {
-  final line = find.byKey(const ValueKey('crate-outcome'));
-  for (final part in [
-    find.text(from),
-    find.byIcon(Icons.arrow_forward_rounded),
-    find.text(to),
-  ]) {
-    expect(find.descendant(of: line, matching: part), findsOneWidget);
-  }
-}
+/// The line of an opened crate about its duplicate, in one text: Roboto has
+/// no arrow and WebKit would show an empty box.
+void _expectOutcome(String line) => expect(
+  find.descendant(
+    of: find.byKey(const ValueKey('crate-outcome')),
+    matching: find.text(line, findRichText: true),
+    matchRoot: true,
+  ),
+  findsOneWidget,
+);
 
 Future<void> _settle(WidgetTester tester) async {
   for (var i = 0; i < 6; i++) {
@@ -356,7 +354,6 @@ void main() {
         closeTo(10 / 100, 1e-9),
       );
       expect(rewardHint(w, anno), 'Belohnung wird vorbereitet');
-      expect(w.progress.waiting, 1);
       expect(w.progress.canOpen, isTrue);
     });
 
@@ -405,11 +402,11 @@ void main() {
       );
     });
 
-    test('a complete collection still opens crates with duplicates', () {
+    test('a complete collection still opens crates with duplicates', () async {
       final w = Wardrobe.fromJson(_json(complete: true));
       expect(w.progress.canOpen, isTrue);
       expect(nextCrateText(w.progress), 'noch 1.200 m bis zur nächsten Kiste');
-      expect(crateWaiting(w), isTrue);
+      expect(waitingCrates(await _signedIn((_) => null), w), 1);
       // An older server: complete means closed.
       final old = RunnerProgress.fromJson({
         'crates': 1,
@@ -423,7 +420,7 @@ void main() {
 
     test('outcomes name what a duplicate brought', () {
       CrateOutcome o(JsonMap json) => CrateOutcome.fromJson(json);
-      expect(o({'type': 'gage', 'gage': 40}).line, 'Duplikat → +40\u00A0Gage');
+      expect(o({'type': 'gage', 'gage': 40}).line, 'Duplikat: +40\u00A0Gage');
       expect(
         o({
           'type': 'variant',
@@ -921,7 +918,7 @@ void main() {
         'gage': 40,
         'duplicate': true,
       }, 'p1');
-      _expectOutcome('Duplikat', '+40\u00A0Gage');
+      _expectOutcome('Duplikat: +40\u00A0Gage');
       expect(find.byKey(const ValueKey('crate-shine')), findsNothing);
       // Complete or not, with duplicates the next crate opens.
       expect(find.text('Nächste Kiste (1)'), findsOneWidget);
@@ -936,7 +933,7 @@ void main() {
         'duplicate': true,
       }, 'h1');
       expect(find.byKey(const ValueKey('crate-shine')), findsOneWidget);
-      _expectOutcome('Duplikat', 'jetzt in Glanz!');
+      _expectOutcome('Duplikat: jetzt in Glanz!');
       expect(sound.played.last, RunnerSfx.jackpot);
       await tester.pumpWidget(const SizedBox());
     });
