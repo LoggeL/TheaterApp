@@ -48,6 +48,10 @@ typedef ApiObserver =
       bool overdue,
     });
 
+/// The server's state for the app, or null [data] when it is still the one
+/// the caller named by its [tag]. Older servers send no tag.
+typedef SnapshotAnswer = ({JsonMap? data, String? tag});
+
 /// API origin is configuration. Credentials never go to redirects or script URLs.
 class ApiClient {
   ApiClient({http.Client? client, this.timeout = const Duration(seconds: 20)})
@@ -136,6 +140,25 @@ class ApiClient {
     String? token,
     JsonMap? body,
     String? idempotencyKey,
+  }) async => (await _request(
+    baseUrl,
+    method,
+    path,
+    token: token,
+    body: body,
+    idempotencyKey: idempotencyKey,
+  )).data!;
+
+  /// [request], which also hands over the answer's `ETag`. With [knownTag]
+  /// the server may answer that nothing changed (304): null data.
+  Future<SnapshotAnswer> _request(
+    String baseUrl,
+    String method,
+    String path, {
+    String? token,
+    JsonMap? body,
+    String? idempotencyKey,
+    String? knownTag,
   }) async {
     final origin = normalizeBaseUrl(baseUrl);
     // The existing Next.js deployment uses trailingSlash:true. Avoid a 308
@@ -162,6 +185,7 @@ class ApiClient {
     if (idempotencyKey != null) {
       request.headers['Idempotency-Key'] = idempotencyKey;
     }
+    if (knownTag != null) request.headers['If-None-Match'] = knownTag;
     if (body != null) {
       request.headers['Content-Type'] = 'application/json';
       request.body = jsonEncode(body);
@@ -176,6 +200,9 @@ class ApiClient {
           .timeout(timeout);
       status = response.statusCode;
       serverTiming = response.headers['server-timing'];
+      if (knownTag != null && response.statusCode == 304) {
+        return (data: null, tag: knownTag);
+      }
       if (response.bodyBytes.length > 30 * 1024 * 1024) {
         throw const ApiException(
           'Die Serverantwort ist zu groß. Bitte die Produktion in kleinere Abschnitte aufteilen.',
@@ -204,7 +231,7 @@ class ApiClient {
           retryAfter: retryAfterOf(response.headers['retry-after']),
         );
       }
-      return decoded;
+      return (data: decoded, tag: response.headers['etag']);
     } on TimeoutException {
       throw const ApiException(
         'Der Server antwortet nicht rechtzeitig. Die Verbindung kann später erneut versucht werden.',
@@ -329,8 +356,13 @@ class ApiClient {
         '/auth/login',
         body: {'email': email.trim(), 'password': password},
       );
-  Future<JsonMap> snapshot(String baseUrl, String token) =>
-      request(baseUrl, 'GET', '/snapshot', token: token);
+
+  /// [knownTag] names the state the caller still has unchanged.
+  Future<SnapshotAnswer> snapshot(
+    String baseUrl,
+    String token, {
+    String? knownTag,
+  }) => _request(baseUrl, 'GET', '/snapshot', token: token, knownTag: knownTag);
   Future<JsonMap> action(String baseUrl, String token, PendingAction action) =>
       request(
         baseUrl,

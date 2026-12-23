@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 
+import 'perf_stats.dart';
+
 /// Answered by MainActivity (android/app/src/main/kotlin/…/MainActivity.kt).
 const _device = MethodChannel('theater/device');
 
@@ -10,6 +12,9 @@ double? pageClockMs() => null;
 
 /// The size of the renderer's WebAssembly memory; only in the browser.
 int? rendererHeapBytes() => null;
+
+/// The renderer's shader programs; only in Safari.
+ShaderStats? shaderStats() => null;
 
 /// Device facts that do not change while the app runs. On Android also
 /// `processAgeMs`: how long the process has been running at the answer.

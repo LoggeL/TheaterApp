@@ -91,6 +91,14 @@ test('newer apps add optional fields; older reports stay valid', () => {
   assert.equal(report.rid, '0123456789abcdef');
   assert.deepEqual(report.drag, { n: 200, g: 30, d: 200, gd: 12 }, 'never more than the frames drawn while dragging');
   assert.equal(sanitizePerfReport({ ...android, drag: { n: 0, g: 3 } }).drag, undefined);
+  // Safari: the distances of its frame stamps, and the shader programs it had to wait for.
+  const web = sanitizePerfReport({ ...safari, raw: { n: 400, p10: 31.04, p50: 33.3, max: 90 }, worst: [{ ms: 900, ev: 'shader', sn: 6, sw: 812.34 }],
+    shader: { st: 'done<b>', n: 9, ms: 1812.34, mx: 700.06, s: 2, sm: 4.2, l: 1, lm: 1, u: 6, um: 1e9, w: 68, a: 240, r: 5100, lost: 0, programs: 9 } });
+  assert.deepEqual(web.raw, { n: 400, p10: 31, p50: 33.3 });
+  assert.deepEqual(web.shader, { st: 'doneb', n: 9, ms: 1812.3, mx: 700.1, s: 2, sm: 4.2, l: 1, lm: 1, u: 6, um: 600000, w: 68, a: 240, r: 5100, lost: 0 });
+  assert.deepEqual(web.worst, [{ ms: 900, ev: 'shader', sn: 6, sw: 812.3 }]);
+  for (const odd of [null, 'x', [], { n: 0 }]) assert.equal(sanitizePerfReport({ ...safari, raw: odd }).raw, undefined);
+  assert.equal(sanitizePerfReport({ ...safari, shader: 'x' }).shader, undefined);
   assert.deepEqual(report.startup, { ...android.startup, vis: 'hidden', hidden: true, fcp: 812 });
   assert.deepEqual(report.worst, [{ ms: 120, r: 'WardrobeScreen', t: 4, ev: 'skin,img', b: 31.2, ra: 60000, sy: 12.3, bs: 300.1, wt: 60000, pn: 4 }], 'unknown worst-frame fields are dropped');
   assert.deepEqual(report.api[0].srv, srv);
@@ -263,6 +271,11 @@ test('30-Hz windows, duplicates and start frames are recognized', () => {
   assert.equal(throttled('app', { ...slow.frames, b95: 22 }), false, 'expensive frames are real jank');
   assert.equal(throttled('app', { ...slow.frames, n: 40 }), false);
   assert.equal(throttled('app', { ...slow.frames, p50: 16.7 }), false);
+  // Safari's own frame distances decide where the app sends them.
+  assert.equal(throttled('app', { n: 60, p50: 21, b95: 3 }, 'web', { n: 200, p10: 32, p50: 33.4 }), true, 'answers to input hide it');
+  assert.equal(throttled('app', slow.frames, 'web', { n: 200, p10: 16, p50: 33.4 }), false, 'too slow for 60 Hz');
+  assert.equal(throttled('app', slow.frames, 'web', { n: 200, p10: 16, p50: 16.7 }), false);
+  assert.equal(throttled('app', slow.frames, 'web', { n: 8, p10: 16, p50: 16.7 }), true, 'too few distances');
   const step = { n: 1800, p50: 28.4 };
   assert.equal(throttled('stageRunner', step, 'web'), true);
   assert.equal(throttled('stageRunner', { ...step, ft: 1800, b95: 4 }, 'web'), true);
@@ -327,6 +340,23 @@ test('the report leaves out duplicates, 30-Hz windows and start frames', t => {
   assert.match(worst, /\| 300 \| today \|[^\n]*\| skin \| 40 s nach Start \|/);
   assert.match(worst, /\| 200 \| stageRunner \|[^\n]*\| 0 s · 0 m · Startbild \|/);
   assert.match(section('App: Ereignisse'), /\| skin \| 1 \| 50\.0 % \|/);
+});
+
+test('the report keeps throttled drags apart and sums the shader programs of a session', t => {
+  const { store } = setup(t);
+  const add = (seq, extra) => insertRaw(store, '2026-10-22T10:00:00.000Z', { ...safari, seq, ...extra });
+  const text = () => perfReport(store.db, { days: 7, now: new Date('2026-10-24T12:00:00Z') });
+  const section = title => text().split('\n## ').find(x => x.startsWith(title)).trim().split('\n').filter(x => x.startsWith('|')).slice(2);
+  add(0, { drag: { n: 400, g: 20, d: 10, gd: 4 }, raw: { n: 390, p10: 15.9, p50: 16.7 }, worst: [{ ms: 1300, r: 'schedule', t: 3, ev: 'shader', sn: 6, sw: 1210.4 }],
+    shader: { st: 'start', n: 9, ms: 1500, mx: 1200, s: 6, sm: 60, w: 9, a: 240 } });
+  add(1, { drag: { n: 900, g: 890, d: 100, gd: 95 }, raw: { n: 800, p10: 31.5, p50: 33.3 }, shader: { st: 'done', n: 3, ms: 100, mx: 1200, l: 1, lm: 2, u: 5, um: 1500, w: 70, r: 5000 } });
+  add(0, { session: 'f'.repeat(16), shader: { st: 'done', n: 1, ms: 2, mx: 2, s: 1, sm: 2, w: 70, a: 300, r: 4000 } });
+  assert.deepEqual(section('Ziehen'), [
+    '| Safari 18.4 · iOS 18.4 | 1 | 400 | 5.0 % | 2.5 % | 1.0 % |',
+    '| Safari 18.4 · iOS 18.4 · 30 Hz (gedrosselt) | 1 | 900 | 98.9 % | 11.1 % | 10.6 % |',
+  ]);
+  assert.deepEqual(section('Safari: neue Shader'), ['| Safari 18.4 · iOS 18.4 · done | 1 | 2 | 7 / 11 | 801 / 1520 | 1200 | 7 · 8.9 ms | 1 · 2 ms | 5 · 300 ms | 70 | 270 / 4500 | 0 |']);
+  assert.match(text(), /\| neue Shader · Warten ms \|\n[^]*\| 1300 \| schedule \|[^\n]*\| 6 · 1210 \|/);
 });
 
 test('the report shows server time, paused calls and frame timings once apps send them', t => {

@@ -27,6 +27,18 @@ part '../features/rehearsal/state/checkin_controller.dart';
 part '../features/scripts/state/scripts_controller.dart';
 part '../features/settings/state/settings_controller.dart';
 
+/// A picture on its way, shared by all who ask for it meanwhile.
+class _MediaRequest {
+  _MediaRequest(this.path, this.generation);
+  final String path;
+  final int generation;
+  final answer = Completer<MediaData>();
+
+  /// Whether each of them still needs it; null: always.
+  final wanted = <bool Function()?>[];
+  bool get unwanted => wanted.every((still) => still != null && !still());
+}
+
 /// Owns one signed-in account. Screens listen to this controller; all requests,
 /// cache writes and queued changes are fenced against a later account switch.
 class AppController extends ChangeNotifier {
@@ -73,6 +85,18 @@ class AppController extends ChangeNotifier {
   /// `/auth/session` again. In between the snapshot itself proves the access:
   /// the server answers it with 403 `access` once it is gone.
   static const accessCheckInterval = Duration(minutes: 15);
+
+  /// How long a change the server confirmed waits for the snapshot that
+  /// follows, to be shown and stored in one go. Until then it is shown as
+  /// still to be sent.
+  static const settleDelay = Duration(milliseconds: 600);
+
+  /// The server's small inboxes. The app looks into them each time it comes
+  /// to the front (and the weekly results every minute while it is open),
+  /// but their content changes a few times a year or at a time the answer
+  /// names: [remote] repeats an answer for [inboxInterval].
+  static const inboxPaths = {'/notices', '/games/runner/weekly/results'};
+  static const inboxInterval = Duration(minutes: 15);
 
   /// A device token this account registered within this period is not sent
   /// again when push is restored at a start.
@@ -218,6 +242,8 @@ class AppController extends ChangeNotifier {
   final DateTime Function() _clock;
   Future<void> _writeTail = Future.value();
   Future<void>? _refreshTask, _drainTask;
+  _Acknowledged? _acknowledged;
+  Timer? _settleTimer;
 
   /// The first sync after a cache-first start; it waits for Firebase, and
   /// refreshes started meanwhile join it.
@@ -245,6 +271,10 @@ class AppController extends ChangeNotifier {
   /// cache-first start shows it until the server answers.
   JsonMap? _storedUser;
   JsonMap _baseSnapshot = {};
+
+  /// The server's name for exactly the state in [_baseSnapshot]; null as soon
+  /// as anything in it changes on this device, and with older servers.
+  String? _snapshotTag;
   List<TheaterEvent> _events = [];
   List<Absence> _absences = [];
   List<Poll> _polls = [];
@@ -371,8 +401,13 @@ class AppController extends ChangeNotifier {
       ..addAll(next);
   }
 
+  /// When listeners were last told to show the current state.
+  DateTime? _notifiedAt;
+
   void _notify() {
-    if (!_disposed) notifyListeners();
+    if (_disposed) return;
+    _notifiedAt = _clock();
+    notifyListeners();
   }
 
   void clearError() {
@@ -399,12 +434,29 @@ class AppController extends ChangeNotifier {
     'state',
     () => {
       'snapshot': _baseSnapshot,
+      'snapshotTag': ?_snapshotTag,
       'outbox': _outbox.map((e) => e.toJson()).toList(),
       'lastSync': _lastSync?.toIso8601String(),
       'deviceToken': _deviceToken,
       'deviceRegisteredAt': _deviceRegisteredAt?.toIso8601String(),
     },
   );
+
+  /// The last answers of [inboxPaths], for one session.
+  final _inboxes = <String, ({int generation, DateTime at, JsonMap answer})>{};
+
+  JsonMap? _restingInbox(String path) {
+    final last = _inboxes[path];
+    if (last == null || last.generation != _generation) return null;
+    final now = _clock(), age = now.difference(last.at);
+    // The end of the week, for example, must not be missed.
+    final next = dateValue(last.answer['nextCheckAt']);
+    return age.isNegative ||
+            age >= inboxInterval ||
+            next != null && !next.isAfter(now)
+        ? null
+        : cloneJson(last.answer);
+  }
 
   Future<JsonMap> remote(
     String path, {
@@ -422,6 +474,11 @@ class AppController extends ChangeNotifier {
         'Der Zugang ist noch nicht freigegeben.',
         statusCode: 403,
       );
+    }
+    final inbox = method == 'GET' && inboxPaths.contains(path);
+    if (inbox) {
+      final last = _restingInbox(path);
+      if (last != null) return last;
     }
     final generation = _generation;
     final JsonMap result;
@@ -442,12 +499,38 @@ class AppController extends ChangeNotifier {
     if (!_current(generation)) {
       throw const ApiException('Das Konto hat sich geändert.', statusCode: 401);
     }
+    if (method != 'GET' && !path.startsWith('/telemetry/')) {
+      // A snapshot already on its way may lack this change (see [_refresh]).
+      _mutationVersion++;
+      // Nor does an inbox still hold what was just confirmed.
+      _inboxes.clear();
+    }
+    if (inbox) {
+      _inboxes[path] = (
+        generation: generation,
+        at: _clock(),
+        answer: cloneJson(result),
+      );
+    }
     return result;
   }
 
   final _mediaCache = <String, MediaData>{};
   int _mediaCacheBytes = 0;
-  final _mediaLoading = <String, Future<MediaData>>{};
+
+  /// Pictures kept in memory: a long gallery scrolled back and forth, or
+  /// everyone's portraits. The bytes decide, not the number.
+  static const mediaCacheEntries = 400, mediaCacheBytes = 32 * 1024 * 1024;
+
+  /// Pictures loaded at the same time; the others wait in [_mediaWaiting].
+  static const parallelMedia = 6;
+  final _mediaLoading = <String, _MediaRequest>{};
+  final _mediaActive = <_MediaRequest>{};
+
+  /// The requests of each frame, the newest frame last: what came into view
+  /// last loads first, and the pictures of one screen in their order.
+  final _mediaWaiting = <List<_MediaRequest>>[];
+  bool _mediaFrameOpen = false;
 
   /// The already loaded media at [path], so images can show it in their
   /// first frame instead of a placeholder. Bumps LRU order synchronously.
@@ -458,46 +541,104 @@ class AppController extends ChangeNotifier {
     return value;
   }
 
-  Future<MediaData> mediaBytes(String path, {bool cache = true}) async {
+  /// The media at [path], from memory or the server. Not more than
+  /// [parallelMedia] load at a time; one that waits is dropped, with an
+  /// error, when nobody who asked for it has it [wanted] any more. Without
+  /// [cache] it loads at once and is not kept (a download, a sound).
+  Future<MediaData> mediaBytes(
+    String path, {
+    bool cache = true,
+    bool Function()? wanted,
+  }) async {
     if (_isDemo || !hasAccess || _token == null) {
       throw const ApiException(
         'Bitte mit einem freigegebenen Theaterkonto anmelden.',
       );
     }
-    if (cache) {
-      final hit = cachedMedia(path);
-      if (hit != null) return hit;
+    if (!cache) return _fetchMedia(path, _generation);
+    final hit = cachedMedia(path);
+    if (hit != null) return hit;
+    var request = _mediaLoading[path];
+    if (request == null || !_current(request.generation)) {
+      request = _mediaLoading[path] = _MediaRequest(path, _generation);
     }
-    if (cache && _mediaLoading.containsKey(path)) return _mediaLoading[path]!;
-    final generation = _generation;
-    Future<MediaData> fetch() async {
-      final result = await _api.binary(_apiBaseUrl, path, token: _token!);
-      if (!_current(generation) || !hasAccess) {
-        throw const ApiException(
-          'Das Konto hat sich geändert.',
-          statusCode: 401,
-        );
+    request.wanted.add(wanted);
+    if (!_mediaActive.contains(request)) {
+      // Asked for again: it comes with the pictures of this frame.
+      for (final frame in _mediaWaiting) {
+        frame.remove(request);
       }
-      if (cache) {
-        final previous = _mediaCache.remove(path);
-        if (previous != null) _mediaCacheBytes -= previous.bytes.length;
-        _mediaCache[path] = result;
-        _mediaCacheBytes += result.bytes.length;
-        while (_mediaCache.length > 60 || _mediaCacheBytes > 32 * 1024 * 1024) {
-          final evicted = _mediaCache.remove(_mediaCache.keys.first);
-          if (evicted != null) _mediaCacheBytes -= evicted.bytes.length;
-        }
+      if (!_mediaFrameOpen || _mediaWaiting.isEmpty) {
+        _mediaWaiting.add([]);
+        _mediaFrameOpen = true;
+        scheduleMicrotask(() => _mediaFrameOpen = false);
       }
-      return result;
+      _mediaWaiting.last.add(request);
+      _startMedia();
     }
+    return request.answer.future;
+  }
 
-    final task = fetch();
-    if (cache) _mediaLoading[path] = task;
-    try {
-      return await task;
-    } finally {
-      if (_current(generation)) _mediaLoading.remove(path);
+  void _startMedia() {
+    while (_mediaActive.length < parallelMedia && _mediaWaiting.isNotEmpty) {
+      final frame = _mediaWaiting.last;
+      if (frame.isEmpty) {
+        _mediaWaiting.removeLast();
+        continue;
+      }
+      final request = frame.removeAt(0);
+      final dropped = !_current(request.generation)
+          ? _accountChanged
+          : request.unwanted
+          ? const ApiException('Das Bild wird nicht mehr angezeigt.')
+          : null;
+      if (dropped == null) {
+        _mediaActive.add(request);
+        unawaited(_loadMedia(request));
+      } else {
+        _forgetMedia(request);
+        request.answer.completeError(dropped);
+      }
     }
+  }
+
+  void _forgetMedia(_MediaRequest request) {
+    _mediaActive.remove(request);
+    if (identical(_mediaLoading[request.path], request)) {
+      _mediaLoading.remove(request.path);
+    }
+  }
+
+  Future<void> _loadMedia(_MediaRequest request) async {
+    try {
+      final result = await _fetchMedia(request.path, request.generation);
+      final previous = _mediaCache.remove(request.path);
+      if (previous != null) _mediaCacheBytes -= previous.bytes.length;
+      _mediaCache[request.path] = result;
+      _mediaCacheBytes += result.bytes.length;
+      while (_mediaCache.length > mediaCacheEntries ||
+          _mediaCacheBytes > mediaCacheBytes) {
+        final evicted = _mediaCache.remove(_mediaCache.keys.first);
+        if (evicted != null) _mediaCacheBytes -= evicted.bytes.length;
+      }
+      request.answer.complete(result);
+    } catch (error, stack) {
+      request.answer.completeError(error, stack);
+    } finally {
+      _forgetMedia(request);
+      _startMedia();
+    }
+  }
+
+  static const _accountChanged = ApiException(
+    'Das Konto hat sich geändert.',
+    statusCode: 401,
+  );
+
+  Future<MediaData> _fetchMedia(String path, int generation) async {
+    final result = await _api.binary(_apiBaseUrl, path, token: _token!);
+    if (!_current(generation) || !hasAccess) throw _accountChanged;
+    return result;
   }
 
   Future<void> Function()? beforeLogout;
@@ -595,6 +736,7 @@ class AppController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     ++_generation;
+    _settleTimer?.cancel();
     _api.close();
     _firstSyncPending.dispose();
     super.dispose();

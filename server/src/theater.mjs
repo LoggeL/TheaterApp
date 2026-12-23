@@ -30,7 +30,10 @@ const fail = (status, message, code) => { throw new AppError(status, message, co
 const text = (value, max = 250) => typeof value === 'string' ? value.trim().slice(0, max) : '';
 const required = (value, label, max) => text(value, max) || fail(400, `${label} fehlt.`);
 const now = () => new Date().toISOString();
-const day = value => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date(value));
+// One for all: creating a formatter costs far more than using it, and a snapshot needs the day of
+// every event.
+const dayFormat = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' });
+const day = value => dayFormat.format(new Date(value));
 const date = value => typeof value === 'string' && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : fail(400, 'Ungültige Zeitangabe.');
 const id = () => randomUUID();
 const list = value => Array.isArray(value) ? value : [];
