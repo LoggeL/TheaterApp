@@ -50,7 +50,10 @@ extension _ReaderText on _ScriptReaderScreenState {
       );
     }
     final desktop = _desktopReader(context, MediaQuery.sizeOf(context).width);
+    final start = _listStart;
     return ScrollablePositionedList.builder(
+      initialScrollIndex: start.index,
+      initialAlignment: start.alignment,
       itemScrollController: _itemScroll,
       itemPositionsListener: _positions,
       itemCount: _entries.length,

@@ -2,19 +2,45 @@ part of '../script_reader_screen.dart';
 
 /// Which cue is in view, and jumping to cues and scenes.
 extension _ReaderNavigation on _ScriptReaderScreenState {
-  /// Scrolls to the requested scene or cue, else to the last place read.
-  void _jumpToStart() {
-    if (widget.initialCueId == null && widget.initialSceneId != null) {
-      WidgetsBinding.instance.addPostFrameCallback(
-        (_) => _jumpToScene(widget.initialSceneId!, animate: false),
-      );
-    } else if (_activeCueId != null) {
-      final destination = _activeCueId!;
-      WidgetsBinding.instance.addPostFrameCallback(
-        (_) => _jumpToCue(destination, animate: false),
-      );
+  /// Lets the text list begin at the requested scene or cue, else at the last
+  /// place read, so that it is built once and right there. A place the current
+  /// view hides is left to [_finishStart].
+  void _prepareStart() {
+    _start = null;
+    final wanted = widget.initialCueId == null ? widget.initialSceneId : null;
+    final index = wanted == null
+        ? _cueIndices[_activeCueId]
+        : _sceneIndex(wanted);
+    if (index == null) return;
+    final entry = _entries[index];
+    final sceneId = entry.cue?.sceneId ?? entry.scene!.id;
+    _start = (index: index, alignment: wanted == null ? .08 : .02);
+    _starting = true;
+    _pinnedSceneId = sceneId;
+    _scene.value = (id: sceneId, label: sceneTitle(_document!, sceneId));
+  }
+
+  /// Once the page is in place: remembers a requested cue as the last place
+  /// read, or jumps to a place that needs a wider view.
+  void _finishStart() {
+    final cueId = _activeCueId;
+    final wanted = widget.initialCueId == null ? widget.initialSceneId : null;
+    if (_start != null) {
+      if (wanted == null && cueId != null) _saveLastCue(cueId);
+    } else if (wanted != null) {
+      _jumpToScene(wanted, animate: false);
+    } else if (cueId != null) {
+      _jumpToCue(cueId, animate: false);
     }
   }
+
+  /// Where a newly built list begins: at the cue in view, if there was one
+  /// before (the layout changed between phone and desktop), else at the start.
+  ({int index, double alignment}) get _listStart =>
+      switch (_cueIndices[_firstVisibleCueId]) {
+        final index? => (index: index, alignment: 0),
+        null => _start ?? (index: 0, alignment: 0),
+      };
 
   void _onPositionsChanged() {
     // Runs on every scroll frame: find the first visible cue and whether the
@@ -45,6 +71,12 @@ extension _ReaderNavigation on _ScriptReaderScreenState {
     final cue = firstCue;
     if (cue == null || _firstVisibleCueId == cue.id) return;
     _firstVisibleCueId = cue.id;
+    // The first report after building the list at the start place.
+    final starting = _starting;
+    if (starting) {
+      _starting = false;
+      _pinnedAtCueId = cue.id;
+    }
     // After a jump the target scene stays highlighted, even when the list
     // cannot scroll it to the top, until the member scrolls on.
     if (_pinnedSceneId != null && !_autoScrolling && cue.id != _pinnedAtCueId) {
@@ -55,6 +87,9 @@ extension _ReaderNavigation on _ScriptReaderScreenState {
         : cue.sceneId;
     final label = sceneTitle(_document!, sceneId);
     if (mounted) _scene.value = (id: sceneId, label: label);
+    // The cue the list was opened at stays the last place read, not the one
+    // above it.
+    if (starting) return;
     _pendingCueId = cue.id;
     _saveTimer ??= Timer(_ScriptReaderScreenState._cueSaveInterval, _saveCue);
   }
@@ -130,13 +165,17 @@ extension _ReaderNavigation on _ScriptReaderScreenState {
     _saveLastCue(cueId);
   }
 
+  /// The row of the heading of [sceneId], null when the view hides it.
+  int? _sceneIndex(String sceneId) {
+    final index = _entries.indexWhere((entry) => entry.scene?.id == sceneId);
+    return index < 0 ? null : index;
+  }
+
   /// Scrolls to a scene. The reading mode changes only when the scene has
   /// nothing to show in the current one.
   Future<void> _jumpToScene(String sceneId, {bool animate = true}) async {
-    int sceneIndex() =>
-        _entries.indexWhere((entry) => entry.scene?.id == sceneId);
-    var index = sceneIndex();
-    if (index < 0 && _mode != ReaderMode.read) {
+    var index = _sceneIndex(sceneId);
+    if (index == null && _mode != ReaderMode.read) {
       final before = _viewFilters();
       _update(() {
         _mode = ReaderMode.read;
@@ -146,9 +185,9 @@ extension _ReaderNavigation on _ScriptReaderScreenState {
       await _preference('mode', _mode.code, notify: false);
       _announceReveal(before);
       await WidgetsBinding.instance.endOfFrame;
-      index = sceneIndex();
+      index = _sceneIndex(sceneId);
     }
-    if (!mounted || index < 0) return;
+    if (!mounted || index == null) return;
     _scene.value = (id: sceneId, label: sceneTitle(_document!, sceneId));
     await _scrollTo(index, alignment: 0.02, animate: animate);
   }

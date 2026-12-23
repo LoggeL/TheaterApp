@@ -124,6 +124,11 @@ class _ScriptReaderScreenState extends State<ScriptReaderScreen>
   String? get _visibleSceneId => _scene.value.id;
   String? _pinnedSceneId, _pinnedAtCueId;
   bool _autoScrolling = false;
+
+  /// Where the text list begins when it is built (see [_prepareStart]), and
+  /// whether it still has to report the cues there.
+  ({int index, double alignment})? _start;
+  bool _starting = false;
   double _fontScale = 1;
   int _contextLines = 2;
   int _searchResultIndex = 0;
@@ -187,6 +192,7 @@ class _ScriptReaderScreenState extends State<ScriptReaderScreen>
     _loading = _document == null;
     _resolveCast();
     _rebuildEntries();
+    if (_document != null) _prepareStart();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       if (_document == null) {
@@ -194,7 +200,7 @@ class _ScriptReaderScreenState extends State<ScriptReaderScreen>
       } else {
         // The stored script shows at once; whether the server has a newer
         // one is checked once the page is in place.
-        _jumpToStart();
+        _finishStart();
         await routeTransitionDone(context);
         if (mounted) _checkForUpdate();
       }
@@ -268,6 +274,7 @@ class _ScriptReaderScreenState extends State<ScriptReaderScreen>
     }
   }
 
+  /// Loads the script when there is none yet, or its newest version.
   Future<void> _load() async {
     setState(() {
       _loading = true;
@@ -277,18 +284,25 @@ class _ScriptReaderScreenState extends State<ScriptReaderScreen>
       await widget.controller.loadScript(widget.productionId);
       if (!mounted) return;
       final loaded = widget.controller.scripts[widget.productionId];
+      final first = _document == null;
+      if (!first) await _replaceDocument(loaded);
+      if (!mounted) return;
       setState(() {
-        _document = loaded;
-        _resolveCast();
         _loading = false;
         if (loaded == null) {
           _loadError =
               widget.controller.error ??
               'Das Drehbuch konnte nicht geladen werden.';
+        } else if (first) {
+          _document = loaded;
+          _resolveCast();
+          _rebuildEntries();
+          _prepareStart();
         }
-        _rebuildEntries();
       });
-      _jumpToStart();
+      if (first && loaded != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _finishStart());
+      }
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -300,16 +314,21 @@ class _ScriptReaderScreenState extends State<ScriptReaderScreen>
   }
 
   /// Fetches the script again only if it changed on the server, without a
-  /// progress bar. A new version replaces the text in place, keeping the
-  /// cue at the top in view.
+  /// progress bar.
   Future<void> _checkForUpdate() async {
     try {
       await widget.controller.loadScript(widget.productionId, ifChanged: true);
     } catch (_) {
       return;
     }
-    final loaded = widget.controller.scripts[widget.productionId];
-    if (!mounted || loaded == null || identical(loaded, _document)) return;
+    if (!mounted) return;
+    await _replaceDocument(widget.controller.scripts[widget.productionId]);
+  }
+
+  /// A new version replaces the text in place, keeping the cue at the top in
+  /// view.
+  Future<void> _replaceDocument(ScriptDocument? loaded) async {
+    if (loaded == null || identical(loaded, _document)) return;
     final anchor = _firstVisibleCueId;
     setState(() {
       _document = loaded;
