@@ -7,6 +7,7 @@ import '../../../shared/feedback.dart';
 import '../../../shared/navigation.dart';
 import '../../../shared/widgets.dart';
 import '../../../shared/widgets/one_line_segmented_button.dart';
+import '../../rehearsal/domain/implicit_attendance.dart';
 import '../../slots/ui/slot_pools_screen.dart';
 import '../domain/event_places.dart';
 import '../domain/event_series.dart';
@@ -443,11 +444,7 @@ class _EventEditorScreenState extends State<EventEditorScreen> {
       _busy = true;
       _error = null;
     });
-    final push =
-        _push &&
-        widget.controller.pushConfigured &&
-        _changeIsNear &&
-        _relevantChange;
+    final push = _withPush;
     final series = _series;
     try {
       final result = await widget.controller.performActionWithResult({
@@ -981,6 +978,32 @@ class _EventEditorScreenState extends State<EventEditorScreen> {
     );
   }
 
+  // A cancelled event stays quiet (server).
+  bool get _withPush =>
+      _push &&
+      widget.event?.cancelled != true &&
+      widget.controller.pushConfigured &&
+      _changeIsNear &&
+      _relevantChange;
+
+  /// How many people that push goes to: everyone invited to new dates, and
+  /// of a change those who plan to come (server).
+  int _informed() {
+    if (!_withPush || !_to.chosen) return 0;
+    final c = widget.controller, event = widget.event;
+    final invited = _to.members(c);
+    if (event == null || _extending) return invited.length;
+    final answers = _autoAccept
+        ? plannedResponses(c, event)
+        : readJsonMap(c.memberAttendanceByEvent[event.id]);
+    // Switched on just now, it counts everyone in who has not declined.
+    final everyone = _autoAccept && !event.autoAccept;
+    return invited.where((m) {
+      final answer = answers['${m.id}'];
+      return answer == 'yes' || answer == 'late' || everyone && answer != 'no';
+    }).length;
+  }
+
   /// Whether saving now sends a push, and to whom, in a few words.
   String _pushValue() {
     if (!widget.controller.pushConfigured) return 'Noch nicht eingerichtet';
@@ -1075,6 +1098,7 @@ class _EventEditorScreenState extends State<EventEditorScreen> {
         : _wholeSeries
         ? 'Serie speichern'
         : 'Termin speichern',
+    informs: _informed,
     onSave: _save,
     aside: widget.event == null ? null : _ending,
     children: _fields,

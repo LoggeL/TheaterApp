@@ -4,6 +4,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:theater_app/app/theme/stage_theme.dart';
 import 'package:theater_app/core/app_controller.dart';
 import 'package:theater_app/features/events/events.dart';
+import 'package:theater_app/shared/widgets.dart';
 
 import 'app_controller_test.dart' show TestServer, signIn;
 import 'editor_requests_test.dart' show openDetail;
@@ -173,7 +174,7 @@ void main() {
       find.text('Eine Benachrichtigung für die ganze Serie. Geht an: Alle'),
       findsOneWidget,
     );
-    final save = find.text('Terminserie speichern');
+    final save = find.byKey(EditorPage.save);
     await scrollTo(tester, save);
     await tester.tap(save);
     await tester.pump();
@@ -199,7 +200,7 @@ void main() {
       (c) => EventEditorScreen(controller: c),
     );
     await tester.enterText(find.widgetWithText(TextField, 'Titel'), 'Fotos');
-    final save = find.text('Termin speichern');
+    final save = find.byKey(EditorPage.save);
     await scrollTo(tester, save);
     await tester.tap(save);
     await tester.pump();
@@ -235,16 +236,9 @@ void main() {
     await tester.tap(find.text('OK'));
     await tester.pumpAndSettle();
     expect(summary(tester), contains('nur ein Termin'));
-    final save = find.text('Terminserie speichern');
+    final save = find.byKey(EditorPage.save);
     await scrollTo(tester, save);
-    expect(
-      tester
-          .widget<FilledButton>(
-            find.ancestor(of: save, matching: find.byType(FilledButton)),
-          )
-          .onPressed,
-      isNull,
-    );
+    expect(tester.widget<FilledButton>(save).onPressed, isNull);
     await tester.pumpWidget(const SizedBox());
     controller.dispose();
   });
@@ -322,7 +316,7 @@ void main() {
       find.textContaining('Gilt für alle Termine der Serie.'),
       findsOneWidget,
     );
-    final save = find.text('Terminserie speichern');
+    final save = find.byKey(EditorPage.save);
     await scrollTo(tester, save);
     await tester.tap(save);
     await tester.pump();
@@ -506,7 +500,7 @@ void main() {
       expect(find.text('Jeder Termin behält sein Datum'), findsOneWidget);
       expect(find.text('19:00'), findsOneWidget);
       await tester.enterText(find.widgetWithText(TextField, 'Ort'), 'Aula');
-      final save = find.text('Serie speichern');
+      final save = find.byKey(EditorPage.save);
       await scrollTo(tester, save);
       await tester.tap(save);
       await tester.pumpAndSettle();
@@ -538,7 +532,7 @@ void main() {
         find.textContaining('Eine Benachrichtigung für die neuen Termine.'),
         findsOneWidget,
       );
-      final save = find.text('Serie speichern');
+      final save = find.byKey(EditorPage.save);
       await scrollTo(tester, save);
       await tester.tap(save);
       await tester.pumpAndSettle();
@@ -560,7 +554,7 @@ void main() {
       await tester.pumpAndSettle();
       await pickSeriesEnd(tester, '15');
       expect(endSummary(tester), 'Entfernt 2 Termine nach dem 15.9.');
-      final save = find.text('Serie speichern');
+      final save = find.byKey(EditorPage.save);
       await scrollTo(tester, save);
       await tester.tap(save);
       await tester.pumpAndSettle();
@@ -611,7 +605,7 @@ void main() {
       expect(find.text('Keine Änderungen'), findsOneWidget);
       await tester.enterText(find.widgetWithText(TextField, 'Ort'), 'Aula');
       await tester.pump();
-      final save = find.text('Termin speichern');
+      final save = find.byKey(EditorPage.save);
       await scrollTo(tester, save);
       await tester.tap(save);
       await tester.pumpAndSettle();

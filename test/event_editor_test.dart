@@ -61,12 +61,8 @@ void main() {
     return (server, controller);
   }
 
-  FilledButton saveButton(WidgetTester tester) => tester.widget(
-    find.ancestor(
-      of: find.text('Termin speichern'),
-      matching: find.byType(FilledButton),
-    ),
-  );
+  FilledButton saveButton(WidgetTester tester) =>
+      tester.widget(find.byKey(EditorPage.save));
 
   testWidgets('event editor saves description and additional event type', (
     tester,
@@ -101,7 +97,7 @@ void main() {
       'Schraubendreher mitbringen',
     );
     await tester.pump();
-    await tester.tap(find.text('Termin speichern'));
+    await tester.tap(find.byKey(EditorPage.save));
     await tester.pumpAndSettle();
     expect(server.actionBodies.last['type'], 'setup');
     expect(
@@ -162,7 +158,7 @@ void main() {
   ) async {
     final (server, controller) = await open(tester);
     await tester.enterText(find.widgetWithText(TextField, 'Titel'), 'Fotos');
-    final save = find.text('Termin speichern');
+    final save = find.byKey(EditorPage.save);
     await tester.ensureVisible(save);
     await tester.pumpAndSettle();
     await tester.tap(save);
@@ -178,7 +174,7 @@ void main() {
     final (server, controller) = await open(tester);
     server.offline = true;
     await tester.enterText(find.widgetWithText(TextField, 'Titel'), 'Fotos');
-    final save = find.text('Termin speichern');
+    final save = find.byKey(EditorPage.save);
     await tester.ensureVisible(save);
     await tester.pumpAndSettle();
     await tester.tap(save);
@@ -247,7 +243,7 @@ void main() {
           find.widgetWithText(TextField, 'Titel'),
           'Neuer Titel',
         );
-        final save = find.text('Termin speichern');
+        final save = find.byKey(EditorPage.save);
         await tester.ensureVisible(save);
         await tester.pumpAndSettle();
         await tester.tap(save);
@@ -280,7 +276,7 @@ void main() {
     expect(find.text('Noch niemand ausgewählt.'), findsOneWidget);
     expect(detailValue(tester, 'Push'), 'An');
     expect(saveButton(tester).onPressed, isNull);
-    await tester.tap(find.text('Termin speichern'));
+    await tester.tap(find.byKey(EditorPage.save));
     await tester.pumpAndSettle();
     expect(server.actionBodies, isEmpty);
 
@@ -293,7 +289,7 @@ void main() {
     expect(saveButton(tester).onPressed, isNull);
 
     await chooseAudience(tester, ['Technik']);
-    await tester.tap(find.text('Termin speichern'));
+    await tester.tap(find.byKey(EditorPage.save));
     await tester.pumpAndSettle();
     expect(server.actionBodies.single['roleIds'], ['role-3']);
     await tester.pumpWidget(const SizedBox());
@@ -329,7 +325,7 @@ void main() {
     expect(find.text('Keine Änderungen'), findsOneWidget);
     await tester.enterText(find.widgetWithText(TextField, 'Titel'), 'Neu');
     await tester.pump();
-    await tester.tap(find.text('Termin speichern'));
+    await tester.tap(find.byKey(EditorPage.save));
     await tester.pumpAndSettle();
     final body = server.actionBodies.single;
     expect(
@@ -391,7 +387,7 @@ void main() {
     await tester.tap(find.text('28'));
     await tester.tap(find.text('OK'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Termin speichern'));
+    await tester.tap(find.byKey(EditorPage.save));
     await tester.pumpAndSettle();
     final body = server.actionBodies.single;
     expect(
@@ -414,7 +410,7 @@ void main() {
     final title = find.widgetWithText(TextField, 'Titel');
     await tester.enterText(title, 'Neuer Titel');
     await tester.pump();
-    await tester.tap(find.text('Termin speichern'));
+    await tester.tap(find.byKey(EditorPage.save));
     await tester.pumpAndSettle();
     expect(find.text('Termin inzwischen gesperrt'), findsOneWidget);
     expect(find.text('Erneut versuchen'), findsOneWidget);
@@ -424,7 +420,7 @@ void main() {
     await tester.pump();
     expect(find.text('Ungespeicherte Änderungen'), findsOneWidget);
     server.actionStatus = 200;
-    await tester.tap(find.text('Termin speichern'));
+    await tester.tap(find.byKey(EditorPage.save));
     await tester.pumpAndSettle();
     expect(find.byType(EventEditorScreen), findsNothing);
     expect(server.actionBodies.last['title'], 'Anderer Titel');

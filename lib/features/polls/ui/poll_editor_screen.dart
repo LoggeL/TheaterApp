@@ -63,6 +63,7 @@ class _PollEditorScreenState extends State<PollEditorScreen> {
       widget.poll == null &&
       widget.controller.supports('pollPush') &&
       widget.controller.pushConfigured;
+  bool get _withPush => _canPush && _push && _to.chosen;
   bool get _fixed => (widget.poll?.totalVotes ?? 0) > 0;
   bool get _supportsPollEdits => widget.controller.supports('pollMultiSelect');
   bool get _canEditAnswers => _supportsPollEdits || !_fixed;
@@ -180,7 +181,7 @@ class _PollEditorScreenState extends State<PollEditorScreen> {
       _busy = true;
       _error = null;
     });
-    final push = _canPush && _push;
+    final push = _withPush;
     try {
       final result = await widget.controller.performActionWithResult({
         'action': 'poll.save',
@@ -523,6 +524,7 @@ class _PollEditorScreenState extends State<PollEditorScreen> {
     listenable: _typed,
     status: _status,
     saveLabel: 'Speichern',
+    informs: () => _withPush ? _to.members(widget.controller).length : 0,
     onSave: _save,
     children: _fields,
   );

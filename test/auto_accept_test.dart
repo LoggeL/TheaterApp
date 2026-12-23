@@ -12,6 +12,7 @@ import 'package:theater_app/core/models.dart';
 import 'package:theater_app/features/events/events.dart';
 import 'package:theater_app/features/rehearsal/rehearsal.dart';
 import 'package:theater_app/features/settings/settings.dart';
+import 'package:theater_app/shared/widgets.dart';
 
 import 'app_controller_test.dart' show TestServer, fixedNow, signIn;
 import 'editor_requests_test.dart' show detailValue, openDetail;
@@ -186,8 +187,8 @@ void main() {
     await openRoute(tester, () => EventEditorScreen(controller: controller));
     expect(find.byKey(const ValueKey('event-auto-accept')), findsNothing);
     await tester.enterText(find.widgetWithText(TextField, 'Titel'), 'Probe');
-    await scrollTo(tester, find.text('Termin speichern'));
-    await tester.tap(find.text('Termin speichern'));
+    await scrollTo(tester, find.byKey(EditorPage.save));
+    await tester.tap(find.byKey(EditorPage.save));
     await tester.pumpAndSettle();
     expect(old.actionBodies.last.containsKey('autoAccept'), isFalse);
     await finish(tester, controller);
@@ -219,8 +220,8 @@ void main() {
     await tester.tap(find.text('Weiter bearbeiten'));
     await tester.pumpAndSettle();
     await tester.enterText(find.widgetWithText(TextField, 'Titel'), 'Probe');
-    await scrollTo(tester, find.text('Termin speichern'));
-    await tester.tap(find.text('Termin speichern'));
+    await scrollTo(tester, find.byKey(EditorPage.save));
+    await tester.tap(find.byKey(EditorPage.save));
     await tester.pumpAndSettle();
     expect(server.actionBodies.last['action'], 'event.save');
     expect(server.actionBodies.last['autoAccept'], isTrue);
@@ -258,8 +259,8 @@ void main() {
       ),
       findsOneWidget,
     );
-    await scrollTo(tester, find.text('Serie speichern'));
-    await tester.tap(find.text('Serie speichern'));
+    await scrollTo(tester, find.byKey(EditorPage.save));
+    await tester.tap(find.byKey(EditorPage.save));
     await tester.pumpAndSettle();
     final body = server.actionBodies.last;
     expect([body['autoAccept'], body['series']], [false, 'all']);
