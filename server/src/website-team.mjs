@@ -205,7 +205,7 @@ function castLinks(plays, productions, playLinks, profiles, people) {
 
 /** Plans an import: plays with production links and profiles with person links. Writes nothing. */
 export function planImport(store, team) {
-  const members = store.all('members'), productions = store.all('productions');
+  const members = store.all('members'), productions = store.all('productions').filter(p => !p.scriptDraft);
   const oldPlays = new Map(store.all('websitePlays').map(x => [x.slug, x])), oldProfiles = new Map(store.all('websiteProfiles').map(x => [x.slug, x]));
   const playLinks = titleLinks(team.plays, productions, oldPlays);
   let people = matchPeople(team.profiles, members, team.plays, playLinks, productions, oldProfiles);

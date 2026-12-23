@@ -69,18 +69,18 @@ function getSpeakingActorsInScene(data, sceneStart, sceneEnd) {
   for (let i = sceneStart; i <= sceneEnd; i++) {
     const row = data[i]
     if (row.Kategorie === CATEGORIES.ACTOR && row.Charakter) {
-      const actor = row.Charakter.toUpperCase()
-      if (!actors.has(actor)) {
-        actors.set(actor, {
-          firstLine: i,
-          lastLine: i,
-          mic: row.Mikrofon || '',
-        })
-      } else {
-        actors.get(actor).lastLine = i
-        // Update mic if we find one
-        if (row.Mikrofon && !actors.get(actor).mic) {
-          actors.get(actor).mic = row.Mikrofon
+      // Theater-App: lines spoken together count for everybody who speaks (script-document.mjs).
+      // Rows of the Skript service have no `speakers`.
+      const mic = row.speakers ? '' : row.Mikrofon || ''
+      for (const actor of row.speakers ?? [row.Charakter.toUpperCase()]) {
+        if (!actors.has(actor)) {
+          actors.set(actor, { firstLine: i, lastLine: i, mic })
+        } else {
+          actors.get(actor).lastLine = i
+          // Update mic if we find one
+          if (mic && !actors.get(actor).mic) {
+            actors.get(actor).mic = mic
+          }
         }
       }
     }
@@ -154,6 +154,9 @@ function createMicCueRow(scene, actors, type) {
     'Text/Anweisung': text,
     isAutoMic: true,
     micCueType: type,
+    // Theater-App: who the cue is for, to recognise it again (script-document.mjs). Not part of
+    // the canonical row (canonical.mjs), so ids and revisions stay those of the Skript service.
+    cueActors: actors.map((a) => a.name),
   }
 }
 

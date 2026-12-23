@@ -7,7 +7,7 @@
  */
 import { generateSceneMicCues } from './mic-cues.mjs';
 
-const CUE_METADATA_FIELDS = new Set(['cueId', 'cueOrdinal'])
+const CUE_METADATA_FIELDS = new Set(['cueId', 'cueOrdinal', 'cueActors'])
 
 /**
  * Return a compact deterministic hash for stable client-side identities.

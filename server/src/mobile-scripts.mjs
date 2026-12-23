@@ -9,6 +9,7 @@ import {
 import { splitSharedSpeakers } from './shared-speakers.mjs';
 
 const CATEGORY = Object.freeze({
+  __proto__: null,
   Schauspieler: 'dialogue',
   Anweisung: 'direction',
   Technik: 'technical',
@@ -92,6 +93,16 @@ function validateRows(rows) {
   return rows;
 }
 
+// Scenes of the table by their number ("10.5" between 10 and 11), others by name.
+const collator = new Intl.Collator('de', { numeric: true, sensitivity: 'base' });
+export function compareSceneIds(a, b) {
+  const left = Number(a), right = Number(b);
+  if (Number.isFinite(left) && Number.isFinite(right)) return left - right;
+  if (Number.isFinite(left)) return -1;
+  if (Number.isFinite(right)) return 1;
+  return collator.compare(a, b);
+}
+
 export function toScriptDocument(productionId, rows, cache = {}) {
   validateRows(rows);
   const canonical = normalizeScriptRows(rows);
@@ -141,19 +152,8 @@ export function toScriptDocument(productionId, rows, cache = {}) {
       micCueType: row.micCueType || null,
     };
   });
-  const collator = new Intl.Collator('de', {
-    numeric: true,
-    sensitivity: 'base',
-  });
   const scenes = [...scenesById.values()]
-    .sort((a, b) => {
-      const left = Number(a.id),
-        right = Number(b.id);
-      if (Number.isFinite(left) && Number.isFinite(right)) return left - right;
-      if (Number.isFinite(left)) return -1;
-      if (Number.isFinite(right)) return 1;
-      return collator.compare(a.id, b.id);
-    })
+    .sort((a, b) => compareSceneIds(a.id, b.id))
     .map((scene, ordinal) => ({ ...scene, ordinal }));
   // "ROMEO UND JULIA" speaks as ROMEO and JULIA, not as a role of its own.
   return splitSharedSpeakers({
@@ -408,7 +408,24 @@ export function createScriptService(options = {}) {
       cache: { fetchedAt: entry.fetchedAt, stale: entry.stale },
     };
   }
-  return { configured, getProductions, getScript };
+  /**
+   * The table as it is now, for taking a play over: never from the cache, which may be older. It
+   * gets the new rows, so an import right after a refused takeover brings exactly these.
+   */
+  async function getRows(id) {
+    if (typeof id !== 'string' || !ID.test(id))
+      throw new ScriptServiceError(
+        'production_not_found',
+        'Produktion nicht gefunden.',
+        404,
+      );
+    const rows = validateRows(
+      await fetchJson(`api/script/${encodeURIComponent(id)}`),
+    );
+    await save(`script:${id}`, { at: now(), value: rows });
+    return rows;
+  }
+  return { configured, getProductions, getScript, getRows };
 }
 
 let defaultService;
