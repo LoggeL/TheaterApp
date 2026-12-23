@@ -217,6 +217,44 @@ void main() {
     controller.dispose();
   });
 
+  testWidgets('leaving a report with input asks first', (tester) async {
+    final server = TestServer();
+    seedEvents(server);
+    final controller = server.controller();
+    await signIn(controller);
+    await report(tester, controller);
+    Future<void> back() async {
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+    }
+
+    await back();
+    expect(find.text('Änderungen verwerfen?'), findsOneWidget);
+    await tester.tap(find.text('Weiter bearbeiten'));
+    await tester.pumpAndSettle();
+    expect(find.text('Damit sagst du 2 Termine ab'), findsOneWidget);
+    await back();
+    await tester.tap(find.text('Verwerfen'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AddAbsenceScreen), findsNothing);
+    expect(server.actionBodies, isEmpty);
+
+    // Untouched it closes at once; the reason alone counts as well.
+    await tester.tap(find.text('öffnen'));
+    await tester.pumpAndSettle();
+    await back();
+    expect(find.byType(AddAbsenceScreen), findsNothing);
+    await tester.tap(find.text('öffnen'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Urlaub');
+    await tester.pump();
+    await back();
+    expect(find.text('Änderungen verwerfen?'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    controller.dispose();
+  });
+
   testWidgets('offline the absence is queued', (tester) async {
     final server = TestServer();
     seedEvents(server);
