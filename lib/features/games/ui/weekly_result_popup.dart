@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../../../core/app_controller.dart';
 import '../../../core/models.dart';
 import '../data/weekly_api.dart';
+import '../domain/amounts.dart';
 
 final _number = NumberFormat.decimalPattern('de');
 
@@ -176,7 +177,7 @@ class _ResultDialogState extends State<_ResultDialog> {
               const SizedBox(height: 12),
               Text('Platz ${r.rank} · ${_number.format(r.score)} Punkte'),
               if (r.trophy case final trophy?) Text(trophy.title),
-              if (r.gage > 0) Text('+${_number.format(r.gage)} Gage'),
+              if (r.gage > 0) Text('+${gageText(r.gage)}'),
               if (r.crates > 0)
                 Text(
                   '${r.crates} ${r.crates == 1 ? 'Wochenkiste' : 'Wochenkisten'}',

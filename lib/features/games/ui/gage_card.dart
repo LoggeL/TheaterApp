@@ -1,13 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
 import '../../../app/theme/stage_theme.dart';
 import '../../../app/theme/stage_tokens.dart';
+import '../domain/amounts.dart';
 import 'wardrobe_overview.dart' show wardrobeInset, wardrobeScale;
-
-final _number = NumberFormat.decimalPattern('de');
-
-String _gage(int gage) => '${_number.format(gage)} Gage';
 
 /// One thing gage buys: a crate or a Tauschvertrag, with the server's price.
 class GageOffer {
@@ -143,7 +139,7 @@ class GageCard extends StatelessWidget {
     final folded = list.length < offers.length;
     final inset = wardrobeInset(context);
     final amount = Text(
-      _gage(gage),
+      gageText(gage),
       key: const ValueKey('wardrobe-gage'),
       style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
     );
@@ -156,7 +152,7 @@ class GageCard extends StatelessWidget {
           children: [
             Semantics(
               container: true,
-              label: 'Dein Guthaben: ${_gage(gage)}',
+              label: 'Dein Guthaben: ${gageText(gage)}',
               excludeSemantics: true,
               child: LayoutBuilder(
                 builder: (context, constraints) {
@@ -267,7 +263,7 @@ class GageCard extends StatelessWidget {
               ),
             ),
             const SizedBox(height: StageSpace.xs),
-            Text('Du hast ${_gage(gage)}.', style: StageText.row),
+            Text('Du hast ${gageText(gage)}.', style: StageText.row),
             if (offers.any((o) => o.trade)) const _TradeNote(),
             const SizedBox(height: StageSpace.s),
             _GageOffers(
@@ -298,7 +294,7 @@ class GageCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           Text(
-            'ab ${_gage(shop.from)}',
+            'ab ${gageText(shop.from)}',
             style: theme.textTheme.labelLarge?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
@@ -407,25 +403,25 @@ class _GageOffers extends StatelessWidget {
                     offer.onBuy!();
                   },
             child: Text(
-              _gage(offer.price),
-              semanticsLabel: '${offer.verb} für ${_gage(offer.price)}',
+              gageText(offer.price),
+              semanticsLabel: '${offer.verb} für ${gageText(offer.price)}',
             ),
           )
         : Semantics(
             key: ValueKey('${offer.action}-missing'),
             container: true,
             label:
-                '${offer.title}, ${_gage(offer.price)}, dir fehlen noch ${_gage(missing)}',
+                '${offer.title}, ${gageText(offer.price)}, dir fehlen noch ${gageText(missing)}',
             excludeSemantics: true,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Text(
-                  _gage(offer.price),
+                  gageText(offer.price),
                   style: theme.textTheme.labelLarge?.copyWith(color: quiet),
                 ),
                 Text(
-                  'noch ${_gage(missing)}',
+                  'noch ${gageText(missing)}',
                   style: theme.textTheme.bodySmall?.copyWith(color: quiet),
                 ),
               ],

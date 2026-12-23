@@ -14,6 +14,7 @@ import 'package:theater_app/features/games/data/wardrobe_api.dart';
 import 'package:theater_app/features/games/domain/stage_runner.dart';
 import 'package:theater_app/features/games/ui/crate_opening.dart';
 import 'package:theater_app/features/games/ui/ensemble_card.dart';
+import 'package:theater_app/features/games/ui/runner/runner_result.dart';
 import 'package:theater_app/features/games/ui/stage_runner_art.dart';
 import 'package:theater_app/features/games/ui/stage_runner_look.dart';
 import 'package:theater_app/features/games/ui/stage_runner_sound.dart';
@@ -296,18 +297,16 @@ Future<void> _pump(WidgetTester tester, Widget home) async {
   await tester.pump();
 }
 
-/// The line "[from] → [to]" of an opened crate; its arrow is an icon, because
-/// the bundled font has no such character.
-void _expectOutcome(String from, String to) {
-  final line = find.byKey(const ValueKey('crate-outcome'));
-  for (final part in [
-    find.text(from),
-    find.byIcon(Icons.arrow_forward_rounded),
-    find.text(to),
-  ]) {
-    expect(find.descendant(of: line, matching: part), findsOneWidget);
-  }
-}
+/// The line of an opened crate about its duplicate, in one text: Roboto has
+/// no arrow and WebKit would show an empty box.
+void _expectOutcome(String line) => expect(
+  find.descendant(
+    of: find.byKey(const ValueKey('crate-outcome')),
+    matching: find.text(line, findRichText: true),
+    matchRoot: true,
+  ),
+  findsOneWidget,
+);
 
 Future<void> _settle(WidgetTester tester) async {
   for (var i = 0; i < 6; i++) {
@@ -356,7 +355,6 @@ void main() {
         closeTo(10 / 100, 1e-9),
       );
       expect(rewardHint(w, anno), 'Belohnung wird vorbereitet');
-      expect(w.progress.waiting, 1);
       expect(w.progress.canOpen, isTrue);
     });
 
@@ -382,34 +380,13 @@ void main() {
       expect(e.milestone(1000)?.note, isNull);
       expect(kmText(1234), '1,2 km');
       expect(kmText(25000), '25 km');
-      final run = EnsembleRun.fromJson({
-        'gained': 1200,
-        'meters': 6800,
-        'next': _hiddenGoal(25),
-        'reached': [],
-      });
-      expect(
-        ensembleRunText(run),
-        '+1,2 km fürs Ensemble · noch 18,2 km bis zur nächsten Überraschung',
-      );
-      // A goal with only the crate keeps its name.
-      final crate = EnsembleRun.fromJson({
-        'gained': 1200,
-        'meters': 1240000,
-        'next': {'km': 1250, 'name': 'Ensemble-Kiste', 'reached': false},
-        'reached': [],
-      });
-      expect(
-        ensembleRunText(crate),
-        '+1,2 km fürs Ensemble · noch 10 km bis Ensemble-Kiste',
-      );
     });
 
-    test('a complete collection still opens crates with duplicates', () {
+    test('a complete collection still opens crates with duplicates', () async {
       final w = Wardrobe.fromJson(_json(complete: true));
       expect(w.progress.canOpen, isTrue);
       expect(nextCrateText(w.progress), 'noch 1.200 m bis zur nächsten Kiste');
-      expect(crateWaiting(w), isTrue);
+      expect(waitingCrates(await _signedIn((_) => null), w), 1);
       // An older server: complete means closed.
       final old = RunnerProgress.fromJson({
         'crates': 1,
@@ -423,7 +400,7 @@ void main() {
 
     test('outcomes name what a duplicate brought', () {
       CrateOutcome o(JsonMap json) => CrateOutcome.fromJson(json);
-      expect(o({'type': 'gage', 'gage': 40}).line, 'Duplikat → +40 Gage');
+      expect(o({'type': 'gage', 'gage': 40}).line, 'Duplikat: +40\u00A0Gage');
       expect(
         o({
           'type': 'variant',
@@ -568,7 +545,7 @@ void main() {
       expect(
         find.descendant(
           of: find.byKey(const ValueKey('wardrobe-gage-action')),
-          matching: find.text('420 Gage'),
+          matching: find.text('420\u00A0Gage'),
         ),
         findsOneWidget,
       );
@@ -580,13 +557,13 @@ void main() {
       await _settle(tester);
       expect(
         tester.widget<Text>(find.byKey(const ValueKey('wardrobe-gage'))).data,
-        '420 Gage',
+        '420\u00A0Gage',
       );
       await tester.tap(
         find.byKey(const PageStorageKey('wardrobe-crate-details')),
       );
       await _settle(tester);
-      expect(find.text('Glanz: 3,0 %'), findsOneWidget);
+      expect(find.text('Glanz: 3,0\u00A0%'), findsOneWidget);
       await tester.tap(
         find.byKey(const PageStorageKey('wardrobe-ensemble-section')),
       );
@@ -611,7 +588,7 @@ void main() {
       // A missing pink item: ten pink duplicates.
       await tester.tap(find.byKey(const ValueKey('wardrobe-p1')));
       await _settle(tester);
-      expect(find.text('Gezielt holen · 400 Gage'), findsOneWidget);
+      expect(find.text('Gezielt holen · 400\u00A0Gage'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('wardrobe-buy')));
       await _settle(tester);
       await tester.tap(find.byKey(const ValueKey('deal-confirm')));
@@ -619,7 +596,7 @@ void main() {
       expect(calls.where((c) => c.startsWith('POST buy')), [
         'POST buy {"itemId":"p1"}',
       ]);
-      expect(find.text('Gekauft für 400 Gage'), findsOneWidget);
+      expect(find.text('Gekauft für 400\u00A0Gage'), findsOneWidget);
       await tester.tap(find.text('Fertig'));
       await _settle(tester);
 
@@ -655,7 +632,7 @@ void main() {
         tester
             .widget<Text>(find.byKey(const ValueKey('wardrobe-buy-missing')))
             .data,
-        'Gezielt holen kostet 400 Gage – dir fehlen noch 280 Gage. Gage gibt es für Duplikate.',
+        'Gezielt holen kostet 400\u00A0Gage – dir fehlen noch 280\u00A0Gage. Gage gibt es für Duplikate.',
       );
       await tester.pumpWidget(const SizedBox());
     });
@@ -695,7 +672,7 @@ void main() {
       expect(find.text('Tauschvertrag unterschreiben?'), findsOneWidget);
       expect(
         find.text(
-          '50 Gage gegen ein zufälliges Pink-Teil, das dir noch fehlt. Danach bleiben 70 Gage.',
+          '50\u00A0Gage gegen ein zufälliges Pink-Teil, das dir noch fehlt. Danach bleiben 70\u00A0Gage.',
         ),
         findsOneWidget,
       );
@@ -704,7 +681,10 @@ void main() {
       expect(bodies, [
         {'rarity': 'hellblau'},
       ]);
-      expect(find.text('Aus dem Tauschvertrag (−50 Gage)'), findsOneWidget);
+      expect(
+        find.text('Aus dem Tauschvertrag (−50\u00A0Gage)'),
+        findsOneWidget,
+      );
       await tester.pumpWidget(const SizedBox());
     });
 
@@ -918,7 +898,7 @@ void main() {
         'gage': 40,
         'duplicate': true,
       }, 'p1');
-      _expectOutcome('Duplikat', '+40 Gage');
+      _expectOutcome('Duplikat: +40\u00A0Gage');
       expect(find.byKey(const ValueKey('crate-shine')), findsNothing);
       // Complete or not, with duplicates the next crate opens.
       expect(find.text('Nächste Kiste (1)'), findsOneWidget);
@@ -933,38 +913,51 @@ void main() {
         'duplicate': true,
       }, 'h1');
       expect(find.byKey(const ValueKey('crate-shine')), findsOneWidget);
-      _expectOutcome('Duplikat', 'jetzt in Glanz!');
+      _expectOutcome('Duplikat: jetzt in Glanz!');
       expect(sound.played.last, RunnerSfx.jackpot);
       await tester.pumpWidget(const SizedBox());
     });
 
     testWidgets('after a run the ensemble line shows', (tester) async {
-      await _pump(
-        tester,
-        Scaffold(
-          body: EnsembleRunNote(
-            EnsembleRun.fromJson({
-              'gained': 1200,
-              'meters': 25400,
-              'next': _hiddenGoal(50),
-              'reached': [_anno()],
-            }),
+      for (final (meters, text) in [(1200, '+1,2 km'), (14, '+14 m')]) {
+        await _pump(
+          tester,
+          Scaffold(
+            body: SingleChildScrollView(
+              child: RunnerEarnings(
+                together: true,
+                progress: RunnerProgress.fromJson({
+                  'meters': 2900,
+                  'nextAt': 4100,
+                  'gained': 400,
+                  'ensemble': {
+                    'gained': meters,
+                    'meters': 25400,
+                    'next': _hiddenGoal(50),
+                    'reached': [_anno()],
+                  },
+                }),
+              ),
+            ),
           ),
-        ),
-      );
-      expect(
-        find.text(
-          '+1,2 km fürs Ensemble · noch 24,6 km bis zur nächsten Überraschung',
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.text(
-          'Ensemble-Ziel erreicht – freigeschaltet: Bühnenbild „Anno 1146“! Eine Ensemble-Kiste wartet in der Garderobe.',
-        ),
-        findsOneWidget,
-      );
-      expect(find.textContaining('Goldregen'), findsNothing);
+        );
+        final line = find.byKey(const ValueKey('runner-ensemble'));
+        expect(
+          find.descendant(of: line, matching: find.text('Fürs Ensemble')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: line, matching: find.text(text)),
+          findsOneWidget,
+        );
+        expect(
+          find.text(
+            'Ensemble-Ziel erreicht – freigeschaltet: Bühnenbild „Anno 1146“! Eine Ensemble-Kiste wartet in der Garderobe.',
+          ),
+          findsOneWidget,
+        );
+        expect(find.textContaining('Goldregen'), findsNothing);
+      }
     });
   });
 

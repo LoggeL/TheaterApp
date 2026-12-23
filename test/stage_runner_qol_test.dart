@@ -28,6 +28,7 @@ import 'package:theater_app/shared/feedback.dart';
 
 import 'app_controller_test.dart'
     show TestServer, fixedNow, jsonResponse, signIn;
+import 'until.dart';
 
 class _SpySound
     implements RunnerSound, RunnerMusic, RunnerVolumes, RunnerMusicPreview {
@@ -1772,20 +1773,28 @@ void main() {
 
         // Prepare within user gesture so AudioContext opens and music decodes.
         sound.prepare();
-        await Future<void>.delayed(const Duration(milliseconds: 20));
+        await until(
+          () =>
+              audio.log.where((e) => e.startsWith('decode')).length ==
+              RunnerSfx.values.length + 1,
+          'alle Klänge dekodiert',
+        );
+        await pumpEventQueue();
 
         // Hidden tab: startMusic must not start a loop.
         sound.pauseMusic();
         audio.log.clear();
         sound.startMusic();
-        await Future<void>.delayed(const Duration(milliseconds: 20));
+        await pumpEventQueue();
         expect(audio.log, isNot(contains('playLoop:music')));
 
         // Returning visible starts the wanted loop; subsequent resumeMusic
         // still calls audio.resume() (Safari interruption recovery).
         sound.resumeMusic();
-        await Future<void>.delayed(const Duration(milliseconds: 20));
-        expect(audio.log, contains('playLoop:music'));
+        await until(
+          () => audio.log.contains('playLoop:music'),
+          'die Musik läuft wieder',
+        );
 
         audio.log.clear();
         sound.resumeMusic();

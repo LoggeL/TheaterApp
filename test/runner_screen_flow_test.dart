@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -120,6 +121,23 @@ JsonMap _wardrobe() => {
   'stats': {'rounds': 4, 'best': 420, 'meters': 1200},
 };
 
+/// Something the whole day adds up to, open and begun.
+JsonMap _missions() => {
+  'day': '2026-09-10',
+  'missions': [
+    {
+      'slot': 'hard',
+      'type': 'dailyPoints',
+      'text': 'Hol heute insgesamt 1.100 Punkte',
+      'target': 1100,
+      'progress': 1050,
+      'unit': 'Punkte',
+      'scope': 'day',
+      'reward': 1000,
+    },
+  ],
+};
+
 /// A server that answers everything the page asks and writes it down.
 class _Server {
   _Server({List<String> features = const ['stageRunner']}) {
@@ -135,6 +153,7 @@ class _Server {
         'scores' => {'improved': false, 'leaderboard': _board()},
         'weekly' => _weekly(),
         'wardrobe' => _wardrobe(),
+        'missions' => _missions(),
         _ => null,
       };
       if (reply == null) return null;
@@ -231,6 +250,62 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   group('the pause', () {
+    testWidgets('and the stage count a mission of the day as the menu does', (
+      tester,
+    ) async {
+      final page = await _open(
+        tester,
+        _Server(features: ['stageRunner', 'runnerUnlocks', 'runnerMissions']),
+      );
+      await _start(tester);
+      page.runs.single.invincible = true;
+      await tester.pump(const Duration(milliseconds: 100));
+      final now = 1050 + page.runs.single.score;
+      expect(
+        find.descendant(
+          of: _key('runner-mission-live'),
+          matching: find.text(
+            'Mission: ${now ~/ 1000}.0${now % 1000}/1.100 Pkt.',
+          ),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(_key('runner-pause-button'));
+      await tester.pump();
+      expect(find.textContaining('/1.100 Punkte'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('leaves the missions their room at large text', (tester) async {
+      final page = await _open(
+        tester,
+        _Server(features: ['stageRunner', 'runnerUnlocks', 'runnerMissions']),
+        size: const Size(320, 640),
+        textScale: 2,
+      );
+      await _start(tester);
+      page.runs.single.invincible = true;
+      await tester.pump(const Duration(milliseconds: 100));
+      // The count on the stage gets smaller there, it is not cut.
+      final live = find.textContaining('/1.100 Pkt.');
+      expect(
+        tester.renderObject<RenderParagraph>(live).didExceedMaxLines,
+        isFalse,
+      );
+      expect(tester.getRect(live).right, lessThanOrEqualTo(320));
+      await tester.tap(_key('runner-pause-button'));
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      final text = tester.getRect(
+        find.text('Hol heute insgesamt 1.100 Punkte'),
+      );
+      final count = tester.getRect(find.textContaining('/1.100 Punkte'));
+      expect(text.width, greaterThan(160));
+      expect(count.top, greaterThanOrEqualTo(text.bottom));
+      expect(count.right, lessThanOrEqualTo(320));
+      await tester.pumpWidget(const SizedBox());
+    });
+
     testWidgets('leads into the menu after asking, without a result', (
       tester,
     ) async {

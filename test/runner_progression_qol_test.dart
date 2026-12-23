@@ -481,7 +481,7 @@ void main() {
         await tester.tapAt(const Offset(400, 200));
         await tester.pump(const Duration(milliseconds: 50));
         await tester.pump(const Duration(milliseconds: 50));
-        expect(find.text('Kontostand: 60 Gage'), findsOneWidget);
+        expect(find.text('Kontostand: 60\u00A0Gage'), findsOneWidget);
         expect(find.text('Reicht für Kostümkiste'), findsOneWidget);
 
         // When not yet affordable: tells how much is missing for the cheapest offer.
@@ -520,8 +520,8 @@ void main() {
         await tester.tapAt(const Offset(400, 200));
         await tester.pump(const Duration(milliseconds: 50));
         await tester.pump(const Duration(milliseconds: 50));
-        expect(find.text('Kontostand: 30 Gage'), findsOneWidget);
-        expect(find.text('Noch 20 Gage bis Kostümkiste'), findsOneWidget);
+        expect(find.text('Kontostand: 30\u00A0Gage'), findsOneWidget);
+        expect(find.text('Noch 20\u00A0Gage bis Kostümkiste'), findsOneWidget);
         await tester.pumpWidget(const SizedBox());
       },
     );
@@ -567,8 +567,8 @@ void main() {
           find.byKey(const ValueKey('crate-target-odds-play:creepshow')),
           findsOneWidget,
         );
-        expect(find.text('Hellblau 66 %'), findsOneWidget);
-        expect(find.text('Gold 34 %'), findsOneWidget);
+        expect(find.text('Hellblau 66\u00A0%'), findsOneWidget);
+        expect(find.text('Gold 34\u00A0%'), findsOneWidget);
         expect(
           find.byKey(const ValueKey('crate-target-shiny-tech')),
           findsOneWidget,
@@ -588,7 +588,10 @@ void main() {
             ),
           ),
         );
-        expect(find.text('Glanz: 2/2 komplett (nur noch Gage)'), findsOneWidget);
+        expect(
+          find.text('Glanz: 2/2 komplett (nur noch Gage)'),
+          findsOneWidget,
+        );
       },
     );
   });
@@ -618,90 +621,87 @@ void main() {
       (tester) async {
         var failMissions = true;
         var rerolls = 0;
-        final controller = await _signedIn(
-          (request) {
-            final p = _path(request);
-            if (p.endsWith('/games/runner/missions')) {
-              if (failMissions) {
-                return Future.value(jsonResponse({'error': 'offline'}, 503));
-              }
-              return Future.value(
-                jsonResponse({
-                  'day': '2026-10-24',
-                  'rerollAvailable': true,
-                  'allDone': false,
-                  'crate': {'earned': false, 'shinyChance': 0.05},
-                  'missions': [
-                    {
-                      'slot': 'easy',
-                      'type': 'distance',
-                      'target': 300,
-                      'progress': 120,
-                      'done': false,
-                      'reward': 450,
-                      'rewardUnit': 'points',
-                      'text': 'Lauf 300 m in einem Durchgang',
-                      'unit': 'm',
-                      'scope': 'run',
-                    },
-                    {
-                      'slot': 'medium',
-                      'type': 'dailyDistance',
-                      'target': 900,
-                      'progress': 250,
-                      'done': false,
-                      'reward': 900,
-                      'rewardUnit': 'points',
-                      'text': 'Lauf heute insgesamt 900 m',
-                      'unit': 'm',
-                      'scope': 'day',
-                    },
-                    {
-                      'slot': 'hard',
-                      'type': 'points',
-                      'target': 500,
-                      'progress': 0,
-                      'done': false,
-                      'reward': 1500,
-                      'rewardUnit': 'points',
-                      'text': 'Hol 500 Punkte in einem Lauf',
-                      'unit': 'Punkte',
-                      'scope': 'run',
-                    },
-                  ],
-                }),
-              );
+        final controller = await _signedIn((request) {
+          final p = _path(request);
+          if (p.endsWith('/games/runner/missions')) {
+            if (failMissions) {
+              return Future.value(jsonResponse({'error': 'offline'}, 503));
             }
-            if (p.endsWith('/games/runner/missions/reroll')) {
-              rerolls++;
-              return Future.value(
-                jsonResponse({
-                  'day': '2026-10-24',
-                  'rerollAvailable': false,
-                  'allDone': false,
-                  'crate': {'earned': false, 'shinyChance': 0.05},
-                  'missions': [
-                    {
-                      'slot': 'easy',
-                      'type': 'ground',
-                      'target': 50,
-                      'progress': 0,
-                      'done': false,
-                      'reward': 450,
-                      'rewardUnit': 'points',
-                      'text': 'Bleib 50 m am Boden in einem Lauf',
-                      'unit': 'm',
-                      'scope': 'run',
-                      'rerolled': true,
-                    },
-                  ],
-                }),
-              );
-            }
-            return null;
-          },
-          now: DateTime.utc(2026, 7, 10, 16, 45),
-        );
+            return Future.value(
+              jsonResponse({
+                'day': '2026-10-24',
+                'rerollAvailable': true,
+                'allDone': false,
+                'crate': {'earned': false, 'shinyChance': 0.05},
+                'missions': [
+                  {
+                    'slot': 'easy',
+                    'type': 'distance',
+                    'target': 300,
+                    'progress': 120,
+                    'done': false,
+                    'reward': 450,
+                    'rewardUnit': 'points',
+                    'text': 'Lauf 300 m in einem Durchgang',
+                    'unit': 'm',
+                    'scope': 'run',
+                  },
+                  {
+                    'slot': 'medium',
+                    'type': 'dailyDistance',
+                    'target': 900,
+                    'progress': 250,
+                    'done': false,
+                    'reward': 900,
+                    'rewardUnit': 'points',
+                    'text': 'Lauf heute insgesamt 900 m',
+                    'unit': 'm',
+                    'scope': 'day',
+                  },
+                  {
+                    'slot': 'hard',
+                    'type': 'points',
+                    'target': 500,
+                    'progress': 0,
+                    'done': false,
+                    'reward': 1500,
+                    'rewardUnit': 'points',
+                    'text': 'Hol 500 Punkte in einem Lauf',
+                    'unit': 'Punkte',
+                    'scope': 'run',
+                  },
+                ],
+              }),
+            );
+          }
+          if (p.endsWith('/games/runner/missions/reroll')) {
+            rerolls++;
+            return Future.value(
+              jsonResponse({
+                'day': '2026-10-24',
+                'rerollAvailable': false,
+                'allDone': false,
+                'crate': {'earned': false, 'shinyChance': 0.05},
+                'missions': [
+                  {
+                    'slot': 'easy',
+                    'type': 'ground',
+                    'target': 50,
+                    'progress': 0,
+                    'done': false,
+                    'reward': 450,
+                    'rewardUnit': 'points',
+                    'text': 'Bleib 50 m am Boden in einem Lauf',
+                    'unit': 'm',
+                    'scope': 'run',
+                    'rerolled': true,
+                  },
+                ],
+              }),
+            );
+          }
+          return null;
+        }, now: DateTime.utc(2026, 7, 10, 16, 45));
 
         await _pump(
           tester,

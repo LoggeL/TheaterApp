@@ -13,7 +13,8 @@ import 'stage_runner_look.dart' show shineColors;
 import 'wardrobe_cards.dart';
 
 /// "Ensemble-Strecke": the metres of all players together, the way to the
-/// next milestone and what it unlocks for everybody.
+/// next milestone and what it unlocks for everybody. The content of a section
+/// that names it, so without a card or a title of its own.
 class EnsembleCard extends StatelessWidget {
   const EnsembleCard({
     super.key,
@@ -41,182 +42,164 @@ class EnsembleCard extends StatelessWidget {
     final reward = next.rewardId == null
         ? null
         : wardrobe.catalog.item(next.rewardId!);
-    return Card(
-      key: const ValueKey('ensemble-card'),
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Icon(Icons.groups, color: StageTheme.orange, size: 30),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    'Ensemble-Strecke',
-                    style: theme.textTheme.titleMedium,
-                  ),
-                ),
-                Text(
-                  kmText(e.meters),
-                  key: const ValueKey('ensemble-total'),
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ],
+    final quiet = StageText.note.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    final picture = next.hidden
+        ? const EnsembleSurprise(width: 72, height: 92)
+        : reward != null
+        ? SizedBox(
+            width: 72,
+            height: 92,
+            child: WardrobeCard(
+              item: reward,
+              wardrobe: wardrobe,
+              controller: controller,
+              art: art,
+              small: true,
+              onTap: onReward == null ? null : () => onReward!(reward),
             ),
-            const SizedBox(height: 4),
-            Text(
-              'Alle Läufe aller Spieler zählen zusammen.',
-              style: theme.textTheme.bodySmall,
-            ),
-            const SizedBox(height: 14),
-            LinearProgressIndicator(
-              value: e.fraction,
-              minHeight: 18,
-              borderRadius: BorderRadius.circular(9),
-              color: StageTheme.orange,
-            ),
-            const SizedBox(height: 6),
-            Row(
-              children: [
-                Text(
-                  kmText((e.previousKm * 1000).round()),
-                  style: theme.textTheme.bodySmall,
-                ),
-                const Spacer(),
-                Text(kmText(next.meters), style: theme.textTheme.bodySmall),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(
-              next.hidden
-                  ? 'noch ${kmText(e.remaining)} bis zur nächsten Überraschung'
-                  : 'noch ${kmText(e.remaining)} bis ${next.name}',
-              key: const ValueKey('ensemble-next'),
-              style: theme.textTheme.bodyLarge?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (next.hidden)
-                  const EnsembleSurprise(width: 72, height: 92)
-                else if (reward != null)
-                  SizedBox(
-                    width: 72,
-                    height: 92,
-                    child: WardrobeCard(
-                      item: reward,
-                      wardrobe: wardrobe,
-                      controller: controller,
-                      art: art,
-                      small: true,
-                      onTap: onReward == null ? null : () => onReward!(reward),
-                    ),
-                  )
-                else
-                  const SizedBox(
-                    width: 72,
-                    height: 72,
-                    child: Icon(
-                      Icons.inventory_2,
-                      size: 48,
-                      color: Color(0xFFB07A45),
-                    ),
-                  ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Bei ${kmText(next.meters)} für alle:',
-                        style: theme.textTheme.labelLarge,
-                      ),
-                      Text(
-                        next.hidden
-                            ? 'Eine Überraschung + 1 Ensemble-Kiste für jede:n'
-                            : reward == null
-                            ? '1 Ensemble-Kiste für jede:n'
-                            : '${reward.kind.singular} „${reward.name}“ + 1 Ensemble-Kiste für jede:n',
-                        key: const ValueKey('ensemble-next-reward'),
-                      ),
-                      if (next.hidden)
-                        Text(
-                          'Was es ist, zeigt sich erst, wenn ihr dort seid.',
-                          style: theme.textTheme.bodySmall,
-                        ),
-                      if (next.note != null)
-                        Text(
-                          next.note!,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: StageTheme.orange,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      if (reward != null && !next.ready)
-                        Text(
-                          'Belohnung wird vorbereitet',
-                          style: theme.textTheme.bodySmall,
-                        ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Text(
-              e.sectionOwn > 0
-                  ? 'Dein Beitrag in diesem Abschnitt: ${kmText(e.sectionOwn)} · ${_players(e.sectionPlayers)}'
-                  : e.sectionPlayers == 0
-                  ? 'Neuer Abschnitt – lauf als Erste:r los!'
-                  : 'In diesem Abschnitt: ${_players(e.sectionPlayers)} – lauf mit!',
-              key: const ValueKey('ensemble-section'),
-              style: theme.textTheme.bodySmall,
-            ),
-            const SizedBox(height: 2),
-            Text(
-              'Jedes aktive Mitglied erhält die Ensemble-Kiste bei jedem Ziel – auch ohne eigenen Beitrag im Abschnitt.',
-              key: const ValueKey('ensemble-eligibility-note'),
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-            if (e.crates > 0) ...[
-              const SizedBox(height: 14),
-              FilledButton.icon(
-                key: const ValueKey('ensemble-open'),
-                onPressed: onOpen,
-                icon: const Icon(Icons.auto_awesome),
-                label: Text(
-                  e.crates == 1
-                      ? 'Ensemble-Kiste öffnen'
-                      : 'Ensemble-Kiste öffnen (${e.crates})',
-                ),
-              ),
-            ],
-            Theme(
-              data: theme.copyWith(dividerColor: Colors.transparent),
-              child: ExpansionTile(
-                // Its own PageStorageKey: without one the tile stores its
-                // open state (a bool) under the id of the wardrobe's
-                // scroll view, which keeps its offset (a double) there; back
-                // from the Statistik tab either read failed and the card
-                // turned into an error box (a white block in release).
-                key: const PageStorageKey('ensemble-goals'),
-                tilePadding: EdgeInsets.zero,
-                title: const Text('Alle Ziele'),
-                children: [for (final m in e.milestones) _goalTile(context, m)],
-              ),
-            ),
-          ],
+          )
+        : const SizedBox(
+            width: 72,
+            height: 72,
+            child: Icon(Icons.inventory_2, size: 48, color: Color(0xFFB07A45)),
+          );
+    final goal = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Bei ${kmText(next.meters)} für alle:', style: StageText.button),
+        Text(
+          next.hidden
+              ? 'Eine Überraschung + 1 Ensemble-Kiste für jede:n'
+              : reward == null
+              ? '1 Ensemble-Kiste für jede:n'
+              : '${reward.kind.singular} „${reward.name}“ + 1 Ensemble-Kiste für jede:n',
+          key: const ValueKey('ensemble-next-reward'),
         ),
-      ),
+        if (next.hidden)
+          Text(
+            'Was es ist, zeigt sich erst, wenn ihr dort seid.',
+            style: quiet,
+          ),
+        if (next.note != null)
+          Text(
+            next.note!,
+            style: quiet.copyWith(
+              color: theme.colorScheme.primary,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        if (reward != null && !next.ready)
+          Text('Belohnung wird vorbereitet', style: quiet),
+      ],
+    );
+    return Column(
+      key: const ValueKey('ensemble-card'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: StageSpace.l),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Wrap(
+                spacing: StageSpace.s,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    kmText(e.meters),
+                    key: const ValueKey('ensemble-total'),
+                    style: StageText.section.copyWith(
+                      color: theme.colorScheme.onSurface,
+                    ),
+                  ),
+                  Text('gemeinsam: alle Läufe aller Spieler', style: quiet),
+                ],
+              ),
+              const SizedBox(height: StageSpace.s),
+              RunnerBar(e.fraction, height: 10),
+              const SizedBox(height: StageSpace.xs),
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  spacing: StageSpace.s,
+                  children: [
+                    Text(kmText((e.previousKm * 1000).round()), style: quiet),
+                    Text(kmText(next.meters), style: quiet),
+                  ],
+                ),
+              ),
+              const SizedBox(height: StageSpace.s),
+              Text(
+                next.hidden
+                    ? 'noch ${kmText(e.remaining)} bis zur nächsten Überraschung'
+                    : 'noch ${kmText(e.remaining)} bis ${next.name}',
+                key: const ValueKey('ensemble-next'),
+                style: StageText.rowStrong,
+              ),
+              const SizedBox(height: StageSpace.m),
+              // Beside the picture large text would break within its words.
+              if (StageText.isLarge(context)) ...[
+                picture,
+                const SizedBox(height: StageSpace.s),
+                goal,
+              ] else
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    picture,
+                    const SizedBox(width: StageSpace.m),
+                    Expanded(child: goal),
+                  ],
+                ),
+              const SizedBox(height: StageSpace.m),
+              Text(
+                e.sectionOwn > 0
+                    ? 'Dein Beitrag in diesem Abschnitt: ${kmText(e.sectionOwn)} · ${_players(e.sectionPlayers)}'
+                    : e.sectionPlayers == 0
+                    ? 'Neuer Abschnitt – lauf als Erste:r los!'
+                    : 'In diesem Abschnitt: ${_players(e.sectionPlayers)} – lauf mit!',
+                key: const ValueKey('ensemble-section'),
+                style: quiet,
+              ),
+              const SizedBox(height: 2),
+              Text(
+                'Jedes aktive Mitglied erhält die Ensemble-Kiste bei jedem Ziel – auch ohne eigenen Beitrag im Abschnitt.',
+                key: const ValueKey('ensemble-eligibility-note'),
+                style: quiet,
+              ),
+              const SizedBox(height: StageSpace.s),
+            ],
+          ),
+        ),
+        if (e.crates > 0)
+          MenuRow(
+            key: const ValueKey('ensemble-open'),
+            icon: Icons.inventory_2_outlined,
+            strong: true,
+            title: e.crates == 1
+                ? 'Ensemble-Kiste bereit'
+                : '${e.crates} Ensemble-Kisten bereit',
+            value: 'Öffnen',
+            accent: true,
+            onTap: onOpen,
+          ),
+        ExpansionTile(
+          // Its own PageStorageKey: without one the tile stores its
+          // open state (a bool) under the id of the wardrobe's
+          // scroll view, which keeps its offset (a double) there; back
+          // from the Statistik tab either read failed and the card
+          // turned into an error box (a white block in release).
+          key: const PageStorageKey('ensemble-goals'),
+          shape: const Border(),
+          collapsedShape: const Border(),
+          childrenPadding: const EdgeInsets.symmetric(horizontal: StageSpace.l),
+          title: const Text('Alle Ziele', style: StageText.row),
+          children: [for (final m in e.milestones) _goalTile(context, m)],
+        ),
+      ],
     );
   }
 

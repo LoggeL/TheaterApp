@@ -14,6 +14,7 @@ import '../data/missions_api.dart';
 import '../data/runner_menu_preferences.dart';
 import '../data/stage_calendar_api.dart';
 import '../data/wardrobe_api.dart';
+import '../domain/amounts.dart';
 import 'figure_detail.dart';
 import 'runner/menu_parts.dart';
 import 'runner_menu.dart' show berlinWallClock;
@@ -55,9 +56,7 @@ String missionResetShort(DateTime now) {
 String missionProgressText(
   DailyMission m, [
   Map<String, String> names = const {},
-]) =>
-    '${_number.format(m.progress)}/${_number.format(m.target)} ${m.unitFor(names)}'
-        .trim();
+]) => m.countText(m.progress, unit: m.unitFor(names));
 
 /// "+900 Punkte für die Kisten" (older servers: "+600 m für die Kisten").
 String missionRewardText(DailyMission m) =>
@@ -370,7 +369,7 @@ class DailyMissionsCard extends StatefulWidget {
     this.onOpenCrate,
     this.collectibleNames = const {},
     this.preferences,
-    this.showCalendarEntry = true,
+    this.embedded = false,
   });
   final AppController controller;
 
@@ -386,9 +385,10 @@ class DailyMissionsCard extends StatefulWidget {
   final int crates;
   final VoidCallback? onOpenCrate;
 
-  /// Whether to add a line for the active stage calendar when the server
-  /// publishes a menu-visible one.
-  final bool showCalendarEntry;
+  /// Whether it is the content of a section that names it, as in the
+  /// wardrobe: no card, no title, and no line for the stage calendar, which
+  /// the wardrobe has in its bar.
+  final bool embedded;
 
   @override
   State<DailyMissionsCard> createState() => _DailyMissionsCardState();
@@ -462,7 +462,8 @@ class _DailyMissionsCardState extends State<DailyMissionsCard> {
       _attachCalendarFeeds();
     }
     final nextCal = widget.missions?.stageCalendar;
-    if (nextCal != null && !identical(nextCal, oldWidget.missions?.stageCalendar)) {
+    if (nextCal != null &&
+        !identical(nextCal, oldWidget.missions?.stageCalendar)) {
       _liveCalendar = nextCal;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) recordStageCalendar(widget.controller, nextCal);
@@ -657,7 +658,7 @@ class _DailyMissionsCardState extends State<DailyMissionsCard> {
     final done = m?.missions.where((x) => x.done).length ?? 0;
     final all = total > 0 && done == total;
     final showDone = _preferences.doneMissionsOpen;
-    final calendar = widget.showCalendarEntry ? _calendar : null;
+    final calendar = widget.embedded ? null : _calendar;
     // The day's reward where it is a special one, and what came of it.
     final note = m == null
         ? null
@@ -665,94 +666,112 @@ class _DailyMissionsCardState extends State<DailyMissionsCard> {
         ? m.dailyReward?.earnedSummary ??
               'Alle drei geschafft – die Missionskiste ist verdient.'
         : m.dailyReward?.summary;
+    final left = RunnerClockText(
+      (now) => [
+        if (total > 0) '$done von $total',
+        missionResetShort(now),
+      ].join(' · '),
+      key: const ValueKey('missions-reset'),
+      now: () => widget.controller.now,
+      style: StageText.note.copyWith(color: scheme.onSurfaceVariant),
+    );
+    final rows = [
+      if (calendar != null && calendar.visibleInMenu)
+        _CalendarRow(
+          calendar,
+          key: const ValueKey('runner-calendar-entry'),
+          onOpen: () => _openCalendar(context, calendar),
+        ),
+      if (m == null && (_loading || _error == null))
+        const MenuPlaceholder(rows: 3),
+      if (m != null) ...[
+        if (all)
+          MenuRow(
+            key: const ValueKey('missions-done-toggle'),
+            leading: const RunnerRing(1, done: true),
+            title: total == 1
+                ? 'Mission geschafft'
+                : 'Alle $total Missionen geschafft',
+            expanded: showDone,
+            onTap: () => _preferences.setDoneMissionsOpen(!showDone),
+          ),
+        if (!all || showDone)
+          for (final mission in m.missions) _mission(m, mission),
+      ],
+      if (_error case final error?)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            MenuBlock.textEdge,
+            StageSpace.xs,
+            StageSpace.l,
+            StageSpace.xs,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(error, style: StageText.note.copyWith(color: scheme.error)),
+              if (m == null)
+                TextButton(
+                  key: const ValueKey('missions-retry'),
+                  onPressed: _loading ? null : _load,
+                  child: const Text('Erneut laden'),
+                ),
+            ],
+          ),
+        ),
+      if (note != null)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            MenuBlock.textEdge,
+            2,
+            StageSpace.l,
+            StageSpace.s,
+          ),
+          child: Text(
+            note,
+            style: StageText.note.copyWith(color: scheme.onSurfaceVariant),
+          ),
+        ),
+      if (widget.crates > 0 && widget.onOpenCrate != null)
+        MenuRow(
+          key: const ValueKey('mission-crate-open'),
+          icon: Icons.inventory_2_outlined,
+          strong: true,
+          title: widget.crates == 1
+              ? 'Missionskiste bereit'
+              : '${widget.crates} Missionskisten bereit',
+          value: 'Öffnen',
+          accent: true,
+          onTap: widget.onOpenCrate,
+        ),
+    ];
     return KeyedSubtree(
       key: _missionsCardKey,
-      child: MenuBlock(
-        key: const ValueKey('runner-missions'),
-        icon: Icons.flag_outlined,
-        title: 'Heute',
-        value: RunnerClockText(
-          (now) => [
-            if (total > 0) '$done von $total',
-            missionResetShort(now),
-          ].join(' · '),
-          key: const ValueKey('missions-reset'),
-          now: () => widget.controller.now,
-        ),
-        children: [
-          if (calendar != null && calendar.visibleInMenu)
-            _CalendarRow(
-              calendar,
-              key: const ValueKey('runner-calendar-entry'),
-              onOpen: () => _openCalendar(context, calendar),
-            ),
-          if (m == null && (_loading || _error == null))
-            const MenuPlaceholder(rows: 3),
-          if (m != null) ...[
-            if (all)
-              MenuRow(
-                key: const ValueKey('missions-done-toggle'),
-                leading: const RunnerRing(1, done: true),
-                title: total == 1
-                    ? 'Mission geschafft'
-                    : 'Alle $total Missionen geschafft',
-                expanded: showDone,
-                onTap: () => _preferences.setDoneMissionsOpen(!showDone),
-              ),
-            if (!all || showDone)
-              for (final mission in m.missions) _mission(m, mission),
-          ],
-          if (_error case final error?)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                MenuBlock.textEdge,
-                StageSpace.xs,
-                StageSpace.l,
-                StageSpace.xs,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    error,
-                    style: StageText.note.copyWith(color: scheme.error),
+      child: widget.embedded
+          ? Column(
+              key: const ValueKey('runner-missions'),
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    MenuBlock.textEdge,
+                    0,
+                    StageSpace.l,
+                    StageSpace.xs,
                   ),
-                  if (m == null)
-                    TextButton(
-                      key: const ValueKey('missions-retry'),
-                      onPressed: _loading ? null : _load,
-                      child: const Text('Erneut laden'),
-                    ),
-                ],
-              ),
+                  child: left,
+                ),
+                ...rows,
+                const SizedBox(height: StageSpace.s),
+              ],
+            )
+          : MenuBlock(
+              key: const ValueKey('runner-missions'),
+              icon: Icons.flag_outlined,
+              title: 'Heute',
+              value: left,
+              children: rows,
             ),
-          if (note != null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                MenuBlock.textEdge,
-                2,
-                StageSpace.l,
-                StageSpace.s,
-              ),
-              child: Text(
-                note,
-                style: StageText.note.copyWith(color: scheme.onSurfaceVariant),
-              ),
-            ),
-          if (widget.crates > 0 && widget.onOpenCrate != null)
-            MenuRow(
-              key: const ValueKey('mission-crate-open'),
-              icon: Icons.inventory_2_outlined,
-              strong: true,
-              title: widget.crates == 1
-                  ? 'Missionskiste bereit'
-                  : '${widget.crates} Missionskisten bereit',
-              value: 'Öffnen',
-              accent: true,
-              onTap: widget.onOpenCrate,
-            ),
-        ],
-      ),
     );
   }
 }
@@ -847,7 +866,7 @@ class _MissionDetails extends StatelessWidget {
           ),
           if (!day.allDone && day.dailyReward?.summary == null)
             Text(
-              'Alle drei an einem Tag: eine Missionskiste dazu${day.shinyChance > 0 ? ' (ab $shiny % Glanzchance)' : ''}.',
+              'Alle drei an einem Tag: eine Missionskiste dazu${day.shinyChance > 0 ? ' (ab ${percentText(shiny)} Glanzchance)' : ''}.',
               style: style,
             ),
           if (onReroll != null)

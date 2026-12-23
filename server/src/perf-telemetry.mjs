@@ -27,6 +27,8 @@ export const perfTelemetry = Object.freeze({
 
 const kinds = ['app', 'stageRunner'];
 const platforms = ['android', 'ios', 'web', 'macos', 'windows', 'linux', 'fuchsia', 'other'];
+// The picture levels of a run (RunnerQuality in the app).
+const qualities = ['full', 'calm', 'sparse'];
 const methods = ['GET', 'POST', 'PUT', 'DELETE'];
 const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const obj = v => isObject(v) ? v : {};
@@ -138,8 +140,8 @@ export function sanitizePerfReport(body) {
     raw: raw(body.raw),
     shader: shader(body.shader),
     api: list(body.api, perfTelemetry.maxApi, api),
-    // `snd`: sound on; `f0`: the first step of the run in ms.
-    run: kind === 'stageRunner' ? compact({ ms: int(r.ms, 864e5), m: int(r.m, 1e7), score: int(r.score, 1e8), character: route(r.character), backdrop: route(r.backdrop), fx: route(r.fx), end: str(r.end, 16, /[^\w-]/g), snd: bool(r.snd), f0: ms(r.f0) }) : undefined,
+    // `snd`: sound on; `q`: how much of the picture the run drew; `f0`: its first step in ms.
+    run: kind === 'stageRunner' ? compact({ ms: int(r.ms, 864e5), m: int(r.m, 1e7), score: int(r.score, 1e8), character: route(r.character), backdrop: route(r.backdrop), fx: route(r.fx), end: str(r.end, 16, /[^\w-]/g), snd: bool(r.snd), q: oneOf(r.q, qualities), f0: ms(r.f0) }) : undefined,
   });
   if (!report.frames && !report.startup && !report.api?.length) return null;
   return report;

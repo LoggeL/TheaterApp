@@ -24,7 +24,7 @@ extension _CratesTab on _WardrobeScreenState {
             crates: w.progress.missionCrates,
             collectibleNames:
                 w.worn(WardrobeKind.backdrop)?.collectibleNames ?? const {},
-            showCalendarEntry: false,
+            embedded: true,
             onOpenCrate: _busy ? null : () => _open(mission: true),
             onChanged: (m) {
               if (m.justCompletedAll &&
@@ -82,12 +82,7 @@ extension _CratesTab on _WardrobeScreenState {
           summary: w.gala.trophies.length == 1
               ? '1 Maske in der Vitrine'
               : '${w.gala.trophies.length} Masken in der Vitrine',
-          child: GalaVitrineCard(
-            gala: w.gala,
-            controller: controller,
-            art: _base,
-            showCrates: false,
-          ),
+          child: GalaVitrineCard(gala: w.gala, controller: controller),
         ),
     ];
     return ListView(
@@ -109,7 +104,8 @@ extension _CratesTab on _WardrobeScreenState {
             child: Column(
               children: [
                 for (final (i, way) in ways.indexed) ...[
-                  if (i > 0) const Divider(height: 1, indent: 56),
+                  if (i > 0)
+                    const Divider(height: 1, indent: MenuBlock.textEdge),
                   way,
                 ],
               ],
@@ -364,6 +360,8 @@ extension _CratesTab on _WardrobeScreenState {
     );
   }
 
+  /// One way to more crates: a row that opens its content right below, on
+  /// the same card.
   Widget _goalSection({
     required String id,
     required IconData icon,
@@ -374,16 +372,26 @@ extension _CratesTab on _WardrobeScreenState {
     Key? sectionKey,
   }) => KeyedSubtree(
     key: sectionKey,
-    child: ExpansionTile(
-      key: PageStorageKey('wardrobe-$id-section'),
-      controller: controller,
-      leading: Icon(icon),
-      title: Text(title),
-      subtitle: Text(summary),
-      shape: const Border(),
-      collapsedShape: const Border(),
-      clipBehavior: Clip.none,
-      children: [child],
+    // The text as far in as that of the rows it opens.
+    child: ListTileTheme.merge(
+      horizontalTitleGap: StageSpace.m,
+      child: ExpansionTile(
+        key: PageStorageKey('wardrobe-$id-section'),
+        controller: controller,
+        leading: Icon(icon),
+        title: FitWord(title, style: StageText.rowStrong),
+        subtitle: FitWord(
+          summary,
+          style: StageText.note.copyWith(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
+        shape: const Border(),
+        collapsedShape: const Border(),
+        clipBehavior: Clip.none,
+        expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [child],
+      ),
     ),
   );
 
@@ -617,7 +625,7 @@ extension _CratesTab on _WardrobeScreenState {
         if (_dupes && catalog.dupes.shinyPerRun > 0)
           Text(
             'Jeder abgeschlossene Lauf erhöht die Glanzchance der angelegten Skins um '
-            '${shineRateText(catalog.dupes.shinyPerRun)} Prozentpunkte auf höchstens 100 %. '
+            '${shineRateText(catalog.dupes.shinyPerRun)} Prozentpunkte auf höchstens ${percentText(100)}. '
             'Der Bonus gilt, wenn du denselben Skin wieder ziehst. '
             'Frühere Läufe zählen, soweit die Figur gespeichert wurde.',
             key: const ValueKey('wardrobe-odds-skin-runs'),
@@ -634,7 +642,7 @@ final _percentWhole = NumberFormat('0', 'de');
 String _percent(double share) {
   final p = share * 100;
   final decimal = p < 10 || (p - p.round()).abs() >= .05;
-  return '${(decimal ? _percentOneDecimal : _percentWhole).format(p)} %';
+  return percentText((decimal ? _percentOneDecimal : _percentWhole).format(p));
 }
 
 WardrobeRarity _rarity(Wardrobe w, String id) =>

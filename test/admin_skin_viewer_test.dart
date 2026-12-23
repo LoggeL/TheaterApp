@@ -20,6 +20,7 @@ import 'package:theater_app/features/games/ui/stage_runner_look.dart';
 import 'package:theater_app/features/settings/settings.dart';
 
 import 'app_controller_test.dart' show TestServer, jsonResponse, signIn;
+import 'until.dart';
 
 // The admins' Skin-Viewer (`runnerAdminCatalog`): an entry in the settings
 // only admins see, a list of every skin grouped by play with filters and
@@ -757,16 +758,11 @@ void main() {
           art: art,
         ),
       );
-      for (
-        var i = 0;
-        i < 8 && find.text('Eigene Hindernisse').evaluate().isEmpty;
-        i++
-      ) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 10)),
-        );
-        await tester.pump();
-      }
+      await pumpUntil(
+        tester,
+        () => find.text('Eigene Hindernisse').evaluate().isNotEmpty,
+        'die eigenen Hindernisse',
+      );
       expect(find.text('Eigene Hindernisse'), findsOneWidget);
       expect(find.text('Eigene Sammelobjekte'), findsOneWidget);
       final icons = tester

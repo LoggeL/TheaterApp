@@ -30,6 +30,7 @@ import 'package:theater_app/features/games/ui/wardrobe_screen.dart';
 
 import 'app_controller_test.dart'
     show TestServer, fixedNow, jsonResponse, signIn;
+import 'until.dart';
 import 'wardrobe_tester.dart';
 
 /// Records what would sound.
@@ -1209,7 +1210,7 @@ void main() {
         find.text('2.900 m gelaufen · noch 1.200 m bis zur nächsten Kiste'),
         findsOneWidget,
       );
-      expect(find.text('Gold: 2,5 %'), findsOneWidget);
+      expect(find.text('Gold: 2,5\u00A0%'), findsOneWidget);
       expect(find.text('Legacy: gesperrt'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('wardrobe-tab-collection')));
       await tester.pump();
@@ -2299,14 +2300,19 @@ void main() {
 
     Future<void> show(WidgetTester tester, Widget card) async {
       await _pump(tester, card);
-      await tester.runAsync(() async {
-        // The session is read first, which takes real time; a second request
-        // would follow right behind the first.
-        for (var i = 0; i < 500 && requests.isEmpty; i++) {
-          await Future<void>.delayed(const Duration(milliseconds: 10));
-        }
-        await Future<void>.delayed(const Duration(milliseconds: 50));
-      });
+      // Until the picture itself is there: a second request, sent along with
+      // the first or once that is answered, would have come by then. And no
+      // decoding is left over for the next test, which begins without any.
+      await pumpUntil(
+        tester,
+        () =>
+            requests.isNotEmpty &&
+            requests.every(
+              (name) =>
+                  WardrobePictures.cached('/games/runner/skins/$name') != null,
+            ),
+        'das Bild der Karte',
+      );
       await tester.pump();
     }
 
@@ -2410,16 +2416,13 @@ void main() {
       );
       // Well within the 1.5 s the crate waits at most: no time passes here.
       final spinning = find.byKey(const ValueKey('crate-reel'));
-      for (var i = 0; i < 300; i++) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 10)),
-        );
-        await tester.pump();
-        if (spinning.evaluate().isNotEmpty &&
-            asked.contains('card0-thumb.webp')) {
-          break;
-        }
-      }
+      await pumpUntil(
+        tester,
+        () =>
+            spinning.evaluate().isNotEmpty &&
+            asked.contains('card0-thumb.webp'),
+        'die laufende Walze und die Bilder der fernen Karten',
+      );
       expect(spinning, findsOneWidget);
       expect(asked.take(9).toSet(), {
         for (var i = 44; i <= 52; i++) 'card$i-thumb.webp',

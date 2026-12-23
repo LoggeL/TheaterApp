@@ -133,6 +133,7 @@ JsonMap _mission(
   int progress = 0,
   bool done = false,
   bool justDone = false,
+  int min = 0,
   String unit = 'm',
 }) => {
   'slot': slot,
@@ -144,6 +145,7 @@ JsonMap _mission(
   'reward': {'easy': 300, 'medium': 600, 'hard': 1000}[slot],
   'text': text,
   'unit': unit,
+  if (min > 0) 'min': min,
   'scope': 'run',
   if (justDone) 'justDone': true,
 };
@@ -497,6 +499,31 @@ void main() {
     });
   });
 
+  group('counted on the stage', () {
+    test('every kind of mission in its own unit', () {
+      String text(String type, {int min = 0}) => DailyMission.fromJson(
+        _mission('easy', type, 'Text', 1100, kind: 'rose', min: min),
+      ).runText(25, meters: 1300, things: 'Rosen');
+      expect(text('distance'), 'Mission: 25/1.100 m');
+      expect(text('reach'), 'Mission: 25/1.100 m');
+      expect(text('noPickup'), 'Ohne Requisite: 25/1.100 m');
+      expect(text('runs'), 'Mission: 25/1.100');
+      expect(text('runs', min: 1500), 'Mission: 1.300/1.500 m');
+      // What adds up over the day counts the same as what one run must make.
+      for (final (run, day, said) in [
+        ('distance', 'dailyDistance', 'Mission: 25/1.100 m'),
+        ('points', 'dailyPoints', 'Mission: 25/1.100 Pkt.'),
+        ('collect', 'dailyCollect', 'Rosen: 25/1.100'),
+        ('pass', 'dailyPass', 'Rosen: 25/1.100'),
+        ('ground', 'dailyGround', 'Boden: 25/1.100 m'),
+        ('ceiling', 'dailyCeiling', 'Oben: 25/1.100 m'),
+      ]) {
+        expect(text(run), said, reason: run);
+        expect(text(day), said, reason: day);
+      }
+    });
+  });
+
   group('names of the worn backdrop', () {
     test('plurals of the themed pickups', () {
       expect(
@@ -515,6 +542,7 @@ void main() {
           'Daumenschraube',
           'Ausgestopfter Falke',
           'Pergamentrolle',
+          'Goldkugel',
           'Blumenstrauß',
           'Ritterhelm',
           'Stift',
@@ -536,6 +564,7 @@ void main() {
           'Daumenschrauben',
           'Ausgestopfte Falken',
           'Pergamentrollen',
+          'Goldkugeln',
           'Blumensträuße',
           'Ritterhelme',
           'Stifte',

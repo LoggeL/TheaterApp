@@ -113,14 +113,19 @@ void main() {
         shop: GageShop(from: 100, onShow: () => bought.add('shop')),
       ),
     );
-    expect(find.bySemanticsLabel('Dein Guthaben: 75 Gage'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel('Dein Guthaben: 75\u00A0Gage'),
+      findsOneWidget,
+    );
     // A chosen item last, from its cheapest price.
     expect(_top(tester, 'buy'), greaterThan(_top(tester, 'pink')));
-    expect(find.text('ab 100 Gage'), findsOneWidget);
+    expect(find.text('ab 100\u00A0Gage'), findsOneWidget);
     expect(find.byKey(const ValueKey('gage-no-trade')), findsNothing);
     expect(find.byKey(const ValueKey('wardrobe-offer-gold')), findsNothing);
     await tester.tap(find.byKey(const ValueKey('wardrobe-show-missing')));
-    tester.semantics.tap(find.semantics.byLabel('crate holen für 50 Gage'));
+    tester.semantics.tap(
+      find.semantics.byLabel('crate holen für 50\u00A0Gage'),
+    );
     expect(bought, ['shop', 'crate']);
     bought.clear();
 
@@ -137,13 +142,13 @@ void main() {
     expect(_listed('trade-pink-missing'), findsOneWidget);
     expect(
       tester.getSemantics(_listed('trade-pink-missing')),
-      isSemantics(label: 'pink, 150 Gage, dir fehlen noch 75 Gage'),
+      isSemantics(label: 'pink, 150\u00A0Gage, dir fehlen noch 75\u00A0Gage'),
     );
     // For screen readers the button itself, with its tap: not melted into
     // the card's text.
     for (final (key, label) in [
-      ('wardrobe-buy-crate', 'crate holen für 50 Gage'),
-      ('trade-blau', 'blau holen für 75 Gage'),
+      ('wardrobe-buy-crate', 'crate holen für 50\u00A0Gage'),
+      ('trade-blau', 'blau holen für 75\u00A0Gage'),
     ]) {
       expect(
         tester.getSemantics(_listed(key)),

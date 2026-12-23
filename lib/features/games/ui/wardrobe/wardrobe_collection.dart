@@ -10,13 +10,13 @@ import '../../../../core/app_controller.dart';
 import '../../../../shared/layout/content_width.dart';
 import '../../data/wardrobe_api.dart';
 import '../../data/wardrobe_preferences.dart';
+import '../../domain/amounts.dart';
 import '../../domain/wardrobe_filter.dart';
 import '../stage_runner_art.dart';
 import '../wardrobe_cards.dart';
 import '../wardrobe_overview.dart';
 import 'flat_box.dart';
 import 'wardrobe_filter_sheet.dart';
-import 'wardrobe_texts.dart';
 
 /// The collection: what is worn per kind, the search with its filters, and
 /// the cards in groups that open and close. The [filter] lives outside, so
@@ -745,20 +745,28 @@ class _OutfitFields extends StatelessWidget {
           ? CrossAxisAlignment.start
           : CrossAxisAlignment.center,
       children: [
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text(
-            kind.singular,
-            maxLines: 1,
-            style: StageText.chip.copyWith(color: scheme.onSurface),
+        // A long name shrinks within its line, so all names stand on one.
+        SizedBox(
+          height: MediaQuery.textScalerOf(
+            context,
+          ).scale(StageText.chip.fontSize! * StageText.chip.height!),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: flat ? Alignment.bottomLeft : Alignment.bottomCenter,
+            child: Text(
+              kind.singular,
+              maxLines: 1,
+              style: StageText.chip.copyWith(color: scheme.onSurface),
+            ),
           ),
         ),
-        if (tally != null)
-          Text(
-            '${tally.owned}/${tally.total}',
-            maxLines: 1,
-            style: StageText.small.copyWith(color: scheme.onSurfaceVariant),
-          ),
+        // Without anything to count the line stays free: the fields are
+        // alike in height, and their names on one line.
+        Text(
+          tally == null ? '' : '${tally.owned}/${tally.total}',
+          maxLines: 1,
+          style: StageText.small.copyWith(color: scheme.onSurfaceVariant),
+        ),
       ],
     );
     return Semantics(

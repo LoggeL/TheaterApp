@@ -8,7 +8,7 @@ import '../../../app/theme/stage_theme.dart';
 import '../../../app/theme/stage_tokens.dart';
 import '../../../core/app_controller.dart';
 import '../data/wardrobe_api.dart';
-import 'crate_choice.dart';
+import '../domain/amounts.dart';
 import 'crate_opening.dart';
 import 'ensemble_card.dart' show CurtainPainter;
 import 'runner/celebration.dart';
@@ -46,7 +46,7 @@ String galaPrizeText(GalaOwnPrize? own) {
     'climber' =>
       'Aufsteiger des Monats! Von ${_number.format(own.previous ?? 0)} auf $points Punkte: ${galaCratesText(own.crates)}.',
     'applause' =>
-      'Applaus für Platz ${own.rank}! ${_number.format(own.gage)} Gage sind auf deinem Konto.',
+      'Applaus für Platz ${own.rank}! ${gageText(own.gage)} sind auf deinem Konto.',
     _ =>
       'Platz ${own.rank} mit $points Punkten: ${own.trophy?.title ?? 'Maske'} und ${galaCratesText(own.crates)}.',
   };
@@ -130,116 +130,57 @@ class _GalaMaskState extends State<GalaMask> {
   }
 }
 
-/// The own trophies ("Vitrine") and the Gala-Kisten waiting, in the wardrobe.
+/// The own trophies ("Vitrine") in the wardrobe: the content of a section that
+/// names it, so without a card or a title. The Gala-Kisten open with all
+/// others.
 class GalaVitrineCard extends StatelessWidget {
   const GalaVitrineCard({
     super.key,
     required this.gala,
     required this.controller,
-    this.art,
-    this.onOpen,
-    this.showCrates = true,
   });
   final GalaState gala;
   final AppController controller;
-  final RunnerArt? art;
-
-  /// Opens a Gala-Kiste; null while something else runs.
-  final VoidCallback? onOpen;
-
-  /// Whether the waiting Gala-Kisten show here; the wardrobe opens them
-  /// with all other crates instead.
-  final bool showCrates;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final crate = gala.crate;
-    return Card(
+    final quiet = StageText.note.copyWith(
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    );
+    return Padding(
       key: const ValueKey('runner-gala-vitrine'),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 16, 16, 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Vitrine', style: theme.textTheme.titleMedium),
-            Text(
-              gala.trophies.isEmpty
-                  ? 'Hier stehen deine Masken der Monatsgala.'
-                  : 'Deine Masken der Monatsgala.',
-              style: theme.textTheme.bodySmall,
+      padding: const EdgeInsets.fromLTRB(
+        StageSpace.l,
+        StageSpace.xs,
+        StageSpace.l,
+        StageSpace.l,
+      ),
+      child: Wrap(
+        spacing: StageSpace.m,
+        runSpacing: StageSpace.m,
+        children: [
+          for (final won in gala.trophies)
+            SizedBox(
+              width: 92,
+              child: Column(
+                key: ValueKey('gala-trophy-${won.month}'),
+                children: [
+                  GalaMask(
+                    trophy: won.trophy,
+                    path: gala.masks[won.trophy],
+                    controller: controller,
+                    size: 52,
+                  ),
+                  const SizedBox(height: StageSpace.xs),
+                  Text(
+                    galaMonthText(won.month),
+                    textAlign: TextAlign.center,
+                    style: quiet,
+                  ),
+                ],
+              ),
             ),
-            if (gala.trophies.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 12,
-                runSpacing: 10,
-                children: [
-                  for (final won in gala.trophies)
-                    SizedBox(
-                      width: 92,
-                      child: Column(
-                        key: ValueKey('gala-trophy-${won.month}'),
-                        children: [
-                          GalaMask(
-                            trophy: won.trophy,
-                            path: gala.masks[won.trophy],
-                            controller: controller,
-                            size: 52,
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            galaMonthText(won.month),
-                            textAlign: TextAlign.center,
-                            style: theme.textTheme.bodySmall,
-                          ),
-                        ],
-                      ),
-                    ),
-                ],
-              ),
-            ],
-            if (showCrates && gala.crates > 0 && crate != null) ...[
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  SizedBox(
-                    width: 64,
-                    height: 48,
-                    child: CratePicture(
-                      target: crate,
-                      controller: controller,
-                      art: art,
-                      crop: true,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '${galaCratesText(gala.crates)} bereit',
-                          style: theme.textTheme.titleSmall,
-                        ),
-                        Text(
-                          '${crateTargetSubtitle(crate)} · Grundchance auf Glanz ${crateChanceText(crate.shinyChance)}',
-                          style: theme.textTheme.bodySmall,
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  FilledButton.tonal(
-                    key: const ValueKey('gala-open'),
-                    onPressed: onOpen,
-                    child: const Text('Öffnen'),
-                  ),
-                ],
-              ),
-            ],
-          ],
-        ),
+        ],
       ),
     );
   }

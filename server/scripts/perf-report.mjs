@@ -288,6 +288,9 @@ const worstTable = (rows, limit) => {
     ...(timings ? [`${fmt(w.b, 1)} / ${fmt(w.ra, 1)}`] : []), ...(thread ? [w.wt === undefined ? '–' : `${fmt(w.bs, 0)} / ${fmt(w.wt, 0)}`] : []), ...(shaders ? [w.sn === undefined ? '–' : `${w.sn} · ${fmt(w.sw, 0)}`] : [])]));
 };
 
+/** The picture levels of a run as the app's settings name them. */
+const levels = { full: 'Voll', calm: 'Ruhig', sparse: 'Sparsam' };
+
 /** The Markdown summary of the last `days` days in `db` (a DatabaseSync). */
 export function perfReport(db, { days = 7, now = new Date() } = {}) {
   const since = new Date(+now - days * dayMs).toISOString();
@@ -332,6 +335,8 @@ export function perfReport(db, { days = 7, now = new Date() } = {}) {
     out.push('', '### nach Figur', frameTable(runs, r => r.data.run?.character ?? 'Standard', { limit: 15 }));
     out.push('', '### nach Bühnenbild und Effekt', frameTable(runs, r => `${r.data.run?.backdrop ?? 'Standard'} · ${r.data.run?.fx ?? 'ohne'}`, { limit: 15 }));
     if (runs.some(r => r.data.run?.snd !== undefined)) out.push('', '### nach Ton', frameTable(runs, r => r.data.run?.snd === true ? 'Ton an' : r.data.run?.snd === false ? 'Ton aus' : null));
+    // Runs of apps from before the levels do not say one.
+    if (runs.some(r => levels[r.data.run?.q])) out.push('', '### nach Darstellungsstufe', frameTable(runs, r => levels[r.data.run?.q] ? `${levels[r.data.run.q]} · ${keys.platform(r)}` : null));
     const t = triggers(runs);
     out.push('', `### Häufigste Ruckel-Auslöser (${t.worst} Ruckler ≥50 ms aus den je 5 schlimmsten pro Lauf, ohne ${t.starts} Startbilder)`, t.text);
   }
