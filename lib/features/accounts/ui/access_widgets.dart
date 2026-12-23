@@ -49,16 +49,16 @@ String rightsSummary(AccessRights rights) {
 /// The rights of an entry as pills: "Admin", each granted right, "Regie:
 /// Stück" and "Mitglied" when there is nothing else. Rights of a suspended
 /// account are muted and marked as resting, since they return when it is
-/// released. [compact] shows only the account's role and rights.
+/// released.
 class RightsPills extends StatelessWidget {
-  const RightsPills(this.rights, {super.key, this.compact = false});
+  const RightsPills(this.rights, {super.key});
   final AccessRights rights;
-  final bool compact;
-  @override
-  Widget build(BuildContext context) {
+
+  /// The single pills, for a row that shows them next to others.
+  static List<Widget> of(BuildContext context, AccessRights rights) {
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     String resting(String label) => rights.resting ? '$label · ruht' : label;
-    final pills = [
+    return [
       if (rights.admin)
         StatePill(
           resting('Admin'),
@@ -71,16 +71,19 @@ class RightsPills extends StatelessWidget {
           color: rights.resting ? muted : StageTheme.green,
           icon: Icons.edit_calendar_outlined,
         ),
-      if (!compact) ...[
-        for (final title in rights.directorOf)
-          StatePill(
-            'Regie: $title',
-            color: StageTheme.orange,
-            icon: Icons.theater_comedy_outlined,
-          ),
-        if (rights.memberOnly) StatePill(resting('Mitglied'), color: muted),
-      ],
+      for (final title in rights.directorOf)
+        StatePill(
+          'Regie: $title',
+          color: StageTheme.orange,
+          icon: Icons.theater_comedy_outlined,
+        ),
+      if (rights.memberOnly) StatePill(resting('Mitglied'), color: muted),
     ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pills = of(context, rights);
     if (pills.isEmpty) return const SizedBox.shrink();
     return Wrap(spacing: 6, runSpacing: 6, children: pills);
   }
