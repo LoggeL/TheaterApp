@@ -112,6 +112,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _save() async {
+    if (_busy) return;
     // Nothing changed: leave without a round trip to the server.
     if (!_hasDraft && !_detailsDirty) {
       Navigator.pop(context);

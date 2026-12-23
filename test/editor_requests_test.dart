@@ -14,7 +14,8 @@ import 'package:theater_app/features/slots/slots.dart';
 import 'package:theater_app/shared/audience/audience_picker_screen.dart';
 import 'package:theater_app/shared/widgets.dart';
 
-import 'app_controller_test.dart' show TestServer, jsonResponse, signIn;
+import 'app_controller_test.dart'
+    show jsonResponse, signIn, tapTwice, TestServer;
 
 /// What every editor sends to the server, complete: an entry that uses every
 /// field keeps all of them when only its title is changed, and a new one
@@ -34,7 +35,7 @@ void main() {
     JsonMap expected, {
     String? confirm,
   }) async {
-    await tester.tap(save);
+    await tapTwice(tester, save);
     await tester.pumpAndSettle();
     if (confirm != null) {
       await tester.tap(find.text(confirm));

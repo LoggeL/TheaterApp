@@ -72,6 +72,17 @@ class _TodayTasksState extends State<TodayTasks> {
   /// null for the topmost one.
   String? _open;
 
+  /// The item last shown open. Another one that opens without a tap has moved
+  /// up where the person just tapped, see [SettleTaps].
+  String? _shown;
+  bool _settle = false;
+
+  void _show(String open, String item) => setState(() {
+    _open = open;
+    _shown = item;
+    _settle = false;
+  });
+
   AppController get _controller => widget.controller;
 
   /// The item open now. One that has been answered is gone from the list,
@@ -118,15 +129,23 @@ class _TodayTasksState extends State<TodayTasks> {
     final forms = digest.openForms, pools = digest.slotPools;
     final poll = widget.poll, polls = widget.polls;
     final registrations = digest.registrations;
-    final opened = _opened(events);
+    final opened = _opened(events), pollItem = '$_poll-${poll?.id}';
+    final shown = opened == _poll ? pollItem : opened;
+    if (_shown != shown) {
+      _settle = _shown != null;
+      _shown = shown;
+    }
     final rows = [
       for (final event in events)
-        EventRow(
+        SettleTaps(
           key: ValueKey('today-open-${event.id}'),
-          event: event,
-          controller: _controller,
-          answering: event.id == opened,
-          onAnswer: () => setState(() => _open = event.id),
+          settle: event.id == opened && _settle,
+          child: EventRow(
+            event: event,
+            controller: _controller,
+            answering: event.id == opened,
+            onAnswer: () => _show(event.id, event.id),
+          ),
         ),
       if (more > 0)
         SheetRow(
@@ -202,18 +221,21 @@ class _TodayTasksState extends State<TodayTasks> {
           onTap: widget.onMessages,
         ),
       if (poll != null)
-        PollTask(
+        SettleTaps(
           key: ValueKey('today-poll-${poll.id}'),
-          poll: poll,
-          count: polls,
-          queued: widget.pollQueued,
-          controller: _controller,
-          open: opened == _poll,
-          onToggle: () =>
-              setState(() => _open = opened == _poll ? _none : _poll),
-          onAllPolls: widget.onPolls,
-          onMultiVote: () => widget.onMultiVote(poll.id),
-          onDone: widget.onPollDone,
+          settle: opened == _poll && _settle,
+          child: PollTask(
+            poll: poll,
+            count: polls,
+            queued: widget.pollQueued,
+            controller: _controller,
+            open: opened == _poll,
+            onToggle: () =>
+                opened == _poll ? _show(_none, _none) : _show(_poll, pollItem),
+            onAllPolls: widget.onPolls,
+            onMultiVote: () => widget.onMultiVote(poll.id),
+            onDone: widget.onPollDone,
+          ),
         ),
       if (registrations > 0)
         SheetRow(

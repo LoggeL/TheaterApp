@@ -474,6 +474,11 @@ class _CrateOpeningPageState extends State<CrateOpeningPage>
           art: widget.art,
         );
 
+  /// Opens one more crate. A second tap can come before the buttons are gone.
+  void _another(Future<void> Function() open) {
+    if (_phase == _Phase.revealed) unawaited(open());
+  }
+
   /// "Nächste Kiste": with a choice the target is asked again unless
   /// [sameTarget] repeats the current target directly.
   Future<void> _next({bool sameTarget = false}) async {
@@ -1102,7 +1107,7 @@ class _CrateOpeningPageState extends State<CrateOpeningPage>
       if (canRepeatTarget)
         TextButton.icon(
           key: const ValueKey('crate-next-same'),
-          onPressed: () => _next(sameTarget: true),
+          onPressed: () => _another(() => _next(sameTarget: true)),
           style: _quietButton,
           icon: const Icon(Icons.replay),
           label: const Text('Gleiche Kiste nochmal'),
@@ -1309,7 +1314,7 @@ class _CrateOpeningPageState extends State<CrateOpeningPage>
               child: FilledButton(
                 key: const ValueKey('crate-next-choose'),
                 style: _mainButton,
-                onPressed: _next,
+                onPressed: () => _another(_next),
                 child: Text(
                   'Nächste Kiste ($left)',
                   textAlign: TextAlign.center,
@@ -1323,7 +1328,7 @@ class _CrateOpeningPageState extends State<CrateOpeningPage>
             FilledButton(
               key: const ValueKey('crate-next-category'),
               style: _mainButton,
-              onPressed: nextCategory.open,
+              onPressed: () => _another(nextCategory.open),
               child: Text(
                 nextCategory.label,
                 textAlign: TextAlign.center,

@@ -25,3 +25,4 @@ export 'ui/rsvp/rsvp_bar.dart';
 export 'ui/rsvp/rsvp_panel.dart';
 export 'ui/rsvp/rsvp_status_badge.dart';
 export 'ui/schedule_screen.dart';
+export 'ui/settle_taps.dart';

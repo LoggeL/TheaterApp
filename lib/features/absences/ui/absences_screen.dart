@@ -274,7 +274,7 @@ class _AddAbsenceScreenState extends State<AddAbsenceScreen> {
 
   Future<void> _save() async {
     final range = _range;
-    if (range == null) return;
+    if (range == null || _saving) return;
     final controller = widget.controller;
     final declined = affectedEventsForAbsence(
       controller,
@@ -335,67 +335,76 @@ class _AddAbsenceScreenState extends State<AddAbsenceScreen> {
   Widget build(BuildContext context) {
     final range = _range;
     final now = widget.controller.now;
-    return Scaffold(
-      appBar: AppBar(title: const Text('Abwesenheit melden')),
-      body: ListView(
-        padding: pagePadding(context, top: StageSpace.s),
-        children: [
-          const Text(
-            'Termine in diesem Zeitraum werden beim Speichern automatisch abgesagt.',
-          ),
-          const SizedBox(height: StageSpace.l),
-          RowSheet(
-            children: [
-              SheetRow(
-                icon: Icons.calendar_month,
-                title: range == null
-                    ? 'Zeitraum auswählen'
-                    : _period(range.start, range.end),
-                titleMaxLines: null,
-                strong: true,
-                onTap: _saving
-                    ? null
-                    : () async {
-                        final picked = await showDateRangePicker(
-                          context: context,
-                          firstDate: now.subtract(const Duration(days: 365)),
-                          lastDate: now.add(const Duration(days: 730)),
-                          initialDateRange: _range,
-                        );
-                        if (mounted && picked != null) {
-                          setState(() => _range = picked);
-                        }
-                      },
+    return ListenableBuilder(
+      listenable: _reason,
+      builder: (_, child) => DiscardGuard(
+        dirty: !_saving && (range != null || _reason.text.trim().isNotEmpty),
+        child: child!,
+      ),
+      child: Scaffold(
+        appBar: AppBar(title: const Text('Abwesenheit melden')),
+        body: ListView(
+          padding: pagePadding(context, top: StageSpace.s),
+          children: [
+            const Text(
+              'Termine in diesem Zeitraum werden beim Speichern automatisch abgesagt.',
+            ),
+            const SizedBox(height: StageSpace.l),
+            RowSheet(
+              children: [
+                SheetRow(
+                  icon: Icons.calendar_month,
+                  title: range == null
+                      ? 'Zeitraum auswählen'
+                      : _period(range.start, range.end),
+                  titleMaxLines: null,
+                  strong: true,
+                  onTap: _saving
+                      ? null
+                      : () async {
+                          final picked = await showDateRangePicker(
+                            context: context,
+                            firstDate: now.subtract(const Duration(days: 365)),
+                            lastDate: now.add(const Duration(days: 730)),
+                            initialDateRange: _range,
+                          );
+                          if (mounted && picked != null) {
+                            setState(() => _range = picked);
+                          }
+                        },
+                ),
+              ],
+            ),
+            if (range != null) ...[
+              const SizedBox(height: StageSpace.m),
+              _AffectedEvents(
+                events: affectedEventsForAbsence(
+                  widget.controller,
+                  range.start,
+                  range.end,
+                ),
               ),
             ],
-          ),
-          if (range != null) ...[
-            const SizedBox(height: StageSpace.m),
-            _AffectedEvents(
-              events: affectedEventsForAbsence(
-                widget.controller,
-                range.start,
-                range.end,
+            const SizedBox(height: StageSpace.l),
+            TextField(
+              controller: _reason,
+              decoration: const InputDecoration(
+                labelText: 'Grund (freiwillig)',
+                hintText: 'Zum Beispiel: Urlaub',
+              ),
+              minLines: 3,
+              maxLines: 5,
+              maxLength: 500,
+            ),
+            const SizedBox(height: StageSpace.l),
+            FilledButton(
+              onPressed: range == null || _saving ? null : _save,
+              child: Text(
+                _saving ? 'Wird gespeichert …' : 'Abwesenheit melden',
               ),
             ),
           ],
-          const SizedBox(height: StageSpace.l),
-          TextField(
-            controller: _reason,
-            decoration: const InputDecoration(
-              labelText: 'Grund (freiwillig)',
-              hintText: 'Zum Beispiel: Urlaub',
-            ),
-            minLines: 3,
-            maxLines: 5,
-            maxLength: 500,
-          ),
-          const SizedBox(height: StageSpace.l),
-          FilledButton(
-            onPressed: range == null || _saving ? null : _save,
-            child: Text(_saving ? 'Wird gespeichert …' : 'Abwesenheit melden'),
-          ),
-        ],
+        ),
       ),
     );
   }

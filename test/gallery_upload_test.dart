@@ -9,7 +9,8 @@ import 'package:theater_app/core/models.dart';
 import 'package:theater_app/data/api_client.dart';
 import 'package:theater_app/features/galleries/galleries.dart';
 
-import 'app_controller_test.dart' show TestServer, signIn, jsonResponse;
+import 'app_controller_test.dart'
+    show jsonResponse, signIn, tapTwice, TestServer;
 
 final _png = base64Decode(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==',
@@ -149,7 +150,7 @@ void main() {
         }
         return null;
       };
-      await tester.tap(find.text('Rest erneut hochladen'));
+      await tapTwice(tester, find.text('Rest erneut hochladen'));
       await tester.pump();
       await tester.pump();
       expect(find.text('1 von 2 …'), findsOneWidget);

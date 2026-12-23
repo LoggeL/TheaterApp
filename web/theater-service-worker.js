@@ -18,6 +18,7 @@ const OTHER_VERSION = /^\/(?:[\w-]+\.[a-f0-9]{16}\.[\w.]+|web-(?:renderer|assets
 // The app starts with the cached page of this version, without asking the server. This cache exists from then
 // until pwa.js sees the first picture. Still there at the next start, that start failed (or was closed early,
 // or lost a file), and the page comes from the server again: no broken version can hold on to a device.
+// Nor can an old one: a version that fails to install leaves the same mark to the ones before it.
 // It belongs to this version: the page of a repaired one must not clear it while this worker is still in charge.
 const STARTS = PREFIX + 'start-', START = STARTS + BUILD.version;
 // Then a slow server answer or a 5xx (a restart, an outage) gives way to the cached page after all;
@@ -86,6 +87,9 @@ self.addEventListener('install', event => {
       appCachePromise = null;
       // A version that was already complete may be the one in use.
       if (!known) await caches.delete(CACHE);
+      // Without this the version in use would start from its cache for as long as this one fails, e.g. on a
+      // full device. Its page clears the mark before the next attempt, which sets it again.
+      await Promise.all(versionCaches(names).map(name => markStart(STARTS + name.slice(PREFIX.length)))).catch(() => {});
       throw error;
     }
     await self.skipWaiting();
@@ -209,8 +213,8 @@ async function cachedPage(url) {
   return await cache.match(url.pathname) || await cache.match('/index.html');
 }
 const startMark = href('/started');
-async function markStart() {
-  await (await caches.open(START)).put(startMark, new Response(''));
+async function markStart(name = START) {
+  await (await caches.open(name)).put(startMark, new Response(''));
 }
 /** The cached app for a start; null without one, or if the last start from here never got to a picture. */
 async function startPage(url) {

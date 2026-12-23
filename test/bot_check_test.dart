@@ -14,6 +14,7 @@ import 'package:theater_app/data/api_client.dart';
 import 'package:theater_app/data/local_store.dart';
 import 'package:theater_app/features/auth/auth.dart';
 
+import 'app_controller_test.dart' show tapTwice;
 import 'firebase_access_test.dart' show FakeIdentity;
 
 const _base = 'https://theater.example.invalid';
@@ -376,7 +377,10 @@ void main() {
       'A long password!',
     );
     now = now.add(const Duration(seconds: 9));
-    await tester.tap(find.widgetWithText(FilledButton, 'Konto erstellen'));
+    await tapTwice(
+      tester,
+      find.widgetWithText(FilledButton, 'Konto erstellen'),
+    );
     await tester.pumpAndSettle();
     expect(server.bodies('/auth/session'), [
       {

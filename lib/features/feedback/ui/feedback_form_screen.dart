@@ -80,6 +80,7 @@ class _FeedbackFormScreenState extends State<FeedbackFormScreen> {
       _text.length <= feedbackMaxLength;
 
   Future<void> _send() async {
+    if (!_canSend) return;
     setState(() {
       _busy = true;
       _error = null;

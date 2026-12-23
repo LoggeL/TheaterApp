@@ -41,16 +41,22 @@ class _SlotPoolScreenState extends State<SlotPoolScreen> {
   AppController get _controller => widget.controller;
 
   /// Sends [action]; [done] or, given the server's reply, [doneWith] names
-  /// the result.
+  /// the result. Offline it only waits to be sent, and [queued] says what does.
   Future<bool> _run(
     JsonMap action, {
+    required String queued,
     String? done,
     String? Function(JsonMap? data)? doneWith,
   }) async {
+    if (_busy) return false;
     setState(() => _busy = true);
     try {
       final result = await _controller.performActionWithResult(action);
-      final text = doneWith?.call(result.data) ?? done;
+      final text = switch (result.outcome) {
+        ActionOutcome.queued =>
+          '$queued vorgemerkt – wird bei Verbindung gesendet.',
+        ActionOutcome.synced => doneWith?.call(result.data) ?? done,
+      };
       if (mounted && text != null) {
         ScaffoldMessenger.of(
           context,
@@ -66,11 +72,11 @@ class _SlotPoolScreenState extends State<SlotPoolScreen> {
   }
 
   Future<void> _book(SlotPool pool, TimeSlot slot) async {
-    final ok = await _run({
-      'action': 'slot.book',
-      'poolId': pool.id,
-      'slotId': slot.id,
-    }, done: 'Gebucht: ${slotLabel(slot)}');
+    final ok = await _run(
+      {'action': 'slot.book', 'poolId': pool.id, 'slotId': slot.id},
+      queued: 'Buchung',
+      done: 'Gebucht: ${slotLabel(slot)}',
+    );
     if (ok && mounted) setState(() => _selectedId = null);
   }
 
@@ -85,10 +91,11 @@ class _SlotPoolScreenState extends State<SlotPoolScreen> {
     )) {
       return;
     }
-    await _run({
-      'action': 'slot.cancel',
-      'poolId': pool.id,
-    }, done: 'Zeitfenster freigegeben.');
+    await _run(
+      {'action': 'slot.cancel', 'poolId': pool.id},
+      queued: 'Freigabe',
+      done: 'Zeitfenster freigegeben.',
+    );
   }
 
   /// " · benachrichtigt" once the server queued a push for the person.
@@ -125,6 +132,7 @@ class _SlotPoolScreenState extends State<SlotPoolScreen> {
         'personId': member.id,
         'slotId': slot.id,
       },
+      queued: member.name,
       doneWith: (data) => data?['pushQueued'] == true
           ? '${member.name} eingetragen: ${slotLabel(slot)}${_notified(data)}'
           : null,
@@ -212,6 +220,7 @@ class _SlotPoolScreenState extends State<SlotPoolScreen> {
         'personId': member.id,
         'slotId': slot.id,
       },
+      queued: member.name,
       doneWith: (data) =>
           '${member.name} eingetragen: ${slotLabel(slot)}${_notified(data)}',
     );
@@ -231,6 +240,7 @@ class _SlotPoolScreenState extends State<SlotPoolScreen> {
     }
     await _run(
       {'action': 'slotPool.remindOpen', 'id': pool.id},
+      queued: 'Erinnerung',
       doneWith: (data) {
         final count = intValue(data?['recipients'], open);
         return 'Erinnerung an ${count == 1 ? '1 Person' : '$count Personen'} gesendet.';
@@ -260,6 +270,7 @@ class _SlotPoolScreenState extends State<SlotPoolScreen> {
         'personId': person.personId,
         'slotId': null,
       },
+      queued: 'Änderung',
       doneWith: (data) => data?['pushQueued'] == true
           ? '${person.name} entfernt · benachrichtigt'
           : null,
@@ -286,6 +297,7 @@ class _SlotPoolScreenState extends State<SlotPoolScreen> {
             'version': pool.version,
             'closed': !pool.closed,
           },
+          queued: pool.closed ? 'Wiedereröffnung' : 'Schließen',
           done: pool.closed
               ? 'Buchung wieder geöffnet.'
               : 'Buchung geschlossen.',
@@ -305,7 +317,7 @@ class _SlotPoolScreenState extends State<SlotPoolScreen> {
           'action': 'slotPool.delete',
           'id': pool.id,
           'version': pool.version,
-        });
+        }, queued: 'Löschen');
         if (ok && mounted) Navigator.pop(context);
     }
   }

@@ -1,9 +1,12 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart';
 import 'package:theater_app/app/theme/stage_theme.dart';
 import 'package:theater_app/core/app_controller.dart';
+import 'package:theater_app/core/json.dart';
 import 'package:theater_app/data/api_client.dart';
 import 'package:theater_app/features/events/domain/event_format.dart';
 import 'package:theater_app/features/events/ui/rsvp/rsvp_actions.dart';
@@ -324,6 +327,89 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     controller.dispose();
   });
+
+  for (final calm in [false, true]) {
+    testWidgets(
+      'a double tap answers one item only${calm ? ', without motion too' : ''}',
+      (tester) async {
+        tester.platformDispatcher.accessibilityFeaturesTestValue =
+            FakeAccessibilityFeatures(disableAnimations: calm);
+        addTearDown(
+          tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+        );
+        String at(int days, [int hours = 0]) => fixedNow
+            .add(Duration(days: days, hours: hours))
+            .toUtc()
+            .toIso8601String();
+        final server = TestServer();
+        server.data['events'] = [
+          for (final (i, id) in ['next', 'a', 'b', 'c'].indexed)
+            {
+              'id': id,
+              'title': 'Probe $id',
+              'startsAt': at(i + 1),
+              'endsAt': at(i + 1, 2),
+              'place': 'Kolpingheim',
+            },
+        ];
+        server.data['attendanceByEvent'] = {'next': 'yes'};
+        server.data['polls'] = [
+          for (final id in ['p', 'q'])
+            {
+              'id': id,
+              'title': 'Umfrage $id',
+              'options': [
+                {'id': 'x', 'label': 'Pizza', 'votes': 0},
+              ],
+            },
+        ];
+        server.override = (request) {
+          if (!request.url.path.contains('/actions')) return null;
+          final id = jsonMap(jsonDecode(request.body))['pollId'];
+          for (final poll in server.data['polls'] as List<JsonMap>) {
+            if (poll['id'] == id) poll['choice'] = 'x';
+          }
+          return null;
+        };
+        final controller = server.controller();
+        await signIn(controller);
+        await _pumpToday(tester, controller);
+        List<Object?> sent() => [
+          for (final b in server.actionBodies) b['eventId'] ?? b['pollId'],
+        ];
+        // Each second tap finds the next item where the first one was. The
+        // first item of all takes a tap at once, the others after a moment.
+        for (final (i, (id, answer, wait)) in [
+          ('today-open-a', 'Bin dabei', 16),
+          ('today-open-b', 'Bin dabei', 150),
+          ('today-open-c', 'Bin dabei', 350),
+          ('today-poll-p', 'Pizza', 150),
+          ('today-poll-q', 'Pizza', 16),
+        ].indexed) {
+          final button = find.descendant(
+            of: find.byKey(ValueKey(id)),
+            matching: find.text(answer),
+          );
+          await tester.ensureVisible(button);
+          await tester.pump();
+          final place = tester.getCenter(button);
+          await tester.tapAt(place);
+          await tester.pump();
+          await tester.pump(Duration(milliseconds: wait));
+          await tester.tapAt(place);
+          await tester.pump();
+          expect(sent(), hasLength(i + 1), reason: 'after $id');
+          await tester.pump(const Duration(milliseconds: 450));
+          await tester.pump();
+        }
+        expect(sent(), ['a', 'b', 'c', 'p', 'q']);
+
+        await tester.pumpAndSettle();
+        await tester.pumpWidget(const SizedBox());
+        controller.dispose();
+      },
+    );
+  }
 }
 
 TestServer _serverWith({required DateTime start, required DateTime? end}) =>

@@ -7,7 +7,7 @@ import 'package:theater_app/core/models.dart';
 import 'package:theater_app/data/demo_data.dart';
 import 'package:theater_app/features/rehearsal/rehearsal.dart';
 
-import 'app_controller_test.dart' show TestServer, signIn;
+import 'app_controller_test.dart' show signIn, tapTwice, TestServer;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -175,7 +175,7 @@ void main() {
     expect(find.text('Drehbuch ab Szene 1 öffnen'), findsOneWidget);
     expect(find.text('2 Szenen ausgewählt'), findsOneWidget);
 
-    await tester.tap(save());
+    await tapTwice(tester, save());
     await tester.pumpAndSettle();
     expect(server.actionBodies.single, {
       'action': 'event.script',

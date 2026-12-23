@@ -22,7 +22,8 @@ import 'package:theater_app/features/games/ui/next_drop.dart';
 import 'package:theater_app/features/games/ui/runner_weekly.dart';
 import 'package:theater_app/features/games/ui/stage_runner_sound.dart';
 
-import 'app_controller_test.dart' show TestServer, jsonResponse, signIn;
+import 'app_controller_test.dart'
+    show jsonResponse, signIn, tapTwice, TestServer;
 
 class _Sound implements RunnerSound {
   final played = <RunnerSfx>[];
@@ -408,7 +409,7 @@ void main() {
         // Repeat same target without invoking chooseTarget!
         expect(find.byKey(const ValueKey('crate-next-same')), findsOneWidget);
         expect(find.text('Nächste Kiste (1)'), findsOneWidget);
-        await tester.tap(find.byKey(const ValueKey('crate-next-same')));
+        await tapTwice(tester, find.byKey(const ValueKey('crate-next-same')));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 200));
         expect(chooseCalls, 0);

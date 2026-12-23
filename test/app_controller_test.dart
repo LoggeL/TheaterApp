@@ -118,6 +118,17 @@ DateTime Function() runningClock(WidgetTester tester) {
   return () => fixedNow.add(tester.binding.clock.now().difference(start));
 }
 
+/// Taps twice before anything else can happen, as a double tap on a busy
+/// phone does: the button is still there although the first tap has begun to
+/// send.
+Future<void> tapTwice(WidgetTester tester, Finder finder) async {
+  final place = tester.getCenter(finder);
+  for (final pointer in [TestPointer(901), TestPointer(902)]) {
+    tester.binding.handlePointerEvent(pointer.down(place));
+    tester.binding.handlePointerEvent(pointer.up());
+  }
+}
+
 Future<void> signIn(
   AppController controller, {
   String origin = 'https://theater.example.invalid',
