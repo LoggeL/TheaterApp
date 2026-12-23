@@ -16,7 +16,7 @@ import { isScriptOps, scriptOpsMaxBytes, scriptRoute } from './script-routes.mjs
 
 // Content-addressed web files from tool/version-web.mjs never change under their name.
 // Entry points (index.html, workers, manifests) and unhashed files must stay revalidated.
-const hashedWebFile = /^\/(?:main\.[a-f0-9]{16}\.(?:dart\.(?:js|mjs|wasm)|part\.js)|(?:flutter_bootstrap|pwa|shader-warmup)\.[a-f0-9]{16}\.js|shader-seed\.[a-f0-9]{16}\.json|(?:icons\/)?[\w-]+\.[a-f0-9]{16}\.png|web-(?:renderer|assets)\/[a-f0-9]{16}\/.+)$/;
+const hashedWebFile = /^\/(?:main\.[a-f0-9]{16}\.(?:dart\.(?:js|mjs|wasm)|part\.js)|(?:flutter_bootstrap|pwa|shader-warmup)\.[a-f0-9]{16}\.js|shader-seed(?:-webgl1)?\.[a-f0-9]{16}\.json|(?:icons\/)?[\w-]+\.[a-f0-9]{16}\.png|web-(?:renderer|assets)\/[a-f0-9]{16}\/.+)$/;
 // Files the installed app loads on demand and does not keep offline. It starts from its own cache and may be one
 // version behind (web/theater-service-worker.js), so an address this build no longer has gets today's file.
 const onDemandFile = /^\/web-assets\/[a-f0-9]{16}\/(assets\/assets\/games\/[\w-]+\/[\w-]+\.\w+)$/;

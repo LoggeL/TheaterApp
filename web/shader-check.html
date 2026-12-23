@@ -44,9 +44,19 @@
         ['In der Liste', `${stats.seed} · ${ms(stats.seedMs)}`], ['Gelernt', `${stats.learned} · ${ms(stats.learnedMs)}`], ['Unbekannt', `${stats.unknown} · ${ms(stats.unknownMs)}`], ['Grafik verloren', stats.contextsLost]]);
     } else $('session-note').hidden = false;
 
-    const context = document.createElement('canvas').getContext('webgl2');
+    // What the app drew with last time; before that the same guess as in flutter_bootstrap.js.
+    const apple = navigator.platform || '';
+    const webgl = stats?.webgl || (/iphone|ipad|ipod/i.test(apple) || (apple.startsWith('Mac') && navigator.maxTouchPoints > 2) ? 1 : 2);
+    const seedFile = webgl === 1 ? 'shader-seed-webgl1.json' : 'shader-seed.json';
+    // Shaders for WebGL 1 may only name extensions that are switched on.
+    const connect = () => {
+      const gl = document.createElement('canvas').getContext(webgl === 1 ? 'webgl' : 'webgl2');
+      if (gl && webgl === 1) for (const name of gl.getSupportedExtensions() || []) if (!/lose_context|debug/.test(name)) gl.getExtension(name);
+      return gl;
+    };
+    const context = connect(), drawn = `WebGL ${webgl}`;
     const info = context && context.getExtension('WEBGL_debug_renderer_info');
-    rows('device', [['Grafik', !context ? 'kein WebGL 2' : info ? context.getParameter(info.UNMASKED_RENDERER_WEBGL) : 'WebGL 2'],
+    rows('device', [['Grafik', !context ? `kein ${drawn}` : info ? `${context.getParameter(info.UNMASKED_RENDERER_WEBGL)} · ${drawn}` : drawn],
       ['Übersetzen im Hintergrund', context && context.getExtension('KHR_parallel_shader_compile') ? 'ja' : 'nein'],
       ['Grafik im zweiten Thread', window.OffscreenCanvas && window.Worker ? 'ja' : 'nein'],
       ['System', (navigator.userAgent.match(/OS ([\d_]+) like Mac/) || navigator.userAgent.match(/Version\/([\d.]+)/) || ['', '?'])[1].replace(/_/g, '.')]]);
@@ -54,11 +64,12 @@
     // A random number in every source keeps the system's own cache out of the comparison.
     const salted = list => {
       const value = (Math.random() * .9 + .05).toFixed(7), end = (text, line) => { const i = text.lastIndexOf('}'); return text.slice(0, i) + line + text.slice(i); };
-      return { ...list, engine: '', first: 0, sources: list.sources.map(s => s.includes('gl_Position') ? end(s, `if(gl_Position.x<-1e30)gl_Position.y=${value};`) : s.includes('sk_FragColor') ? end(s, `if(sk_FragColor.x<-1e3)sk_FragColor.y=${value};`) : s) };
+      const color = webgl === 1 ? 'gl_FragColor' : 'sk_FragColor';
+      return { ...list, engine: '', first: 0, sources: list.sources.map(s => s.includes('gl_Position') ? end(s, `if(gl_Position.x<-1e30)gl_Position.y=${value};`) : s.includes(color) ? end(s, `if(${color}.x<-1e3)${color}.y=${value};`) : s) };
     };
     // What Skia does: link and ask for the result at once.
     async function onPage(list) {
-      const gl = document.createElement('canvas').getContext('webgl2'), waits = [];
+      const gl = connect(), waits = [];
       for (const { v, f } of list.programs) {
         const from = now(), program = gl.createProgram();
         for (const [type, source] of [[gl.VERTEX_SHADER, list.sources[v]], [gl.FRAGMENT_SHADER, list.sources[f]]]) { const shader = gl.createShader(type); gl.shaderSource(shader, source); gl.compileShader(shader); gl.attachShader(program, shader); }
@@ -79,7 +90,7 @@
     $('run').onclick = async () => {
       $('run').disabled = true; rows('trial', []);
       try {
-        const list = await fetch('shader-seed.json').then(response => response.json());
+        const list = await fetch(seedFile).then(response => response.json());
         if (!list.programs.length) throw new Error('Die Vorbereitung ist zurzeit abgeschaltet.');
         list.programs = list.programs.slice(0, 24);
         const without = [], ahead = [], worker = [];

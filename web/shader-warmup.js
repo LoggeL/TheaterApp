@@ -65,7 +65,7 @@ const saveLearned = ({engine, programs, used, foreign}) => database('readwrite',
 
 const COMPONENTS = {float: 1, vec2: 2, vec3: 3, vec4: 4, uvec2: 2};
 // Skia numbers the vertex inputs in the order of their declaration.
-const inputs = source => [...source.matchAll(/^(?:flat )?in (?:highp |mediump |lowp )?(\w+) (\w+);/gm)].map(([, type, name]) => type + ' ' + name);
+const inputs = source => [...source.matchAll(/^(?:flat )?(?:in|attribute) (?:highp |mediump |lowp )?(\w+) (\w+);/gm)].map(([, type, name]) => type + ' ' + name);
 // [size, type, normalized, stride, offset, divisor, integer] of every input. The recorded layouts
 // cover Skia's geometry processors; an unknown one is laid out the way Skia packs its vertices.
 function layoutOf(names, layouts) {
@@ -82,6 +82,18 @@ function layoutOf(names, layouts) {
 }
 
 let gl, parallel, vertices, offscreen, bound = null;
+/** A context like the one CanvasKit draws with; [version] 1 on iPhone and iPad. */
+function connect(version) {
+  gl = new OffscreenCanvas(4, 4).getContext(version === 1 ? 'webgl' : 'webgl2', ATTRIBUTES);
+  parallel = gl?.getExtension('KHR_parallel_shader_compile');
+  if (!parallel || version !== 1) return;
+  // What WebGL 2 has built in are extensions here. A shader may only name those that are switched on.
+  for (const name of gl.getSupportedExtensions() || []) if (!/lose_context|debug/.test(name)) gl.getExtension(name);
+  const instances = gl.getExtension('ANGLE_instanced_arrays');
+  gl.vertexAttribDivisor = (i, divisor) => instances?.vertexAttribDivisorANGLE(i, divisor);
+  gl.drawArraysInstanced = (mode, first, count, times) => instances ? instances.drawArraysInstancedANGLE(mode, first, count, times) : gl.drawArrays(mode, first, count);
+  gl.texStorage2D = (target, levels, format, width, height) => gl.texImage2D(target, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+}
 let paused = false, resume = null;
 const awake = async () => { while (paused) await new Promise(resolve => { resume = resolve; }); };
 
@@ -93,7 +105,7 @@ function translate(program, layouts) {
   }
   names.forEach((input, i) => gl.bindAttribLocation(handle, i, input.split(' ')[1]));
   gl.linkProgram(handle);
-  return {handle, layout: layoutOf(names, layouts), blend: program.b === undefined ? SRC_OVER : program.b, offscreen: program.o === 1, colors: program.f.includes('sk_FragColor')};
+  return {handle, layout: layoutOf(names, layouts), blend: program.b === undefined ? SRC_OVER : program.b, offscreen: program.o === 1, colors: /\b(?:sk|gl)_FragColor\b/.test(program.f)};
 }
 // A triangle without area in the recorded state: Metal builds the pipeline state on the first draw.
 function draw({handle, layout, blend, offscreen: target, colors}) {
@@ -166,8 +178,7 @@ async function run({seed, engine, warm: allowed}) {
   const fresh = record => record.programs.filter(program => !hashes.has(hash(program)));
   if (!allowed) return announce(fresh(await learnedRecord));
 
-  gl = new OffscreenCanvas(4, 4).getContext('webgl2', ATTRIBUTES);
-  parallel = gl?.getExtension('KHR_parallel_shader_compile');
+  connect(list.webgl);
   if (!parallel) return postMessage({type: 'unsupported'});
   let from = now();
   const early = list.first, first = warm(programs.slice(0, early), list.layouts, early || 1);
