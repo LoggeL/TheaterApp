@@ -76,8 +76,8 @@ abstract interface class RunnerMusic {
   void useTune(Uint8List? tune);
 
   /// Gets sounds ready while the intro shows. Native players load after
-  /// the saved mute setting is known; browsers only fetch compressed bytes,
-  /// leaving their audio context and decoding for the starting tap.
+  /// the saved mute setting is known; browsers fetch and decode, leaving only
+  /// their audio context for the starting tap.
   void warmUp();
 
   /// Holds the music where it is while the app is in the background, and
@@ -863,6 +863,15 @@ abstract class WebAudio {
   void close();
 }
 
+/// A [WebAudio] that takes sounds decoded before it was opened
+/// ([WebRunnerSound.warmUp]). Kept apart from it, so stand-ins in tests need
+/// none of it.
+abstract interface class WebAudioAhead {
+  /// Like [WebAudio.decode], at once; null when [decoded] does not suit this
+  /// output.
+  WebAudioClip? ready(Object decoded, double volume, WebAudioChannel channel);
+}
+
 /// A decoded sound.
 abstract class WebAudioClip {
   /// Starts the sound from its beginning; with [loop] it never ends. With
@@ -878,10 +887,12 @@ abstract class WebAudioVoice {
 }
 
 /// [RunnerSound] for browsers, on the Web Audio API: one audio context for
-/// all sounds. Compressed bytes can be fetched during the intro; the tap
-/// starts the context and decoding. A play only starts a buffer source on
-/// the decoded sound. That needs no media element, loads nothing and sends no events
-/// back, so a pickup costs the browser's single thread next to nothing.
+/// all sounds. The tap starts the context; the sounds are fetched, and while
+/// the menu rests decoded, before it ([warmUp]), so the music sets in with the
+/// run. What is not decoded by then follows after the tap, the music first. A
+/// play only starts a buffer source on the decoded sound. That needs no media
+/// element, loads nothing and sends no events back, so a pickup costs the
+/// browser's single thread next to nothing.
 ///
 /// (audioplayers_web gives every player its own audio context and media
 /// element, sets the element's source anew as a data URI whenever a player
@@ -892,7 +903,11 @@ class WebRunnerSound
   WebRunnerSound({
     @visibleForTesting WebAudio Function()? open,
     @visibleForTesting AssetBundle? bundle,
+    @visibleForTesting Future<Object> Function(Uint8List bytes)? decodeAhead,
   }) : _open = open ?? platform.openWebAudio,
+       // A stand-in for the browser's audio: then nothing of the browser.
+       _decodeAhead =
+           decodeAhead ?? (open == null ? platform.decodeWebAudioAhead : null),
        _bundle = bundle ?? rootBundle {
     // A context opened before the volumes were known gets them now.
     _settingsReady = _restore().then((_) {
@@ -902,6 +917,7 @@ class WebRunnerSound
   }
 
   final WebAudio Function() _open;
+  final Future<Object> Function(Uint8List bytes)? _decodeAhead;
   final AssetBundle _bundle;
   final Map<String, Future<Uint8List?>> _bytes = {};
   final Map<(Uint8List, double, WebAudioChannel), Future<WebAudioClip?>>
@@ -994,6 +1010,7 @@ class WebRunnerSound
   void prepare() {
     if (!_enabled.value || _disposed) return;
     try {
+      _aheadTimer?.cancel();
       final audio = _audio ??= _openAudio();
       // Still within the tap: Safari only starts audio in a user gesture.
       audio.resume();
@@ -1014,9 +1031,10 @@ class WebRunnerSound
     ..setVolume(WebAudioChannel.music, _musicGain)
     ..setVolume(WebAudioChannel.effects, _effectsGain);
 
-  /// Fetches and decodes all sounds side by side; one that fails stays
-  /// silent.
+  /// Fetches and decodes all sounds side by side, the music first; one that
+  /// fails stays silent.
   Future<void> _load(WebAudio audio) => Future.wait([
+    _loadMusic(audio),
     for (final sfx in RunnerSfx.values)
       if (!_clips.containsKey(sfx))
         _decode(audio, sfx.asset, sfx.volume, WebAudioChannel.effects).then((
@@ -1024,7 +1042,6 @@ class WebRunnerSound
         ) {
           if (clip != null) _clips[sfx] = clip;
         }),
-    _loadMusic(audio),
   ]);
 
   /// Decodes the worn tune, else the game's own, and plays it in place of
@@ -1109,6 +1126,15 @@ class WebRunnerSound
     WebAudioChannel channel,
   ) async {
     try {
+      if (_ahead.remove(bytes) case final early? when audio is WebAudioAhead) {
+        // One still being decoded is nearly there; stuck, it is not waited for.
+        final decoded = await early.timeout(_aheadLimit, onTimeout: () => null);
+        if (_disposed) return null;
+        if (decoded != null) {
+          final clip = (audio as WebAudioAhead).ready(decoded, volume, channel);
+          if (clip != null) return clip;
+        }
+      }
       final clip = await audio.decode(bytes, volume, channel);
       return _disposed ? null : clip;
     } catch (e) {
@@ -1219,8 +1245,9 @@ class WebRunnerSound
     if (voice != null) _safely(() => voice.stop(fadeOut: musicFadeOut));
   }
 
-  /// Fetch only compressed bytes. Opening or resuming the context must
-  /// remain synchronous in [prepare], inside the user's starting tap.
+  /// Fetches the compressed bytes and, once the menu has rested for
+  /// [aheadPause], decodes them without the context: opening or resuming that
+  /// must remain synchronous in [prepare], inside the user's starting tap.
   @override
   void warmUp() {
     unawaited(
@@ -1231,8 +1258,69 @@ class WebRunnerSound
             if (!_clips.containsKey(sfx)) _fetch(sfx.asset),
           if (_ownTune == null) _fetch(_music),
         ]);
+        _warm = true;
+        _aheadSoon();
       }),
     );
+  }
+
+  /// How long after the downloads the decoding ahead starts: by then the worn
+  /// backdrop's music is usually known, and the menu has settled.
+  @visibleForTesting
+  static const aheadPause = Duration(seconds: 1);
+
+  /// How long a run waits for a sound still being decoded ahead.
+  static const _aheadLimit = Duration(seconds: 2);
+
+  /// The sounds decoded ahead, or being so, by their compressed bytes; null
+  /// for one that failed. At most one custom tune: they are large.
+  final Map<Uint8List, Future<Object?>> _ahead = Map.identity();
+  Timer? _aheadTimer;
+  bool _warm = false, _decodingAhead = false;
+
+  void _aheadSoon() {
+    if (_decodeAhead == null || !_warm || _audio != null || _disposed) return;
+    _aheadTimer?.cancel();
+    _aheadTimer = Timer(aheadPause, () => unawaited(_runAhead()));
+  }
+
+  /// Decodes one sound after the other, the music first, until all are done
+  /// or a tap opens the context, which takes over the rest.
+  Future<void> _runAhead() async {
+    if (_decodingAhead) return;
+    _decodingAhead = true;
+    try {
+      while (_audio == null && !_disposed && _enabled.value) {
+        final next = await _nextAhead();
+        if (next == null || _audio != null || _disposed) return;
+        await (_ahead[next] = _decodeEarly(next));
+      }
+    } finally {
+      _decodingAhead = false;
+    }
+  }
+
+  Future<Uint8List?> _nextAhead() async {
+    if (_tune case final tune? when !_ahead.containsKey(tune)) return tune;
+    for (final asset in [
+      if (_tune == null) _music,
+      for (final sfx in RunnerSfx.values) sfx.asset,
+    ]) {
+      // One that could not be fetched waits for the tap.
+      final bytes = await _bytes[asset];
+      if (bytes != null && !_ahead.containsKey(bytes)) return bytes;
+    }
+    return null;
+  }
+
+  Future<Object?> _decodeEarly(Uint8List bytes) async {
+    try {
+      return await _decodeAhead!(bytes);
+    } catch (e) {
+      // E.g. an older Safari: decoded after the tap then, as before.
+      _silent(e);
+      return null;
+    }
   }
 
   /// Shares preloads with the first decode; a failed request can be tried
@@ -1255,10 +1343,13 @@ class WebRunnerSound
   @override
   void useTune(Uint8List? tune) {
     if (identical(tune, _tune)) return;
-    _tune = tune;
     final audio = _audio;
+    if (audio == null) _ahead.remove(_tune);
+    _tune = tune;
     // Before the first [prepare] it is decoded with the other sounds.
-    if (audio != null && _enabled.value && !_disposed) {
+    if (audio == null) {
+      _aheadSoon();
+    } else if (_enabled.value && !_disposed) {
       unawaited(_loadMusic(audio));
     }
   }
@@ -1296,6 +1387,8 @@ class WebRunnerSound
   void dispose() {
     _disposed = true;
     _musicPreviewing = false;
+    _aheadTimer?.cancel();
+    _ahead.clear();
     final audio = _audio;
     _audio = null;
     _clips.clear();
