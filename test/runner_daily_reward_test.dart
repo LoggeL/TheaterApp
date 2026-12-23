@@ -12,13 +12,15 @@ import 'package:theater_app/core/app_controller.dart';
 import 'package:theater_app/core/models.dart';
 import 'package:theater_app/features/games/data/missions_api.dart';
 import 'package:theater_app/features/games/data/wardrobe_api.dart';
-import 'package:theater_app/features/games/games.dart';
 import 'package:theater_app/features/games/ui/crate_choice.dart';
 import 'package:theater_app/features/games/ui/missions_card.dart';
+import 'package:theater_app/features/games/ui/stage_runner_screen.dart'
+    show StageRunnerScreen;
 import 'package:theater_app/features/games/ui/stage_runner_sound.dart';
 import 'package:theater_app/features/games/ui/wardrobe_screen.dart';
 
 import 'app_controller_test.dart' show TestServer, jsonResponse, signIn;
+import 'wardrobe_tester.dart';
 
 class _Sound implements RunnerSound {
   final played = <RunnerSfx>[];
@@ -280,6 +282,7 @@ void main() {
         WardrobeScreen(controller: controller, sound: _Sound()),
       );
       await tester.pump(const Duration(milliseconds: 200));
+      await groupByRarity(tester);
 
       final pinkCard = find.byKey(const ValueKey('wardrobe-character.special-pink'));
       expect(pinkCard, findsOneWidget);
@@ -292,7 +295,7 @@ void main() {
         findsNothing,
       );
       // Only character.regular (100 G) is buyable; locked character.special-pink (400 G) is excluded.
-      expect(find.text('Kaufbar (1)'), findsOneWidget);
+      expect(wardrobeChip(tester, 'wardrobe-buyable-only').count, 1);
 
       await tester.ensureVisible(pinkCard);
       await tester.tap(pinkCard);
@@ -333,9 +336,10 @@ void main() {
         WardrobeScreen(controller: controller, sound: _Sound()),
       );
       await tester.pump(const Duration(milliseconds: 200));
+      await groupByRarity(tester);
 
       // Both regular (100 G) and unlocked special-pink (400 G) are affordable with 500 G.
-      expect(find.text('Kaufbar (2)'), findsOneWidget);
+      expect(wardrobeChip(tester, 'wardrobe-buyable-only').count, 2);
 
       final pinkCard = find.byKey(const ValueKey('wardrobe-character.special-pink'));
       await tester.ensureVisible(pinkCard);

@@ -11,7 +11,10 @@ import 'package:theater_app/core/device_services.dart';
 import 'package:theater_app/core/models.dart';
 import 'package:theater_app/features/forms/ui/form_response_screen.dart';
 import 'package:theater_app/features/messages/domain/message_selectors.dart';
+import 'package:theater_app/features/messages/ui/communication_screen.dart';
+import 'package:theater_app/features/messages/ui/message_detail_screen.dart';
 import 'package:theater_app/features/messages/ui/messages_screen.dart';
+import 'package:theater_app/features/messages/ui/post_filter.dart';
 import 'package:theater_app/features/polls/ui/poll_detail_screen.dart';
 import 'package:theater_app/features/polls/ui/polls_screen.dart';
 import 'package:theater_app/features/rehearsal/ui/attendance_screen.dart';
@@ -85,7 +88,7 @@ void main() {
 
   group('polls deep-link segment', () {
     testWidgets(
-      'deep link to a poll selects the polls segment so back lands on PollsScreen',
+      'deep link to a poll shows the polls of Post, so back lands on PollsScreen',
       (tester) async {
         tester.view.devicePixelRatio = 1;
         tester.view.physicalSize = const Size(390, 900);
@@ -139,13 +142,13 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(communicationPollsSegment(controller).value, isFalse);
+        expect(postFilterOf(controller).value, PostFilter.all);
 
         router.handle(const AppTarget('polls', 'poll-dl'));
         await tester.pumpAndSettle();
 
         expect(selection.value, AppSection.messages.index);
-        expect(communicationPollsSegment(controller).value, isTrue);
+        expect(postFilterOf(controller).value, PostFilter.polls);
         expect(find.byType(PollDetailScreen), findsOneWidget);
 
         await tester.pageBack();
@@ -156,12 +159,18 @@ void main() {
         expect(find.byType(MessagesScreen), findsNothing);
         expect(tester.takeException(), isNull);
 
-        // Switching back via a message deep-link resets the segment to messages.
+        // A link to a message shows all of Post again.
         server.data['messages'] = [_plainMessage('msg-dl', 'Wichtige Info')];
         await controller.refresh();
         router.handle(const AppTarget('messages', 'msg-dl'));
         await tester.pumpAndSettle();
-        expect(communicationPollsSegment(controller).value, isFalse);
+        expect(postFilterOf(controller).value, PostFilter.all);
+        expect(find.byType(MessageDetailScreen), findsOneWidget);
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        expect(find.byType(MessagesScreen), findsOneWidget);
+        expect(find.byType(PollsScreen), findsNothing);
+        expect(find.text('Wichtige Info'), findsOneWidget);
 
         await tester.pumpWidget(const SizedBox());
         controller.dispose();
@@ -259,9 +268,14 @@ void main() {
               child: wrapCue(dialogue),
             ),
           );
-          expect(find.text('LENA'), findsOneWidget);
-          expect(find.text('Mikro 1'), findsOneWidget);
-          expect(find.byIcon(Icons.mic_none_rounded), findsOneWidget);
+          // Speaker and channel share one line of text.
+          expect(find.text('LENA   Mikro 1'), findsOneWidget);
+          expect(
+            find.bySemanticsLabel(
+              RegExp(r'LENA\s+Mikro 1\s+Das Licht geht an\.'),
+            ),
+            findsOneWidget,
+          );
           expect(tester.takeException(), isNull);
         } finally {
           semantics.dispose();
@@ -347,6 +361,7 @@ void main() {
       () async {
         final server = _memberServer();
         server.data['polls'] = <dynamic>[];
+        server.data['slotPools'] = <dynamic>[];
         server.data['messages'] = [
           _messageWithForm(
             'f-read',
@@ -400,13 +415,8 @@ void main() {
         // Post badge: 2 unread (f-unread, m-unread) + 1 read-only open form
         // (f-read) = 3, NOT 4 (no double-counting of f-unread).
         final post = appNavigationDestinations(controller)[AppSection.messages.index];
-        final badge = (post.icon as Semantics).child as ExcludeSemantics;
-        final label = ((badge.child as Badge).label as Text).data;
-        expect(label, '3');
-        expect(
-          post.tooltip,
-          'Mitteilungen · 2 ungelesen · 2 Formulare offen',
-        );
+        expect(post.count, 3);
+        expect(post.status, '2 ungelesen · 2 Formulare offen');
 
         // When all messages are read, the open forms alone still drive hasPending & badge.
         server.data['messages'] = [
@@ -427,14 +437,8 @@ void main() {
 
         final postOnlyForm =
             appNavigationDestinations(controller)[AppSection.messages.index];
-        final labelOnlyForm =
-            ((((postOnlyForm.icon as Semantics).child as ExcludeSemantics).child
-                        as Badge)
-                    .label
-                as Text)
-                .data;
-        expect(labelOnlyForm, '1');
-        expect(postOnlyForm.tooltip, 'Mitteilungen · 1 Formular offen');
+        expect(postOnlyForm.count, 1);
+        expect(postOnlyForm.status, '1 Formular offen');
       },
     );
 
@@ -474,7 +478,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Offene Formulare'), findsOneWidget);
+      expect(find.text('Formular ausfüllen'), findsOneWidget);
       final tile = find.byKey(const ValueKey('today-form-f1'));
       expect(tile, findsOneWidget);
       expect(find.text('Konfektionsgrößen'), findsOneWidget);
@@ -488,7 +492,7 @@ void main() {
       controller.dispose();
     });
 
-    testWidgets('MessagesScreen filters open forms cleanly at 320px width', (
+    testWidgets('the Post tab filters open forms cleanly at 320px width', (
       tester,
     ) async {
       tester.view.devicePixelRatio = 1;
@@ -512,7 +516,7 @@ void main() {
         MaterialApp(
           theme: StageTheme.build(Brightness.light),
           home: Scaffold(
-            body: MessagesScreen(controller: controller, embedded: true),
+            body: CommunicationScreen(controller: controller),
           ),
         ),
       );
@@ -521,7 +525,7 @@ void main() {
       expect(find.text('Kostümabfrage'), findsOneWidget);
       expect(find.text('Probenstart'), findsOneWidget);
 
-      await tester.tap(find.text('Formulare · 1'));
+      await tester.tap(find.text('Formulare'));
       await tester.pumpAndSettle();
       expect(find.text('Kostümabfrage'), findsOneWidget);
       expect(find.text('Probenstart'), findsNothing);
@@ -588,7 +592,7 @@ void main() {
         expect(
           find.descendant(
             of: saveBar,
-            matching: find.widgetWithText(FilledButton, 'Änderungen speichern'),
+            matching: find.widgetWithText(FilledButton, 'Speichern'),
           ),
           findsOneWidget,
         );
@@ -597,25 +601,32 @@ void main() {
         await tester.binding.setSurfaceSize(const Size(390, 1400));
         await tester.pumpAndSettle();
 
-        // Status filter chips.
-        await tester.tap(find.text('Nicht erfasst (3)'));
-        await tester.pumpAndSettle();
+        // Status filter chips, each with its number.
+        Finder chip(String label, String count) => find.ancestor(
+          of: find.text(' $count'),
+          matching: find.widgetWithText(ChoiceChip, label),
+        );
+        // The row of chips swipes sideways.
+        Future<void> show(Finder chip) async {
+          await tester.ensureVisible(chip);
+          await tester.tap(chip);
+          await tester.pumpAndSettle();
+        }
+
+        await show(chip('Nicht erfasst', '3'));
         expect(find.text('Alex Bühnenfreund'), findsOneWidget);
         expect(find.text('Robin Spielmann'), findsNothing);
         expect(find.text('Toni Lichtblick'), findsNothing);
 
-        await tester.tap(find.text('Da (1)'));
-        await tester.pumpAndSettle();
+        await show(chip('Da', '1'));
         expect(find.text('Robin Spielmann'), findsOneWidget);
         expect(find.text('Alex Bühnenfreund'), findsNothing);
 
-        await tester.tap(find.text('Fehlt (1)'));
-        await tester.pumpAndSettle();
+        await show(chip('Fehlt', '1'));
         expect(find.text('Toni Lichtblick'), findsOneWidget);
         expect(find.text('Robin Spielmann'), findsNothing);
 
-        await tester.tap(find.text('Alle (5)'));
-        await tester.pumpAndSettle();
+        await show(chip('Alle', '5'));
 
         // Search by person role (not part of the member's display name).
         final roleMember = controller.members.firstWhere(
@@ -629,7 +640,7 @@ void main() {
         expect(find.text(roleMember.name), findsOneWidget);
 
         // Clear search button resets the query.
-        await tester.tap(find.byTooltip('Suche leeren'));
+        await tester.tap(find.byTooltip('Suche löschen'));
         await tester.pumpAndSettle();
         expect(find.text('Alex Bühnenfreund'), findsOneWidget);
         expect(tester.takeException(), isNull);

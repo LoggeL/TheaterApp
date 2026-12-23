@@ -9,7 +9,11 @@ import 'package:theater_app/core/app_controller.dart';
 import 'package:theater_app/core/device_services.dart';
 import 'package:theater_app/core/models.dart';
 import 'package:theater_app/data/local_store.dart';
+import 'package:theater_app/features/admin/admin.dart';
 import 'package:theater_app/features/events/events.dart';
+import 'package:theater_app/features/games/games.dart';
+import 'package:theater_app/features/games/ui/stage_runner_screen.dart'
+    show StageRunnerScreen;
 import 'package:theater_app/features/me/me.dart';
 import 'package:theater_app/features/messages/messages.dart';
 import 'package:theater_app/features/polls/polls.dart';
@@ -113,7 +117,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.byType(SyncScreen), findsNothing);
-      expect(find.text('Mitteilungen.'), findsOneWidget);
+      expect(find.text('Post.'), findsOneWidget);
       await finish(tester, c);
     });
   }
@@ -135,6 +139,68 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(SyncScreen), findsNothing);
     expect(find.byKey(const ValueKey('today-primary-column')), findsOneWidget);
+    await finish(tester, c);
+  });
+
+  for (final width in [390.0, 1440.0]) {
+    testWidgets('the logo answers in every section at ${width.toInt()}px', (
+      tester,
+    ) async {
+      setWidth(tester, width);
+      final c = await pumpDemo(tester);
+      final logo = find.byType(HeaderLogo);
+      final sections = AppNavigationScope.selectionOf(shellContext(tester))!;
+      for (final section in AppSection.values) {
+        // Phones have Admin as a page of its own.
+        if (section == AppSection.admin && width < 900) continue;
+        sections.value = section.index;
+        await tester.pumpAndSettle();
+        expect(logo, findsOneWidget, reason: section.name);
+        for (var i = 0; i < HeaderLogo.taps - 1; i++) {
+          await tester.tap(logo);
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(find.byType(StageRunnerScreen), findsNothing);
+        await tester.tap(logo);
+        // The game animates, so it never settles.
+        for (var i = 0; i < 10; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(
+          find.byType(StageRunnerScreen),
+          findsOneWidget,
+          reason: section.name,
+        );
+        Navigator.of(shellContext(tester)).pop();
+        await tester.pumpAndSettle();
+        expect(find.byType(StageRunnerScreen), findsNothing);
+        expect(sections.value, section.index);
+      }
+      await finish(tester, c);
+    });
+  }
+
+  testWidgets('the back button closes the page and keeps the section', (
+    tester,
+  ) async {
+    setWidth(tester, 390);
+    final c = await pumpDemo(tester);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AppNavigationBar),
+        matching: find.text('Post'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    openPage(shellContext(tester), SyncScreen(controller: c));
+    await tester.pumpAndSettle();
+    expect(find.byType(SyncScreen), findsOneWidget);
+    expect(await tester.binding.handlePopRoute(), isTrue);
+    await tester.pumpAndSettle();
+    expect(find.byType(SyncScreen), findsNothing);
+    expect(find.text('Post.'), findsOneWidget);
+    // Nothing is left to close: the system leaves the app.
+    expect(await tester.binding.handlePopRoute(), isFalse);
     await finish(tester, c);
   });
 
@@ -164,12 +230,51 @@ void main() {
     enabled.value = false;
     await tester.pumpAndSettle();
     expect(find.byType(AppNavigationRail), findsNothing);
-    // The page keeps its state while the rail goes and comes back.
-    expect(find.text('1'), findsOneWidget);
+    // The page keeps its state while the rail goes and comes back. (The
+    // rail's badges have numbers, too.)
+    final counted = find.descendant(
+      of: find.byType(_Counter),
+      matching: find.text('1'),
+    );
+    expect(counted, findsOneWidget);
     enabled.value = true;
     await tester.pumpAndSettle();
     expect(find.byType(AppNavigationRail), findsOneWidget);
-    expect(find.text('1'), findsOneWidget);
+    expect(counted, findsOneWidget);
+    await finish(tester, c);
+  });
+
+  testWidgets('the forms on Heute lead to the forms in Post', (tester) async {
+    setWidth(tester, 390);
+    final server = memberServer();
+    server.data['messages'] = [
+      for (final id in ['a', 'b', 'c'])
+        <String, dynamic>{
+          'id': id,
+          'title': 'Titel $id',
+          'body': 'Text',
+          'audience': 'all',
+          'createdAt': '2026-09-12T08:00:00Z',
+          if (id != 'c') 'form': {'title': 'Formular $id'},
+        },
+    ];
+    final c = server.controller();
+    await signIn(c);
+    await tester.pumpWidget(
+      TheaterApp(controller: c, enableDeviceServices: false),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('today-forms')));
+    await tester.pumpAndSettle();
+    expect(
+      AppNavigationScope.selectionOf(shellContext(tester))!.value,
+      AppSection.messages.index,
+    );
+    expect(postFilterOf(c).value, PostFilter.forms);
+    // The tab itself shows everything again.
+    await tester.tap(find.text('Alle'));
+    await tester.pumpAndSettle();
+    expect(postFilterOf(c).value, PostFilter.all);
     await finish(tester, c);
   });
 
@@ -181,11 +286,11 @@ void main() {
       final c = await pumpDemo(tester);
       expect(c.user!.isAdmin, isTrue);
       expect(find.byType(NavigationRail), findsNothing);
-      expect(find.byType(NavigationDestination), findsNWidgets(5));
-      for (final label in ['Heute', 'Termine', 'Skript', 'Post', 'Ich']) {
+      expect(find.byType(AppNavigationBarItem), findsNWidgets(5));
+      for (final label in ['Heute', 'Termine', 'Drehbuch', 'Post', 'Ich']) {
         expect(
           find.descendant(
-            of: find.byType(NavigationBar),
+            of: find.byType(AppNavigationBar),
             matching: find.text(label),
           ),
           findsOneWidget,
@@ -195,7 +300,7 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.tap(find.byTooltip('Admin'));
       await tester.pumpAndSettle();
-      expect(find.text('Administration.'), findsOneWidget);
+      expect(find.byType(ManagementScreen), findsOneWidget);
       expect(tester.takeException(), isNull);
       await finish(tester, c);
     });
@@ -226,7 +331,7 @@ void main() {
     await finish(tester, c);
   });
 
-  testWidgets('the Mitteilungen badge adds open polls to unread messages', (
+  testWidgets('the badges count each thing in the section it waits in', (
     tester,
   ) async {
     setWidth(tester, 390);
@@ -264,36 +369,22 @@ void main() {
       TheaterApp(controller: c, enableDeviceServices: false),
     );
     await tester.pumpAndSettle();
+    Finder badge(int count) => find.descendant(
+      of: find.byType(AppNavigationBar),
+      matching: find.byWidgetPredicate(
+        (w) =>
+            w is Badge && w.label is Text && (w.label as Text).data == '$count',
+      ),
+    );
+    // The Terminfinder of the sample data waits in Post, not in Termine.
+    expect(slotPoolsAwaitingChoice(c), 1);
     expect(
-      find.byTooltip('Mitteilungen · 2 ungelesen · 1 Abstimmung offen'),
+      find.byTooltip('2 ungelesen · 1 Abstimmung offen · 1 Terminfinder offen'),
       findsOneWidget,
     );
-    expect(
-      find.descendant(
-        of: find.byType(NavigationBar),
-        matching: find.byWidgetPredicate(
-          (w) => w is Badge && w.label is Text && (w.label as Text).data == '3',
-        ),
-      ),
-      findsWidgets,
-    );
-
-    // The Termine badge also counts Terminfinder awaiting a choice.
-    final events = unansweredSoon(c, c.now) + slotPoolsAwaitingChoice(c);
-    expect(slotPoolsAwaitingChoice(c), greaterThan(0));
-    expect(
-      find.descendant(
-        of: find.byType(NavigationBar),
-        matching: find.byWidgetPredicate(
-          (w) =>
-              w is Badge &&
-              w.isLabelVisible &&
-              w.label is Text &&
-              (w.label as Text).data == '$events',
-        ),
-      ),
-      findsWidgets,
-    );
+    expect(badge(4), findsOneWidget);
+    expect(unansweredSoon(c, c.now), isNot(4));
+    expect(badge(unansweredSoon(c, c.now)), findsOneWidget);
     await finish(tester, c);
   });
 
@@ -332,7 +423,7 @@ void main() {
     await finish(tester, c);
   });
 
-  testWidgets('links from Heute open the matching Mitteilungen segment', (
+  testWidgets('links from Heute open the matching filter of the Post tab', (
     tester,
   ) async {
     setWidth(tester, 390);
@@ -341,8 +432,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(
       find.descendant(
-        of: find.byType(SegmentedButton<bool>),
-        matching: find.textContaining('Abstimmungen'),
+        of: find.byType(ChoiceChip),
+        matching: find.text('Abstimmungen'),
       ),
     );
     await tester.pumpAndSettle();
@@ -354,6 +445,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(MessagesScreen), findsOneWidget);
     expect(find.byType(PollsScreen), findsNothing);
+
+    // Any filter left behind there, not only the polls.
+    postFilterOf(c).value = PostFilter.forms;
+    await tester.tap(find.text('Heute').last);
+    await tester.pumpAndSettle();
+    today().onMessages!();
+    await tester.pumpAndSettle();
+    expect(postFilterOf(c).value, PostFilter.all);
 
     today().onPolls!();
     await tester.pumpAndSettle();
@@ -375,7 +474,7 @@ void main() {
       expect(find.byType(type, skipOffstage: false), findsNothing);
     }
     Finder tab(String label) => find.descendant(
-      of: find.byType(NavigationBar),
+      of: find.byType(AppNavigationBar),
       matching: find.text(label),
     );
 

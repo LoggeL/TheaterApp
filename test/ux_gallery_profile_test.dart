@@ -10,10 +10,11 @@ import 'package:theater_app/core/app_controller.dart';
 import 'package:theater_app/core/models.dart';
 import 'package:theater_app/data/local_store.dart';
 import 'package:theater_app/features/galleries/galleries.dart';
+import 'package:theater_app/features/galleries/ui/widgets/gallery_picture.dart';
 import 'package:theater_app/features/profile/profile.dart';
 
 import 'app_controller_test.dart'
-    show TestServer, fixedNow, signIn, jsonResponse;
+    show fixedNow, jsonResponse, signIn, tapTwice, TestServer;
 
 final _png = base64Decode(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==',
@@ -175,9 +176,15 @@ void main() {
         MaterialApp(home: ProfileScreen(controller: controller)),
       );
       await tester.pumpAndSettle();
+      expect(find.byType(Image), findsNothing);
       await tester.runAsync(() async {
         await tester.tap(find.text('Bild auswählen'));
-        await Future<void>.delayed(const Duration(milliseconds: 50));
+        // Reading the file takes as long as the disk needs.
+        for (var i = 0; i < 2000; i++) {
+          await tester.pump();
+          if (find.byType(Image).evaluate().isNotEmpty) break;
+          await Future<void>.delayed(const Duration(milliseconds: 5));
+        }
       });
       await tester.pumpAndSettle();
       final draft = tester.widget<Image>(find.byType(Image)).image;
@@ -185,8 +192,9 @@ void main() {
       avatar = 'other-device';
       await controller.refresh();
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilledButton, 'Speichern'));
+      await tapTwice(tester, find.widgetWithText(FilledButton, 'Speichern'));
       await tester.pumpAndSettle();
+      expect(uploads, 1);
       expect(saves.single['profileVersion'], 0);
       expect(saves.single['avatarId'], 'draft-upload');
       expect(avatar, 'other-device');
@@ -475,7 +483,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Nur für Administration sichtbar'), findsNothing);
+    expect(find.text('Nicht freigegeben'), findsNothing);
     await tester.tap(find.byTooltip('Album verwalten'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Freigabe beenden'));
@@ -493,7 +501,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(changes.single, {'published': false, 'version': 3});
     expect(find.textContaining('Freigabe beendet'), findsOneWidget);
-    expect(find.text('Nur für Administration sichtbar'), findsOneWidget);
+    expect(find.text('Nicht freigegeben'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     controller.dispose();
@@ -513,8 +521,155 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Galerien nur mit Theaterkonto'), findsOneWidget);
-    expect(find.text('Erneut laden'), findsNothing);
+    expect(find.text('Erneut versuchen'), findsNothing);
     expect(find.text('Album anlegen'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    controller.dispose();
+  });
+
+  testWidgets('a grid loads six pictures at a time and none swiped past', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final server = TestServer();
+    final asked = <int>[];
+    final open = <Completer<http.Response>>[];
+    var hold = true;
+    server.override = (request) {
+      final path = request.url.path;
+      if (path.contains('/assets/')) {
+        asked.add(
+          int.parse(path.replaceFirst(RegExp(r'/+$'), '').split('/').last),
+        );
+        if (!hold) return Future.value(_image());
+        open.add(Completer<http.Response>());
+        return open.last.future;
+      }
+      if (path.endsWith('/galleries/g/')) {
+        return Future.value(
+          jsonResponse({
+            'gallery': {'id': 'g', 'title': 'Testalbum'},
+            'assets': List.generate(100, _asset),
+            'nextOffset': null,
+            'total': 100,
+          }),
+        );
+      }
+      return null;
+    };
+    final controller = server.controller();
+    await signIn(controller);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: GalleryScreen(
+          controller: controller,
+          gallery: const {'id': 'g', 'title': 'Testalbum'},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(asked, [0, 1, 2, 3, 4, 5]);
+    // Reading an answer to its end needs the real event loop.
+    Future<void> settle() async {
+      for (var i = 0; i < 8; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 5)),
+        );
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+    }
+
+    open.first.complete(_image());
+    await settle();
+    expect(asked, [0, 1, 2, 3, 4, 5, 6]);
+
+    // Pictures that left the page while they waited are not loaded at all,
+    // nor are those a fast swipe carries past.
+    await tester.fling(
+      find.byType(CustomScrollView),
+      const Offset(0, -400),
+      6000,
+    );
+    for (var i = 0; i < 25; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    final before = asked.length;
+    hold = false;
+    for (final request in open.skip(1)) {
+      request.complete(_image());
+    }
+    await settle();
+    expect(asked, hasLength(before));
+    for (var i = 0; i < 20; i++) {
+      await settle();
+    }
+    expect(asked.length, inInclusiveRange(before + 8, 40));
+    expect(asked.toSet(), hasLength(asked.length));
+    expect(asked.last, greaterThan(40));
+    // What stays in view is loaded.
+    expect(
+      tester.widgetList(find.byType(Image)).length,
+      tester.widgetList(find.byType(GalleryPicture)).length,
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    controller.dispose();
+  });
+
+  testWidgets('the album list builds and loads only the covers in view', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final server = TestServer();
+    final covers = <Uri>[];
+    server.override = (request) {
+      if (request.url.path.contains('/assets/')) {
+        covers.add(request.url);
+        return Future.value(_image());
+      }
+      if (request.url.path.contains('/galleries')) {
+        return Future.value(
+          jsonResponse({
+            'galleries': [
+              for (var i = 0; i < 40; i++)
+                {
+                  'id': 'g$i',
+                  'title': 'Album $i',
+                  'count': i,
+                  'coverPath': '/galleries/g$i/assets/1?size=preview',
+                },
+            ],
+          }),
+        );
+      }
+      return null;
+    };
+    final controller = server.controller();
+    await signIn(controller);
+    await tester.pumpWidget(
+      MaterialApp(home: GalleryListScreen(controller: controller)),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Galerien'), findsOneWidget);
+    expect(find.text('1 Aufnahme'), findsOneWidget);
+    // Two albums side by side.
+    expect(
+      tester.getTopLeft(find.text('Album 0')).dy,
+      tester.getTopLeft(find.text('Album 1')).dy,
+    );
+    expect(covers.length, inInclusiveRange(4, 16));
+    expect(covers.every((uri) => uri.query.isEmpty), isTrue);
+    expect(find.text('Album 39'), findsNothing);
+    await tester.scrollUntilVisible(
+      find.text('Album 39'),
+      600,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     controller.dispose();
   });

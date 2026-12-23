@@ -17,17 +17,21 @@ import 'package:theater_app/data/local_store.dart';
 import 'package:theater_app/features/games/data/wardrobe_api.dart';
 import 'package:theater_app/features/games/domain/crate_reel.dart';
 import 'package:theater_app/features/games/domain/stage_runner.dart';
-import 'package:theater_app/features/games/games.dart';
 import 'package:theater_app/features/games/ui/crate_opening.dart';
 import 'package:theater_app/features/games/ui/figure_detail.dart';
+import 'package:theater_app/features/games/ui/runner_menu.dart' show RunnerBar;
 import 'package:theater_app/features/games/ui/stage_runner_art.dart';
 import 'package:theater_app/features/games/ui/stage_runner_look.dart';
+import 'package:theater_app/features/games/ui/stage_runner_screen.dart'
+    show StageRunnerScreen;
 import 'package:theater_app/features/games/ui/stage_runner_sound.dart';
 import 'package:theater_app/features/games/ui/wardrobe_cards.dart';
 import 'package:theater_app/features/games/ui/wardrobe_screen.dart';
 
 import 'app_controller_test.dart'
     show TestServer, fixedNow, jsonResponse, signIn;
+import 'until.dart';
+import 'wardrobe_tester.dart';
 
 /// Records what would sound.
 class _Sound implements RunnerSound {
@@ -349,7 +353,7 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.descendant(of: ready, matching: find.text('2')),
+        find.descendant(of: ready, matching: find.text('Bereit zum Öffnen 2')),
         findsOneWidget,
       );
       expect(
@@ -1161,8 +1165,14 @@ void main() {
         WardrobeScreen(controller: controller, sound: _Sound()),
       );
       await tester.pump(const Duration(milliseconds: 100));
-      expect(find.text('1 von 4'), findsOneWidget);
-      expect(find.text('Sammle alle hellblauen Figuren'), findsOneWidget);
+      await groupByRarity(tester);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('wardrobe-group-legacy')),
+          matching: find.text('Sammle alle hellblauen Figuren'),
+        ),
+        findsOneWidget,
+      );
       // Kinds with nothing to collect but their default stay hidden.
       expect(
         find.byKey(const ValueKey('wardrobe-kind-character')),
@@ -1200,7 +1210,7 @@ void main() {
         find.text('2.900 m gelaufen · noch 1.200 m bis zur nächsten Kiste'),
         findsOneWidget,
       );
-      expect(find.text('Gold: 2,5 %'), findsOneWidget);
+      expect(find.text('Gold: 2,5\u00A0%'), findsOneWidget);
       expect(find.text('Legacy: gesperrt'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('wardrobe-tab-collection')));
       await tester.pump();
@@ -1220,9 +1230,11 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       expect(find.byType(FigureDetailPage), findsNothing);
 
-      await tester.tap(find.text('Statistik'));
+      await tester.tap(find.text('Fortschritt'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('1 von 4'), findsOneWidget);
+      await scrollProgressTo(tester, find.text('Requisitenkiste'));
       expect(find.text('12'), findsOneWidget);
       expect(find.text('Bestwert'), findsOneWidget);
       expect(find.text('4 frühere Läufe ohne Aufschlüsselung'), findsOneWidget);
@@ -1437,13 +1449,14 @@ void main() {
       expect(submitted!['meters'], isA<int>());
       expect(submitted!['hitBy'], isA<String>());
       expect(
-        find.text('+250 m · noch 2.150 m bis zur nächsten Kiste'),
+        find.descendant(
+          of: find.byKey(const ValueKey('runner-result-gained')),
+          matching: find.text('+250 m'),
+        ),
         findsOneWidget,
       );
-      expect(
-        find.text('Neue Kostümkiste! Ab in die Garderobe.'),
-        findsOneWidget,
-      );
+      expect(find.text('Nächste Kiste: noch 2.150 m'), findsOneWidget);
+      expect(find.text('Neue Kostümkiste'), findsOneWidget);
       expect(sound.played, contains(RunnerSfx.reveal));
       await tester.pumpWidget(const SizedBox());
     });
@@ -1459,7 +1472,9 @@ void main() {
         if (path.endsWith('/wardrobe')) {
           return Future.value(
             jsonResponse(
-              _wardrobeJson(owned: ['maren'], selected: {'character': 'maren'}),
+              // The story is told until the first run.
+              _wardrobeJson(owned: ['maren'], selected: {'character': 'maren'})
+                ..['stats'] = {'rounds': 0, 'best': 0, 'meters': 0},
             ),
           );
         }
@@ -1572,23 +1587,26 @@ void main() {
           ),
         );
         await tester.pump(const Duration(milliseconds: 200));
-        expect(find.text(dailyBonusHint), findsOneWidget);
+        final hint = find.byKey(const ValueKey('runner-daily-bonus'));
+        expect(hint, findsOneWidget);
+        expect(find.bySemanticsLabel(RegExp(dailyBonusHint)), findsOneWidget);
         await run(tester);
         expect(
-          find.text(
-            '+812 m · Tagesbonus +812 m · noch 1.776 m bis zur nächsten Kiste',
-          ),
+          find.text('Strecke für die Kisten, erster Lauf doppelt'),
           findsOneWidget,
         );
-        final bar = tester.widget<LinearProgressIndicator>(
+        expect(find.text('+1.624 m'), findsOneWidget);
+        expect(find.text('Nächste Kiste: noch 1.776 m'), findsOneWidget);
+        final bar = tester.widget<RunnerBar>(
           find.descendant(
             of: find.byKey(const ValueKey('runner-progress')),
-            matching: find.byType(LinearProgressIndicator),
+            matching: find.byType(RunnerBar),
           ),
         );
         expect(bar.value, closeTo(424 / 2200, 1e-9));
         // Used up: no more hint after the run.
-        expect(find.text(dailyBonusHint), findsNothing);
+        expect(hint, findsNothing);
+        expect(find.textContaining('zählt noch doppelt'), findsNothing);
         await tester.pumpWidget(const SizedBox());
       });
 
@@ -1606,13 +1624,13 @@ void main() {
           ),
         );
         await tester.pump(const Duration(milliseconds: 200));
-        expect(find.text(dailyBonusHint), findsNothing);
+        final hint = find.byKey(const ValueKey('runner-daily-bonus'));
+        expect(hint, findsNothing);
         await run(tester);
-        expect(
-          find.text('+812 m · noch 1.776 m bis zur nächsten Kiste'),
-          findsOneWidget,
-        );
-        expect(find.textContaining('Tagesbonus'), findsNothing);
+        expect(find.text('Strecke für die Kisten'), findsOneWidget);
+        expect(find.text('+812 m'), findsOneWidget);
+        expect(find.text('Nächste Kiste: noch 1.776 m'), findsOneWidget);
+        expect(find.textContaining('doppelt'), findsNothing);
         await tester.pumpWidget(const SizedBox());
       });
 
@@ -1650,7 +1668,7 @@ void main() {
               find.byKey(const ValueKey('wardrobe-daily-bonus')),
               supported ? findsOneWidget : findsNothing,
             );
-            await tester.tap(find.text('Statistik'));
+            await tester.tap(find.text('Fortschritt'));
             await tester.pump();
             await tester.pump(const Duration(milliseconds: 400));
             // The Gesamtstrecke stays the real metres.
@@ -2038,6 +2056,51 @@ void main() {
       expect(RunnerArt.pixelReads, 2);
     });
 
+    test('the optional cells of a file are read once per device', () async {
+      SharedPreferences.setMockInitialValues({});
+      Future<ui.Image> decode(String set) async {
+        final codec = await ui.instantiateImageCodec(
+          File(
+            'server/src/wardrobe/images/obstacles-$set.webp',
+          ).readAsBytesSync(),
+        );
+        return (await codec.getNextFrame()).image;
+      }
+
+      final image = await decode('creepshow'), other = await decode('freiheit');
+      const path = '/games/runner/skins/obstacles-c.webp?v=1';
+      const cells = [
+        RunnerSprite.pile,
+        RunnerSprite.trussAssembly,
+        RunnerSprite.tallCrate,
+        RunnerSprite.threeCrates,
+      ];
+      Future<List<bool>> ask(ui.Image image, String path) => Future.wait([
+        for (final cell in cells) RunnerArt.draws(image, cell, path: path),
+      ]);
+      RunnerArt.forgetCells();
+      final found = await ask(image, path);
+      final foundOther = await ask(other, '$path.b');
+      expect(found, [true, false, true, true]);
+      expect(foundOther, everyElement(isTrue));
+      expect(RunnerArt.pixelReads, 2);
+      // The app starts anew.
+      RunnerArt.forgetCells();
+      expect(await ask(image, path), found);
+      expect(await ask(other, '$path.b'), foundOther);
+      expect(RunnerArt.pixelReads, 0);
+      // Another version of the file is another file.
+      await ask(image, '/games/runner/skins/obstacles-c.webp?v=2');
+      expect(RunnerArt.pixelReads, 1);
+      // Something else under its name does no harm.
+      SharedPreferences.setMockInitialValues({
+        RunnerArt.cellsKey: ['', 'x', '1 $path', '1111$path'],
+      });
+      RunnerArt.forgetCells();
+      expect(await ask(image, path), found);
+      expect(RunnerArt.pixelReads, 1);
+    });
+
     test('a failed read is not kept: the next one tries again', () async {
       RunnerArt.forgetCells();
       for (final fail in [
@@ -2237,14 +2300,19 @@ void main() {
 
     Future<void> show(WidgetTester tester, Widget card) async {
       await _pump(tester, card);
-      await tester.runAsync(() async {
-        // The session is read first, which takes real time; a second request
-        // would follow right behind the first.
-        for (var i = 0; i < 500 && requests.isEmpty; i++) {
-          await Future<void>.delayed(const Duration(milliseconds: 10));
-        }
-        await Future<void>.delayed(const Duration(milliseconds: 50));
-      });
+      // Until the picture itself is there: a second request, sent along with
+      // the first or once that is answered, would have come by then. And no
+      // decoding is left over for the next test, which begins without any.
+      await pumpUntil(
+        tester,
+        () =>
+            requests.isNotEmpty &&
+            requests.every(
+              (name) =>
+                  WardrobePictures.cached('/games/runner/skins/$name') != null,
+            ),
+        'das Bild der Karte',
+      );
       await tester.pump();
     }
 
@@ -2348,16 +2416,13 @@ void main() {
       );
       // Well within the 1.5 s the crate waits at most: no time passes here.
       final spinning = find.byKey(const ValueKey('crate-reel'));
-      for (var i = 0; i < 300; i++) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 10)),
-        );
-        await tester.pump();
-        if (spinning.evaluate().isNotEmpty &&
-            asked.contains('card0-thumb.webp')) {
-          break;
-        }
-      }
+      await pumpUntil(
+        tester,
+        () =>
+            spinning.evaluate().isNotEmpty &&
+            asked.contains('card0-thumb.webp'),
+        'die laufende Walze und die Bilder der fernen Karten',
+      );
       expect(spinning, findsOneWidget);
       expect(asked.take(9).toSet(), {
         for (var i = 44; i <= 52; i++) 'card$i-thumb.webp',

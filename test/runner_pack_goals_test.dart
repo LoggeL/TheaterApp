@@ -11,8 +11,9 @@ import 'package:theater_app/core/models.dart';
 import 'package:theater_app/features/games/data/wardrobe_api.dart';
 import 'package:theater_app/features/games/ui/crate_opening.dart';
 import 'package:theater_app/features/games/ui/pack_goals_card.dart';
+import 'package:theater_app/features/games/ui/wardrobe_overview.dart'
+    show TallyBar;
 import 'package:theater_app/features/games/ui/stage_runner_sound.dart';
-import 'package:theater_app/features/games/ui/wardrobe_screen.dart';
 
 import 'app_controller_test.dart' show TestServer, jsonResponse, signIn;
 
@@ -133,33 +134,36 @@ Future<AppController> _signedIn({
 }
 
 void main() {
-  test('pack rewards contribute to the waiting badge without own crates', () {
-    final w = Wardrobe.fromJson(
-      _wardrobe(goals: [_goal(reached: true, meters: 100000, crates: 3)]),
-    );
-    final goal = w.packGoals.single;
-    expect(goal.releaseId, 'hell-2026');
-    expect(goal.name, 'Eine höllische Herausforderung');
-    expect(goal.goalMeters, 100000);
-    expect(goal.meters, 100000);
-    expect(goal.contributionMeters, 1200);
-    expect(goal.contributors, 7);
-    expect(goal.reached, isTrue);
-    expect(goal.eligible, isTrue);
-    expect(goal.crateCount, 3);
-    expect(goal.crates, 3);
-    expect(w.progress.crates, 0);
-    expect(w.progress.packCrates, 3);
-    expect(w.progress.waiting, 3);
-    expect(crateWaiting(w), isTrue);
+  test(
+    'pack rewards contribute to the waiting badge without own crates',
+    () async {
+      final w = Wardrobe.fromJson(
+        _wardrobe(goals: [_goal(reached: true, meters: 100000, crates: 3)]),
+      );
+      final goal = w.packGoals.single;
+      expect(goal.releaseId, 'hell-2026');
+      expect(goal.name, 'Eine höllische Herausforderung');
+      expect(goal.goalMeters, 100000);
+      expect(goal.meters, 100000);
+      expect(goal.contributionMeters, 1200);
+      expect(goal.contributors, 7);
+      expect(goal.reached, isTrue);
+      expect(goal.eligible, isTrue);
+      expect(goal.crateCount, 3);
+      expect(goal.crates, 3);
+      expect(w.progress.crates, 0);
+      expect(w.progress.packCrates, 3);
+      final controller = await _signedIn();
+      expect(waitingCrates(controller, w), 3);
 
-    final old = _wardrobe()..remove('packGoals');
-    jsonMap(old['progress']).remove('packCrates');
-    final older = Wardrobe.fromJson(old);
-    expect(older.packGoals, isEmpty);
-    expect(older.progress.packCrates, 0);
-    expect(crateWaiting(older), isFalse);
-  });
+      final old = _wardrobe()..remove('packGoals');
+      jsonMap(old['progress']).remove('packCrates');
+      final older = Wardrobe.fromJson(old);
+      expect(older.packGoals, isEmpty);
+      expect(older.progress.packCrates, 0);
+      expect(waitingCrates(controller, older), 0);
+    },
+  );
 
   testWidgets('pack goals require the server capability and duplicate crates', (
     tester,
@@ -246,10 +250,8 @@ void main() {
       );
       expect(find.text('Eine höllische Herausforderung'), findsOneWidget);
       expect(find.text('Romeo und Julia'), findsOneWidget);
-      final progress = tester.widgetList<LinearProgressIndicator>(
-        find.byType(LinearProgressIndicator),
-      );
-      expect(progress.any((bar) => bar.value == .32), isTrue);
+      final progress = tester.widgetList<TallyBar>(find.byType(TallyBar));
+      expect(progress.any((bar) => bar.fraction == .32), isTrue);
       final pendingButton = find.byKey(const ValueKey('open-pack-hell-2026'));
       if (pendingButton.evaluate().isNotEmpty) {
         expect(

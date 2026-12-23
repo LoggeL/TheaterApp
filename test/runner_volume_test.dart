@@ -4,6 +4,7 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:theater_app/app/theme/stage_theme.dart';
@@ -13,6 +14,8 @@ import 'package:theater_app/features/games/domain/stage_runner.dart';
 import 'package:theater_app/features/games/ui/runner_volume_settings.dart';
 import 'package:theater_app/features/games/ui/stage_runner_screen.dart';
 import 'package:theater_app/features/games/ui/stage_runner_sound.dart';
+
+import 'until.dart';
 
 /// Logs the calls on a player as "n call", n counting the players in
 /// the order they were made; any other call throws.
@@ -90,6 +93,13 @@ class _WebAudio implements WebAudio {
     decoded++;
     return _Clip(this, channel);
   }
+}
+
+/// Every file, without waiting for the disk.
+class _Files extends CachingAssetBundle {
+  @override
+  Future<ByteData> load(String key) async =>
+      ByteData.sublistView(Uint8List.fromList([1, 2, 3, 4]));
 }
 
 class _Clip implements WebAudioClip {
@@ -218,10 +228,10 @@ void main() {
     });
 
     test('the settings show whole percents', () {
-      expect(runnerVolumeText(0), '0 %');
-      expect(runnerVolumeText(.85), '85 %');
-      expect(runnerVolumeText(1), '100 %');
-      expect(runnerVolumeText(.333), '33 %');
+      expect(runnerVolumeText(0), '0\u00A0%');
+      expect(runnerVolumeText(.85), '85\u00A0%');
+      expect(runnerVolumeText(1), '100\u00A0%');
+      expect(runnerVolumeText(.333), '33\u00A0%');
     });
   });
 
@@ -422,13 +432,11 @@ void main() {
         sound
           ..prepare()
           ..startMusic();
-        for (
-          var i = 0;
-          i < 200 && audio.decoded < RunnerSfx.values.length + 1;
-          i++
-        ) {
-          await Future<void>.delayed(const Duration(milliseconds: 5));
-        }
+        await until(
+          () => audio.decoded == RunnerSfx.values.length + 1,
+          'alle Klänge dekodiert',
+        );
+        await pumpEventQueue();
         expect(audio.volumes[WebAudioChannel.music], .25);
         expect(audio.volumes[WebAudioChannel.effects], closeTo(.04, 1e-12));
         expect(audio.log, ['play music']);
@@ -480,9 +488,7 @@ void main() {
         ..previewEffect(RunnerSfx.rose)
         ..previewEffect(RunnerSfx.rose);
       expect(audio.log, isEmpty, reason: 'only being decoded yet');
-      for (var i = 0; i < 200 && audio.log.isEmpty; i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 5));
-      }
+      await until(() => audio.log.isNotEmpty, 'der Probeklang');
       await pumpEventQueue();
       expect(audio.log, ['play effects']);
 
@@ -506,16 +512,22 @@ void main() {
     test('a preview waiting for decoding stays silent once muted', () async {
       TestWidgetsFlutterBinding.ensureInitialized();
       SharedPreferences.setMockInitialValues({});
-      final audio = _WebAudio();
-      final sound = WebRunnerSound(open: () => audio);
-      await pumpEventQueue();
-      sound
-        ..previewEffect(RunnerSfx.rose)
-        ..setEnabled(false);
-      await Future<void>.delayed(const Duration(milliseconds: 300));
-      await pumpEventQueue();
-      expect(audio.log.where((e) => e.startsWith('play')), isEmpty);
-      sound.dispose();
+      // The files are there at once: whatever would sound does so within the
+      // event queue, as the unmuted one shows.
+      Future<List<String>> played({required bool muted}) async {
+        final audio = _WebAudio();
+        final sound = WebRunnerSound(open: () => audio, bundle: _Files());
+        await pumpEventQueue();
+        sound.previewEffect(RunnerSfx.rose);
+        expect(audio.log, isEmpty, reason: 'only being decoded yet');
+        if (muted) sound.setEnabled(false);
+        await pumpEventQueue();
+        sound.dispose();
+        return audio.log.where((e) => e.startsWith('play')).toList();
+      }
+
+      expect(await played(muted: false), ['play effects']);
+      expect(await played(muted: true), isEmpty);
     });
 
     test('a context opened before the volumes were known gets them', () async {
@@ -542,16 +554,16 @@ void main() {
       expect(find.text('Spieleinstellungen'), findsOneWidget);
       expect(find.text('Ton'), findsOneWidget);
       expect(find.text('Bewegung'), findsOneWidget);
-      expect(_percent(tester, 'music'), '100 %');
-      expect(_percent(tester, 'effects'), '100 %');
+      expect(_percent(tester, 'music'), '100\u00A0%');
+      expect(_percent(tester, 'effects'), '100\u00A0%');
 
       final handle = tester.ensureSemantics();
       expect(
         tester.getSemantics(find.byKey(const ValueKey('runner-volume-music'))),
         isSemantics(
           label: 'Musik',
-          value: '100 %',
-          decreasedValue: '95 %',
+          value: '100\u00A0%',
+          decreasedValue: '95\u00A0%',
           isSlider: true,
           isEnabled: true,
           hasIncreaseAction: true,
@@ -562,7 +574,7 @@ void main() {
         tester.getSemantics(
           find.byKey(const ValueKey('runner-volume-effects')),
         ),
-        isSemantics(label: 'Effekte', value: '100 %', isSlider: true),
+        isSemantics(label: 'Effekte', value: '100\u00A0%', isSlider: true),
       );
       // Turned down by a screen reader: one step of 5 %.
       final music = tester.getSemantics(
@@ -571,7 +583,7 @@ void main() {
       music.owner!.performAction(music.id, SemanticsAction.decrease);
       await tester.pumpAndSettle();
       expect(sound.musicSet.last, closeTo(.95, 1e-9));
-      expect(_percent(tester, 'music'), '95 %');
+      expect(_percent(tester, 'music'), '95\u00A0%');
       handle.dispose();
     });
 
@@ -681,7 +693,7 @@ void main() {
         const Offset(-400, 0),
       );
       await tester.pump();
-      expect(_percent(tester, 'effects'), '0 %');
+      expect(_percent(tester, 'effects'), '0\u00A0%');
       expect(game!.time, time);
       // At 0 % the drag's last previews stay silent.
       expect(log.where((e) => e.endsWith(' resume')).length, lessThan(3));

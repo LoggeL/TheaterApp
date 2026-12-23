@@ -3,55 +3,139 @@ part of '../script_reader_screen.dart';
 /// How the roles sheet picks the highlighted roles.
 enum _RolePreset { assigned, all, custom }
 
-/// Scenes, roles, reading settings, printing and refreshing the version.
+/// Scenes, role and mode, printing and refreshing the version.
 extension _ReaderSheets on _ScriptReaderScreenState {
   void _showScenes() {
+    final doc = _document;
+    if (doc == null) return;
+    final readable = {
+      for (final cue in doc.cues)
+        if (isReadableCue(cue)) cue.sceneId,
+    };
+    final scroll = ScrollController();
+    final here = GlobalKey();
+    final current = doc.scenes.indexWhere((s) => s.id == _visibleSceneId);
+    // The list opens at the scene in view. Its row may not be built yet: the
+    // average height of the others leads close enough to it.
+    void reveal(int tries) => WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!scroll.hasClients) return;
+      final row = here.currentContext;
+      if (row != null) {
+        Scrollable.ensureVisible(row, alignment: .3);
+      } else if (tries > 0) {
+        final list = scroll.position;
+        final whole = list.maxScrollExtent + list.viewportDimension;
+        list.jumpTo(
+          math.min(
+            whole * math.max(0, current - 1) / doc.scenes.length,
+            list.maxScrollExtent,
+          ),
+        );
+        reveal(tries - 1);
+      }
+    });
+    if (current > 0) reveal(3);
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (sheet) => ReaderSheetFrame(
+        title: 'Szenen',
+        subtitle: Fmt.count(doc.scenes.length, 'Szene', 'Szenen'),
+        child: CustomScrollView(
+          controller: scroll,
+          shrinkWrap: true,
+          slivers: [
+            SliverRowSheet.builder(
+              padding: ReaderSheetFrame.padding,
+              itemCount: doc.scenes.length,
+              itemBuilder: (context, index) {
+                final scene = doc.scenes[index];
+                final own = _sceneParticipation(scene.id);
+                return SheetRow(
+                  key: index == current ? here : null,
+                  leading: _SceneNumber(index + 1, own: own != null),
+                  title: scene.title,
+                  subtitle: own,
+                  subtitleColor: readerAccentText(context),
+                  selected: scene.id == _visibleSceneId,
+                  onTap: own == null && !readable.contains(scene.id)
+                      ? null
+                      : () {
+                          Navigator.pop(sheet);
+                          _jumpToScene(scene.id);
+                        },
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    ).whenComplete(scroll.dispose);
+  }
+
+  static IconData _modeIcon(ReaderMode mode) => switch (mode) {
+    ReaderMode.read => Icons.menu_book_outlined,
+    ReaderMode.practice => Icons.visibility_off_outlined,
+    ReaderMode.actor => Icons.person_outline,
+    ReaderMode.technical => Icons.tune_rounded,
+    ReaderMode.cues => Icons.light_mode_outlined,
+    ReaderMode.stage => Icons.theater_comedy_outlined,
+  };
+
+  /// Whose lines stand out, and how the text is shown.
+  void _showView() {
     final doc = _document;
     if (doc == null) return;
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
-      builder: (context) => ReaderSheetFrame(
-        title: 'Szenen',
-        subtitle: doc.scenes.length == 1
-            ? '1 Szene'
-            : '${doc.scenes.length} Szenen',
-        child: ListView.builder(
+      builder: (sheet) => ReaderSheetFrame(
+        title: 'Rolle und Ansicht',
+        child: ListView(
           shrinkWrap: true,
-          itemCount: doc.scenes.length,
-          itemBuilder: (context, index) {
-            final scene = doc.scenes[index];
-            final count = _cast.lineCount(scene.id);
-            final hasContent =
-                count != null ||
-                doc.cues.any(
-                  (cue) => cue.sceneId == scene.id && isReadableCue(cue),
-                );
-            return ListTile(
-              selected: count != null,
-              selectedTileColor: readerAccent.withValues(alpha: 0.08),
-              selectedColor: readerAccentText(context),
-              leading: ExcludeSemantics(
-                child: CircleAvatar(
-                  backgroundColor: readerAccent.withValues(
-                    alpha: count != null ? 0.25 : 0.06,
-                  ),
-                  foregroundColor: readerAccentText(context),
-                  child: Text('${index + 1}'),
+          padding: ReaderSheetFrame.padding,
+          children: [
+            RowSheet(
+              children: [
+                SheetRow(
+                  icon: Icons.person_search_outlined,
+                  title: _hasRoles
+                      ? roleNames(_roles, doc.roles).join(', ')
+                      : 'Rolle wählen',
+                  subtitle: _hasRoles
+                      ? 'Im Text hervorgehoben · Rollen ändern'
+                      : 'Deine Einsätze werden im Text hervorgehoben',
+                  onTap: () {
+                    Navigator.pop(sheet);
+                    _showRoles();
+                  },
                 ),
-              ),
-              title: Text(scene.title),
-              subtitle: _sceneParticipation(scene.id),
-              trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14),
-              onTap: !hasContent
-                  ? null
-                  : () {
-                      Navigator.pop(context);
-                      _jumpToScene(scene.id);
+              ],
+            ),
+            const SectionHead('Ansicht'),
+            RowSheet(
+              children: [
+                for (final mode in ReaderMode.values)
+                  SheetRow(
+                    key: ValueKey('reader-view-${mode.code}'),
+                    icon: _modeIcon(mode),
+                    title: mode.label,
+                    subtitle: mode.description,
+                    checked: mode == _mode,
+                    selected: mode == _mode,
+                    trailing: mode == _mode
+                        ? const Icon(Icons.check_rounded, size: 22)
+                        : const SizedBox.shrink(),
+                    onTap: () {
+                      Navigator.pop(sheet);
+                      _changeMode(mode);
                     },
-            );
-          },
+                  ),
+              ],
+            ),
+          ],
         ),
       ),
     );
@@ -99,23 +183,19 @@ extension _ReaderSheets on _ScriptReaderScreenState {
           return ReaderSheetFrame(
             title: 'Rollen auswählen',
             subtitle: 'Deine Rollen werden im Text hervorgehoben.',
-            footer: Padding(
-              padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
-              child: SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: () => Navigator.pop(sheet, chosen),
-                  child: const Text('Übernehmen'),
-                ),
-              ),
+            footer: FilledButton(
+              onPressed: () => Navigator.pop(sheet, chosen),
+              child: const Text('Übernehmen'),
             ),
             child: ListView(
               shrinkWrap: true,
+              padding: ReaderSheetFrame.padding.copyWith(bottom: 0),
               children: [
                 RadioGroup<_RolePreset>(
                   groupValue: preset,
                   onChanged: choosePreset,
-                  child: Column(
+                  child: RowSheet(
+                    leading: false,
                     children: [
                       RadioListTile(
                         value: _RolePreset.assigned,
@@ -138,21 +218,26 @@ extension _ReaderSheets on _ScriptReaderScreenState {
                     ],
                   ),
                 ),
-                const Divider(),
-                for (final role in doc.roles)
-                  CheckboxListTile(
-                    value: chosen.any((r) => matches(r, role)),
-                    title: Text(role.name),
-                    subtitle: role.actor.isEmpty ? null : Text(role.actor),
-                    onChanged: (value) => update(() {
-                      assigned = false;
-                      chosen.removeWhere((r) => matches(r, role));
-                      if (value == true) chosen.add(role.id);
-                      preset = chosen.isEmpty
-                          ? _RolePreset.all
-                          : _RolePreset.custom;
-                    }),
-                  ),
+                const SectionHead('Rollen'),
+                RowSheet(
+                  leading: false,
+                  children: [
+                    for (final role in doc.roles)
+                      CheckboxListTile(
+                        value: chosen.any((r) => matches(r, role)),
+                        title: Text(role.name),
+                        subtitle: role.actor.isEmpty ? null : Text(role.actor),
+                        onChanged: (value) => update(() {
+                          assigned = false;
+                          chosen.removeWhere((r) => matches(r, role));
+                          if (value == true) chosen.add(role.id);
+                          preset = chosen.isEmpty
+                              ? _RolePreset.all
+                              : _RolePreset.custom;
+                        }),
+                      ),
+                  ],
+                ),
               ],
             ),
           );
@@ -173,143 +258,6 @@ extension _ReaderSheets on _ScriptReaderScreenState {
     _preference('role', _role);
     _preference('assignedRoles', assigned);
     _preference('mode', _mode.code);
-  }
-
-  void _showSettings() {
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (sheet) => StatefulBuilder(
-        builder: (sheet, update) => ReaderSheetFrame(
-          title: 'Leseeinstellungen',
-          child: SingleChildScrollView(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Schriftgröße · ${(_fontScale * 100).round()} %',
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  Slider(
-                    value: _fontScale,
-                    min: .85,
-                    max: 1.6,
-                    divisions: 15,
-                    label: '${(_fontScale * 100).round()} %',
-                    onChanged: (v) {
-                      _update(() => _fontScale = v);
-                      update(() {});
-                    },
-                    onChangeEnd: (v) => _preference('fontScale', v),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    'Kontext um eigene Texte · $_contextLines Zeilen',
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  Slider(
-                    value: _contextLines.toDouble(),
-                    min: 0,
-                    max: 6,
-                    divisions: 6,
-                    label: '$_contextLines',
-                    onChanged: (v) {
-                      _update(() {
-                        _contextLines = v.round();
-                        _rebuildEntries();
-                      });
-                      update(() {});
-                    },
-                    onChangeEnd: (v) => _preference('contextLines', v.round()),
-                  ),
-                  const SizedBox(height: 20),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Echte Namen anzeigen'),
-                    subtitle: const Text('In Klammern hinter dem Rollennamen'),
-                    value: _showActorNames,
-                    onChanged: (enabled) {
-                      _update(() => _showActorNames = enabled);
-                      update(() {});
-                      _preference('showActorNames', enabled, notify: false);
-                    },
-                  ),
-                  for (final category in cueCategories.entries)
-                    Column(
-                      children: [
-                        SwitchListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: Text(category.value.setting),
-                          value: _categories.contains(category.key),
-                          onChanged: (enabled) {
-                            _update(() {
-                              if (enabled) {
-                                _categories.add(category.key);
-                              } else {
-                                _categories.remove(category.key);
-                              }
-                              _showDirections = _categories.contains(
-                                'direction',
-                              );
-                              _showTechnical = _categories.any(
-                                (c) => c != 'direction',
-                              );
-                              _rebuildEntries();
-                            });
-                            update(() {});
-                            _preference('categories', _categories.toList());
-                            _preference('showTechnical', _showTechnical);
-                            _preference('showDirections', _showDirections);
-                          },
-                        ),
-                        if (_mode == ReaderMode.cues &&
-                            _categories.contains(category.key))
-                          Row(
-                            children: [
-                              const Expanded(child: Text('Kontextzeilen')),
-                              DropdownButton<int>(
-                                value: _categoryContext[category.key] ?? 0,
-                                items: [
-                                  for (var i = 0; i <= 6; i++)
-                                    DropdownMenuItem(
-                                      value: i,
-                                      child: Text('$i'),
-                                    ),
-                                ],
-                                onChanged: (v) {
-                                  _update(() {
-                                    _categoryContext[category.key] = v!;
-                                    _rebuildEntries();
-                                  });
-                                  update(() {});
-                                  _preference(
-                                    'categoryContext',
-                                    _categoryContext,
-                                  );
-                                },
-                              ),
-                            ],
-                          ),
-                      ],
-                    ),
-                  const SizedBox(height: 18),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton(
-                      onPressed: () => Navigator.pop(sheet),
-                      child: const Text('Fertig'),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
   }
 
   /// Loads the newest version and says what happened.
@@ -333,32 +281,36 @@ extension _ReaderSheets on _ScriptReaderScreenState {
   Future<void> _exportPdf() async {
     final doc = _document;
     if (doc == null || _printing) return;
+    _pdf.prepare();
     final full = await showModalBottomSheet<bool>(
       context: context,
       showDragHandle: true,
+      isScrollControlled: true,
       builder: (sheet) => ReaderSheetFrame(
         title: 'Drucken / PDF',
         subtitle: 'Was soll ins PDF?',
-        child: ListView(
-          shrinkWrap: true,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.description_outlined),
-              title: const Text('Ganzes Drehbuch'),
-              onTap: () => Navigator.pop(sheet, true),
-            ),
-            ListTile(
-              leading: const Icon(Icons.filter_alt_outlined),
-              title: const Text('Aktuelle Auswahl'),
-              subtitle: const Text('Mit deinen Rollen- und Kategoriefiltern'),
-              onTap: () => Navigator.pop(sheet, false),
-            ),
-            const SizedBox(height: 12),
-          ],
+        child: SingleChildScrollView(
+          padding: ReaderSheetFrame.padding,
+          child: RowSheet(
+            children: [
+              SheetRow(
+                icon: Icons.description_outlined,
+                title: 'Ganzes Drehbuch',
+                onTap: () => Navigator.pop(sheet, true),
+              ),
+              SheetRow(
+                icon: Icons.filter_alt_outlined,
+                title: 'Aktuelle Auswahl',
+                subtitle: 'Mit deinen Rollen- und Kategoriefiltern',
+                onTap: () => Navigator.pop(sheet, false),
+              ),
+            ],
+          ),
         ),
       ),
     );
-    if (full == null || !mounted) return;
+    if (full == null || !mounted || !await _pdf.ensure(context)) return;
+    if (!mounted || _printing) return;
     _update(() => _printing = true);
     final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
     messenger.showSnackBar(
@@ -369,7 +321,7 @@ extension _ReaderSheets on _ScriptReaderScreenState {
     );
     final names = roleNames(_roles, doc.roles);
     try {
-      await exportScriptPdf(
+      await pdf.exportScriptPdf(
         title: _title,
         entries: full
             ? readerEntries(doc, doc.cues.where(isReadableCue))
@@ -390,5 +342,42 @@ extension _ReaderSheets on _ScriptReaderScreenState {
     } finally {
       if (mounted) _update(() => _printing = false);
     }
+  }
+}
+
+/// The number of a scene; tinted when the member has something to do in it.
+class _SceneNumber extends StatelessWidget {
+  const _SceneNumber(this.number, {required this.own});
+  final int number;
+  final bool own;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final (:fill, :foreground) = StageTheme.tintedLabel(
+      own ? readerAccent : theme.colorScheme.onSurfaceVariant,
+      theme.brightness,
+      alpha: own ? .16 : .08,
+    );
+    return ExcludeSemantics(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: fill,
+          borderRadius: StageRadius.controlAll,
+        ),
+        child: SizedBox.square(
+          dimension: SheetRow.leadingSize,
+          child: Center(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                '$number',
+                style: StageText.button.copyWith(color: foreground),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }

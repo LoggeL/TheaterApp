@@ -11,13 +11,28 @@ import 'stage_runner_sound.dart';
 /// Uses `balanced` latency to avoid iOS Safari's aggressive ~5ms `interactive`
 /// CoreAudio interrupt cadence while keeping SFX crisp (<25ms).
 WebAudio openWebAudio() {
+  web.AudioContext context;
   try {
-    return _BrowserAudio(
-      web.AudioContext(web.AudioContextOptions(latencyHint: 'balanced'.toJS)),
+    context = web.AudioContext(
+      web.AudioContextOptions(latencyHint: 'balanced'.toJS),
     );
   } catch (_) {
-    return _BrowserAudio(web.AudioContext());
+    context = web.AudioContext();
   }
+  _sampleRate = context.sampleRate;
+  return _BrowserAudio(context);
+}
+
+/// The rate of the device's audio output, which decoding converts a sound to:
+/// what iPhones and most others have until a context told.
+double _sampleRate = 48000;
+
+/// Decodes a sound without an [web.AudioContext], which Safari only lets a tap
+/// start: an offline context needs none, and the browser decodes in a thread
+/// of its own. [_BrowserAudio.ready] takes the result.
+Future<Object> decodeWebAudioAhead(Uint8List bytes) async {
+  final context = web.OfflineAudioContext(1.toJS, 1, _sampleRate);
+  return context.decodeAudioData(bytes.sublist(0).buffer.toJS).toDart;
 }
 
 /// How long a change of a channel's volume takes: a short ramp instead of a
@@ -25,7 +40,8 @@ WebAudio openWebAudio() {
 const _volumeRamp = .03;
 
 /// Maximum concurrent `decodeAudioData` jobs in flight so iOS Safari does not
-/// stall early gameplay frames decoding 12 audio files at once.
+/// stall early gameplay frames decoding 12 audio files at once. The music
+/// goes before the effects: a run opens with it.
 const _maxConcurrentDecodes = 2;
 
 /// Maximum simultaneous non-looping SFX voices active in the audio graph.
@@ -39,7 +55,7 @@ class _DecodeJob {
   final completer = Completer<WebAudioClip>();
 }
 
-class _BrowserAudio implements WebAudio {
+class _BrowserAudio implements WebAudio, WebAudioAhead {
   _BrowserAudio(this._context) {
     _syncState();
     _stateListener = ((web.Event _) => _syncState()).toJS;
@@ -154,6 +170,26 @@ class _BrowserAudio implements WebAudio {
     return job.completer.future;
   }
 
+  /// Another output than the sound was decoded for (e.g. headphones at 44.1
+  /// kHz): decoded again it sounds better than converted while it plays.
+  @override
+  WebAudioClip? ready(Object decoded, double volume, WebAudioChannel channel) {
+    if (_closed) return null;
+    final buffer = decoded as web.AudioBuffer;
+    if (buffer.sampleRate != _context.sampleRate) return null;
+    return _clip(buffer, volume, channel);
+  }
+
+  _BrowserClip _clip(
+    web.AudioBuffer buffer,
+    double volume,
+    WebAudioChannel channel,
+  ) {
+    final gain = _context.createGain()..gain.value = volume;
+    gain.connect(_channels[channel]!);
+    return _BrowserClip(this, _context, buffer, gain, channel);
+  }
+
   void _startDecode(_DecodeJob job) {
     _activeDecodes++;
     _runDecode(job).whenComplete(() {
@@ -176,11 +212,7 @@ class _BrowserAudio implements WebAudio {
         job.completer.completeError(StateError('AudioContext closed'));
         return;
       }
-      final gain = _context.createGain()..gain.value = job.volume;
-      gain.connect(_channels[job.channel]!);
-      job.completer.complete(
-        _BrowserClip(this, _context, buffer, gain, job.channel),
-      );
+      job.completer.complete(_clip(buffer, job.volume, job.channel));
     } catch (e, st) {
       if (!job.completer.isCompleted) {
         job.completer.completeError(e, st);
@@ -190,10 +222,10 @@ class _BrowserAudio implements WebAudio {
 
   void _pumpDecodeQueue() {
     while (!_closed && _activeDecodes < _maxConcurrentDecodes) {
-      final next = _effectDecodeQueue.isNotEmpty
-          ? _effectDecodeQueue.removeFirst()
-          : _musicDecodeQueue.isNotEmpty
+      final next = _musicDecodeQueue.isNotEmpty
           ? _musicDecodeQueue.removeFirst()
+          : _effectDecodeQueue.isNotEmpty
+          ? _effectDecodeQueue.removeFirst()
           : null;
       if (next == null) return;
       _startDecode(next);

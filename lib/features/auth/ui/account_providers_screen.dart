@@ -3,6 +3,11 @@ import 'package:flutter/material.dart';
 import '../../../core/app_controller.dart';
 import '../../../core/identity.dart';
 import '../../../shared/feedback.dart';
+import '../../../shared/layout/breakpoints.dart';
+import '../../../shared/layout/content_width.dart';
+import '../../../shared/navigation.dart';
+import '../../../shared/widgets.dart';
+import 'auth_scaffold.dart';
 import 'sign_in_providers.dart';
 import 'passkeys_screen.dart';
 
@@ -46,10 +51,9 @@ class _AccountProvidersScreenState extends State<AccountProvidersScreen> {
   };
 
   Future<void> _openPasskeys() async {
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => PasskeysScreen(controller: widget.controller),
-      ),
+    await openPage<void>(
+      context,
+      PasskeysScreen(controller: widget.controller),
     );
     if (mounted) await _loadPasskeyCount();
   }
@@ -106,82 +110,76 @@ class _AccountProvidersScreenState extends State<AccountProvidersScreen> {
     );
   }
 
+  Widget? _action(IdentityService identity, String provider) {
+    final linked = identity.linkedProviders.contains(provider);
+    final (label, action) = switch (provider) {
+      'password' when linked => (null, null),
+      'password' => ('Ergänzen', _addPassword),
+      _ when linked => ('Entfernen', () => _unlink(provider)),
+      _ => (
+        'Verbinden',
+        () => _run(
+          () => identity.social(provider, link: true),
+          '${_name(provider)} ist jetzt verknüpft.',
+        ),
+      ),
+    };
+    return label == null
+        ? null
+        : TextButton(onPressed: _busy ? null : action, child: Text(label));
+  }
+
   @override
   Widget build(BuildContext context) {
     final identity = widget.controller.identity!;
     return Scaffold(
       appBar: AppBar(title: const Text('Anmeldearten')),
-      body: ListView(
-        padding: const EdgeInsets.all(22),
-        children: [
-          Text(
-            widget.controller.user!.email,
-            style: Theme.of(context).textTheme.titleMedium,
+      body: ContentWidth(
+        maxWidth: Breakpoints.readablePage,
+        child: ListView(
+          padding: EdgeInsets.fromLTRB(
+            StageSpace.page(context),
+            StageSpace.s,
+            StageSpace.page(context),
+            StageSpace.xl,
           ),
-          const SizedBox(height: 20),
-          if (identity is PasskeyIdentity) ...[
-            Card(
-              child: ListTile(
-                leading: const Icon(Icons.key_outlined),
-                title: const Text('Passkeys'),
-                subtitle: Text(_passkeysSubtitle),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: _busy ? null : _openPasskeys,
+          children: [
+            WholeText(
+              widget.controller.user!.email,
+              style: StageText.row.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: StageSpace.l),
+            RowSheet(
+              children: [
+                if (identity is PasskeyIdentity)
+                  SheetRow(
+                    icon: Icons.key_outlined,
+                    title: 'Passkeys',
+                    subtitle: _passkeysSubtitle,
+                    onTap: _busy ? null : _openPasskeys,
+                  ),
+                for (final p in FirebaseConfiguration.providers.split(','))
+                  SheetRow(
+                    icon: providerIcon(p),
+                    title: _name(p),
+                    subtitle: identity.linkedProviders.contains(p)
+                        ? 'Verknüpft'
+                        : 'Noch nicht verknüpft',
+                    stackTrailing: true,
+                    trailing: _action(identity, p),
+                  ),
+              ],
+            ),
+            if (_busy)
+              const Padding(
+                padding: EdgeInsets.only(top: StageSpace.l),
+                child: LinearProgressIndicator(),
+              ),
+            if (_error case final error?) AuthNotice(error),
           ],
-          for (final p in FirebaseConfiguration.providers.split(','))
-            Card(
-              child: ListTile(
-                leading: Icon(providerIcon(p)),
-                title: Text(_name(p)),
-                subtitle: Text(
-                  identity.linkedProviders.contains(p)
-                      ? 'Verknüpft'
-                      : 'Noch nicht verknüpft',
-                ),
-                trailing: p == 'password'
-                    ? (identity.linkedProviders.contains(p)
-                          ? null
-                          : TextButton(
-                              onPressed: _busy ? null : _addPassword,
-                              child: const Text('Ergänzen'),
-                            ))
-                    : TextButton(
-                        onPressed: _busy
-                            ? null
-                            : () => identity.linkedProviders.contains(p)
-                                  ? _unlink(p)
-                                  : _run(
-                                      () => identity.social(p, link: true),
-                                      '${_name(p)} ist jetzt verknüpft.',
-                                    ),
-                        child: Text(
-                          identity.linkedProviders.contains(p)
-                              ? 'Entfernen'
-                              : 'Verbinden',
-                        ),
-                      ),
-              ),
-            ),
-          if (_busy)
-            const Padding(
-              padding: EdgeInsets.all(24),
-              child: LinearProgressIndicator(),
-            ),
-          if (_error != null)
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Semantics(
-                liveRegion: true,
-                child: Text(
-                  _error!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
-              ),
-            ),
-        ],
+        ),
       ),
     );
   }
@@ -246,7 +244,7 @@ class _AddPasswordDialogState extends State<_AddPasswordDialog> {
                   (v ?? '').length < 12 ? 'Mindestens 12 Zeichen.' : null,
               onFieldSubmitted: (_) => _repeatFocus.requestFocus(),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: StageSpace.l),
             TextFormField(
               controller: _repeat,
               focusNode: _repeatFocus,

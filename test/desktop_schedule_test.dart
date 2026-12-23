@@ -105,10 +105,9 @@ void main() {
       final panelRect = tester.getRect(detail);
       final rsvpRect = tester.getRect(find.byType(RsvpPanel));
       expect(rsvpRect.width, greaterThan(450));
-      expect(tester.widget<RsvpPanel>(find.byType(RsvpPanel)).compact, isTrue);
       final choiceRects = [
         for (final label in ['Bin dabei', 'Komme später', 'Kann nicht'])
-          tester.getRect(find.widgetWithText(OutlinedButton, label)),
+          tester.getRect(find.widgetWithText(RsvpChoice, label)),
       ];
       expect(
         choiceRects.map((rect) => rect.top).toSet(),
@@ -162,19 +161,21 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Kalender'));
+      await tester.pumpAndSettle();
       tester
           .widget<RehearsalCalendar>(find.byType(RehearsalCalendar))
           .onSelected(DateTime(2027, 1, 13));
       await tester.pumpAndSettle();
       expect(find.text('Kein Termin ausgewählt'), findsOneWidget);
       expect(find.byType(RsvpPanel), findsNothing);
-      await tester.tap(find.widgetWithText(ChoiceChip, 'Kommend'));
+      await tester.tap(find.byTooltip('Liste'));
       await tester.pumpAndSettle();
       expect(find.byType(EventDetailContent), findsOneWidget);
       await tester.binding.setSurfaceSize(const Size(600, 900));
       await tester.pumpAndSettle();
       expect(find.byType(EventDetailContent), findsNothing);
-      expect(find.byType(EventCard), findsNWidgets(2));
+      expect(find.byType(EventRow), findsNWidgets(2));
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
       controller.dispose();

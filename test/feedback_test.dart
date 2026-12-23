@@ -18,9 +18,10 @@ import 'package:theater_app/data/local_store.dart';
 import 'package:theater_app/features/admin/admin.dart';
 import 'package:theater_app/features/feedback/feedback.dart';
 import 'package:theater_app/features/me/me.dart';
+import 'package:theater_app/shared/widgets.dart' show FilterChips;
 
 import 'app_controller_test.dart'
-    show TestServer, fixedNow, jsonResponse, signIn;
+    show fixedNow, jsonResponse, signIn, tapTwice, TestServer;
 
 String _path(http.Request request) =>
     request.url.path.replaceFirst(RegExp(r'/$'), '');
@@ -115,6 +116,22 @@ Future<void> _pump(WidgetTester tester, Widget page) async {
   await tester.pumpAndSettle();
 }
 
+/// A filter chip and the number of entries it shows.
+Finder _filter(String label, [int? count]) => find.byWidgetPredicate(
+  (w) =>
+      w is FilterChips &&
+      w.options.any(
+        (o) => o.label == label && (count == null || o.count == count),
+      ),
+);
+
+Future<void> _choose(WidgetTester tester, String label) async {
+  final chip = find.widgetWithText(ChoiceChip, label);
+  await tester.ensureVisible(chip);
+  await tester.tap(chip);
+  await tester.pumpAndSettle();
+}
+
 ButtonStyleButton _button(WidgetTester tester, String label) =>
     tester.widget<ButtonStyleButton>(
       find.ancestor(
@@ -189,7 +206,7 @@ void main() {
       '  Der Kalender springt beim Wischen zurück.  ',
     );
     await tester.pump();
-    await tester.tap(find.text('Feedback senden'));
+    await tapTwice(tester, find.text('Feedback senden'));
     await tester.pump();
     expect(find.text('Wird gesendet …'), findsOneWidget);
     expect(sent.single, {
@@ -315,10 +332,10 @@ void main() {
     await _pump(tester, FeedbackAdminScreen(controller: controller));
 
     // Open tickets first: a new one and one waiting for an answer again.
-    expect(find.text('Offen (2)'), findsOneWidget);
-    expect(find.text('Wartet auf Rückmeldung (1)'), findsOneWidget);
-    expect(find.text('Geschlossen (1)'), findsOneWidget);
-    expect(find.text('Alle (4)'), findsOneWidget);
+    expect(_filter('Offen', 2), findsOneWidget);
+    expect(_filter('Wartet auf Rückmeldung', 1), findsOneWidget);
+    expect(_filter('Geschlossen', 1), findsOneWidget);
+    expect(_filter('Alle', 4), findsOneWidget);
     expect(
       find.text('1 neues Feedback ist noch unbeantwortet.'),
       findsOneWidget,
@@ -333,15 +350,12 @@ void main() {
     );
     expect(find.text('Mehr Farben'), findsNothing);
 
-    await tester.tap(find.widgetWithText(FilterChip, 'Fehler'));
-    await tester.pumpAndSettle();
-    expect(find.text('Offen (1)'), findsOneWidget);
+    await _choose(tester, 'Fehler');
+    expect(_filter('Offen', 1), findsOneWidget);
     expect(find.text('Kalender im Querformat?'), findsNothing);
 
-    await tester.tap(find.text('Alle Arten'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Wartet auf Rückmeldung (1)'));
-    await tester.pumpAndSettle();
+    await _choose(tester, 'Alle Arten');
+    await _choose(tester, 'Wartet auf Rückmeldung');
     expect(find.text('Mehr Farben'), findsOneWidget);
     expect(find.text('Die Szenenliste lädt nicht.'), findsNothing);
     expect(tester.takeException(), isNull);
@@ -410,8 +424,9 @@ void main() {
       '  Ist behoben, bitte neu laden.  ',
     );
     await tester.pump();
-    await tester.tap(find.text('Antworten'));
+    await tapTwice(tester, find.text('Antworten'));
     await tester.pumpAndSettle();
+    expect(requests.where((r) => r.$1 == 'POST'), hasLength(1));
     expect(requests.last.$1, 'POST');
     expect(requests.last.$2, '/admin/feedback/7/messages');
     expect(requests.last.$3, {'text': 'Ist behoben, bitte neu laden.'});
@@ -420,10 +435,13 @@ void main() {
     expect(find.textContaining('Robin · '), findsOneWidget);
     expect(find.text('Wartet auf Rückmeldung'), findsOneWidget);
 
-    await tester.tap(find.text('Feedback schließen'));
+    await tapTwice(tester, find.text('Feedback schließen'));
     await tester.pumpAndSettle();
     expect(requests.last.$1, 'PUT');
     expect(requests.last.$3, {'status': 'closed', 'version': 2});
+    expect(requests.where((r) => '${r.$3}' == '${requests.last.$3}'), [
+      requests.last,
+    ]);
     expect(find.text('Geschlossen'), findsOneWidget);
     expect(find.textContaining('Geschlossen von Robin'), findsOneWidget);
     expect(find.text('Wieder öffnen'), findsOneWidget);

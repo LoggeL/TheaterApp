@@ -3,11 +3,12 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../domain/amounts.dart';
 import 'stage_runner_sound.dart';
 
 /// A volume share as the settings show it: "80 %".
 String runnerVolumeText(double share) =>
-    '${(share.clamp(0.0, 1.0) * 100).round()} %';
+    percentText((share.clamp(0.0, 1.0) * 100).round());
 
 /// "Ton" in the game's settings: the volumes of the music and the effects
 /// ([RunnerVolumes]), from 0 to 100 % in steps of 5. The music changes as
@@ -87,18 +88,17 @@ class _RunnerVolumeSettingsState extends State<RunnerVolumeSettings> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Ton', style: theme.textTheme.titleSmall),
+        // The heading is the switch.
         ValueListenableBuilder(
           valueListenable: widget.sound.enabled,
           builder: (context, on, _) => SwitchListTile(
             key: const ValueKey('runner-volume-enabled'),
             contentPadding: EdgeInsets.zero,
-            title: const Text('Ton aktiv'),
+            title: Text('Ton', style: theme.textTheme.titleSmall),
             value: on,
             onChanged: widget.sound.setEnabled,
           ),
         ),
-        const SizedBox(height: 4),
         _VolumeSlider(
           id: 'music',
           label: 'Musik',
@@ -141,13 +141,13 @@ class _RunnerVolumeSettingsState extends State<RunnerVolumeSettings> {
           ),
         ValueListenableBuilder(
           valueListenable: widget.sound.enabled,
-          builder: (context, on, _) => Text(
-            on
-                ? 'Deine Lautstärke wird auf diesem Gerät gespeichert.'
-                : 'Der Ton ist gerade aus. Die Lautstärke gilt, sobald du ihn wieder einschaltest.',
-            key: const ValueKey('runner-volume-note'),
-            style: theme.textTheme.bodySmall,
-          ),
+          builder: (context, on, _) => on
+              ? const SizedBox.shrink()
+              : Text(
+                  'Der Ton ist gerade aus. Die Lautstärke gilt, sobald du ihn wieder einschaltest.',
+                  key: const ValueKey('runner-volume-note'),
+                  style: theme.textTheme.bodySmall,
+                ),
         ),
       ],
     );

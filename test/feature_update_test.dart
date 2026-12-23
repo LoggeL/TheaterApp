@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:theater_app/app/shell/app_navigation.dart';
 import 'package:theater_app/core/app_controller.dart';
 import 'package:theater_app/core/models.dart';
+import 'package:theater_app/features/admin/admin.dart';
 import 'package:theater_app/features/events/events.dart';
 import 'package:theater_app/main.dart';
 
@@ -101,14 +103,24 @@ void main() {
         expect(find.text('Admin'), findsOneWidget);
         await tester.tap(find.text('Admin'));
       } else {
-        // Phones keep five tabs; Admin opens from the app bar.
-        expect(find.byType(NavigationDestination), findsNWidgets(5));
+        // Phones keep five tabs; Admin opens from the page's head.
+        expect(find.byType(AppNavigationBarItem), findsNWidgets(5));
         expect(find.text('Admin'), findsNothing);
         await tester.tap(find.byTooltip('Admin'));
       }
       await tester.pumpAndSettle();
-      expect(find.text('Administration.'), findsOneWidget);
-      expect(find.text('Personen & Zugänge'), findsOneWidget);
+      expect(find.byType(ManagementScreen), findsOneWidget);
+      // Today's tasks come first; on phones the areas start below the fold.
+      await tester.scrollUntilVisible(
+        find.text('Personen & Zugänge'),
+        300,
+        scrollable: find
+            .descendant(
+              of: find.byType(ManagementScreen),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
       expect(tester.takeException(), isNull);
       if (width < 900) {
         await tester.tap(find.byTooltip('Zurück'));
@@ -116,10 +128,8 @@ void main() {
       }
       await tester.tap(find.text('Termine'));
       await tester.pumpAndSettle();
-      if (width < 1250) {
-        await tester.tap(find.byTooltip('Kalender'));
-        await tester.pumpAndSettle();
-      }
+      await tester.tap(find.byTooltip('Kalender'));
+      await tester.pumpAndSettle();
       expect(find.byType(RehearsalCalendar), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());

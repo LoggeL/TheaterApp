@@ -4,12 +4,14 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
 import '../../../app/theme/stage_theme.dart';
+import '../../../app/theme/stage_tokens.dart';
 import '../../../core/app_controller.dart';
 import '../../../shared/layout/content_width.dart';
 import '../data/stage_calendar_api.dart';
 import '../data/wardrobe_api.dart';
 import 'stage_calendar_detail_sheet.dart';
 import 'stage_calendar_door_tile.dart';
+import 'stage_mesh.dart';
 import 'stage_runner_art.dart';
 
 /// Full-page atmospheric visual stage calendar screen.
@@ -239,63 +241,50 @@ class StageCalendarBody extends StatelessWidget {
             ),
           ),
         ),
-        SliverPadding(
-          padding: EdgeInsets.symmetric(horizontal: horizontalPad),
-          sliver: SliverToBoxAdapter(
-            child: ContentWidth(
-              maxWidth: 1080,
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final width = constraints.maxWidth;
-                  final int columns;
-                  final double spacing;
-                  if (width >= 820) {
-                    columns = 6;
-                    spacing = 14;
-                  } else if (width >= 500) {
-                    columns = 4;
-                    spacing = 12;
-                  } else {
-                    columns = 3;
-                    spacing = 10;
-                  }
-                  final tileWidth =
-                      (width - spacing * (columns - 1)) / columns;
-                  final baseHeight = max(tileWidth * 1.28, 148.0);
-                  final tileHeight =
-                      baseHeight + (textScale - 1.0) * 46.0;
-
-                  return GridView.builder(
-                    key: const ValueKey('stage-calendar-grid'),
-                    shrinkWrap: true,
-                    primary: false,
-                    physics: const NeverScrollableScrollPhysics(),
-                    itemCount: calendar.doors.length,
-                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: columns,
-                      crossAxisSpacing: spacing,
-                      mainAxisSpacing: spacing,
-                      mainAxisExtent: tileHeight,
-                    ),
-                    itemBuilder: (context, index) {
-                      final door = calendar.doors[index];
-                      return StageCalendarDoorTile(
-                        door: door,
-                        copy: calendar.copy,
-                        controller: controller,
-                        wardrobe: wardrobe,
-                        art: art,
-                        todayMissions: door.isTodayEarnable
-                            ? calendar.todayMissions
-                            : null,
-                        onTap: () => _openDoor(context, door),
-                      );
-                    },
+        SliverLayoutBuilder(
+          builder: (context, constraints) {
+            // The content is at most 1080 wide and sits in the middle.
+            final side = max(
+              horizontalPad,
+              (constraints.crossAxisExtent - 1080) / 2,
+            );
+            final width = constraints.crossAxisExtent - side * 2;
+            final (columns, spacing) = switch (width) {
+              >= 820 => (6, 14.0),
+              >= 500 => (4, 12.0),
+              // Three columns would cut the words of large text.
+              _ => (StageText.isLarge(context) ? 2 : 3, 10.0),
+            };
+            final tileWidth = (width - spacing * (columns - 1)) / columns;
+            return SliverPadding(
+              padding: EdgeInsets.symmetric(horizontal: side),
+              sliver: SliverGrid.builder(
+                key: const ValueKey('stage-calendar-grid'),
+                itemCount: calendar.doors.length,
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: columns,
+                  crossAxisSpacing: spacing,
+                  mainAxisSpacing: spacing,
+                  mainAxisExtent:
+                      max(tileWidth * 1.28, 148.0) + (textScale - 1.0) * 46.0,
+                ),
+                itemBuilder: (context, index) {
+                  final door = calendar.doors[index];
+                  return StageCalendarDoorTile(
+                    door: door,
+                    copy: calendar.copy,
+                    controller: controller,
+                    wardrobe: wardrobe,
+                    art: art,
+                    todayMissions: door.isTodayEarnable
+                        ? calendar.todayMissions
+                        : null,
+                    onTap: () => _openDoor(context, door),
                   );
                 },
               ),
-            ),
-          ),
+            );
+          },
         ),
         SliverPadding(
           padding: EdgeInsets.fromLTRB(
@@ -390,17 +379,13 @@ class _CalendarStageHeader extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 6),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(4),
-          child: LinearProgressIndicator(
-            key: const ValueKey('stage-calendar-progress-bar'),
-            value: calendar.progressFraction,
-            minHeight: 6.5,
-            backgroundColor: const Color(0xFF2C352F),
-            color: calendar.isComplete
-                ? StageCalendarPalette.collectedGreenLight
-                : StageTheme.orange,
-          ),
+        StageBar(
+          key: const ValueKey('stage-calendar-progress-bar'),
+          value: calendar.progressFraction,
+          track: const Color(0xFF2F3932),
+          color: calendar.isComplete
+              ? StageCalendarPalette.collectedGreenLight
+              : StageTheme.orange,
         ),
       ],
     );
@@ -459,16 +444,13 @@ class _CalendarStageHeader extends StatelessWidget {
       return null;
     }
 
-    return Card(
+    return CustomPaint(
       key: const ValueKey('stage-calendar-header'),
-      clipBehavior: Clip.antiAlias,
-      color: StageCalendarPalette.stageCard,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(
-          color: StageCalendarPalette.gold.withValues(alpha: .42),
-          width: 1.2,
-        ),
+      painter: StageGround(
+        color: StageCalendarPalette.stageCard,
+        border: StageCalendarPalette.gold.withValues(alpha: .5),
+        borderWidth: _TheaterHeaderStagePainter.inset,
+        radius: _TheaterHeaderStagePainter.radius,
       ),
       child: CustomPaint(
         painter: const _TheaterHeaderStagePainter(),
@@ -480,12 +462,7 @@ class _CalendarStageHeader extends StatelessWidget {
             final spotlight = buildSpotlight();
 
             return Padding(
-              padding: EdgeInsets.fromLTRB(
-                hPad,
-                18,
-                hPad,
-                wide ? 14 : 13,
-              ),
+              padding: EdgeInsets.fromLTRB(hPad, 18, hPad, wide ? 14 : 13),
               child: spotlight != null && wide
                   ? Row(
                       crossAxisAlignment: CrossAxisAlignment.center,
@@ -550,26 +527,21 @@ class _TodayIntegratedPanel extends StatelessWidget {
         ? SizedBox(
             width: 40,
             height: 42,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(9),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: StageCalendarPalette.stageDark,
-                  border: Border.all(
-                    color: StageCalendarPalette.goldSoft.withValues(alpha: .85),
-                    width: 1.2,
-                  ),
-                  borderRadius: BorderRadius.circular(9),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(2),
-                  child: StageCalendarPortrait(
-                    door: today,
-                    controller: controller,
-                    wardrobe: wardrobe,
-                    art: art,
-                    small: true,
-                  ),
+            child: CustomPaint(
+              painter: StageGround(
+                color: StageCalendarPalette.stageDark,
+                border: StageCalendarPalette.goldSoft.withValues(alpha: .85),
+                borderWidth: 1.2,
+                radius: 9,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(3),
+                child: StageCalendarPortrait(
+                  door: today,
+                  controller: controller,
+                  wardrobe: wardrobe,
+                  art: art,
+                  small: true,
                 ),
               ),
             ),
@@ -602,6 +574,8 @@ class _TodayIntegratedPanel extends StatelessWidget {
           );
 
     final Widget infoColumn;
+    // With large text on its own line, across the whole panel.
+    Widget? below;
     if (earned) {
       final item = today.resolveItem(wardrobe);
       final figureName = today.displayName ?? item?.name ?? today.itemName;
@@ -667,10 +641,7 @@ class _TodayIntegratedPanel extends StatelessWidget {
               spacing: 6,
               runSpacing: 2,
               crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                statusRow,
-                if (showDayLabel) dayLabelText,
-              ],
+              children: [statusRow, if (showDayLabel) dayLabelText],
             )
           else
             LayoutBuilder(
@@ -691,8 +662,7 @@ class _TodayIntegratedPanel extends StatelessWidget {
       final missionLine = copy.todayMissionsSummary.isNotEmpty
           ? copy.todayMissionsSummary
           : copy.todayHint;
-      final showStatusPill =
-          statusText.isNotEmpty && statusText != today.label;
+      final showStatusPill = statusText.isNotEmpty && statusText != today.label;
       final labelText = Text(
         today.label,
         maxLines: 1,
@@ -725,6 +695,20 @@ class _TodayIntegratedPanel extends StatelessWidget {
         ),
       );
 
+      final missions = missionLine.isNotEmpty && missionLine != statusText
+          ? Text(
+              missionLine,
+              maxLines: largeText ? 3 : 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: Color(0xDCF2F3ED),
+                fontSize: 12,
+                height: 1.25,
+              ),
+            )
+          : null;
+      if (largeText) below = missions;
+
       infoColumn = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
@@ -734,10 +718,7 @@ class _TodayIntegratedPanel extends StatelessWidget {
               spacing: 6,
               runSpacing: 3,
               crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                labelText,
-                if (showStatusPill) statusPill,
-              ],
+              children: [labelText, if (showStatusPill) statusPill],
             )
           else
             LayoutBuilder(
@@ -752,18 +733,9 @@ class _TodayIntegratedPanel extends StatelessWidget {
                 ],
               ),
             ),
-          if (missionLine.isNotEmpty && missionLine != statusText) ...[
+          if (missions != null && !largeText) ...[
             const SizedBox(height: 3),
-            Text(
-              missionLine,
-              maxLines: largeText ? 2 : 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: Color(0xDCF2F3ED),
-                fontSize: 12,
-                height: 1.25,
-              ),
-            ),
+            missions,
           ],
         ],
       );
@@ -782,8 +754,8 @@ class _TodayIntegratedPanel extends StatelessWidget {
             backgroundColor: StageCalendarPalette.todayDeep,
             foregroundColor: Colors.white,
             minimumSize: inlineCta
-                ? const Size(0, 40)
-                : const Size(double.infinity, 40),
+                ? const Size(0, 44)
+                : const Size(double.infinity, 44),
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
             shape: RoundedRectangleBorder(
@@ -792,7 +764,8 @@ class _TodayIntegratedPanel extends StatelessWidget {
             textStyle: ctaTextStyle,
           ),
           onPressed: onOpenMissions,
-          icon: const Icon(Icons.flag_rounded, size: 16),
+          // Large text needs the width: "Tagesmissionen" is one word.
+          icon: largeText ? null : const Icon(Icons.flag_rounded, size: 16),
           label: Text(
             copy.missionsCta,
             maxLines: largeText ? 2 : 1,
@@ -815,8 +788,8 @@ class _TodayIntegratedPanel extends StatelessWidget {
               ),
             ),
             minimumSize: inlineCta
-                ? const Size(0, 40)
-                : const Size(double.infinity, 40),
+                ? const Size(0, 44)
+                : const Size(double.infinity, 44),
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
             shape: RoundedRectangleBorder(
@@ -825,7 +798,9 @@ class _TodayIntegratedPanel extends StatelessWidget {
             textStyle: ctaTextStyle,
           ),
           onPressed: () => onOpenFigure!(today),
-          icon: const Icon(Icons.theater_comedy_rounded, size: 16),
+          icon: largeText
+              ? null
+              : const Icon(Icons.theater_comedy_rounded, size: 16),
           label: Text(
             copy.figureDetailCta,
             maxLines: largeText ? 2 : 1,
@@ -839,9 +814,8 @@ class _TodayIntegratedPanel extends StatelessWidget {
     return Material(
       key: const ValueKey('stage-calendar-today-panel'),
       color: earned ? const Color(0xFF192720) : const Color(0xFF271B16),
-      clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: StageRadius.controlAll,
         side: BorderSide(
           color: earned
               ? StageCalendarPalette.collectedGreenLight.withValues(alpha: .55)
@@ -851,6 +825,8 @@ class _TodayIntegratedPanel extends StatelessWidget {
       ),
       child: InkWell(
         onTap: onTap,
+        borderRadius: StageRadius.controlAll,
+        splashFactory: NoSplash.splashFactory,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           child: LayoutBuilder(
@@ -886,6 +862,7 @@ class _TodayIntegratedPanel extends StatelessWidget {
                       Expanded(child: infoColumn),
                     ],
                   ),
+                  if (below != null) ...[const SizedBox(height: 6), below],
                   if (ctaButton != null) ...[
                     const SizedBox(height: 8),
                     ctaButton,
@@ -901,256 +878,69 @@ class _TodayIntegratedPanel extends StatelessWidget {
 }
 
 /// Paints a static festive theater stage frame for the compact calendar header:
-/// soft warm top spotlight, velvet top valance with warm golden stage lights,
-/// draped burgundy side curtains with fine gold trim, and tiny corner stars.
+/// warm light from above, a velvet valance with golden stage lights, draped
+/// burgundy side curtains with fine gold trim, and tiny corner stars. All of
+/// it is one mesh, drawn in one call.
 class _TheaterHeaderStagePainter extends CustomPainter {
   const _TheaterHeaderStagePainter();
 
+  static const radius = 20.0;
+  static const inset = 1.2;
+
   @override
   void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-
-    // Subtle warm top-center stage spotlight wash.
-    canvas.drawRect(
-      rect,
-      Paint()
-        ..shader = const RadialGradient(
-          center: Alignment(0, -1.05),
-          radius: 1.25,
-          colors: [Color(0x2EFFE7A3), Color(0x22E96131), Color(0x001B211D)],
-          stops: [0.0, 0.45, 1.0],
-        ).createShader(rect),
-    );
-
-    const valanceH = 8.0;
-    final maxDrape = (size.width * 0.044).clamp(13.0, 22.0);
-    final waistY = size.height * 0.56;
-
-    // Left draped burgundy velvet curtain.
-    final leftCurtain = Path()
-      ..moveTo(0, valanceH)
-      ..lineTo(maxDrape, valanceH)
-      ..quadraticBezierTo(
-        maxDrape * 0.92,
-        size.height * 0.30,
-        maxDrape * 0.56,
-        waistY,
-      )
-      ..quadraticBezierTo(
-        maxDrape * 0.52,
-        size.height * 0.78,
-        maxDrape * 0.80,
-        size.height,
-      )
-      ..lineTo(0, size.height)
-      ..close();
-
-    final leftTrim = Path()
-      ..moveTo(maxDrape, valanceH)
-      ..quadraticBezierTo(
-        maxDrape * 0.92,
-        size.height * 0.30,
-        maxDrape * 0.56,
-        waistY,
-      )
-      ..quadraticBezierTo(
-        maxDrape * 0.52,
-        size.height * 0.78,
-        maxDrape * 0.80,
-        size.height,
+    const valance = 10.0;
+    const gold = StageCalendarPalette.goldSoft;
+    final w = size.width;
+    final drape = (w * .044).clamp(13.0, 22.0);
+    final mesh = StageMesh()
+      ..field(
+        Rect.fromLTRB(drape * .5, valance, w - drape * .5, size.height * .9),
+        16,
+        8,
+        (x, y) {
+          final d = sqrt(pow((x - .5) * 2, 2) + y * y);
+          final light = max(0.0, 1 - d);
+          return Color.lerp(
+            StageTheme.orange,
+            gold,
+            light,
+          )!.withValues(alpha: .2 * light);
+        },
       );
-
-    canvas.drawPath(
-      leftCurtain,
-      Paint()
-        ..shader = LinearGradient(
-          colors: [
-            StageCalendarPalette.velvetDeep,
-            StageCalendarPalette.velvetMid,
-            StageCalendarPalette.velvetBright.withValues(alpha: .72),
-            StageCalendarPalette.velvetDeep,
-          ],
-          stops: const [0.0, 0.42, 0.72, 1.0],
-        ).createShader(
-          Rect.fromLTWH(0, valanceH, maxDrape, size.height - valanceH),
-        ),
+    paintStageCurtain(
+      mesh,
+      size,
+      radius: radius,
+      inset: inset,
+      drape: drape,
+      valance: valance,
+      swags: (w / 48).round(),
+      swag: 2,
     );
-
-    // Right draped burgundy velvet curtain (mirrored).
-    final rightCurtain = Path()
-      ..moveTo(size.width, valanceH)
-      ..lineTo(size.width - maxDrape, valanceH)
-      ..quadraticBezierTo(
-        size.width - maxDrape * 0.92,
-        size.height * 0.30,
-        size.width - maxDrape * 0.56,
-        waistY,
-      )
-      ..quadraticBezierTo(
-        size.width - maxDrape * 0.52,
-        size.height * 0.78,
-        size.width - maxDrape * 0.80,
-        size.height,
-      )
-      ..lineTo(size.width, size.height)
-      ..close();
-
-    final rightTrim = Path()
-      ..moveTo(size.width - maxDrape, valanceH)
-      ..quadraticBezierTo(
-        size.width - maxDrape * 0.92,
-        size.height * 0.30,
-        size.width - maxDrape * 0.56,
-        waistY,
-      )
-      ..quadraticBezierTo(
-        size.width - maxDrape * 0.52,
-        size.height * 0.78,
-        size.width - maxDrape * 0.80,
-        size.height,
-      );
-
-    canvas.drawPath(
-      rightCurtain,
-      Paint()
-        ..shader = LinearGradient(
-          colors: [
-            StageCalendarPalette.velvetDeep,
-            StageCalendarPalette.velvetBright.withValues(alpha: .72),
-            StageCalendarPalette.velvetMid,
-            StageCalendarPalette.velvetDeep,
-          ],
-          stops: const [0.0, 0.28, 0.58, 1.0],
-        ).createShader(
-          Rect.fromLTWH(
-            size.width - maxDrape,
-            valanceH,
-            maxDrape,
-            size.height - valanceH,
-          ),
-        ),
-    );
-
-    // Soft velvet pleat creases and fine gold inner trim + tie-back bands.
-    final pleatPaint = Paint()
-      ..color = StageCalendarPalette.velvetDeep.withValues(alpha: .65)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.1;
-    canvas.drawPath(
-      Path()
-        ..moveTo(maxDrape * 0.44, valanceH)
-        ..quadraticBezierTo(
-          maxDrape * 0.30,
-          waistY,
-          maxDrape * 0.36,
-          size.height,
-        ),
-      pleatPaint,
-    );
-    canvas.drawPath(
-      Path()
-        ..moveTo(size.width - maxDrape * 0.44, valanceH)
-        ..quadraticBezierTo(
-          size.width - maxDrape * 0.30,
-          waistY,
-          size.width - maxDrape * 0.36,
-          size.height,
-        ),
-      pleatPaint,
-    );
-
-    final trimPaint = Paint()
-      ..color = StageCalendarPalette.gold.withValues(alpha: .72)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.15;
-    canvas.drawPath(leftTrim, trimPaint);
-    canvas.drawPath(rightTrim, trimPaint);
-
-    final tiePaint = Paint()
-      ..color = StageCalendarPalette.goldSoft.withValues(alpha: .75)
-      ..strokeWidth = 1.8
-      ..strokeCap = StrokeCap.round;
-    canvas.drawLine(
-      Offset(1, waistY),
-      Offset(maxDrape * 0.56, waistY),
-      tiePaint,
-    );
-    canvas.drawLine(
-      Offset(size.width - maxDrape * 0.56, waistY),
-      Offset(size.width - 1, waistY),
-      tiePaint,
-    );
-
-    // Top velvet valance + fine gold cornice trim.
-    canvas.drawRect(
-      Rect.fromLTWH(0, 0, size.width, valanceH),
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            StageCalendarPalette.velvetDeep,
-            StageCalendarPalette.velvetMid,
-          ],
-        ).createShader(Rect.fromLTWH(0, 0, size.width, valanceH)),
-    );
-    canvas.drawRect(
-      Rect.fromLTWH(0, valanceH - 1.5, size.width, 1.5),
-      Paint()..color = StageCalendarPalette.gold,
-    );
-
-    // Warm golden stage lights spaced evenly along the top proscenium rim.
-    final lightsLeft = maxDrape + 14;
-    final lightsRight = size.width - maxDrape - 14;
-    if (lightsRight > lightsLeft) {
-      final span = lightsRight - lightsLeft;
+    // Stage lights spaced evenly along the proscenium.
+    final left = drape + 14, span = w - 2 * left;
+    if (span > 0) {
       final count = (span / 48).round().clamp(5, 16);
-      final bulbPaint = Paint()
-        ..color = StageCalendarPalette.goldSoft.withValues(alpha: .92);
       for (var i = 0; i < count; i++) {
-        final t = count == 1 ? 0.5 : i / (count - 1);
-        final x = lightsLeft + span * t;
-        final glowCenter = Offset(x, valanceH + 1.5);
-        canvas.drawCircle(
-          glowCenter,
-          7.5,
-          Paint()
-            ..shader = const RadialGradient(
-              colors: [Color(0x4DFFE7A3), Color(0x00FFE7A3)],
-            ).createShader(Rect.fromCircle(center: glowCenter, radius: 7.5)),
-        );
-        canvas.drawCircle(Offset(x, valanceH + 0.8), 1.6, bulbPaint);
+        final at = Offset(left + span * i / (count - 1), valance + 2);
+        mesh
+          ..oval(at, 8, 8, [
+            (0, gold.withValues(alpha: .4)),
+            (.4, gold.withValues(alpha: .16)),
+            (1, gold.withValues(alpha: 0)),
+          ], sides: 14)
+          ..disc(at, 1.7, gold, sides: 10);
       }
     }
-
-    // Delicate static 4-point star accents tucked into the top curtain corners.
-    _drawStar(
-      canvas,
-      Offset(maxDrape + 5, valanceH + 5.5),
-      2.8,
-      StageCalendarPalette.goldSoft.withValues(alpha: .55),
-    );
-    _drawStar(
-      canvas,
-      Offset(size.width - maxDrape - 5, valanceH + 5.5),
-      3.0,
-      StageCalendarPalette.goldSoft.withValues(alpha: .62),
-    );
-  }
-
-  static void _drawStar(Canvas canvas, Offset center, double r, Color color) {
-    final inner = r * 0.28;
-    final path = Path()
-      ..moveTo(center.dx, center.dy - r)
-      ..lineTo(center.dx + inner, center.dy - inner)
-      ..lineTo(center.dx + r, center.dy)
-      ..lineTo(center.dx + inner, center.dy + inner)
-      ..lineTo(center.dx, center.dy + r)
-      ..lineTo(center.dx - inner, center.dy + inner)
-      ..lineTo(center.dx - r, center.dy)
-      ..lineTo(center.dx - inner, center.dy - inner)
-      ..close();
-    canvas.drawPath(path, Paint()..color = color);
+    for (final (x, r) in [(drape + 5, 2.8), (w - drape - 5, 3.0)]) {
+      final at = Offset(x, valance + 6);
+      mesh.star(at, [
+        for (var k = 0; k < 8; k++)
+          at + Offset.fromDirection(k * pi / 4, k.isEven ? r : r * .4),
+      ], gold.withValues(alpha: .6));
+    }
+    mesh.draw(canvas);
   }
 
   @override

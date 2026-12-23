@@ -17,6 +17,11 @@ class PollUpdates extends StatefulWidget {
 }
 
 class _PollUpdatesState extends State<PollUpdates> {
+  /// A deadline further ahead is looked at again after this time. Browsers
+  /// count a timer in 32 bits: one of more than 24 days fires at once, and
+  /// planning it anew would never end.
+  static const _longestWait = Duration(days: 1);
+
   Timer? _deadline;
   bool _visible = true;
 
@@ -58,10 +63,8 @@ class _PollUpdatesState extends State<PollUpdates> {
       }
     }
     if (earliest != null) {
-      _deadline = Timer(
-        earliest.difference(now) + const Duration(milliseconds: 25),
-        _changed,
-      );
+      final left = earliest.difference(now) + const Duration(milliseconds: 25);
+      _deadline = Timer(left < _longestWait ? left : _longestWait, _changed);
     }
   }
 

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -7,7 +9,7 @@ import 'package:theater_app/core/models.dart';
 import 'package:theater_app/features/ensemble/ensemble.dart';
 import 'package:theater_app/shared/navigation.dart';
 
-import 'app_controller_test.dart' show TestServer, signIn;
+import 'app_controller_test.dart' show TestServer, jsonResponse, signIn;
 
 /// Opens [screen] from a plain page so popping it is observable.
 Future<void> _open(WidgetTester tester, Widget screen) async {
@@ -95,6 +97,42 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(MemberEditorScreen), findsNothing);
     expect(server.actionBodies, isEmpty);
+  });
+
+  testWidgets('a refusal stays in the bar and the input can be sent again', (
+    tester,
+  ) async {
+    final server = TestServer(), sent = <JsonMap>[];
+    server.override = (request) {
+      if (!request.url.path.contains('/actions')) return null;
+      sent.add(jsonMap(jsonDecode(request.body)));
+      return Future.value(
+        sent.length == 1
+            ? jsonResponse({'error': 'Die Person hat sich geändert.'}, 409)
+            : jsonResponse({'ok': true}),
+      );
+    };
+    final c = server.controller();
+    addTearDown(c.dispose);
+    await signIn(c);
+    final member = {
+      ...jsonMap(jsonList(server.data['members']).first),
+      'version': 3,
+    };
+    await _open(tester, MemberEditorScreen(controller: c, member: member));
+    // Nothing to save yet.
+    expect(find.text('Keine Änderungen'), findsOneWidget);
+    expect(_saveButton(tester).onPressed, isNull);
+    await tester.enterText(find.widgetWithText(TextField, 'Name'), 'Mia');
+    await tester.pump();
+    await tester.tap(find.text('Speichern'));
+    await tester.pumpAndSettle();
+    expect(find.byType(MemberEditorScreen), findsOneWidget);
+    expect(find.text('Die Person hat sich geändert.'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Erneut versuchen'));
+    await tester.pumpAndSettle();
+    expect(find.byType(MemberEditorScreen), findsNothing);
+    expect(sent.map((b) => b['name']), ['Mia', 'Mia']);
   });
 
   testWidgets('without the account list only deactivating is offered', (

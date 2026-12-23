@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../shared/widgets.dart';
 import 'pwa_install.dart';
 
 class PwaInstallCard extends StatefulWidget {
@@ -91,28 +92,40 @@ class _PwaInstallCardState extends State<PwaInstallCard> {
           (_installation.devicePlatform != 'ios' || _installation.dismissed)) {
         return const SizedBox.shrink();
       }
+      final hint = widget.homeHint;
+      final scheme = Theme.of(context).colorScheme;
+      // Both places put it below other blocks and nothing under it.
       return Padding(
-        padding: EdgeInsets.only(
-          top: widget.homeHint ? 0 : 18,
-          bottom: widget.homeHint ? 16 : 0,
-        ),
+        padding: const EdgeInsets.only(top: StageSpace.l),
         child: Card(
           child: Padding(
-            padding: const EdgeInsets.all(18),
+            padding: const EdgeInsets.fromLTRB(
+              StageSpace.l,
+              StageSpace.s,
+              StageSpace.s,
+              StageSpace.l,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   children: [
                     Expanded(
-                      child: Text(
-                        widget.homeHint
-                            ? 'Zum Home-Bildschirm hinzufügen'
-                            : 'Theater-App installieren',
-                        style: Theme.of(context).textTheme.titleMedium,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: StageSpace.s,
+                        ),
+                        child: Text(
+                          hint
+                              ? 'Zum Home-Bildschirm hinzufügen'
+                              : 'Theater-App installieren',
+                          style: StageText.section.copyWith(
+                            color: scheme.onSurface,
+                          ),
+                        ),
                       ),
                     ),
-                    if (widget.homeHint)
+                    if (hint)
                       IconButton(
                         tooltip: 'Hinweis ausblenden',
                         onPressed: _installation.dismiss,
@@ -120,20 +133,25 @@ class _PwaInstallCardState extends State<PwaInstallCard> {
                       ),
                   ],
                 ),
-                const SizedBox(height: 6),
-                Text(
-                  widget.homeHint
-                      ? 'Starte die Theater-App wie eine normale App direkt von deinem Home-Bildschirm.'
-                      : 'Starte die App direkt über ihr Symbol auf deinem Gerät.',
+                Padding(
+                  padding: const EdgeInsets.only(right: StageSpace.s),
+                  child: Text(
+                    hint
+                        ? 'Starte die Theater-App wie eine normale App direkt von deinem Home-Bildschirm.'
+                        : 'Starte die App direkt über ihr Symbol auf deinem Gerät.',
+                    style: StageText.note.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: StageSpace.m),
                 OutlinedButton.icon(
                   onPressed: _busy ? null : _install,
                   icon: const Icon(Icons.install_mobile_outlined),
                   label: Text(
                     _installation.canPrompt
                         ? 'Installieren'
-                        : widget.homeHint
+                        : hint
                         ? 'So geht’s'
                         : 'Installationsanleitung',
                   ),
@@ -159,12 +177,12 @@ class IosInstallSteps extends StatelessWidget {
         (
           Icons.open_in_browser,
           'In Safari öffnen',
-          'Diese Ansicht kann keine Apps hinzufügen. Öffne die Seite über das Menü (⋯ oder Kompass-Symbol) in Safari.',
+          'Diese Ansicht kann keine Apps hinzufügen. Öffne die Seite über das Menü mit den drei Punkten oder das Kompass-Symbol in Safari.',
         ),
       (
         Icons.ios_share,
         'Teilen antippen',
-        'Tippe in Safari auf das Teilen-Symbol. Falls es nicht sichtbar ist, findest du es im ⋯-Menü neben der Adresse.',
+        'Tippe in Safari auf das Teilen-Symbol. Falls es nicht sichtbar ist, findest du es im Menü mit den drei Punkten neben der Adresse.',
       ),
       (
         Icons.add_box_outlined,
@@ -179,7 +197,12 @@ class IosInstallSteps extends StatelessWidget {
     ];
     return SafeArea(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+        padding: const EdgeInsets.fromLTRB(
+          StageSpace.xl,
+          0,
+          StageSpace.xl,
+          StageSpace.xl,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -188,15 +211,15 @@ class IosInstallSteps extends StatelessWidget {
               'Auf dem iPhone oder iPad installieren',
               style: Theme.of(context).textTheme.titleLarge,
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: StageSpace.l),
             for (final (index, (icon, title, detail)) in steps.indexed)
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: CircleAvatar(child: Icon(icon)),
+                leading: IconBlock(icon),
                 title: Text('${index + 1}. $title'),
                 subtitle: Text(detail),
               ),
-            const SizedBox(height: 12),
+            const SizedBox(height: StageSpace.m),
             FilledButton(
               onPressed: () => Navigator.pop(context),
               child: const Text('Verstanden'),

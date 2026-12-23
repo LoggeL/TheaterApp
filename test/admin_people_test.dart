@@ -7,8 +7,7 @@ import 'package:theater_app/core/app_controller.dart';
 import 'package:theater_app/core/models.dart';
 import 'package:theater_app/features/accounts/accounts.dart';
 import 'package:theater_app/features/ensemble/ensemble.dart';
-import 'package:theater_app/shared/widgets/member_avatar.dart';
-import 'package:theater_app/shared/widgets/state_pill.dart';
+import 'package:theater_app/shared/widgets.dart';
 
 import 'app_controller_test.dart' show TestServer, jsonResponse, signIn;
 
@@ -98,7 +97,7 @@ void main() {
     );
     expect(_inRow(5, 'Schauspiel'), findsOneWidget);
     final scheme = Theme.of(
-      tester.element(find.byType(Card).first),
+      tester.element(find.byType(StatePill).first),
     ).colorScheme;
     StatePill pill(String label) =>
         tester.widget<StatePill>(find.widgetWithText(StatePill, label).first);
@@ -131,10 +130,7 @@ void main() {
     ];
     _serve(server, accounts);
     await _pump(tester, server, (c) => AccountsAdminScreen(controller: c));
-    expect(
-      find.widgetWithText(FloatingActionButton, 'Person anlegen'),
-      findsOne,
-    );
+    expect(find.widgetWithText(FilledButton, 'Person anlegen'), findsOne);
     await tester.tap(_inRow(1, 'Alex Bühnenfreund'));
     await tester.pumpAndSettle();
     expect(find.text('Person bearbeiten'), findsOneWidget);
@@ -186,6 +182,61 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(_inRow(1, 'Freigegeben'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('admins cannot lock themselves out in the own editor', (
+    tester,
+  ) async {
+    final server = TestServer()..userId = 'a';
+    _serve(server, [
+      {
+        'uid': 'a',
+        'personId': 1,
+        'status': 'approved',
+        'email': 'alex@example.test',
+        'role': 'admin',
+        'identityReady': true,
+        'version': 2,
+      },
+    ]);
+    final accounts = server.override!, me = {...server.user, 'personId': 1};
+    server.override = (request) {
+      final path = request.url.path;
+      return path.contains('/auth/login')
+          ? Future.value(
+              jsonResponse({
+                'token': server.token,
+                'expiresAt': '2027-01-01T00:00:00Z',
+                'user': me,
+              }),
+            )
+          : path.contains('/snapshot')
+          ? Future.value(jsonResponse({...server.data, 'user': me}))
+          : accounts(request);
+    };
+    await _pump(
+      tester,
+      server,
+      (c) => MemberEditorScreen(
+        controller: c,
+        member: jsonMap(jsonList(server.data['members']).first),
+      ),
+    );
+    expect(_inSection('alex@example.test'), findsOneWidget);
+    expect(_inSection('Admin'), findsOneWidget);
+    expect(
+      _inSection('Deinen eigenen Zugang kann nur ein anderer Admin ändern.'),
+      findsOneWidget,
+    );
+    for (final text in [
+      'Rechte bearbeiten…',
+      'Zugang sperren',
+      'Konto löschen',
+      'Person löschen',
+    ]) {
+      expect(find.text(text), findsNothing, reason: text);
+    }
     expect(tester.takeException(), isNull);
   });
 
@@ -295,7 +346,7 @@ void main() {
 
       await tester.tap(
         find.descendant(
-          of: find.widgetWithText(ListTile, 'Schauspiel'),
+          of: find.widgetWithText(SheetRow, 'Schauspiel'),
           matching: find.byTooltip('Rolle verwalten'),
         ),
       );
@@ -312,7 +363,7 @@ void main() {
 
       await tester.tap(
         find.descendant(
-          of: find.widgetWithText(ListTile, 'Maske'),
+          of: find.widgetWithText(SheetRow, 'Maske'),
           matching: find.byTooltip('Rolle verwalten'),
         ),
       );

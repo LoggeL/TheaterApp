@@ -74,8 +74,13 @@ const frameTable = (rows, key, { limit = 25, minFrames = 0 } = {}) => {
  * background tab): an app window with a median near 33 ms although frames are cheap to build,
  * or a run in the browser with a median of 28–35.5 ms, cheap frames where FrameTimings say so.
  * A device too slow for 60 fps stays in its rows: only the browser throttles like this.
+ *
+ * Newer apps report the distances of Safari's own frame stamps (`raw`), which decide alone: while
+ * dragging, the frame times run from the input and hide the throttling. At 30 Hz even the shortest
+ * distances are about 33 ms; a slow app has 16-ms ones among them.
  */
-export function throttled(kind, frames, platform) {
+export function throttled(kind, frames, platform, raw = null) {
+  if (kind === 'app' && raw?.n >= 30) return raw.p50 >= 28 && raw.p50 <= 40 && raw.p10 >= 26;
   const f = frames ?? {};
   if (kind === 'stageRunner') return platform === 'web' && f.p50 >= 28 && f.p50 <= 35.5 && f.n >= 100 && (!f.ft || f.b95 < 16);
   return f.p50 >= 31 && f.p50 <= 35.5 && f.n >= 100 && f.b95 < 16;
@@ -226,21 +231,49 @@ const threadTable = rows => {
 /**
  * Frames drawn while dragging (`drag`), by browser: how many came late (more than 25 ms after the
  * frame before), how many drew two or more moves at once, and how many did both: the mark of
- * moves that arrive out of step with the frames.
+ * moves that arrive out of step with the frames. At 30 Hz every frame is late: throttled reports
+ * have rows of their own.
  */
 const dragTable = rows => {
   const groups = new Map();
   for (const r of rows) {
     const d = r.data.drag;
     if (!d?.n) continue;
-    const k = keys.browser(r);
-    if (!groups.has(k)) groups.set(k, { installs: new Set(), n: 0, g: 0, d: 0, gd: 0 });
+    const k = `${keys.browser(r)}${r.throttled ? ` · ${throttledLabel}` : ''}`;
+    if (!groups.has(k)) groups.set(k, { installs: new Set(), throttled: r.throttled, n: 0, g: 0, d: 0, gd: 0 });
     const g = groups.get(k);
     g.installs.add(r.install_id); g.n += d.n; g.g += d.g ?? 0; g.d += d.d ?? 0; g.gd += d.gd ?? 0;
   }
   if (!groups.size) return '_Noch keine Messung beim Ziehen (Apps ab dem Stand vom 11.11.2026)._';
   return table(['Gruppe', 'Inst.', 'Bilder beim Ziehen', 'verspätet (>25 ms)', 'mit ≥2 Bewegungen', 'verspätet und doppelt'],
-    [...groups].sort((a, b) => b[1].n - a[1].n).map(([k, g]) => [k, g.installs.size, g.n, pct(g.g, g.n), pct(g.d, g.n), pct(g.gd, g.n)]));
+    [...groups].sort((a, b) => a[1].throttled - b[1].throttled || b[1].n - a[1].n).map(([k, g]) => [k, g.installs.size, g.n, pct(g.g, g.n), pct(g.d, g.n), pct(g.gd, g.n)]));
+};
+
+/**
+ * New shader programs (`shader`, Safari) by browser and state of the warming, per app session: how
+ * many the page drew with for the first time, how long it waited for them, and where they were known
+ * from. A session's reports carry differences; the state is the last one.
+ */
+const shaderTable = rows => {
+  const sessions = new Map();
+  for (const r of rows) {
+    const s = r.data.shader; if (!s) continue;
+    const k = `${r.install_id}:${r.session_id}`;
+    if (!sessions.has(k)) sessions.set(k, { browser: keys.browser(r), install: r.install_id, n: 0, ms: 0, mx: 0, s: 0, sm: 0, l: 0, lm: 0, u: 0, um: 0, lost: 0 });
+    const g = sessions.get(k);
+    for (const x of ['n', 'ms', 's', 'sm', 'l', 'lm', 'u', 'um', 'lost']) g[x] += s[x] ?? 0;
+    g.mx = Math.max(g.mx, s.mx ?? 0); g.st = s.st ?? g.st; g.w = s.w ?? g.w; g.a = s.a ?? g.a; g.r = s.r ?? g.r;
+  }
+  if (!sessions.size) return '_Noch keine Zahlen zu Shader-Programmen (Web-Apps mit Vorwärmen, nur Safari)._';
+  const groups = new Map();
+  for (const s of sessions.values()) { const k = `${s.browser} · ${s.st ?? '?'}`; groups.set(k, [...(groups.get(k) ?? []), s]); }
+  const sum = (items, x) => items.reduce((a, s) => a + s[x], 0);
+  const cell = (items, x, digits = 0) => { const v = items.map(s => s[x]); return `${fmt(quantile(v, 0.5), digits)} / ${fmt(quantile(v, 0.95), digits)}`; };
+  // Programs, and the wait for one of them on average.
+  const known = (items, n, waited) => `${sum(items, n)} · ${sum(items, n) ? `${fmt(sum(items, waited) / sum(items, n))} ms` : '–'}`;
+  return table(['Gruppe · Vorwärmen', 'Inst.', 'Sitzungen', 'neue Programme p50/p95', 'Wartezeit ms p50/p95', 'längstes Warten ms', 'aus der Liste', 'gelernt', 'unbekannt', 'vorgewärmt p50', 'Dauer Start/Rest ms p50', 'Kontext verloren'],
+    [...groups].sort((a, b) => b[1].length - a[1].length).map(([k, items]) => [k, new Set(items.map(s => s.install)).size, items.length, cell(items, 'n'), cell(items, 'ms'), fmt(Math.max(...items.map(s => s.mx)), 0),
+      known(items, 's', 'sm'), known(items, 'l', 'lm'), known(items, 'u', 'um'), fmt(quantile(items.map(s => s.w), 0.5), 0), `${fmt(quantile(items.map(s => s.a), 0.5), 0)} / ${fmt(quantile(items.map(s => s.r), 0.5), 0)}`, sum(items, 'lost')]));
 };
 
 // An app jank less than 0.5 s before the report (written when the app goes to the background) is
@@ -249,17 +282,20 @@ const beforeBackground = (w, row) => row.kind === 'app' && Number.isFinite(row.d
 const worstTable = (rows, limit) => {
   const all = rows.flatMap(r => (r.data.worst ?? []).map(w => ({ ...w, r: w.r ?? (r.kind === 'stageRunner' ? 'stageRunner' : '?'), row: r })));
   all.sort((a, b) => b.ms - a.ms);
-  const top = all.slice(0, limit), timings = top.some(w => w.b !== undefined || w.ra !== undefined), thread = top.some(w => w.wt !== undefined);
+  const top = all.slice(0, limit), timings = top.some(w => w.b !== undefined || w.ra !== undefined), thread = top.some(w => w.wt !== undefined), shaders = top.some(w => w.sn !== undefined);
   const when = w => w.m !== undefined ? `${fmt(w.t, 1)} s · ${w.m} m${startFrame(w) ? ' · Startbild' : ''}` : `${fmt(w.t, 0)} s nach Start${beforeBackground(w, w.row) ? ' · vor Hintergrund' : ''}`;
-  return table(['ms', 'Kontext', 'Gerät', 'Version', 'Eingabe', 'Ereignisse', 'Zeitpunkt', ...(timings ? ['Build/Raster ms'] : []), ...(thread ? ['Hauptthread belegt/frei ms'] : [])], top.map(w => [fmt(w.ms, 0), w.r, `${keys.platform(w.row)} · ${w.row.browser ?? w.row.data.device?.model ?? ''}`, w.row.app_version ?? '?', w.in ?? '–', w.ev ?? '–', when(w),
-    ...(timings ? [`${fmt(w.b, 1)} / ${fmt(w.ra, 1)}`] : []), ...(thread ? [w.wt === undefined ? '–' : `${fmt(w.bs, 0)} / ${fmt(w.wt, 0)}`] : [])]));
+  return table(['ms', 'Kontext', 'Gerät', 'Version', 'Eingabe', 'Ereignisse', 'Zeitpunkt', ...(timings ? ['Build/Raster ms'] : []), ...(thread ? ['Hauptthread belegt/frei ms'] : []), ...(shaders ? ['neue Shader · Warten ms'] : [])], top.map(w => [fmt(w.ms, 0), w.r, `${keys.platform(w.row)} · ${w.row.browser ?? w.row.data.device?.model ?? ''}`, w.row.app_version ?? '?', w.in ?? '–', w.ev ?? '–', when(w),
+    ...(timings ? [`${fmt(w.b, 1)} / ${fmt(w.ra, 1)}`] : []), ...(thread ? [w.wt === undefined ? '–' : `${fmt(w.bs, 0)} / ${fmt(w.wt, 0)}`] : []), ...(shaders ? [w.sn === undefined ? '–' : `${w.sn} · ${fmt(w.sw, 0)}`] : [])]));
 };
+
+/** The picture levels of a run as the app's settings name them. */
+const levels = { full: 'Voll', calm: 'Ruhig', sparse: 'Sparsam' };
 
 /** The Markdown summary of the last `days` days in `db` (a DatabaseSync). */
 export function perfReport(db, { days = 7, now = new Date() } = {}) {
   const since = new Date(+now - days * dayMs).toISOString();
   const parsed = db.prepare('SELECT id, created_at, install_id, session_id, kind, platform, renderer, browser, os, pwa, app_version, app_build, data FROM perf_reports WHERE created_at >= ? ORDER BY created_at, id').all(since)
-    .map(r => { try { const data = JSON.parse(r.data); return { ...r, raw: r.data, data, throttled: throttled(r.kind, data.frames, r.platform) }; } catch { return null; } }).filter(Boolean);
+    .map(r => { try { const data = JSON.parse(r.data); return { ...r, raw: r.data, data, throttled: throttled(r.kind, data.frames, r.platform, data.raw) }; } catch { return null; } }).filter(Boolean);
   const { rows, dropped } = dedupeReports(parsed);
   const app = rows.filter(r => r.kind === 'app'), runs = rows.filter(r => r.kind === 'stageRunner');
   const installs = new Set(rows.map(r => r.install_id)), sessions = new Set(app.map(r => r.session_id).filter(Boolean));
@@ -268,7 +304,7 @@ export function perfReport(db, { days = 7, now = new Date() } = {}) {
     rows.length ? `Zeitraum der Daten: ${rows[0].created_at.slice(0, 16)} bis ${rows.at(-1).created_at.slice(0, 16)} UTC` : '_Keine Berichte im Zeitraum._', '',
     'Bildzeit = Abstand aufeinanderfolgender Bilder, solange die App ununterbrochen zeichnet (Pausen ohne angefordertes Bild zählen nicht). Prozentwerte: Anteil der Bilder über der Grenze. „>50 ms/min“: Ruckler über 50 ms je Minute aktiver Darstellung. Gruppen-Perzentile sind aus groben Histogrammen interpoliert (Näherung); Ruckel-Anteile und max sind exakt.'];
   if (!rows.length) return out.join('\n');
-  out.push('', `Bereinigt: ${dropped} doppelt gespeicherte Berichte entfernt. Auf 30 Hz gedrosselte Berichte (Median 31–35,5 ms bei Build p95 < 16 ms bzw. Läufe im Browser mit Median 28–35,5 ms, meist Safari im Stromsparmodus): App ${app.filter(r => r.throttled).length}, Bühnenlauf ${runs.filter(r => r.throttled).length}. Sie stehen je Tabelle in der Zeile „${throttledLabel}“ und fehlen in den übrigen Zeilen bei Bildern, Perzentilen und Ruckel-Anteilen; „>50 ms/min“ und „Berichte“ zählen sie mit.`);
+  out.push('', `Bereinigt: ${dropped} doppelt gespeicherte Berichte entfernt. Auf 30 Hz gedrosselte Berichte (Median 31–35,5 ms bei Build p95 < 16 ms bzw. Läufe im Browser mit Median 28–35,5 ms; neuere Apps in Safari: Abstand der Bildstempel im Median 28–40 ms und im p10 ab 26 ms; meist Safari im Stromsparmodus): App ${app.filter(r => r.throttled).length}, Bühnenlauf ${runs.filter(r => r.throttled).length}. Sie stehen je Tabelle in der Zeile „${throttledLabel}“ und fehlen in den übrigen Zeilen bei Bildern, Perzentilen und Ruckel-Anteilen; „>50 ms/min“ und „Berichte“ zählen sie mit.`);
   out.push('', '## App: Bildzeiten nach Plattform und Renderer', frameTable(app, keys.platform));
   out.push('', '## App: nach Browser und Betriebssystem', frameTable(app, keys.browser));
   out.push('', '## App: Web installiert (PWA) oder im Browser-Tab', frameTable(app, keys.pwa));
@@ -283,7 +319,8 @@ export function perfReport(db, { days = 7, now = new Date() } = {}) {
   const appTriggers = triggers(app);
   out.push('', `## App: Ereignisse in Ruckel-Bildern (${appTriggers.worst} Ruckler ≥50 ms aus den je 5 schlimmsten pro Bericht)`, appTriggers.text);
   out.push('', '## Web: Wo die Zeit langer Bilder bleibt', 'Die App fragt zwischen zwei Bildern alle 10 ms, ob der Hauptthread frei ist. „belegt“: Er arbeitete (Zeichnen, Dekodieren, Textur hochladen, Speicherbereinigung). „frei, kein Bild“: Er war frei, der Browser begann trotzdem kein Bild (Compositor oder GPU-Prozess im Rückstand). Anteile an der Summe der Ruckler-Zeit.', threadTable(app));
-  out.push('', '## Ziehen mit dem Finger (Scrollen)', 'Bilder, die beim Ziehen direkt auf ein anderes folgten. „verspätet und doppelt“: Das Bild kam eine Bildperiode zu spät und zeichnete dafür zwei Bewegungen auf einmal – der Browser liefert die Bewegungen nicht im Takt der Bilder, der Inhalt steht kurz und springt dann. Nur „verspätet“: langsamer Finger oder langsames Bild.', dragTable(app));
+  out.push('', '## Ziehen mit dem Finger (Scrollen)', 'Bilder, die beim Ziehen direkt auf ein anderes folgten. „verspätet und doppelt“: Das Bild kam eine Bildperiode zu spät und zeichnete dafür zwei Bewegungen auf einmal – der Browser liefert die Bewegungen nicht im Takt der Bilder, der Inhalt steht kurz und springt dann. Nur „verspätet“: langsamer Finger oder langsames Bild. Auf 30 Hz gedrosselte Berichte stehen in eigenen Zeilen: Dort ist jedes Bild verspätet.', dragTable(app));
+  out.push('', '## Safari: neue Shader-Programme', 'Zeichnet die Seite zum ersten Mal mit einem Programm, wartet sie, bis Metal es übersetzt hat. Je App-Sitzung: Zahl der Programme und Wartezeit, dazu Programme und mittlere Wartezeit je Herkunft (ausgelieferte Liste, auf dem Gerät gelernt, unbekannt) und was der Worker vorab übersetzt hat.', shaderTable(app));
   out.push('', '## Start', 'vor Dart: Laden bis zum Start des Dart-Codes (Web: seit Navigation; Android: seit Prozessstart, bei Warmstarts ausgeblendet). FCP: erstes Zeichnen der Seite seit Navigation (Web). Erstes Bild, bereit (gespeicherte Daten sichtbar) und Daten (erste Antwort von /snapshot) zählen ab Dart-Start. „verdeckt“: Seite beim Start bzw. vor dem ersten Bild im Hintergrund; „erstes Bild > 10 s“: dasselbe bei älteren Apps, die das nicht melden.', startupTable(app));
   out.push('', '## API-Latenzen nach Aufruf', apiTable(rows, (r, a) => `${a.m} ${a.p}`, 25));
   out.push('', '## API-Latenzen nach Plattform und Netz', apiTable(rows, r => `${r.platform} · ${r.data.device?.net ?? '?'}`, 15));
@@ -298,6 +335,8 @@ export function perfReport(db, { days = 7, now = new Date() } = {}) {
     out.push('', '### nach Figur', frameTable(runs, r => r.data.run?.character ?? 'Standard', { limit: 15 }));
     out.push('', '### nach Bühnenbild und Effekt', frameTable(runs, r => `${r.data.run?.backdrop ?? 'Standard'} · ${r.data.run?.fx ?? 'ohne'}`, { limit: 15 }));
     if (runs.some(r => r.data.run?.snd !== undefined)) out.push('', '### nach Ton', frameTable(runs, r => r.data.run?.snd === true ? 'Ton an' : r.data.run?.snd === false ? 'Ton aus' : null));
+    // Runs of apps from before the levels do not say one.
+    if (runs.some(r => levels[r.data.run?.q])) out.push('', '### nach Darstellungsstufe', frameTable(runs, r => levels[r.data.run?.q] ? `${levels[r.data.run.q]} · ${keys.platform(r)}` : null));
     const t = triggers(runs);
     out.push('', `### Häufigste Ruckel-Auslöser (${t.worst} Ruckler ≥50 ms aus den je 5 schlimmsten pro Lauf, ohne ${t.starts} Startbilder)`, t.text);
   }

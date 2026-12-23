@@ -228,6 +228,79 @@ class ThreadProbe {
   }
 }
 
+/// The renderer's new shader programs on this page so far. In WebKit the page
+/// waits for the compiler when it draws with a program for the first time;
+/// `web/flutter_bootstrap.js` counts them (`window.theaterShaders`) and
+/// compiles the known ones ahead in a worker (`web/shader-warmup.js`).
+class ShaderStats {
+  const ShaderStats({
+    this.state = '',
+    this.programs = 0,
+    this.waitMs = 0,
+    this.maxWaitMs = 0,
+    this.seed = 0,
+    this.seedMs = 0,
+    this.learned = 0,
+    this.learnedMs = 0,
+    this.unknown = 0,
+    this.unknownMs = 0,
+    this.warmed = 0,
+    this.startMs = 0,
+    this.restMs = 0,
+    this.contextsLost = 0,
+  });
+
+  /// How the warming went, e.g. `done`, `off` or `error`.
+  final String state;
+
+  /// Programs the page drew with for the first time, and how long it waited.
+  final int programs;
+  final double waitMs, maxWaitMs;
+
+  /// The same by where the program was known from: the shipped list, what
+  /// this device learned before, or nowhere. Sorted a few seconds later.
+  final int seed, learned, unknown;
+  final double seedMs, learnedMs, unknownMs;
+
+  /// Programs the worker compiled, and how long that took before and after
+  /// the first frame.
+  final int warmed;
+  final double startMs, restMs;
+  final int contextsLost;
+
+  static const none = ShaderStats();
+
+  /// What is new since [sent], as sent: counts and waits as differences, the
+  /// state, the longest wait and the worker's numbers as they are. Null when
+  /// nothing changed.
+  Map<String, Object>? since(ShaderStats sent) {
+    final changes = <String, Object>{
+      for (final (key, now, before) in [
+        ('n', programs, sent.programs),
+        ('s', seed, sent.seed),
+        ('l', learned, sent.learned),
+        ('u', unknown, sent.unknown),
+        ('lost', contextsLost, sent.contextsLost),
+      ])
+        if (now != before) key: math.max(0, now - before),
+      for (final (key, now, before) in [
+        ('ms', waitMs, sent.waitMs),
+        ('sm', seedMs, sent.seedMs),
+        ('lm', learnedMs, sent.learnedMs),
+        ('um', unknownMs, sent.unknownMs),
+      ])
+        if (_round(now - before) > 0) key: _round(now - before),
+      if (maxWaitMs != sent.maxWaitMs) 'mx': _round(maxWaitMs),
+      if (warmed != sent.warmed) 'w': warmed,
+      if (startMs != sent.startMs) 'a': startMs.round(),
+      if (restMs != sent.restMs) 'r': restMs.round(),
+    };
+    return changes.isEmpty && state == sent.state
+        ? null
+        : {'st': state, ...changes};
+  }
+}
+
 /// One of the worst frames with what happened around it.
 class WorstFrame {
   WorstFrame(
@@ -238,12 +311,17 @@ class WorstFrame {
     this.events,
     this.meters,
     this.thread,
+    this.shaders,
   });
   final double ms;
   final String? route, input, events;
 
   /// What the main thread did while this frame took its time (web).
   final ThreadGap? thread;
+
+  /// New shader programs since the renderer was last looked at, mostly in
+  /// this frame, and how long the page waited for them (Safari).
+  final (int, double)? shaders;
 
   /// The longest build and raster time (FrameTiming) of the frames around
   /// this one; filled in when the engine reports them, a little later.
@@ -269,6 +347,10 @@ class WorstFrame {
       'bs': _round(g.busy),
       'wt': _round(g.wait),
       'pn': g.checks,
+    },
+    if (shaders case (final count, final waitMs)?) ...{
+      'sn': count,
+      'sw': _round(waitMs),
     },
   };
 }

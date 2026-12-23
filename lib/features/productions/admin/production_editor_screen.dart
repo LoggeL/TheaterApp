@@ -4,8 +4,7 @@ import '../../../core/app_controller.dart';
 import '../../../core/models.dart';
 import '../../../shared/feedback.dart';
 import '../../../shared/navigation.dart';
-import '../../../shared/widgets/admin_page.dart';
-import '../../../shared/widgets/page_header.dart';
+import '../../../shared/widgets.dart';
 import '../../casting/domain/casting.dart';
 import '../../casting/ui/casting_screen.dart';
 import 'ensembles_admin_screen.dart';
@@ -29,7 +28,12 @@ class _ProductionEditorScreenState extends State<ProductionEditorScreen> {
   late final TextEditingController _title, _subtitle;
   // Casting changes elsewhere raise the version; it is re-read on return.
   late int _version;
-  bool _busy = false, _touched = false;
+  final _titleField = GlobalKey();
+  final _titleFocus = FocusNode();
+  bool _busy = false, _saving = false, _touched = false;
+
+  /// Why the server refused to save; shown in the bar until the next try.
+  String? _error;
 
   bool get _titleMissing => _title.text.trim().isEmpty;
 
@@ -42,11 +46,14 @@ class _ProductionEditorScreenState extends State<ProductionEditorScreen> {
   @override
   void initState() {
     super.initState();
+    // Typing builds only the field and the bar again.
     _title = TextEditingController(text: textValue(widget.production?['title']))
-      ..addListener(() => setState(() => _touched = true));
+      ..addListener(
+        () => _touched |= _title.text != textValue(widget.production?['title']),
+      );
     _subtitle = TextEditingController(
       text: textValue(widget.production?['subtitle']),
-    )..addListener(() => setState(() {}));
+    );
     _version = intValue(widget.production?['version'] ?? 1);
   }
 
@@ -82,18 +89,22 @@ class _ProductionEditorScreenState extends State<ProductionEditorScreen> {
   void dispose() {
     _title.dispose();
     _subtitle.dispose();
+    _titleFocus.dispose();
     super.dispose();
   }
 
   Future<void> _save() async {
-    if (_titleMissing) return;
+    if (_titleMissing || _busy) return;
     final known = widget.controller.productionRecords
         .map((p) => p['id'])
         .toSet();
     // The route pops before the confirmation shows.
     final messenger = ScaffoldMessenger.of(context);
     final isNew = widget.production?['id'] == null;
-    setState(() => _busy = true);
+    setState(() {
+      _busy = _saving = true;
+      _error = null;
+    });
     try {
       final outcome = await widget.controller.performAction({
         'action': 'production.save',
@@ -132,9 +143,9 @@ class _ProductionEditorScreenState extends State<ProductionEditorScreen> {
         confirm();
       }
     } catch (e) {
-      if (mounted) showProblem(context, e);
+      if (mounted) setState(() => _error = userMessage(e));
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _busy = _saving = false);
     }
   }
 
@@ -149,7 +160,7 @@ class _ProductionEditorScreenState extends State<ProductionEditorScreen> {
           context,
           title: 'Ins Archiv verschieben?',
           message:
-              '„$title“ verschwindet für alle aus dem Reiter „Skript“ und '
+              '„$title“ verschwindet für alle aus dem Reiter „Drehbuch“ und '
               'steht danach im Drehbucharchiv.'
               '${_dirty ? ' Ungespeicherte Änderungen gehen dabei verloren.' : ''}',
           confirmLabel: 'Archivieren',
@@ -280,135 +291,118 @@ class _ProductionEditorScreenState extends State<ProductionEditorScreen> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) =>
-      DiscardGuard(dirty: _dirty, child: _page(context));
-
-  Widget _page(BuildContext context) => AdminPage(
-    controller: widget.controller,
-    title: widget.production == null
-        ? 'Produktion anlegen'
-        : 'Produktion bearbeiten',
-    children: (context) => [
-      TextField(
-        controller: _title,
-        textCapitalization: TextCapitalization.sentences,
-        decoration: InputDecoration(
-          labelText: 'Titel',
-          errorText: _titleMissing && _touched
-              ? 'Bitte einen Titel eingeben.'
-              : null,
+  /// The production's casting and ensemble, which are saved on their own
+  /// pages.
+  Widget _links() {
+    final cast = ProductionCast.fromRecord(_current ?? widget.production!);
+    final open = cast.roles.length - cast.castCount;
+    return RowSheet(
+      children: [
+        SheetRow(
+          key: const ValueKey('production-editor-casting'),
+          icon: Icons.groups_outlined,
+          title: 'Besetzung & Team',
+          subtitle: cast.roles.isEmpty
+              ? 'Regie und Team zuordnen'
+              : '${cast.castCount} von ${cast.roles.length} '
+                    '${cast.roles.length == 1 ? 'Rolle' : 'Rollen'} besetzt'
+                    '${open > 0 ? ' · $open offen' : ''}',
+          onTap: _busy ? null : _openCasting,
         ),
-      ),
-      const SizedBox(height: 20),
-      TextField(
-        controller: _subtitle,
-        decoration: const InputDecoration(labelText: 'Untertitel'),
-      ),
-      const SectionTitle('Besetzung & Team'),
-      if (widget.production == null)
-        Text(
-          'Nach dem Speichern kannst du Rollen besetzen sowie Regie und Team '
-          'zuordnen.',
-          style: Theme.of(context).textTheme.bodyMedium,
-        )
-      else
-        Builder(
-          builder: (context) {
-            final cast = ProductionCast.fromRecord(
-              _current ?? widget.production!,
-            );
-            final open = cast.roles.length - cast.castCount;
-            return Card(
-              clipBehavior: Clip.antiAlias,
-              child: ListTile(
-                key: const ValueKey('production-editor-casting'),
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 6,
-                ),
-                leading: const Icon(Icons.groups_outlined),
-                title: Text(
-                  cast.roles.isEmpty
-                      ? 'Regie und Team zuordnen'
-                      : '${cast.castCount} von ${cast.roles.length} '
-                            '${cast.roles.length == 1 ? 'Rolle' : 'Rollen'} besetzt',
-                ),
-                subtitle: Text(
-                  '${open > 0 ? '$open offen · ' : ''}Ensemble: '
-                  '${cast.ensemble.length} '
-                  '${cast.ensemble.length == 1 ? 'Person' : 'Personen'}',
-                ),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: _busy ? null : _openCasting,
-              ),
-            );
-          },
-        ),
-      if (widget.production != null) ...[
-        const SizedBox(height: 10),
-        Card(
-          clipBehavior: Clip.antiAlias,
-          child: ListTile(
-            key: const ValueKey('production-editor-ensemble'),
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 16,
-              vertical: 6,
-            ),
-            leading: const Icon(Icons.diversity_3_outlined),
-            title: const Text('Ensemble & Verteiler'),
-            subtitle: const Text(
-              'Wer zum Stück gehört und warum; weitere Mitwirkende pflegen',
-            ),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: _busy ? null : _openEnsemble,
-          ),
+        SheetRow(
+          key: const ValueKey('production-editor-ensemble'),
+          icon: Icons.diversity_3_outlined,
+          title: 'Ensemble & Verteiler',
+          subtitle:
+              '${Fmt.count(cast.ensemble.length, 'Person', 'Personen')} · '
+              'wer zum Stück gehört und warum',
+          onTap: _busy ? null : _openEnsemble,
         ),
       ],
-      if (_canScopeEvents) ...[
-        const SectionTitle('Termine'),
-        Card(
-          clipBehavior: Clip.antiAlias,
-          child: ListTile(
+    );
+  }
+
+  Widget _actions() {
+    final archived = widget.production!['archived'] == true;
+    return RowSheet(
+      children: [
+        if (_canScopeEvents)
+          SheetRow(
             key: const ValueKey('production-editor-scope-events'),
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 16,
-              vertical: 6,
-            ),
-            leading: const Icon(Icons.group_work_outlined),
-            title: const Text('Termine nur fürs Ensemble'),
-            subtitle: const Text(
-              'Kommende Termine dieses Stücks ohne Zielgruppe gelten danach '
-              'nur noch für das Ensemble. Ohne Benachrichtigung.',
-            ),
-            trailing: const Icon(Icons.chevron_right),
+            icon: Icons.group_work_outlined,
+            title: 'Termine nur fürs Ensemble',
+            subtitle:
+                'Kommende Termine dieses Stücks ohne Zielgruppe gelten danach '
+                'nur noch für das Ensemble. Ohne Benachrichtigung.',
             onTap: _busy ? null : _scopeEvents,
           ),
+        SheetRow(
+          icon: archived
+              ? Icons.unarchive_outlined
+              : Icons.inventory_2_outlined,
+          title: archived ? 'Aus Archiv zurückholen' : 'Ins Archiv verschieben',
+          subtitle: archived
+              ? 'Steht danach wieder für alle im Reiter „Drehbuch“.'
+              : 'Verschwindet für alle aus dem Reiter „Drehbuch“.',
+          trailing: const SizedBox.shrink(),
+          onTap: _busy ? null : _archive,
         ),
       ],
-      const SizedBox(height: 24),
-      FilledButton(
-        onPressed: _busy || _titleMissing ? null : _save,
-        child: Text(
-          widget.production == null ? 'Produktion anlegen' : 'Speichern',
-        ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isNew = widget.production == null;
+    return EditorPage(
+      controller: widget.controller,
+      title: isNew ? 'Produktion anlegen' : 'Produktion bearbeiten',
+      listenable: Listenable.merge([_title, _subtitle]),
+      status: () => EditorStatus(
+        dirty: _dirty,
+        isNew: isNew,
+        saving: _saving,
+        missing: _titleMissing
+            ? EditorGap('Titel', field: _titleField, focus: _titleFocus)
+            : null,
+        error: _error,
       ),
-      if (widget.production != null) ...[
-        const SizedBox(height: 20),
-        TextButton.icon(
-          onPressed: _busy ? null : _archive,
-          icon: Icon(
-            widget.production!['archived'] == true
-                ? Icons.unarchive_outlined
-                : Icons.inventory_2_outlined,
-          ),
-          label: Text(
-            widget.production!['archived'] == true
-                ? 'Aus Archiv zurückholen'
-                : 'Ins Archiv verschieben',
-          ),
+      saveLabel: isNew ? 'Produktion anlegen' : 'Speichern',
+      onSave: _save,
+      children: (context) => [
+        if (!isNew) ...[_links(), const SizedBox(height: StageSpace.xl)],
+        EditorFields(
+          children: [
+            ListenableBuilder(
+              key: _titleField,
+              listenable: _title,
+              builder: (context, _) => TextField(
+                controller: _title,
+                focusNode: _titleFocus,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: InputDecoration(
+                  labelText: 'Titel',
+                  errorText: _titleMissing && _touched
+                      ? 'Bitte einen Titel eingeben.'
+                      : null,
+                ),
+              ),
+            ),
+            TextField(
+              controller: _subtitle,
+              decoration: const InputDecoration(labelText: 'Untertitel'),
+            ),
+          ],
         ),
+        if (isNew) ...[
+          const SizedBox(height: StageSpace.l),
+          const Text(
+            'Nach dem Speichern kannst du Rollen besetzen sowie Regie und Team '
+            'zuordnen.',
+          ),
+        ],
       ],
-    ],
-  );
+      aside: isNew ? null : (context) => [_actions()],
+    );
+  }
 }

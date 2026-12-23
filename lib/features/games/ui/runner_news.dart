@@ -177,7 +177,8 @@ class RunnerNewsDialog extends StatelessWidget {
           FilledButton(
             key: const ValueKey('runner-news-action'),
             style: FilledButton.styleFrom(
-              backgroundColor: StageTheme.orange,
+              // White on it reaches 4.5:1, on the brand orange only 3.4:1.
+              backgroundColor: StageTheme.orangeDeep,
               foregroundColor: Colors.white,
             ),
             onPressed: () => Navigator.pop(context, action),

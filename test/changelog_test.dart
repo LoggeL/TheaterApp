@@ -6,6 +6,7 @@ import 'package:theater_app/core/app_version.dart';
 import 'package:theater_app/core/device_services.dart';
 import 'package:theater_app/features/changelog/changelog.dart';
 import 'package:theater_app/features/me/me.dart';
+import 'package:theater_app/shared/widgets.dart' show RowSheet;
 
 import 'app_controller_test.dart' show TestServer, signIn;
 
@@ -36,9 +37,7 @@ void main() {
     }
   });
 
-  testWidgets('the Changelog entry in the App section shows every version', (
-    tester,
-  ) async {
+  testWidgets('„Über die App“ leads to every version', (tester) async {
     tester.view.physicalSize = const Size(600, 2400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -64,21 +63,20 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final tile = find.text('Changelog');
+    final tile = find.text('Über die App');
     await tester.scrollUntilVisible(tile, 200);
-    // Listed under "Hilfe & Info", right before "Über die App".
-    expect(
-      tester.getTopLeft(tile).dy,
-      greaterThan(tester.getTopLeft(find.text('Hilfe & Info')).dy),
-    );
-    expect(
-      tester.getTopLeft(tile).dy,
-      lessThan(tester.getTopLeft(find.text('Über die App')).dy),
-    );
     expect(find.byKey(const ValueKey('changelog-new-badge')), findsOneWidget);
     await tester.tap(tile);
     await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AboutDialog),
+        matching: find.text('Was ist neu?'),
+      ),
+    );
+    await tester.pumpAndSettle();
 
+    expect(find.byType(AboutDialog), findsNothing);
     expect(find.byType(ChangelogScreen), findsOneWidget);
     expect(controller.preferences[seenChangelogVersionKey], appVersion);
     // The newest 5 versions are shown at once; older versions expand on tap.
@@ -155,9 +153,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('tapping the version in Mein Bereich opens Was ist neu', (
-    tester,
-  ) async {
+  testWidgets('tapping the version in „Ich“ opens Was ist neu', (tester) async {
     tester.view.physicalSize = const Size(600, 2400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -183,7 +179,6 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('$appVersionLabel · Lizenzen'), findsOneWidget);
     final link = find.byKey(const ValueKey('version-link'));
     await tester.scrollUntilVisible(link, 200);
     expect(find.text('Was ist neu?'), findsOneWidget);
@@ -191,7 +186,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(ChangelogScreen), findsOneWidget);
-    expect(find.text('Neuigkeiten'.toUpperCase()), findsOneWidget);
+    expect(find.widgetWithText(AppBar, 'Was ist neu?'), findsOneWidget);
     final current = find.text('Version $appVersion');
     expect(current, findsOneWidget);
     expect(find.text('Deine Version'), findsOneWidget);
@@ -203,7 +198,7 @@ void main() {
     );
     expect(
       find.descendant(
-        of: find.ancestor(of: current, matching: find.byType(Card)),
+        of: find.ancestor(of: current, matching: find.byType(RowSheet)),
         matching: find.text(changelog.first.items.first),
       ),
       findsOneWidget,

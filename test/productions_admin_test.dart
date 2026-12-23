@@ -52,9 +52,7 @@ void main() {
       return Future.value(jsonResponse({'ok': true, 'id': 'neu'}));
     };
     await _pump(tester, server);
-    await tester.tap(
-      find.widgetWithText(FloatingActionButton, 'Produktion anlegen'),
-    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Produktion anlegen'));
     await tester.pumpAndSettle();
     expect(find.byType(ProductionEditorScreen), findsOneWidget);
     expect(find.widgetWithText(AppBar, 'Produktion anlegen'), findsOneWidget);
@@ -149,7 +147,7 @@ void main() {
     expect(find.text('Erneut versuchen'), findsOneWidget);
   });
 
-  testWidgets('archived productions are collapsed below the active ones', (
+  testWidgets('archived productions have a filter of their own', (
     tester,
   ) async {
     final server = TestServer();
@@ -159,11 +157,18 @@ void main() {
     ];
     await _pump(tester, server);
     expect(find.text('Wenn das Licht angeht'), findsOneWidget);
-    expect(find.text('Archiv (1)'), findsOneWidget);
     expect(find.text('Fünf Minuten im Foyer'), findsNothing);
-    await tester.tap(find.text('Archiv (1)'));
+    expect(
+      find.descendant(
+        of: find.widgetWithText(ChoiceChip, 'Archiv'),
+        matching: find.text(' 1'),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Archiv'));
     await tester.pumpAndSettle();
     expect(find.text('Fünf Minuten im Foyer'), findsOneWidget);
+    expect(find.text('Wenn das Licht angeht'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -247,23 +252,32 @@ void main() {
     await tester.pumpAndSettle();
     // Opens with the roles nobody plays yet; archived plays stay out.
     expect(find.byType(ScriptRolesScreen), findsOneWidget);
-    expect(find.text('2 Drehbuchrollen'), findsOneWidget);
-    expect(
-      find.text('Sommerstück\nBesetzung offen · Skript: Robin'),
-      findsOneWidget,
-    );
-    expect(find.text('Sommerstück\nOhne Einzelbesetzung'), findsOneWidget);
+    expect(find.text('Sommerstück'), findsOneWidget);
+    expect(find.text('Besetzung offen · Drehbuch: Robin'), findsOneWidget);
+    expect(find.text('Ohne Einzelbesetzung'), findsOneWidget);
+    expect(find.text('Graf'), findsNothing);
     expect(find.text('Geist'), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('script-roles-all')));
+    await tester.tap(find.text('Alle'));
     await tester.pumpAndSettle();
-    expect(find.text('3 Drehbuchrollen'), findsOneWidget);
-    expect(find.text('Sommerstück\nSam Vorhang'), findsOneWidget);
-    await tester.enterText(find.byType(TextField), 'sam');
-    await tester.pumpAndSettle();
-    expect(find.text('1 Drehbuchrolle'), findsOneWidget);
-    await tester.tap(find.byTooltip('Besetzung bearbeiten'));
+    expect(find.text('Sam Vorhang'), findsOneWidget);
+    expect(find.text('Geist'), findsNothing);
+    // The whole row opens the casting.
+    await tester.tap(find.text('Graf'));
     await tester.pumpAndSettle();
     expect(find.byType(CastingScreen), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the casting of a play is one tap away', (tester) async {
+    final server = TestServer();
+    await _pump(tester, server);
+    await tester.tap(
+      find.byKey(
+        const ValueKey('production-casting-${DemoData.mainProductionId}'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(CastingScreen), findsOneWidget);
+    expect(find.byType(ProductionEditorScreen), findsNothing);
   });
 }

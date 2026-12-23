@@ -11,6 +11,7 @@ export 'domain/line_learning.dart';
 export 'domain/production.dart';
 export 'domain/reader_entries.dart';
 export 'domain/reader_mode.dart';
+export 'domain/scene_numbers.dart';
 export 'domain/script_document.dart';
 export 'domain/script_filter.dart';
 export 'domain/script_roles.dart';

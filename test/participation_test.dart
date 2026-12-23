@@ -79,8 +79,8 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.textContaining('seit 12. März 2026'), findsOneWidget);
         if (ensemble) {
-          expect(find.text('ENSEMBLE GESAMT'), findsOneWidget);
-          expect(find.text('Personen (2)'), findsOneWidget);
+          expect(find.text('Ensemble gesamt'), findsOneWidget);
+          expect(find.text('Personen 2'), findsOneWidget);
           expect(find.text('Alex'), findsOneWidget);
           expect(find.text(participationLine({...counts})), findsOneWidget);
         } else {
@@ -196,7 +196,7 @@ void main() {
     expect(find.text('Übersicht nicht geladen'), findsOneWidget);
     expect(find.text('Server nicht erreichbar'), findsOneWidget);
     fail = false;
-    await tester.tap(find.text('Erneut laden'));
+    await tester.tap(find.text('Erneut versuchen'));
     await tester.pumpAndSettle();
     expect(find.text('Übersicht nicht geladen'), findsNothing);
     expect(find.text('Trotz Zusage gefehlt'), findsOneWidget);

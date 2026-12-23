@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
 import '../../../app/theme/stage_theme.dart';
 import '../../../core/app_controller.dart';
@@ -7,22 +6,31 @@ import '../../../core/models.dart';
 import '../../../shared/feedback.dart';
 import '../../../shared/layout/content_width.dart';
 import '../../../shared/navigation.dart';
-import '../../../shared/widgets/empty_state.dart';
-import '../../../shared/widgets/page_header.dart';
-import '../../../shared/widgets/state_pill.dart';
+import '../../../shared/widgets.dart';
+import '../../../shared/widgets/visible_listenable_builder.dart';
 import '../../events/domain/event_format.dart';
+import '../../events/ui/build_on_change.dart';
 import '../domain/absence_impact.dart';
 
-String _period(DateTime from, DateTime to) =>
-    '${DateFormat('dd.MM.yyyy').format(from)} – ${DateFormat('dd.MM.yyyy').format(to)}';
+/// "01.02.2026 – 08.02.2026", or one date for a single day.
+String _period(DateTime from, DateTime to) => DateUtils.isSameDay(from, to)
+    ? Fmt.numericDate.format(from)
+    : '${Fmt.numericDate.format(from)} – ${Fmt.numericDate.format(to)}';
 
 String _events(int count) => count == 1 ? '1 Termin' : '$count Termine';
 
-class AbsencesScreen extends StatelessWidget {
+class AbsencesScreen extends StatefulWidget {
   const AbsencesScreen({super.key, required this.controller});
   final AppController controller;
+  @override
+  State<AbsencesScreen> createState() => _AbsencesScreenState();
+}
 
-  Future<void> _delete(BuildContext context, Absence absence) async {
+class _AbsencesScreenState extends State<AbsencesScreen> {
+  bool _showPast = false;
+  AppController get controller => widget.controller;
+
+  Future<void> _delete(Absence absence) async {
     final reopenable =
         controller.supports('absenceOutcome') &&
         !absence.id.startsWith('local:');
@@ -44,11 +52,11 @@ class AbsencesScreen extends StatelessWidget {
       if (!confirmed) return;
       reopen = false;
     }
-    if (!context.mounted) return;
+    if (!mounted) return;
     try {
       final result = await controller.deleteAbsence(absence.id, reopen: reopen);
       final reopened = jsonList(result.data?['reopenedEventIds']).length;
-      if (context.mounted) {
+      if (mounted) {
         showDone(
           context,
           reopened == 0
@@ -57,87 +65,94 @@ class AbsencesScreen extends StatelessWidget {
         );
       }
     } catch (e) {
-      if (context.mounted) showProblem(context, e);
+      if (mounted) showProblem(context, e);
     }
   }
 
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: controller,
-    builder: (context, _) {
-      final today = dateOnly(controller.now);
-      final absences = [...controller.absences]
-        ..sort((a, b) => a.from.compareTo(b.from));
-      final current = absences
-          .where((a) => dateOnly(a.to).compareTo(today) >= 0)
-          .toList();
-      final past = absences
-          .where((a) => dateOnly(a.to).compareTo(today) < 0)
-          .toList()
-          .reversed
-          .toList();
-      Widget card(Absence absence) => Padding(
-        padding: const EdgeInsets.only(bottom: 14),
-        child: _AbsenceCard(
-          absence: absence,
-          onDelete: () => _delete(context, absence),
-        ),
-      );
-      return Scaffold(
-        appBar: AppBar(title: const Text('Abwesenheiten')),
-        floatingActionButton: FloatingActionButton.extended(
-          onPressed: () =>
-              openPage(context, AddAbsenceScreen(controller: controller)),
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Text('Abwesenheiten'),
+      actions: [
+        IconButton(
+          tooltip: 'Zeitraum melden',
           icon: const Icon(Icons.add),
-          label: const Text('Zeitraum melden'),
+          onPressed: _add,
         ),
-        body: ListView(
-          padding: pagePadding(context, top: 16, bottom: 100),
-          children: [
-            Text(
-              'Mal nicht da?',
-              style: Theme.of(context).textTheme.headlineMedium,
-            ),
-            const SizedBox(height: 10),
-            const Text(
-              'Sag dem Ensemble Bescheid, wenn du länger fehlst. Passende bestehende Proben werden beim Speichern automatisch abgesagt.',
-            ),
-            const SizedBox(height: 8),
-            if (absences.isEmpty)
-              const Padding(
-                padding: EdgeInsets.only(top: 16),
-                child: EmptyState(
-                  icon: Icons.beach_access_outlined,
-                  title: 'Keine Abwesenheiten',
-                  message:
-                      'Urlaub, Arbeit oder eine Pause: Melde hier deinen Zeitraum.',
-                ),
-              )
-            else ...[
-              const SectionTitle('Aktuell & geplant'),
-              if (current.isEmpty)
-                Text(
-                  'Gerade ist keine Abwesenheit gemeldet.',
-                  style: Theme.of(context).textTheme.bodyMedium,
-                ),
-              ...current.map(card),
-              if (past.isNotEmpty) ...[
-                const SizedBox(height: 14),
-                Card(
-                  child: ExpansionTile(
-                    shape: const Border(),
-                    leading: const Icon(Icons.history),
-                    title: Text('Vergangen (${past.length})'),
-                    childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 0),
-                    children: past.map(card).toList(),
-                  ),
-                ),
-              ],
-            ],
-          ],
-        ),
+      ],
+    ),
+    body: VisibleListenableBuilder(
+      listenable: controller,
+      builder: (context, _) {
+        final today = dateOnly(controller.now);
+        return BuildOnChange(
+          on: (controller.dataVersion, today, _showPast),
+          builder: (context) => _content(context, today),
+        );
+      },
+    ),
+  );
+
+  void _add() => openPage(context, AddAbsenceScreen(controller: controller));
+
+  Widget _content(BuildContext context, String today) {
+    final absences = [...controller.absences]
+      ..sort((a, b) => a.from.compareTo(b.from));
+    final current = <Absence>[], past = <Absence>[];
+    for (final absence in absences) {
+      (dateOnly(absence.to).compareTo(today) >= 0 ? current : past).add(
+        absence,
       );
-    },
+    }
+    return ListView(
+      padding: pagePadding(context, top: StageSpace.s),
+      children: [
+        const Text('Passende Termine werden abgesagt.'),
+        if (absences.isEmpty)
+          EmptyState(
+            icon: Icons.beach_access_outlined,
+            title: 'Keine Abwesenheiten',
+            message:
+                'Urlaub, Arbeit oder eine Pause: Melde hier deinen Zeitraum.',
+            action: FilledButton(
+              onPressed: _add,
+              child: const Text('Zeitraum melden'),
+            ),
+          )
+        else ...[
+          const SectionHead('Aktuell & geplant'),
+          const SizedBox(height: StageSpace.s),
+          if (current.isEmpty)
+            const EmptyRow('Gerade ist keine Abwesenheit gemeldet.')
+          else
+            RowSheet(children: [for (final a in current) _row(a)]),
+          if (past.isNotEmpty) ...[
+            const SizedBox(height: StageSpace.xl),
+            RowSheet(
+              children: [
+                SheetRow(
+                  icon: Icons.history,
+                  title: 'Vergangen (${past.length})',
+                  expanded: _showPast,
+                  trailing: Icon(
+                    _showPast ? Icons.expand_less : Icons.expand_more,
+                  ),
+                  onTap: () => setState(() => _showPast = !_showPast),
+                ),
+                if (_showPast)
+                  for (final a in past.reversed) _row(a),
+              ],
+            ),
+          ],
+        ],
+      ],
+    );
+  }
+
+  Widget _row(Absence absence) => _AbsenceRow(
+    key: ValueKey('absence-${absence.id}'),
+    absence: absence,
+    onDelete: () => _delete(absence),
   );
 }
 
@@ -193,35 +208,36 @@ class _DeleteAbsenceDialogState extends State<_DeleteAbsenceDialog> {
   }
 }
 
-class _AbsenceCard extends StatelessWidget {
-  const _AbsenceCard({required this.absence, required this.onDelete});
+class _AbsenceRow extends StatelessWidget {
+  const _AbsenceRow({super.key, required this.absence, required this.onDelete});
   final Absence absence;
   final VoidCallback onDelete;
   @override
-  Widget build(BuildContext context) => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(18),
-      child: Row(
-        children: [
-          const Icon(Icons.date_range_outlined, color: StageTheme.orange),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
+  Widget build(BuildContext context) {
+    final reason = absence.reason;
+    // Created offline; the server has not confirmed it yet.
+    final waiting = absence.id.startsWith('local:');
+    return SheetRow(
+      // Large dates need the room and would break within the year.
+      icon: StageText.isLarge(context) ? null : Icons.date_range_outlined,
+      title: _period(absence.from, absence.to),
+      titleMaxLines: null,
+      strong: true,
+      subtitleWidget: reason.isEmpty && !waiting
+          ? null
+          : Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  _period(absence.from, absence.to),
-                  style: const TextStyle(fontWeight: FontWeight.w700),
-                ),
-                if (absence.reason.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 7),
-                    child: Text(absence.reason),
+                if (reason.isNotEmpty)
+                  Text(
+                    reason,
+                    style: StageText.note.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
                   ),
-                // Created offline; the server has not confirmed it yet.
-                if (absence.id.startsWith('local:'))
+                if (waiting)
                   const Padding(
-                    padding: EdgeInsets.only(top: 8),
+                    padding: EdgeInsets.only(top: StageSpace.xs),
                     child: StatePill(
                       'Wird übertragen',
                       color: StageTheme.orange,
@@ -230,16 +246,13 @@ class _AbsenceCard extends StatelessWidget {
                   ),
               ],
             ),
-          ),
-          IconButton(
-            tooltip: 'Abwesenheit löschen',
-            icon: const Icon(Icons.delete_outline),
-            onPressed: onDelete,
-          ),
-        ],
+      trailing: IconButton(
+        tooltip: 'Abwesenheit löschen',
+        icon: const Icon(Icons.delete_outline),
+        onPressed: onDelete,
       ),
-    ),
-  );
+    );
+  }
 }
 
 class AddAbsenceScreen extends StatefulWidget {
@@ -261,7 +274,7 @@ class _AddAbsenceScreenState extends State<AddAbsenceScreen> {
 
   Future<void> _save() async {
     final range = _range;
-    if (range == null) return;
+    if (range == null || _saving) return;
     final controller = widget.controller;
     final declined = affectedEventsForAbsence(
       controller,
@@ -322,66 +335,76 @@ class _AddAbsenceScreenState extends State<AddAbsenceScreen> {
   Widget build(BuildContext context) {
     final range = _range;
     final now = widget.controller.now;
-    final theme = Theme.of(context);
-    return Scaffold(
-      appBar: AppBar(title: const Text('Abwesenheit melden')),
-      body: ListView(
-        padding: pagePadding(context),
-        children: [
-          Text('Wann fehlst du?', style: theme.textTheme.headlineLarge),
-          const SizedBox(height: 10),
-          const Text(
-            'Termine in diesem Zeitraum werden beim Speichern automatisch abgesagt.',
-          ),
-          const SizedBox(height: 22),
-          OutlinedButton.icon(
-            onPressed: _saving
-                ? null
-                : () async {
-                    final picked = await showDateRangePicker(
-                      context: context,
-                      firstDate: now.subtract(const Duration(days: 365)),
-                      lastDate: now.add(const Duration(days: 730)),
-                      initialDateRange: _range,
-                    );
-                    if (mounted && picked != null) {
-                      setState(() => _range = picked);
-                    }
-                  },
-            icon: const Icon(Icons.calendar_month),
-            label: Text(
-              range == null
-                  ? 'Zeitraum auswählen'
-                  : _period(range.start, range.end),
+    return ListenableBuilder(
+      listenable: _reason,
+      builder: (_, child) => DiscardGuard(
+        dirty: !_saving && (range != null || _reason.text.trim().isNotEmpty),
+        child: child!,
+      ),
+      child: Scaffold(
+        appBar: AppBar(title: const Text('Abwesenheit melden')),
+        body: ListView(
+          padding: pagePadding(context, top: StageSpace.s),
+          children: [
+            const Text(
+              'Termine in diesem Zeitraum werden beim Speichern automatisch abgesagt.',
             ),
-          ),
-          if (range != null) ...[
-            const SizedBox(height: 12),
-            _AffectedEvents(
-              events: affectedEventsForAbsence(
-                widget.controller,
-                range.start,
-                range.end,
+            const SizedBox(height: StageSpace.l),
+            RowSheet(
+              children: [
+                SheetRow(
+                  icon: Icons.calendar_month,
+                  title: range == null
+                      ? 'Zeitraum auswählen'
+                      : _period(range.start, range.end),
+                  titleMaxLines: null,
+                  strong: true,
+                  onTap: _saving
+                      ? null
+                      : () async {
+                          final picked = await showDateRangePicker(
+                            context: context,
+                            firstDate: now.subtract(const Duration(days: 365)),
+                            lastDate: now.add(const Duration(days: 730)),
+                            initialDateRange: _range,
+                          );
+                          if (mounted && picked != null) {
+                            setState(() => _range = picked);
+                          }
+                        },
+                ),
+              ],
+            ),
+            if (range != null) ...[
+              const SizedBox(height: StageSpace.m),
+              _AffectedEvents(
+                events: affectedEventsForAbsence(
+                  widget.controller,
+                  range.start,
+                  range.end,
+                ),
+              ),
+            ],
+            const SizedBox(height: StageSpace.l),
+            TextField(
+              controller: _reason,
+              decoration: const InputDecoration(
+                labelText: 'Grund (freiwillig)',
+                hintText: 'Zum Beispiel: Urlaub',
+              ),
+              minLines: 3,
+              maxLines: 5,
+              maxLength: 500,
+            ),
+            const SizedBox(height: StageSpace.l),
+            FilledButton(
+              onPressed: range == null || _saving ? null : _save,
+              child: Text(
+                _saving ? 'Wird gespeichert …' : 'Abwesenheit melden',
               ),
             ),
           ],
-          const SizedBox(height: 20),
-          TextField(
-            controller: _reason,
-            decoration: const InputDecoration(
-              labelText: 'Grund (freiwillig)',
-              hintText: 'Zum Beispiel: Urlaub',
-            ),
-            minLines: 3,
-            maxLines: 5,
-            maxLength: 500,
-          ),
-          const SizedBox(height: 20),
-          FilledButton(
-            onPressed: range == null || _saving ? null : _save,
-            child: Text(_saving ? 'Wird gespeichert …' : 'Abwesenheit melden'),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -421,57 +444,37 @@ class _AffectedEvents extends StatelessWidget {
   final List<TheaterEvent> events;
   static const _shown = 5;
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final color = events.isEmpty
-        ? theme.colorScheme.onSurfaceVariant
-        : StageTheme.orangeTone.of(theme.brightness);
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: .1),
-        borderRadius: BorderRadius.circular(16),
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      NoticeBar(
+        events.isEmpty
+            ? 'Damit sagst du keine Termine ab.'
+            : 'Damit sagst du ${_events(events.length)} ab',
+        icon: events.isEmpty
+            ? Icons.event_available_outlined
+            : Icons.event_busy_outlined,
+        tone: events.isEmpty ? NoticeTone.neutral : NoticeTone.accent,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(
-                events.isEmpty
-                    ? Icons.event_available_outlined
-                    : Icons.event_busy_outlined,
-                color: color,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  events.isEmpty
-                      ? 'Damit sagst du keine Termine ab.'
-                      : 'Damit sagst du ${_events(events.length)} ab',
-                  style: theme.textTheme.titleSmall,
-                ),
-              ),
-            ],
+      for (final line in [
+        for (final event in events.take(_shown))
+          '${event.title} · ${eventDate(event)}',
+        if (events.length > _shown) '+ ${events.length - _shown} weitere',
+      ])
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            StageSpace.m,
+            StageSpace.s,
+            StageSpace.m,
+            0,
           ),
-          for (final event in events.take(_shown))
-            Padding(
-              padding: const EdgeInsets.only(top: 8, left: 34),
-              child: Text(
-                '${event.title} · ${eventDate(event)}',
-                style: theme.textTheme.bodySmall,
-              ),
+          child: Text(
+            line,
+            style: StageText.note.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
-          if (events.length > _shown)
-            Padding(
-              padding: const EdgeInsets.only(top: 8, left: 34),
-              child: Text(
-                '+ ${events.length - _shown} weitere',
-                style: theme.textTheme.bodySmall,
-              ),
-            ),
-        ],
-      ),
-    );
-  }
+          ),
+        ),
+    ],
+  );
 }

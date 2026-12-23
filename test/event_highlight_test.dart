@@ -57,12 +57,29 @@ void main() {
       );
       await tester.pumpAndSettle();
       // The running event is also the earliest one still ahead.
-      expect(find.text('LÄUFT GERADE'), findsOneWidget);
-      expect(find.text('ALS NÄCHSTES'), findsNothing);
+      expect(find.textContaining('Läuft gerade · '), findsOneWidget);
+      expect(find.textContaining('Als Nächstes'), findsNothing);
+      // A performance stands out by its filled date and is named in words.
+      Color dateFill(String title) =>
+          ((tester
+                      .widget<Container>(
+                        find.descendant(
+                          of: find.descendant(
+                            of: find.widgetWithText(EventRow, title),
+                            matching: find.byType(EventDateBlock),
+                          ),
+                          matching: find.byType(Container),
+                        ),
+                      )
+                      .decoration!
+                  as BoxDecoration)
+              .color)!;
+      expect(dateFill('Premiere'), StageTheme.orangeDeep);
+      expect(dateFill('Laufende Probe').a, lessThan(1));
       expect(
         find.descendant(
-          of: find.widgetWithText(EventCard, 'Premiere'),
-          matching: find.byType(EventKindPill),
+          of: find.widgetWithText(EventRow, 'Premiere'),
+          matching: find.bySemanticsLabel(RegExp('Aufführung')),
         ),
         findsOneWidget,
       );
@@ -73,7 +90,7 @@ void main() {
       expect(badges.map((badge) => badge.status), containsAll(['yes', 'open']));
       expect(
         find.descendant(
-          of: find.byType(EventCard),
+          of: find.byType(EventRow),
           matching: find.byType(Opacity),
         ),
         findsNothing,
@@ -83,14 +100,17 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(ChoiceChip, 'Vergangen'));
       await tester.pumpAndSettle();
-      final past = find.widgetWithText(EventCard, 'Alte Probe');
+      // The past steps back in colour, without a translucent layer.
       expect(
-        tester
-            .widget<Opacity>(
-              find.descendant(of: past, matching: find.byType(Opacity)),
-            )
-            .opacity,
-        lessThan(1),
+        tester.widget<Text>(find.text('Alte Probe')).style!.color,
+        StageTheme.build(brightness).colorScheme.onSurfaceVariant,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(EventRow),
+          matching: find.byType(Opacity),
+        ),
+        findsNothing,
       );
       expect(
         tester
@@ -129,7 +149,7 @@ void main() {
     await tester.pumpAndSettle();
     final tile = find.byKey(const ValueKey('schedule-event-premiere'));
     expect(
-      find.descendant(of: tile, matching: find.text('ALS NÄCHSTES')),
+      find.descendant(of: tile, matching: find.textContaining('Als Nächstes · ')),
       findsOneWidget,
     );
     expect(

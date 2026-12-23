@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:theater_app/core/app_controller.dart';
 import 'package:theater_app/core/models.dart';
 import 'package:theater_app/features/forms/ui/form_response_screen.dart';
@@ -48,6 +49,8 @@ Future<void> _submit(WidgetTester tester) async {
 }
 
 void main() {
+  setUpAll(() => initializeDateFormatting('de'));
+
   testWidgets('required values and explicit confirmation block submission', (
     tester,
   ) async {
@@ -81,6 +84,64 @@ void main() {
     );
     await _submit(tester);
     expect(sent, isEmpty);
+  });
+
+  testWidgets('a long form names what is missing and leads to it', (
+    tester,
+  ) async {
+    final server = TestServer();
+    server.override = (request) =>
+        request.url.path.endsWith('/forms/messages/message-1/')
+        ? Future.value(
+            jsonResponse({
+              'form': _form(
+                fields: [
+                  for (var i = 0; i < 12; i++)
+                    {
+                      'id': 'f$i',
+                      'type': 'text',
+                      'label': 'Frage $i',
+                      'required': i == 0 || i == 1,
+                    },
+                ],
+              ),
+              'mySubmission': null,
+              'submissionGeneration': 0,
+              'addressedToMe': true,
+            }),
+          )
+        : null;
+    await _open(tester, server);
+    tester.view.physicalSize = const Size(390, 700);
+    await tester.pumpAndSettle();
+    final submit = find.byKey(const ValueKey('form-submit'));
+    // The way to hand in is always at hand, with what is still missing.
+    expect(submit.hitTestable(), findsOneWidget);
+    expect(find.text('Noch 3 Pflichtangaben'), findsOneWidget);
+    final first = find.byKey(const ValueKey('form-field-f0'));
+    await tester.enterText(first, 'Mia');
+    await tester.pump();
+    expect(find.text('Noch 2 Pflichtangaben'), findsOneWidget);
+    await tester.drag(find.byType(ListView), const Offset(0, -3000));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('form-confirmation')));
+    await tester.pumpAndSettle();
+    expect(find.text('Noch fehlt: Frage 1'), findsOneWidget);
+    final missing = find.byKey(const ValueKey('form-field-f1'));
+    expect(missing.hitTestable(), findsNothing);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(missing.hitTestable(), findsOneWidget);
+    // Filling the field takes its error away at once.
+    final error = find.descendant(
+      of: missing,
+      matching: find.text('Bitte ausfüllen.'),
+    );
+    expect(error, findsOneWidget);
+    await tester.enterText(missing, 'Muster');
+    await tester.pump();
+    expect(error, findsNothing);
+    expect(find.text('Alles ausgefüllt'), findsOneWidget);
   });
 
   testWidgets(

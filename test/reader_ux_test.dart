@@ -5,6 +5,7 @@ import 'package:theater_app/core/app_controller.dart';
 import 'package:theater_app/data/demo_data.dart';
 import 'package:theater_app/data/local_store.dart';
 import 'package:theater_app/features/scripts/scripts.dart';
+import 'package:theater_app/shared/widgets.dart';
 
 import 'app_controller_test.dart'
     show TestServer, fixedNow, jsonResponse, signIn;
@@ -62,6 +63,10 @@ Future<void> _close(WidgetTester tester, AppController controller) async {
 
 String _cueId(AppController controller, bool Function(ScriptCue) test) =>
     controller.scripts[_productionId]!.cues.firstWhere(test).id;
+
+/// The line above a cue: the speaker, followed by the microphone if any.
+Finder _speaker(String name) =>
+    find.textContaining(RegExp('^${RegExp.escape(name)}(   Mikro .+)?\$'));
 
 void main() {
   group('pure helpers', () {
@@ -159,9 +164,7 @@ void main() {
   ) async {
     final controller = await _demo(tester);
     Future<void> toggle() async {
-      await tester.tap(find.byTooltip('Weitere Aktionen'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Leseeinstellungen'));
+      await tester.tap(find.byTooltip('Leseeinstellungen'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Echte Namen anzeigen'));
       await tester.pumpAndSettle();
@@ -173,13 +176,13 @@ void main() {
 
     await _open(tester, controller);
     const label = 'LENA (Alex Bühnenfreund)';
-    expect(find.text('LENA'), findsWidgets);
-    expect(find.text(label), findsNothing);
+    expect(_speaker('LENA'), findsWidgets);
+    expect(_speaker(label), findsNothing);
     await toggle();
-    expect(find.text(label), findsWidgets);
+    expect(_speaker(label), findsWidgets);
     await tester.drag(find.text(_lenaText).first, const Offset(0, -250));
     await tester.pumpAndSettle();
-    expect(find.text('OSKAR (Robin Spielmann)'), findsWidgets);
+    expect(_speaker('OSKAR (Robin Spielmann)'), findsWidgets);
     expect(
       controller.preferences['reader.$_productionId.showActorNames'],
       true,
@@ -190,10 +193,10 @@ void main() {
     );
     await tester.pumpWidget(const SizedBox.shrink());
     await _open(tester, controller);
-    expect(find.text(label), findsWidgets);
+    expect(_speaker(label), findsWidgets);
     await toggle();
-    expect(find.text(label), findsNothing);
-    expect(find.text('LENA'), findsWidgets);
+    expect(_speaker(label), findsNothing);
+    expect(_speaker('LENA'), findsWidgets);
     await _close(tester, controller);
   });
 
@@ -251,16 +254,16 @@ void main() {
       await tester.tap(find.byTooltip('Nächster Einsatz'));
       await tester.pumpAndSettle();
       expect(find.widgetWithText(AppBar, 'Auftritt'), findsOneWidget);
-      await tester.tap(find.text('Szenen'));
+      await tester.tap(find.byTooltip('Szenen'));
       await tester.pumpAndSettle();
-      final silent = find.widgetWithText(ListTile, 'Auftritt');
-      expect(tester.widget<ListTile>(silent).selected, isTrue);
-      expect(
-        tester
-            .widget<ListTile>(find.widgetWithText(ListTile, 'Auftakt'))
-            .selected,
-        isFalse,
+      final silent = find.widgetWithText(SheetRow, 'Auftritt');
+      expect(tester.widget<SheetRow>(silent).subtitle, 'Einsatz ohne Text');
+      expect(tester.widget<SheetRow>(silent).selected, isTrue);
+      final other = tester.widget<SheetRow>(
+        find.widgetWithText(SheetRow, 'Auftakt'),
       );
+      expect(other.subtitle, isNull);
+      expect(other.selected, isFalse);
       await tester.tap(silent);
       await tester.pumpAndSettle();
       expect(controller.preferences['reader.$_productionId.mode'], 'actor');
@@ -321,7 +324,7 @@ void main() {
       'bookmarks': [light],
     });
     await _open(tester, controller);
-    await tester.tap(find.byTooltip('Lesezeichen öffnen'));
+    await tester.tap(find.byTooltip('Merkzettel'));
     await tester.pumpAndSettle();
     await tester.tap(find.text(_lightText));
     await tester.pumpAndSettle();
@@ -426,7 +429,7 @@ void main() {
       },
     });
     await _open(tester, controller);
-    await tester.tap(find.byTooltip('Private Notizen'));
+    await tester.tap(find.byTooltip('Merkzettel'));
     await tester.pumpAndSettle();
     final sheet = find.byType(BottomSheet);
     Finder inSheet(String text) =>
@@ -460,7 +463,9 @@ void main() {
   ) async {
     final controller = await _demo(tester);
     await _open(tester, controller);
-    await tester.tap(find.text('Meine Rollen').first);
+    await tester.tap(find.byTooltip('Rolle und Ansicht'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Rolle wählen').last);
     await tester.pumpAndSettle();
     expect(find.textContaining('noch keine Rolle zugewiesen'), findsOneWidget);
     await tester.tap(find.text('Lena'));
@@ -468,28 +473,94 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Übernehmen'));
     await tester.pumpAndSettle();
-    expect(find.text('2 Rollen'), findsOneWidget);
+    final view = find.byKey(const ValueKey('reader-view'));
+    Finder label(String text) =>
+        find.descendant(of: view, matching: find.text(text));
+    expect(label('2 Rollen\u00a0· Lesen'), findsOneWidget);
     expect(find.byTooltip('Nächster Einsatz'), findsOneWidget);
-    await tester.tap(find.text('2 Rollen'));
+    await tester.tap(view);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Lena, Mira'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Mira'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Übernehmen'));
     await tester.pumpAndSettle();
-    expect(find.widgetWithText(TextButton, 'Lena'), findsOneWidget);
+    expect(label('Lena\u00a0· Lesen'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await _close(tester, controller);
   });
 
-  testWidgets('mode picker describes each mode', (tester) async {
+  testWidgets('the view sheet describes and switches the modes', (
+    tester,
+  ) async {
     final controller = await _demo(tester);
     await _open(tester, controller);
-    expect(find.text('Rolle wählen'), findsOneWidget);
-    await tester.tap(find.byTooltip('Lesemodus'));
+    final view = find.byKey(const ValueKey('reader-view'));
+    // Without a role the bar asks for one; there is nothing to jump to.
+    expect(
+      find.descendant(of: view, matching: find.text('Rolle wählen')),
+      findsOneWidget,
+    );
+    expect(find.byTooltip('Nächster Einsatz'), findsNothing);
+    await tester.tap(view);
     await tester.pumpAndSettle();
     for (final mode in ReaderMode.values) {
       expect(find.text(mode.description), findsOneWidget);
+      expect(
+        tester
+            .widget<SheetRow>(find.byKey(ValueKey('reader-view-${mode.code}')))
+            .checked,
+        mode == ReaderMode.read,
+      );
     }
+    await tester.tap(find.text('Nur Cues'));
+    await tester.pumpAndSettle();
+    expect(controller.preferences['reader.$_productionId.mode'], 'cues');
+    expect(
+      find.descendant(of: view, matching: find.text('Nur\u00a0Cues')),
+      findsOneWidget,
+    );
+    await _close(tester, controller);
+  });
+
+  testWidgets('hints are switched as chips and stay remembered', (
+    tester,
+  ) async {
+    final controller = await _demo(tester);
+    await _open(tester, controller);
+    expect(find.text(_lightText), findsNothing);
+    await tester.tap(find.byTooltip('Leseeinstellungen'));
+    await tester.pumpAndSettle();
+    // Stage directions come first; no category got lost.
+    expect(
+      tester
+          .widgetList<FilterChip>(find.byType(FilterChip))
+          .map((chip) => (chip.label as Text).data),
+      [
+        'Regie',
+        'Technik',
+        'Licht',
+        'Ton',
+        'Requisiten',
+        'Mikrofone',
+        'Auto-Mikrofone',
+      ],
+    );
+    await tester.tap(find.byKey(const ValueKey('reader-category-lighting')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('reader-category-direction')));
+    await tester.pumpAndSettle();
+    expect(controller.preferences['reader.$_productionId.categories'], [
+      'lighting',
+    ]);
+    expect(
+      controller.preferences['reader.$_productionId.showDirections'],
+      isFalse,
+    );
+    await tester.tap(find.text('Fertig'));
+    await tester.pumpAndSettle();
+    expect(find.text(_lightText), findsOneWidget);
     await _close(tester, controller);
   });
 
@@ -665,7 +736,6 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Drehbücher.'), findsOneWidget);
-    expect(find.text('Aktuelle Produktionen'), findsOneWidget);
     expect(
       find.text('Drehbücher konnten nicht geladen werden.'),
       findsOneWidget,
@@ -674,7 +744,7 @@ void main() {
     await tester.tap(find.text('Erneut versuchen'));
     await tester.pumpAndSettle();
     expect(find.text('Drehbücher konnten nicht geladen werden.'), findsNothing);
-    expect(find.text('Neuestes Stück'), findsOneWidget);
+    expect(find.byType(ProductionCard), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

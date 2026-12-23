@@ -8,6 +8,7 @@ import '../features/accounts/ui/accounts_admin_screen.dart';
 import '../features/events/ui/event_detail_screen.dart';
 import '../features/feedback/feedback.dart';
 import '../features/messages/ui/message_detail_screen.dart';
+import '../features/messages/ui/post_filter.dart';
 import '../features/polls/ui/poll_detail_screen.dart';
 import '../features/rehearsal/ui/attendance_screen.dart';
 import '../features/scripts/ui/script_reader_screen.dart';
@@ -15,7 +16,6 @@ import '../features/slots/ui/slot_pool_screen.dart';
 import '../shared/feedback.dart';
 import '../shared/navigation.dart';
 import 'shell/app_section.dart';
-import 'shell/app_shell.dart';
 
 /// Opens notification and link targets. Targets that arrive before the
 /// member has access wait until [takePending] hands them back.
@@ -156,10 +156,11 @@ class DeepLinkRouter {
     // page with unsaved input stays below the target instead.
     final context = navigator.currentContext!;
     final state = navigator.currentState!;
+    // Back from the page, Post shows what the target is part of.
     if (target.kind == 'polls') {
-      communicationPollsSegment(controller).value = true;
+      postFilterOf(controller).value = PostFilter.polls;
     } else if (target.kind == 'messages') {
-      communicationPollsSegment(controller).value = false;
+      postFilterOf(controller).value = PostFilter.all;
     }
     selectSection(context, section);
     if (!hasUnsavedChanges(state)) state.popUntil((route) => route.isFirst);

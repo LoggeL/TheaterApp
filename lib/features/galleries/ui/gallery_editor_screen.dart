@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/app_controller.dart';
 import '../../../core/models.dart';
 import '../../../shared/feedback.dart';
+import '../../../shared/widgets.dart';
 
 class GalleryEditor extends StatefulWidget {
   const GalleryEditor({super.key, required this.controller, this.gallery});
@@ -14,6 +15,8 @@ class GalleryEditor extends StatefulWidget {
 
 class _GalleryEditorState extends State<GalleryEditor> {
   late final TextEditingController _title, _description, _url;
+  late final _input = Listenable.merge([_title, _description, _url]);
+  final _titleFocus = FocusNode();
   String? _production, _error;
   bool _busy = false;
   @override
@@ -24,12 +27,7 @@ class _GalleryEditorState extends State<GalleryEditor> {
     _description = TextEditingController(text: textValue(g['description']));
     _url = TextEditingController(text: textValue(g['sourceUrl']));
     _production = g['productionId'] as String?;
-    for (final field in [_title, _description, _url]) {
-      field.addListener(_changed);
-    }
   }
-
-  void _changed() => setState(() {});
 
   /// Any field differs from what was saved.
   bool get _dirty {
@@ -46,14 +44,11 @@ class _GalleryEditorState extends State<GalleryEditor> {
     _title.dispose();
     _description.dispose();
     _url.dispose();
+    _titleFocus.dispose();
     super.dispose();
   }
 
   Future<void> _save() async {
-    if (_title.text.trim().isEmpty) {
-      setState(() => _error = 'Bitte einen Titel eingeben.');
-      return;
-    }
     // The route pops before the confirmation shows.
     final messenger = ScaffoldMessenger.of(context);
     final isNew = widget.gallery == null;
@@ -88,93 +83,80 @@ class _GalleryEditorState extends State<GalleryEditor> {
     }
   }
 
-  // Listens to the controller so the production list follows a sync.
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: widget.controller,
-    builder: (context, _) => DiscardGuard(dirty: _dirty, child: _form(context)),
-  );
-
-  Widget _form(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(
-        widget.gallery == null ? 'Album anlegen' : 'Album bearbeiten',
-      ),
+  Widget build(BuildContext context) => EditorPage(
+    controller: widget.controller,
+    title: widget.gallery == null ? 'Album anlegen' : 'Album bearbeiten',
+    listenable: _input,
+    status: () => EditorStatus(
+      dirty: _dirty,
+      saving: _busy,
+      missing: _title.text.trim().isEmpty
+          ? EditorGap('Albumtitel', focus: _titleFocus)
+          : null,
+      error: _error,
     ),
-    body: ListView(
-      padding: const EdgeInsets.all(24),
-      children: [
-        TextField(
-          controller: _title,
-          enabled: !_busy,
-          maxLength: 120,
-          decoration: const InputDecoration(labelText: 'Albumtitel'),
-        ),
-        const SizedBox(height: 16),
-        TextField(
-          controller: _url,
-          enabled: !_busy,
-          keyboardType: TextInputType.url,
-          autocorrect: false,
-          decoration: const InputDecoration(
-            labelText: 'Immich-Freigabelink',
-            hintText: 'https://photo.rittmann.cloud/s/…',
+    saveLabel: widget.gallery == null
+        ? 'Für das Ensemble freigeben'
+        : 'Album speichern',
+    onSave: _save,
+    children: (context) => [
+      EditorFields(
+        children: [
+          TextField(
+            controller: _title,
+            focusNode: _titleFocus,
+            enabled: !_busy,
+            maxLength: 120,
+            decoration: const InputDecoration(labelText: 'Albumtitel'),
           ),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          'Ohne Freigabelink kannst du eigene Bilder hochladen.',
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-        const SizedBox(height: 20),
-        DropdownButtonFormField<String>(
-          initialValue:
-              widget.controller.productions.any((p) => p.id == _production)
-              ? _production
-              : null,
-          isExpanded: true,
-          decoration: const InputDecoration(labelText: 'Stück'),
-          items: [
-            const DropdownMenuItem(value: '', child: Text('Ohne Zuordnung')),
-            for (final p in widget.controller.productions)
-              DropdownMenuItem(
-                value: p.id,
-                child: Text(p.title, overflow: TextOverflow.ellipsis),
-              ),
-          ],
-          onChanged: _busy
-              ? null
-              : (v) =>
-                    setState(() => _production = v?.isEmpty == true ? null : v),
-        ),
-        const SizedBox(height: 20),
-        TextField(
-          controller: _description,
-          enabled: !_busy,
-          minLines: 2,
-          maxLines: 5,
-          maxLength: 2000,
-          decoration: const InputDecoration(labelText: 'Beschreibung'),
-        ),
-        if (_error != null)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Text(
-              _error!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
+          TextField(
+            controller: _url,
+            enabled: !_busy,
+            keyboardType: TextInputType.url,
+            autocorrect: false,
+            decoration: const InputDecoration(
+              labelText: 'Immich-Freigabelink',
+              hintText: 'https://photo.rittmann.cloud/s/…',
+              helperText:
+                  'Ohne Freigabelink kannst du eigene Bilder hochladen.',
+              helperMaxLines: 3,
             ),
           ),
-        FilledButton(
-          onPressed: _busy ? null : _save,
-          child: Text(
-            _busy
-                ? 'Album wird geprüft …'
-                : widget.gallery == null
-                ? 'Für das Ensemble freigeben'
-                : 'Speichern',
+          DropdownButtonFormField<String>(
+            initialValue:
+                widget.controller.productions.any((p) => p.id == _production)
+                ? _production
+                : null,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Stück'),
+            items: [
+              const DropdownMenuItem(value: '', child: Text('Ohne Zuordnung')),
+              for (final p in widget.controller.productions)
+                DropdownMenuItem(
+                  value: p.id,
+                  child: Text(p.title, overflow: TextOverflow.ellipsis),
+                ),
+            ],
+            onChanged: _busy
+                ? null
+                : (v) => setState(
+                    () => _production = v?.isEmpty == true ? null : v,
+                  ),
           ),
-        ),
-      ],
-    ),
+          TextField(
+            controller: _description,
+            enabled: !_busy,
+            minLines: 2,
+            maxLines: 5,
+            maxLength: 2000,
+            decoration: const InputDecoration(
+              labelText: 'Beschreibung',
+              alignLabelWithHint: true,
+            ),
+          ),
+        ],
+      ),
+    ],
   );
 }

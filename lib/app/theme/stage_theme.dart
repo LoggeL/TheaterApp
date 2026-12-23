@@ -1,6 +1,8 @@
-import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
+
+import '../page_transitions.dart';
+import 'stage_tokens.dart';
 
 abstract final class StageTheme {
   static const orange = Color(0xFFE96131);
@@ -114,6 +116,13 @@ abstract final class StageTheme {
       brightness == Brightness.dark
       ? const Color(0xFF65311F)
       : const Color(0xFFFFE4D8);
+
+  /// Accent text on [selectedTint], e.g. „Antworten“ in an event row.
+  static Color onSelectedTint(Brightness brightness) =>
+      brightness == Brightness.dark
+      ? const Color(0xFFFFE4D8)
+      : const Color(0xFF8F2F0F);
+
   static final _themes = <(Brightness, TargetPlatform), ThemeData>{};
 
   /// The app theme for [brightness]. Built once per brightness (and target
@@ -122,6 +131,15 @@ abstract final class StageTheme {
   /// screen that switches themes (the reader's stage mode).
   static ThemeData build(Brightness brightness) =>
       _themes[(brightness, defaultTargetPlatform)] ??= _create(brightness);
+
+  /// A label on two lines is centred in its button.
+  static Widget _centered(
+    BuildContext context,
+    Set<WidgetState> states,
+    Widget? child,
+  ) => child == null
+      ? const SizedBox.shrink()
+      : DefaultTextStyle.merge(textAlign: TextAlign.center, child: child);
 
   static ThemeData _create(Brightness brightness) {
     final dark = brightness == Brightness.dark;
@@ -144,25 +162,15 @@ abstract final class StageTheme {
       // InkRipple renders smoothly without custom shader compilation.
       splashFactory: kIsWeb ? InkRipple.splashFactory : null,
     );
+    final dialog = dark ? inkCard : scheme.surface;
     return base.copyWith(
       scaffoldBackgroundColor: scheme.surface,
       textTheme: base.textTheme.copyWith(
-        headlineLarge: base.textTheme.headlineLarge?.copyWith(
-          fontSize: 36,
-          fontWeight: FontWeight.w800,
-          letterSpacing: -1.4,
-        ),
-        headlineMedium: base.textTheme.headlineMedium?.copyWith(
-          fontWeight: FontWeight.w800,
-          letterSpacing: -0.8,
-        ),
-        titleLarge: base.textTheme.titleLarge?.copyWith(
-          fontWeight: FontWeight.w700,
-          letterSpacing: -0.4,
-        ),
-        titleMedium: base.textTheme.titleMedium?.copyWith(
-          fontWeight: FontWeight.w700,
-        ),
+        headlineLarge: base.textTheme.headlineLarge?.merge(StageText.page),
+        headlineMedium: base.textTheme.headlineMedium?.merge(StageText.detail),
+        headlineSmall: base.textTheme.headlineSmall?.merge(StageText.spotlight),
+        titleLarge: base.textTheme.titleLarge?.merge(StageText.section),
+        titleMedium: base.textTheme.titleMedium?.merge(StageText.rowStrong),
         bodyLarge: base.textTheme.bodyLarge?.copyWith(height: 1.5),
       ),
       appBarTheme: AppBarTheme(
@@ -172,49 +180,57 @@ abstract final class StageTheme {
         centerTitle: false,
         elevation: 0,
         scrolledUnderElevation: 0,
+        titleTextStyle: base.textTheme.titleLarge?.copyWith(
+          fontSize: 20,
+          letterSpacing: -.3,
+          fontWeight: FontWeight.w700,
+          color: scheme.onSurface,
+        ),
       ),
       cardTheme: CardThemeData(
         elevation: 0,
         surfaceTintColor: Colors.transparent,
         margin: EdgeInsets.zero,
         color: dark ? inkCard : Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        shape: const RoundedRectangleBorder(borderRadius: StageRadius.sheetAll),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: dark ? inkCard : Colors.white,
         contentPadding: const EdgeInsets.symmetric(
-          horizontal: 18,
-          vertical: 17,
+          horizontal: StageSpace.l,
+          vertical: StageSpace.l,
         ),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: StageRadius.controlAll,
           borderSide: BorderSide(color: scheme.outlineVariant),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: StageRadius.controlAll,
           borderSide: BorderSide(color: scheme.outlineVariant),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          minimumSize: const Size(48, 52),
-          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
+          minimumSize: const Size(48, 48),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+          shape: const RoundedRectangleBorder(
+            borderRadius: StageRadius.controlAll,
           ),
-          textStyle: base.textTheme.labelLarge?.copyWith(
-            fontSize: 15,
-            fontWeight: FontWeight.w700,
-          ),
+          textStyle: base.textTheme.labelLarge?.merge(StageText.button),
+          foregroundBuilder: _centered,
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           minimumSize: const Size(48, 48),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
+          shape: const RoundedRectangleBorder(
+            borderRadius: StageRadius.controlAll,
           ),
+          textStyle: base.textTheme.labelLarge?.copyWith(
+            fontWeight: FontWeight.w700,
+          ),
+          foregroundBuilder: _centered,
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(
@@ -231,46 +247,37 @@ abstract final class StageTheme {
         backgroundColor: scheme.surface,
         showDragHandle: true,
         shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(StageRadius.bottomSheet),
+          ),
         ),
       ),
+      // The app's own surfaces, like the sheets from below, instead of the
+      // pink ones Material derives from the accent.
+      dialogTheme: DialogThemeData(backgroundColor: dialog),
+      datePickerTheme: DatePickerThemeData(backgroundColor: dialog),
+      timePickerTheme: TimePickerThemeData(backgroundColor: dialog),
+      popupMenuTheme: PopupMenuThemeData(color: dark ? inkCard : Colors.white),
       dividerTheme: DividerThemeData(
         color: scheme.outlineVariant.withValues(alpha: .45),
         space: 1,
       ),
-      // On the web (especially iOS Safari at 3x DPR), Cupertino's dual-page
-      // slide with edge shadow and Material's full-screen fade saveLayer are
-      // heavy; use a lightweight GPU transform transition on web. Native iOS
-      // keeps its swipe-back gesture.
-      pageTransitionsTheme: const PageTransitionsTheme(
-        builders: kIsWeb
-            ? {
-                TargetPlatform.android: _WebSlidePageTransitionsBuilder(),
-                TargetPlatform.iOS: _WebSlidePageTransitionsBuilder(),
-                TargetPlatform.macOS: _WebFadePageTransitionsBuilder(),
-                TargetPlatform.windows: _WebFadePageTransitionsBuilder(),
-                TargetPlatform.linux: _WebFadePageTransitionsBuilder(),
-              }
-            : {
-                TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),
-                TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
-                TargetPlatform.macOS: FadeForwardsPageTransitionsBuilder(),
-                TargetPlatform.windows: FadeForwardsPageTransitionsBuilder(),
-                TargetPlatform.linux: FadeForwardsPageTransitionsBuilder(),
-              },
-      ),
+      pageTransitionsTheme: stagePageTransitions,
       chipTheme: ChipThemeData(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        shape: const RoundedRectangleBorder(
+          borderRadius: StageRadius.controlAll,
+        ),
         side: BorderSide(color: scheme.outlineVariant),
         labelStyle: base.textTheme.labelLarge?.copyWith(
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.w700,
         ),
         selectedColor: selectedTint(brightness),
         showCheckmark: false,
       ),
       segmentedButtonTheme: SegmentedButtonThemeData(
         style: ButtonStyle(
-          visualDensity: VisualDensity.compact,
+          // Narrow for three labels on a phone, but 44 high to the finger.
+          visualDensity: const VisualDensity(horizontal: -2, vertical: -1),
           textStyle: WidgetStatePropertyAll(
             base.textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
           ),
@@ -286,8 +293,8 @@ abstract final class StageTheme {
       ),
       listTileTheme: ListTileThemeData(
         iconColor: scheme.primary,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 18),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        contentPadding: const EdgeInsets.symmetric(horizontal: StageSpace.l),
+        shape: const RoundedRectangleBorder(borderRadius: StageRadius.sheetAll),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
@@ -296,10 +303,25 @@ abstract final class StageTheme {
           ),
         ),
       ),
+      // Filled instead of lifted: a shadow is painted again in every frame
+      // of the list scrolling below it.
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        backgroundColor: scheme.primary,
+        foregroundColor: scheme.onPrimary,
+        elevation: 0,
+        focusElevation: 0,
+        hoverElevation: 0,
+        highlightElevation: 0,
+        shape: const RoundedRectangleBorder(
+          borderRadius: StageRadius.sheetAll,
+        ),
+      ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
         width: null,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        shape: const RoundedRectangleBorder(
+          borderRadius: StageRadius.controlAll,
+        ),
       ),
       tooltipTheme: TooltipThemeData(
         waitDuration: const Duration(milliseconds: 400),
@@ -324,52 +346,4 @@ class AccentTone {
   final Color light, dark;
   Color of(Brightness brightness) =>
       brightness == Brightness.dark ? dark : light;
-}
-
-/// Pure GPU transform slide-in for mobile web (especially iOS Safari): no
-/// full-screen Opacity saveLayer, no edge shadow, no secondary-page parallax.
-class _WebSlidePageTransitionsBuilder extends PageTransitionsBuilder {
-  const _WebSlidePageTransitionsBuilder();
-
-  static final _tween = Tween<Offset>(
-    begin: const Offset(1, 0),
-    end: Offset.zero,
-  ).chain(CurveTween(curve: Curves.easeOutCubic));
-
-  @override
-  Widget buildTransitions<T>(
-    PageRoute<T> route,
-    BuildContext context,
-    Animation<double> animation,
-    Animation<double> secondaryAnimation,
-    Widget child,
-  ) {
-    if (animation.status == AnimationStatus.completed) return child;
-    return SlideTransition(
-      position: animation.drive(_tween),
-      child: child,
-    );
-  }
-}
-
-/// Fast incoming-only fade for desktop web without secondary-route overdraw.
-class _WebFadePageTransitionsBuilder extends PageTransitionsBuilder {
-  const _WebFadePageTransitionsBuilder();
-
-  static final _curve = CurveTween(curve: Curves.easeOut);
-
-  @override
-  Widget buildTransitions<T>(
-    PageRoute<T> route,
-    BuildContext context,
-    Animation<double> animation,
-    Animation<double> secondaryAnimation,
-    Widget child,
-  ) {
-    if (animation.status == AnimationStatus.completed) return child;
-    return FadeTransition(
-      opacity: animation.drive(_curve),
-      child: child,
-    );
-  }
 }

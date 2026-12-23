@@ -5,18 +5,20 @@ import '../../../shared/widgets/state_pill.dart';
 import '../domain/feedback_ticket.dart';
 import 'feedback_category_icon.dart';
 
-Widget feedbackCategoryPill(BuildContext context, String category) {
-  final theme = Theme.of(context);
-  return StatePill(
-    feedbackCategoryLabel(category),
-    color: switch (category) {
-      'bug' => theme.colorScheme.error,
-      'idea' => StageTheme.violet,
-      _ => theme.colorScheme.outline,
-    },
-    icon: feedbackCategoryIcon(category),
-  );
+Color feedbackCategoryColor(BuildContext context, String category) {
+  final scheme = Theme.of(context).colorScheme;
+  return switch (category) {
+    'bug' => scheme.error,
+    'idea' => StageTheme.violet,
+    _ => scheme.outline,
+  };
 }
+
+Widget feedbackCategoryPill(BuildContext context, String category) => StatePill(
+  feedbackCategoryLabel(category),
+  color: feedbackCategoryColor(context, category),
+  icon: feedbackCategoryIcon(category),
+);
 
 /// The status as the admins read it: what is to be done next.
 String feedbackAdminStatusLabel(FeedbackTicket ticket) =>

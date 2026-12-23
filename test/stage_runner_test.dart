@@ -27,17 +27,25 @@ import 'package:theater_app/features/games/ui/stage_runner_fx.dart';
 import 'package:theater_app/features/games/ui/stage_runner_look.dart'
     show RunnerTrail;
 import 'package:theater_app/features/games/ui/stage_runner_screen.dart'
-    show RunnerGlyphs, StageRunnerPainter, stageLayout, stagePainterFor;
+    show
+        RunnerGlyphs,
+        StageRunnerPainter,
+        StageRunnerScreen,
+        stageLayout,
+        stagePainterFor;
 import 'package:theater_app/features/games/ui/stage_runner_sound.dart';
 import 'package:theater_app/features/me/me.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:theater_app/app/shell/app_navigation.dart';
 import 'package:theater_app/app/shell/app_shell.dart';
 import 'package:theater_app/shared/navigation.dart';
 import 'package:theater_app/shared/widgets/brand_logo.dart';
+import 'package:theater_app/shared/widgets/page_header.dart';
 
 import 'app_controller_test.dart'
     show TestServer, fixedNow, jsonResponse, signIn;
 import 'shell_navigation_test.dart' show finish, pumpDemo, setWidth;
+import 'until.dart';
 
 /// Records what the game would play.
 class _FakeSound implements RunnerSound {
@@ -215,11 +223,8 @@ Future<Map<String, Uint8List>> _soundAssets() async => {
     asset: Uint8List.sublistView(await rootBundle.load('assets/$asset')),
 };
 
-Future<void> _decoded(_FakeWebAudio audio, int count) async {
-  for (var i = 0; i < 200 && audio.clips.length < count; i++) {
-    await Future<void>.delayed(const Duration(milliseconds: 5));
-  }
-}
+Future<void> _decoded(_FakeWebAudio audio, int count) =>
+    until(() => audio.clips.length >= count, '$count Klänge dekodiert');
 
 String _path(http.Request request) =>
     request.url.path.replaceFirst(RegExp(r'/$'), '');
@@ -1599,7 +1604,12 @@ void main() {
       await tester.pumpAndSettle();
       final semantics = tester.ensureSemantics();
       expect(
-        tester.getSemantics(find.bySemanticsLabel('Kolpingtheater Ramsen')),
+        tester.getSemantics(
+          find.descendant(
+            of: find.byType(AboutDialog),
+            matching: find.bySemanticsLabel('Kolpingtheater Ramsen'),
+          ),
+        ),
         isNot(matchesSemantics(isButton: true, hasTapAction: true)),
       );
       semantics.dispose();
@@ -1703,7 +1713,7 @@ void main() {
         'course': 2,
       });
       expect(find.text('Der Vorhang fällt!'), findsOneWidget);
-      expect(find.text('Neuer persönlicher Bestwert!'), findsOneWidget);
+      expect(find.textContaining('Neuer Bestwert'), findsOneWidget);
       expect(find.text('Testmitglied'), findsOneWidget);
       expect(sound.played, containsAllInOrder([RunnerSfx.whoosh]));
       expect(
@@ -2085,7 +2095,7 @@ void main() {
 
   group('header logo', () {
     Finder logo() => find.descendant(
-      of: find.byType(AppBar),
+      of: find.byType(StageHeader),
       matching: find.byType(BrandLogo),
     );
     Matrix4 hop(WidgetTester tester) => tester
@@ -2159,7 +2169,9 @@ void main() {
       await tester.pump(const Duration(milliseconds: 30));
       await tester.tap(find.text('Termine').last);
       await tester.pumpAndSettle();
-      final bar = tester.widget<NavigationBar>(find.byType(NavigationBar));
+      final bar = tester.widget<AppNavigationBar>(
+        find.byType(AppNavigationBar),
+      );
       expect(bar.selectedIndex, 1);
       expect(find.byType(StageRunnerScreen), findsNothing);
       await finish(tester, c);
@@ -2195,7 +2207,7 @@ void main() {
       expect(
         tester.getSemantics(
           find.descendant(
-            of: find.byType(AppBar),
+            of: find.byType(StageHeader),
             matching: find.bySemanticsLabel('Kolpingtheater Ramsen'),
           ),
         ),

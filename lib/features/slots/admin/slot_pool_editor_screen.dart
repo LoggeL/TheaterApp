@@ -1,16 +1,15 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
 import '../../../core/account_permissions.dart';
 import '../../../core/app_controller.dart';
 import '../../../core/models.dart';
-import '../../../shared/audience/audience_pickers.dart';
 import '../../../shared/feedback.dart';
-import '../../../shared/widgets/admin_page.dart';
-import '../../../shared/widgets/page_header.dart';
+import '../../../shared/widgets.dart';
 import '../../events/domain/event_types.dart';
 import '../domain/slot_pool.dart';
-import '../ui/slot_format.dart';
+import 'draft_slots.dart';
+import 'slot_generator.dart';
 
 class SlotPoolEditorScreen extends StatefulWidget {
   const SlotPoolEditorScreen({super.key, required this.controller, this.pool});
@@ -22,30 +21,36 @@ class SlotPoolEditorScreen extends StatefulWidget {
   State<SlotPoolEditorScreen> createState() => _SlotPoolEditorScreenState();
 }
 
-class _DraftSlot {
-  _DraftSlot(this.start, this.end, this.capacity, {this.id, this.booked = 0});
-  final String? id;
-  final DateTime start, end;
-  final int capacity, booked;
-}
-
 class _SlotPoolEditorScreenState extends State<SlotPoolEditorScreen> {
-  static const durations = [5, 10, 15, 20, 30, 45, 60];
-  static const maxSlots = 100, maxCapacity = 50;
+  static const maxSlots = 100;
+  static const _defaultPlace = 'Kolpingheim';
   late final TextEditingController _title, _description, _place;
+  late final _typed = Listenable.merge([_title, _description, _place]);
+  final _titleFocus = FocusNode();
+
+  /// Where the save bar jumps to.
+  final _slotsKey = GlobalKey(), _audienceKey = GlobalKey();
   late String _kind;
-  late Set<String> _roleIds;
-  late Set<int> _personIds;
-  late Set<String> _productionIds;
-  late List<_DraftSlot> _slots;
-  late DateTime _day;
-  TimeOfDay _from = const TimeOfDay(hour: 10, minute: 0),
-      _to = const TimeOfDay(hour: 12, minute: 0);
-  int _minutes = 15, _capacity = 1;
-  bool _busy = false, _saved = false;
+
+  /// Who is invited. The pool stores three lists; all of them empty mean
+  /// everyone, so a selection without anybody is never saved.
+  late Recipients _to;
+  late List<DraftSlot> _slots;
+
+  /// The day whose slots are listed.
+  DateTime? _openDay;
+
+  /// The day the generator starts with.
+  late final DateTime _firstDay;
+  bool _busy = false;
+
+  /// Why the last attempt to save failed, and what it tried to save: the
+  /// message goes once something changed.
+  String? _error;
+  List<Object?>? _failedState;
 
   /// The pool as opened, to tell whether anything changed since.
-  late final String _initial;
+  late final List<Object?> _initial;
 
   @override
   void initState() {
@@ -54,136 +59,80 @@ class _SlotPoolEditorScreenState extends State<SlotPoolEditorScreen> {
     final pool = json == null ? null : SlotPool.fromJson(json);
     _title = TextEditingController(text: pool?.title);
     _description = TextEditingController(text: pool?.description);
-    _place = TextEditingController(text: pool?.place ?? 'Kolpingheim');
+    _place = TextEditingController(text: pool?.place ?? _defaultPlace);
     _kind = eventTypes.containsKey(pool?.kind) ? pool!.kind : 'other';
-    _roleIds = {...?pool?.roleIds};
-    _personIds = {...?pool?.personIds};
-    _productionIds = {...?pool?.productionIds};
+    _to = Recipients.fromIds(
+      pool?.roleIds ?? const [],
+      pool?.personIds ?? const [],
+      pool?.productionIds ?? const [],
+    );
     _slots = [
       for (final s in pool?.slots ?? const <TimeSlot>[])
-        _DraftSlot(
-          s.startsAt,
-          s.endsAt,
-          s.capacity,
-          id: s.id,
-          booked: s.booked,
-        ),
+        DraftSlot(s.startsAt, s.endsAt, s.capacity, id: s.id, booked: s.booked),
     ];
-    final next = widget.controller.now.add(const Duration(days: 1));
-    _day = DateUtils.dateOnly(
-      _slots.isEmpty ? next : _slots.last.start.add(const Duration(days: 1)),
-    );
-    _initial = _fingerprint();
-    for (final field in [_title, _description, _place]) {
-      field.addListener(_edited);
+    final last = _slots.lastOrNull?.start ?? widget.controller.now;
+    _firstDay = DateTime(last.year, last.month, last.day + 1);
+    if (_slots.isNotEmpty && DateUtils.isSameDay(_slots.first.start, last)) {
+      _openDay = DateUtils.dateOnly(last);
     }
+    _initial = _state;
   }
 
-  void _edited() => setState(() {});
-
-  String _fingerprint() => [
+  List<Object?> get _state => [
     _title.text,
     _description.text,
     _place.text,
     _kind,
-    (_roleIds.toList()..sort()).join(','),
-    (_personIds.toList()..sort()).join(','),
-    (_productionIds.toList()..sort()).join(','),
-    for (final s in _slots)
-      '${s.id}|${s.start.toIso8601String()}|${s.end.toIso8601String()}|${s.capacity}',
-  ].join('\n');
+    _to.everyone,
+    if (!_to.everyone) ...[
+      (_to.roleIds.toList()..sort()).join(','),
+      (_to.personIds.toList()..sort()).join(','),
+      (_to.productionIds.toList()..sort()).join(','),
+    ],
+    for (final s in _slots) ...[s.id, s.start, s.end, s.capacity],
+  ];
 
-  bool get _dirty => !_saved && _fingerprint() != _initial;
+  EditorStatus _status() {
+    final state = _state;
+    return EditorStatus(
+      dirty: !_busy && !listEquals(state, _initial),
+      isNew: widget.pool == null,
+      saving: _busy,
+      missing: _title.text.trim().isEmpty
+          ? EditorGap('Titel', focus: _titleFocus)
+          : _slots.isEmpty
+          ? EditorGap('Zeitfenster', field: _slotsKey)
+          : _to.chosen
+          ? null
+          : EditorGap('Eingeladene', field: _audienceKey),
+      error: listEquals(state, _failedState) ? _error : null,
+    );
+  }
 
   @override
   void dispose() {
     _title.dispose();
     _description.dispose();
     _place.dispose();
+    _titleFocus.dispose();
     super.dispose();
   }
 
-  DateTime _at(TimeOfDay t) =>
-      DateTime(_day.year, _day.month, _day.day, t.hour, t.minute);
-  List<(DateTime, DateTime)> get _windows =>
-      slotWindows(_at(_from), _at(_to), _minutes);
-
-  Future<void> _pickDay() async {
-    final now = widget.controller.now;
-    final day = await showDatePicker(
-      context: context,
-      initialDate: _day.isBefore(DateUtils.dateOnly(now)) ? now : _day,
-      firstDate: DateUtils.dateOnly(now),
-      lastDate: DateTime(2100),
-    );
-    if (day != null && mounted) setState(() => _day = day);
-  }
-
-  Future<void> _pickTime(bool from) async {
-    final time = await showTimePicker(
-      context: context,
-      initialTime: from ? _from : _to,
-      helpText: from ? 'Von' : 'Bis',
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
-        child: child!,
-      ),
-    );
-    if (time == null || !mounted) return;
-    setState(() => from ? _from = time : _to = time);
-  }
-
-  /// A note about the input; [showProblem] is for failed actions.
-  void _hint(String message) => ScaffoldMessenger.of(
-    context,
-  ).showSnackBar(SnackBar(content: Text(message)));
-
-  void _add() {
-    final windows = _windows;
-    if (windows.isEmpty) {
-      _hint('„Bis“ muss mindestens $_minutes Minuten nach „Von“ liegen.');
-      return;
-    }
-    if (!windows.first.$1.isAfter(widget.controller.now)) {
-      _hint('Die Zeitfenster müssen in der Zukunft liegen.');
-      return;
-    }
-    final fresh = windows
-        .where((w) => !_slots.any((s) => s.start.isAtSameMomentAs(w.$1)))
-        .toList();
-    if (_slots.length + fresh.length > maxSlots) {
-      _hint('Ein Terminfinder kann höchstens $maxSlots Zeitfenster haben.');
-      return;
-    }
-    setState(() {
-      _slots = [
-        ..._slots,
-        for (final w in fresh) _DraftSlot(w.$1, w.$2, _capacity),
-      ]..sort((a, b) => a.start.compareTo(b.start));
-    });
-    final skipped = windows.length - fresh.length;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          '${fresh.length == 1 ? '1 Zeitfenster' : '${fresh.length} Zeitfenster'} hinzugefügt'
-          '${skipped == 0 ? '.' : ' · $skipped schon vorhanden.'}',
-        ),
-      ),
-    );
-  }
+  /// The new day stays closed, so that the form for the next one is near.
+  void _add(List<DraftSlot> slots) => setState(
+    () =>
+        _slots = [..._slots, ...slots]
+          ..sort((a, b) => a.start.compareTo(b.start)),
+  );
 
   Future<void> _save() async {
-    if (_title.text.trim().isEmpty) {
-      _hint('Bitte einen Titel eingeben.');
-      return;
-    }
-    if (_slots.isEmpty) {
-      _hint('Bitte mindestens ein Zeitfenster hinzufügen.');
-      return;
-    }
-    setState(() => _busy = true);
+    final state = _state;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
     try {
-      await widget.controller.performAction({
+      final outcome = await widget.controller.performAction({
         'action': 'slotPool.save',
         'id': widget.pool?['id'],
         'version': widget.pool?['version'],
@@ -191,267 +140,176 @@ class _SlotPoolEditorScreenState extends State<SlotPoolEditorScreen> {
         'description': _description.text,
         'place': _place.text,
         'type': _kind,
-        'roleIds': _roleIds.toList(),
-        'personIds': _personIds.toList(),
-        'productionIds': _productionIds.toList(),
+        'roleIds': [if (!_to.everyone) ..._to.roleIds],
+        'personIds': [if (!_to.everyone) ..._to.personIds],
+        'productionIds': [if (!_to.everyone) ..._to.productionIds],
         'slots': [
           for (final s in _slots)
             {
-              if (s.id != null) 'id': s.id,
+              'id': ?s.id,
               'startsAt': s.start.toUtc().toIso8601String(),
               'endsAt': s.end.toUtc().toIso8601String(),
               'capacity': s.capacity,
             },
         ],
       });
-      if (mounted) {
-        setState(() => _saved = true);
-        Navigator.pop(context);
-      }
+      if (!mounted) return;
+      showDone(
+        context,
+        outcomeText(
+          outcome,
+          done: 'Terminfinder gespeichert',
+          queued: 'Terminfinder vorgemerkt – wird bei Verbindung gesendet',
+        ),
+      );
+      Navigator.pop(context);
     } catch (e) {
-      if (mounted) showProblem(context, e);
+      _error = userMessage(e);
+      _failedState = state;
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final windows = _windows;
-    return DiscardGuard(
-      dirty: _dirty,
-      child: AdminPage(
-        controller: widget.controller,
-        permission: eventsPermission,
-        title: widget.pool == null
-            ? 'Terminfinder anlegen'
-            : 'Terminfinder bearbeiten',
-        children: (context) => [
-          TextField(
-            controller: _title,
-            maxLength: 200,
-            decoration: const InputDecoration(
-              labelText: 'Titel',
-              hintText: 'z. B. Fototermin',
-            ),
+  Widget _generator() => SlotGenerator(
+    firstDay: _firstDay,
+    now: widget.controller.now,
+    taken: _slots,
+    room: maxSlots - _slots.length,
+    enabled: !_busy,
+    onAdd: _add,
+  );
+
+  List<Widget> _fields(BuildContext context) => [
+    EditorFields(
+      children: [
+        TextField(
+          controller: _title,
+          focusNode: _titleFocus,
+          maxLength: 200,
+          buildCounter: nearLimitCounter,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(
+            label: RequiredLabel('Titel'),
+            hintText: 'z. B. Fototermin',
           ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _description,
-            minLines: 2,
-            maxLines: 6,
-            maxLength: 3000,
-            decoration: const InputDecoration(labelText: 'Beschreibung'),
+        ),
+      ],
+    ),
+    EditorFields(
+      key: _slotsKey,
+      title: _slots.isEmpty ? 'Zeitfenster' : 'Zeitfenster (${_slots.length})',
+      children: [
+        if (_slots.isNotEmpty)
+          DraftSlotDays(
+            slots: _slots,
+            openDay: _openDay,
+            onOpen: (day) => setState(() => _openDay = day),
+            onRemove: _busy
+                ? null
+                : (slot) => setState(() => _slots = [..._slots]..remove(slot)),
           ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _place,
-            decoration: const InputDecoration(labelText: 'Ort'),
-          ),
-          const SizedBox(height: 20),
-          DropdownButtonFormField<String>(
-            key: const ValueKey('slot-pool-kind'),
-            initialValue: _kind,
-            isExpanded: true,
-            decoration: const InputDecoration(labelText: 'Art des Termins'),
-            items: eventTypes.entries
-                .map(
-                  (e) => DropdownMenuItem(value: e.key, child: Text(e.value)),
-                )
-                .toList(),
-            onChanged: (s) => setState(() => _kind = s!),
-          ),
-          const SizedBox(height: 20),
-          AudiencePicker(
-            controller: widget.controller,
-            label: 'Eingeladene Rollen',
-            allowEveryone: _personIds.isEmpty && _productionIds.isEmpty,
-            selected: _roleIds,
-            onChanged: (value) => setState(() => _roleIds = value),
-          ),
-          const SizedBox(height: 16),
-          ProductionAudiencePicker(
-            controller: widget.controller,
-            selected: _productionIds,
-            onChanged: (value) => setState(() => _productionIds = value),
-          ),
-          const SizedBox(height: 16),
-          PersonPicker(
-            controller: widget.controller,
-            selected: _personIds,
-            onChanged: (value) => setState(() => _personIds = value),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Eingeladen: ${widget.controller.audienceLabel(_roleIds, _personIds, _productionIds)}',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-          const SectionTitle('Zeitfenster erzeugen'),
-          Card(
-            child: Column(
-              children: [
-                ListTile(
-                  leading: const Icon(Icons.calendar_month),
-                  title: const Text('Datum'),
-                  subtitle: Text(
-                    DateFormat('EEEE, d. MMMM yyyy', 'de').format(_day),
-                  ),
-                  onTap: _busy ? null : _pickDay,
-                ),
-                const Divider(),
-                ListTile(
-                  key: const ValueKey('slot-from'),
-                  leading: const Icon(Icons.schedule),
-                  title: const Text('Von'),
-                  subtitle: Text('${_from.format24()} Uhr'),
-                  onTap: _busy ? null : () => _pickTime(true),
-                ),
-                const Divider(),
-                ListTile(
-                  key: const ValueKey('slot-to'),
-                  leading: const Icon(Icons.schedule_outlined),
-                  title: const Text('Bis'),
-                  subtitle: Text('${_to.format24()} Uhr'),
-                  onTap: _busy ? null : () => _pickTime(false),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-          DropdownButtonFormField<int>(
-            key: const ValueKey('slot-minutes'),
-            initialValue: _minutes,
-            isExpanded: true,
-            decoration: const InputDecoration(labelText: 'Dauer je Slot'),
-            items: [
-              for (final m in durations)
-                DropdownMenuItem(value: m, child: Text('$m Minuten')),
+        // A new pool starts with it; later on it is needed rarely.
+        if (widget.pool == null)
+          _generator()
+        else
+          RowSheet(
+            children: [
+              EditorDetail(
+                icon: Icons.add,
+                title: 'Weitere Zeitfenster',
+                value: () => 'Hinzufügen, auch an anderen Tagen',
+                child: _generator(),
+              ),
             ],
-            onChanged: (v) => setState(() => _minutes = v!),
           ),
-          const SizedBox(height: 16),
-          _CapacityStepper(
-            value: _capacity,
-            max: maxCapacity,
-            onChanged: _busy ? null : (v) => setState(() => _capacity = v),
+      ],
+    ),
+    EditorFields(
+      key: _audienceKey,
+      title: 'Eingeladen',
+      children: [
+        AudienceField(
+          controller: widget.controller,
+          value: _to,
+          pickerTitle: 'Eingeladene',
+          enabled: !_busy,
+          onChanged: (value) => setState(() => _to = value),
+        ),
+        if (widget.pool == null && widget.controller.pushConfigured)
+          const NoticeBar(
+            'Wer eingeladen ist, bekommt beim Speichern eine Benachrichtigung.',
+            icon: Icons.notifications_active_outlined,
+            tone: NoticeTone.neutral,
           ),
-          const SizedBox(height: 10),
-          Text(
-            windows.isEmpty
-                ? 'Mit diesen Angaben entsteht noch kein Zeitfenster.'
-                : 'Ergibt ${windows.length == 1 ? '1 Zeitfenster' : '${windows.length} Zeitfenster'} '
-                      'von ${DateFormat.Hm('de').format(windows.first.$1)} '
-                      'bis ${DateFormat.Hm('de').format(windows.last.$2)} Uhr.',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-          const SizedBox(height: 12),
-          OutlinedButton.icon(
-            onPressed: _busy ? null : _add,
-            icon: const Icon(Icons.add),
-            label: const Text('Slots hinzufügen'),
-          ),
-          SectionTitle(
-            _slots.isEmpty ? 'Zeitfenster' : 'Zeitfenster (${_slots.length})',
-          ),
-          if (_slots.isEmpty)
-            Text(
-              'Lege oben Datum und Uhrzeit fest und füge die Zeitfenster hinzu. '
-              'Mehrere Tage kannst du nacheinander hinzufügen.',
-              style: Theme.of(context).textTheme.bodySmall,
-            )
-          else
-            Card(
-              child: Column(
-                children: [
-                  for (var i = 0; i < _slots.length; i++) ...[
-                    if (i > 0) const Divider(),
-                    ListTile(
-                      title: Text(
-                        '${slotDay(_slots[i].start)}, '
-                        '${DateFormat.Hm('de').format(_slots[i].start)}–'
-                        '${DateFormat.Hm('de').format(_slots[i].end)}',
-                      ),
-                      subtitle: Text(
-                        _slots[i].booked > 0
-                            ? '${_slots[i].booked} von ${_slots[i].capacity} gebucht'
-                            : _slots[i].capacity == 1
-                            ? '1 Platz'
-                            : '${_slots[i].capacity} Plätze',
-                      ),
-                      trailing: _slots[i].booked > 0
-                          ? const Tooltip(
-                              message: 'Gebuchte Zeitfenster bleiben erhalten',
-                              child: Icon(Icons.lock_outline),
-                            )
-                          : IconButton(
-                              tooltip: 'Zeitfenster entfernen',
-                              onPressed: _busy
-                                  ? null
-                                  : () => setState(() => _slots.removeAt(i)),
-                              icon: const Icon(Icons.close),
-                            ),
-                    ),
-                  ],
-                ],
+      ],
+    ),
+    // Its rows show what is typed into them.
+    ListenableBuilder(
+      listenable: _typed,
+      builder: (context, _) => EditorDetails(
+        children: [
+          EditorDetail(
+            icon: Icons.notes,
+            title: 'Beschreibung',
+            value: () => excerpt(_description.text),
+            open: _description.text.isNotEmpty,
+            child: TextField(
+              controller: _description,
+              minLines: 2,
+              maxLines: 6,
+              maxLength: 3000,
+              buildCounter: nearLimitCounter,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: const InputDecoration(
+                labelText: 'Beschreibung',
+                alignLabelWithHint: true,
               ),
             ),
-          const SizedBox(height: 24),
-          FilledButton.icon(
-            onPressed: _busy ? null : _save,
-            icon: const Icon(Icons.save_outlined),
-            label: Text(_busy ? 'Wird gespeichert …' : 'Speichern'),
           ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Places per slot as a −/+ stepper.
-class _CapacityStepper extends StatelessWidget {
-  const _CapacityStepper({
-    required this.value,
-    required this.max,
-    required this.onChanged,
-  });
-  final int value, max;
-  final ValueChanged<int>? onChanged;
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return InputDecorator(
-      decoration: const InputDecoration(labelText: 'Plätze je Slot'),
-      child: Row(
-        children: [
-          IconButton.outlined(
-            tooltip: 'Ein Platz weniger',
-            onPressed: onChanged == null || value <= 1
-                ? null
-                : () => onChanged!(value - 1),
-            icon: const Icon(Icons.remove),
-          ),
-          Expanded(
-            child: Text(
-              value == 1 ? '1 Platz' : '$value Plätze',
-              key: const ValueKey('slot-capacity'),
-              textAlign: TextAlign.center,
-              style: theme.textTheme.titleMedium,
+          EditorDetail(
+            icon: Icons.place_outlined,
+            title: 'Ort',
+            value: () => excerpt(_place.text, empty: 'Kein Ort'),
+            open: _place.text != _defaultPlace,
+            child: TextField(
+              controller: _place,
+              decoration: const InputDecoration(labelText: 'Ort'),
             ),
           ),
-          IconButton.outlined(
-            tooltip: 'Ein Platz mehr',
-            onPressed: onChanged == null || value >= max
-                ? null
-                : () => onChanged!(value + 1),
-            icon: const Icon(Icons.add),
+          EditorDetail(
+            icon: Icons.category_outlined,
+            title: 'Art des Termins',
+            value: () => eventTypes[_kind]!,
+            open: _kind != 'other',
+            child: DropdownButtonFormField<String>(
+              key: const ValueKey('slot-pool-kind'),
+              initialValue: _kind,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Art des Termins'),
+              items: [
+                for (final MapEntry(:key, :value) in eventTypes.entries)
+                  DropdownMenuItem(value: key, child: Text(value)),
+              ],
+              onChanged: _busy ? null : (s) => setState(() => _kind = s!),
+            ),
           ),
         ],
       ),
-    );
-  }
-}
+    ),
+  ];
 
-extension on TimeOfDay {
-  String format24() =>
-      '${hour.toString().padLeft(2, '0')}:${minute.toString().padLeft(2, '0')}';
+  @override
+  Widget build(BuildContext context) => EditorPage(
+    controller: widget.controller,
+    permission: eventsPermission,
+    title: widget.pool == null
+        ? 'Terminfinder anlegen'
+        : 'Terminfinder bearbeiten',
+    listenable: _typed,
+    status: _status,
+    saveLabel: 'Speichern',
+    onSave: _save,
+    children: _fields,
+  );
 }

@@ -1,45 +1,32 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
 import '../../../app/platform/pwa_install_card.dart';
-import '../../../app/theme/stage_theme.dart';
 import '../../../core/app_controller.dart';
 import '../../../core/models.dart';
 import '../../../shared/feedback.dart';
+import '../../../shared/layout/breakpoints.dart';
 import '../../../shared/navigation.dart';
-import '../../../shared/widgets/empty_state.dart';
-import '../../../shared/widgets/page_header.dart';
-import '../../accounts/ui/accounts_admin_screen.dart';
-import '../../events/domain/event_dates.dart';
-import '../../events/domain/event_format.dart';
-import '../../events/domain/event_types.dart';
-import '../../events/ui/event_card.dart';
-import '../../events/ui/event_style.dart';
-import '../../events/ui/rsvp/rsvp_status_badge.dart';
-import '../../forms/ui/form_response_screen.dart';
-import '../../messages/ui/message_detail_screen.dart';
+import '../../../shared/widgets.dart';
+import '../../events/events.dart';
 import '../../messages/ui/messages_screen.dart';
-import '../../polls/ui/poll_detail_screen.dart';
+import '../../messages/ui/post_filter.dart';
 import '../../polls/ui/polls_screen.dart';
-import '../../scripts/ui/productions_screen.dart';
-import '../../scripts/ui/script_reader_screen.dart';
+import '../../scripts/domain/scene_numbers.dart';
+import '../../scripts/ui/production_card.dart';
 import '../../slots/ui/slot_format.dart';
-import '../../slots/ui/slot_pools_screen.dart';
 import '../domain/today_digest.dart';
-import 'quick_rsvp.dart';
+import 'event_shown.dart';
+import 'next_event_card.dart';
+import 'today_tasks.dart';
 
-// Created once: building a DateFormat parses its pattern and locale symbols.
-final _shortDateFormat = DateFormat('EEE d. MMM', 'de');
-final _headerDateFormat = DateFormat('EEEE, d. MMMM', 'de');
-final _pollCloseFormat = DateFormat('d. MMMM · HH:mm', 'de');
-final _badgeDayFormat = DateFormat('dd.MM.');
-
-/// Weekday and date, short enough for one line on the cards.
-String _shortDate(DateTime date) => _shortDateFormat.format(date);
-
-/// The start page, ordered by urgency: things still waiting for the person
-/// (an open response, unread messages, an open poll, a slot to choose) come
-/// first, answered and informational things follow in compact form.
+/// The start page: the next event with its answer, then only what waits for
+/// the person, then the events after it.
+///
+/// It builds with every change of the controller but hands out the same
+/// widgets for all parts whose content stayed the same, see [Kept].
 class TodayScreen extends StatefulWidget {
   const TodayScreen({
     super.key,
@@ -47,6 +34,7 @@ class TodayScreen extends StatefulWidget {
     required this.onPlan,
     required this.onScripts,
     this.onMessages,
+    this.onForms,
     this.onPolls,
   });
   final AppController controller;
@@ -54,6 +42,10 @@ class TodayScreen extends StatefulWidget {
 
   /// Switches to the messages tab; without it the list opens as a page.
   final VoidCallback? onMessages;
+
+  /// Switches to the open forms in the messages tab; without it the list
+  /// opens as a page.
+  final VoidCallback? onForms;
 
   /// Switches to the polls in the messages tab; without it the list opens
   /// as a page.
@@ -64,1119 +56,414 @@ class TodayScreen extends StatefulWidget {
 }
 
 class _TodayScreenState extends State<TodayScreen> {
-  /// The next event answered from its large card. It keeps the top slot
-  /// while it collapses, instead of jumping below the open items.
-  String? _answeredOnTop;
+  final _header = KeptPart(),
+      _top = KeptPart(),
+      _tasks = KeptPart(),
+      _later = KeptPart();
+  final _page = KeptPart();
+  Widget? _shown;
 
-  /// A multiple-choice poll voted in inline from its preview. Keeping it on
-  /// top lets the person tick further checkboxes before it settles below.
-  String? _answeredPollOnTop;
+  /// A multiple-choice poll voted in from here. It stays for further ticks
+  /// until the person is done with it.
+  String? _pinnedPoll;
 
-  AppController get controller => widget.controller;
+  /// Runs out when the digest does, so that the page turns with the day and
+  /// with every event that begins or ends.
+  Timer? _expiry;
+  late final AppLifecycleListener _lifecycle;
+  DateTime? _validUntil;
 
-  void _allMessages(BuildContext context) => widget.onMessages != null
-      ? widget.onMessages!()
-      : openPage(context, MessagesScreen(controller: controller));
-
-  void _allPolls(BuildContext context) => widget.onPolls != null
-      ? widget.onPolls!()
-      : openPage(context, PollsScreen(controller: controller));
+  AppController get _controller => widget.controller;
 
   @override
-  Widget build(BuildContext context) {
-    final digest = TodayDigest.from(controller);
-    final now = digest.now;
-    final next = digest.next;
-    final nextOnTop =
-        digest.nextOpen || (next != null && next.id == _answeredOnTop);
-    final nextCard = KeyedSubtree(
-      key: const ValueKey('today-next-slot'),
-      child: AnimatedSize(
-        duration: const Duration(milliseconds: 250),
-        alignment: Alignment.topCenter,
-        child: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 250),
-          layoutBuilder: (current, previous) => Stack(
-            fit: StackFit.passthrough,
-            alignment: Alignment.topCenter,
-            children: [...previous, ?current],
-          ),
-          child: next == null
-              ? const Card(
-                  child: EmptyState(
-                    icon: Icons.event_available_outlined,
-                    title: 'Keine anstehenden Termine',
-                    message: 'Aktuell stehen keine kommenden Termine an.',
-                  ),
-                )
-              : digest.nextOpen
-              ? _NextRehearsal(
-                  key: ValueKey('hero-${next.id}'),
-                  event: next,
-                  controller: controller,
-                  now: now,
-                  onAnswer: () => setState(() => _answeredOnTop = next.id),
-                )
-              : _NextCompact(
-                  key: ValueKey('compact-${next.id}'),
-                  event: next,
-                  controller: controller,
-                  now: now,
-                ),
-        ),
-      ),
-    );
-    final pinnedPoll = _answeredPollOnTop == null
-        ? null
-        : controller.polls
-              .where(
-                (p) =>
-                    p.id == _answeredPollOnTop &&
-                    p.allowMultiple &&
-                    !p.isClosedAt(now),
-              )
-              .firstOrNull;
-    final pending = _pending(context, digest, pinnedPoll);
-    final install = [
-      if (!controller.isDemo) const PwaInstallCard(homeHint: true),
-    ];
-    final events = _later(digest);
-    final rest = [
-      ..._script(context, digest),
-      ..._done(context, digest, pinnedPoll),
-    ];
-    final header = [
-      Text(
-        'Hallo, ${controller.user?.firstName ?? 'Ensemble'}.',
-        style: Theme.of(context).textTheme.headlineLarge,
-      ),
-      const SizedBox(height: 8),
-      Text(
-        _headerDateFormat.format(now),
-        style: Theme.of(context).textTheme.bodyMedium,
-      ),
-    ];
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
-        if (constraints.maxWidth >= 900 && scale <= 1.35) {
-          return _desktop(context, header, nextCard, events, [
-            ...pending,
-            ...install,
-            ...rest,
-          ]);
-        }
-        return RefreshIndicator(
-          onRefresh: () => refreshWithFeedback(context, controller),
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(22, 20, 22, 28),
-            physics: const AlwaysScrollableScrollPhysics(),
-            children: [
-              ...header,
-              const SizedBox(height: 26),
-              if (nextOnTop) nextCard,
-              ...pending,
-              ...install,
-              if (!nextOnTop) ...[const SizedBox(height: 28), nextCard],
-              ...events,
-              ...rest,
-            ],
-          ),
-        );
+  void initState() {
+    super.initState();
+    // Timers stand still while the device sleeps.
+    _lifecycle = AppLifecycleListener(
+      onResume: () {
+        final until = _validUntil;
+        if (until != null && !_controller.now.isBefore(until)) setState(() {});
       },
     );
   }
 
-  /// Wide windows: events on the left, everything else on the right, each
-  /// column again ordered by urgency.
-  Widget _desktop(
-    BuildContext context,
-    List<Widget> header,
-    Widget nextCard,
-    List<Widget> events,
-    List<Widget> secondary,
-  ) {
-    return RefreshIndicator(
-      onRefresh: () => refreshWithFeedback(context, controller),
-      child: SingleChildScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(28),
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1304),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  flex: 6,
-                  child: Column(
-                    key: const ValueKey('today-primary-column'),
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      ...header,
-                      const SizedBox(height: 24),
-                      nextCard,
-                      ...events,
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 24),
-                Expanded(
-                  flex: 5,
-                  child: Column(
-                    key: const ValueKey('today-secondary-column'),
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: secondary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// Everything still waiting for the person, most urgent first; one quiet
-  /// line when nothing is left.
-  List<Widget> _pending(
-    BuildContext context,
-    TodayDigest digest,
-    Poll? pinnedPoll,
-  ) {
-    final unread = digest.unread;
-    final openForms = digest.openForms;
-    final poll = pinnedPoll ?? digest.pollsToVote.firstOrNull;
-    final morePolls = pinnedPoll != null
-        ? digest.pollsToVote.where((p) => p.id != pinnedPoll.id).length
-        : digest.pollsToVote.length - 1;
-    final open = digest.openResponses;
-    final registrations = digest.registrations;
-    if (!digest.hasPending && pinnedPoll == null) {
-      return [
-        Padding(
-          padding: const EdgeInsets.only(top: 24),
-          child: Row(
-            children: [
-              Icon(
-                Icons.task_alt,
-                size: 20,
-                color: Theme.of(context).colorScheme.primary,
-              ),
-              const SizedBox(width: 10),
-              const Expanded(
-                child: Text('Alles erledigt – keine offenen Rückmeldungen.'),
-              ),
-            ],
-          ),
-        ),
-      ];
-    }
-    return [
-      if (unread.isNotEmpty) ...[
-        SectionTitle(
-          'Neue Mitteilungen',
-          trailing: TextButton(
-            onPressed: () => _allMessages(context),
-            child: const Text('Alle ansehen'),
-          ),
-        ),
-        for (final (i, m) in unread.take(3).indexed) ...[
-          if (i > 0) const SizedBox(height: 10),
-          _CompactTile(
-            key: ValueKey('today-unread-${m['id']}'),
-            icon: Icons.chat_bubble_outline,
-            title: textValue(m['title']),
-            subtitle: textValue(m['body']),
-            highlight: true,
-            onTap: () => openPage(
-              context,
-              MessageDetailScreen(controller: controller, message: m),
-            ),
-          ),
-        ],
-        if (unread.length > 3)
-          Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: Text(
-              '+ ${unread.length - 3} weitere ungelesene',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ),
-      ],
-      if (open.isNotEmpty) ...[
-        const SectionTitle('Offene Rückmeldungen'),
-        for (final (i, event) in open.indexed) ...[
-          if (i > 0) const SizedBox(height: 10),
-          _OpenResponseRow(
-            key: ValueKey('today-open-${event.id}'),
-            event: event,
-            controller: controller,
-          ),
-        ],
-        if (digest.moreOpenResponses > 0)
-          _MoreLink(
-            '+ ${digest.moreOpenResponses} weitere im Plan',
-            onPressed: widget.onPlan,
-          ),
-      ],
-      if (poll != null) ...[
-        SectionTitle(
-          'Abstimmung',
-          trailing: TextButton(
-            onPressed: () => _allPolls(context),
-            child: const Text('Alle ansehen'),
-          ),
-        ),
-        _PollPreview(
-          key: ValueKey('today-poll-${poll.id}'),
-          poll: poll,
-          controller: controller,
-          onMultiVote: () => setState(() => _answeredPollOnTop = poll.id),
-          onClosedDetail: () {
-            if (mounted && _answeredPollOnTop == poll.id) {
-              setState(() => _answeredPollOnTop = null);
-            }
-          },
-        ),
-        if (morePolls > 0)
-          _MoreLink(
-            morePolls == 1
-                ? '+ 1 weitere Abstimmung'
-                : '+ $morePolls weitere Abstimmungen',
-            onPressed: () => _allPolls(context),
-          ),
-      ],
-      if (openForms.isNotEmpty) ...[
-        SectionTitle(
-          'Offene Formulare',
-          trailing: TextButton(
-            onPressed: () => _allMessages(context),
-            child: const Text('Alle ansehen'),
-          ),
-        ),
-        for (final (i, m) in openForms.take(3).indexed) ...[
-          if (i > 0) const SizedBox(height: 10),
-          () {
-            final formTitle = textValue(readJsonMap(m['form'])['title']);
-            final msgTitle = textValue(m['title']);
-            return _CompactTile(
-              key: ValueKey('today-form-${m['id']}'),
-              icon: Icons.description_outlined,
-              title: formTitle.isNotEmpty ? formTitle : msgTitle,
-              subtitle: msgTitle.isNotEmpty && msgTitle != formTitle
-                  ? '$msgTitle · Formular ausfüllen'
-                  : 'Formular ausfüllen',
-              highlight: true,
-              onTap: () async {
-                await openPage(
-                  context,
-                  FormResponseScreen(
-                    controller: controller,
-                    messageId: textValue(m['id']),
-                  ),
-                );
-                if (context.mounted) {
-                  await refreshWithFeedback(context, controller);
-                }
-              },
-            );
-          }(),
-        ],
-        if (openForms.length > 3)
-          Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: Text(
-              '+ ${openForms.length - 3} weitere offene Formulare',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ),
-      ],
-      if (digest.slotPools.isNotEmpty) ...[
-        const SectionTitle('Terminfinder'),
-        for (final (i, pool) in digest.slotPools.indexed) ...[
-          if (i > 0) const SizedBox(height: 10),
-          _CompactTile(
-            icon: Icons.edit_calendar_outlined,
-            title: pool.title,
-            subtitle: 'Wähle noch ein Zeitfenster · ${slotPoolRange(pool)}',
-            highlight: true,
-            onTap: () => openSlotPool(context, controller, pool.id),
-          ),
-        ],
-      ],
-      if (registrations > 0) ...[
-        const SectionTitle('Registrierungen'),
-        _CompactTile(
-          key: const ValueKey('today-registrations'),
-          icon: Icons.how_to_reg_outlined,
-          title: registrations == 1
-              ? '1 neue Registrierung'
-              : '$registrations neue Registrierungen',
-          subtitle: 'Prüfen und mit einer Person verknüpfen',
-          highlight: true,
-          onTap: () => openPage(
-            context,
-            // Waiting registrations stand on top of the list.
-            AccountsAdminScreen(controller: controller),
-          ),
-        ),
-      ],
-    ];
-  }
-
-  /// The events after the next one; hidden while there are none.
-  List<Widget> _later(TodayDigest digest) => [
-    if (digest.laterEvents.isNotEmpty) ...[
-      SectionTitle(
-        'Weitere Termine',
-        trailing: TextButton(
-          onPressed: widget.onPlan,
-          child: const Text('Alle Termine'),
-        ),
-      ),
-      for (final event in digest.laterEvents)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: EventCard(event: event, controller: controller),
-        ),
-    ],
-  ];
-
-  List<Widget> _script(BuildContext context, TodayDigest digest) {
-    final production = digest.scriptProduction;
-    final archive = controller.archivedProductions.isNotEmpty;
-    return [
-      SectionTitle(
-        'Dein Drehbuch',
-        trailing: TextButton(
-          onPressed: widget.onScripts,
-          child: const Text('Alle ansehen'),
-        ),
-      ),
-      if (production != null)
-        _ScriptShortcut(
-          production: production,
-          controller: controller,
-          event: digest.scriptEvent,
-          sceneId: digest.scriptSceneId,
-        )
-      else
-        Card(
-          child: ListTile(
-            leading: const Icon(Icons.menu_book_outlined),
-            title: const Text('Kein aktuelles Stück'),
-            subtitle: Text(
-              archive
-                  ? 'Ältere Stücke findest du im Drehbucharchiv.'
-                  : 'Neue Stücke erscheinen hier, sobald sie bereitstehen.',
-            ),
-            trailing: archive ? const Icon(Icons.chevron_right) : null,
-            onTap: archive
-                ? () => openPage(
-                    context,
-                    ProductionArchiveScreen(controller: controller),
-                  )
-                : null,
-          ),
-        ),
-    ];
-  }
-
-  /// Already handled things, collapsed to one row each.
-  List<Widget> _done(
-    BuildContext context,
-    TodayDigest digest,
-    Poll? pinnedPoll,
-  ) {
-    final poll = digest.votedPoll;
-    if (poll == null || poll.id == pinnedPoll?.id) return const [];
-    return [
-      const SectionTitle('Erledigt'),
-      _CompactTile(
-        key: const ValueKey('today-poll-voted'),
-        icon: Icons.how_to_vote_outlined,
-        title: poll.title,
-        subtitle: 'Abstimmung · Auswahl ändern',
-        onTap: () => openPage(
-          context,
-          PollDetailScreen(controller: controller, pollId: poll.id),
-        ),
-      ),
-    ];
-  }
-}
-
-/// A left-aligned follow-up link below a list, e.g. "+ 2 weitere im Plan".
-class _MoreLink extends StatelessWidget {
-  const _MoreLink(this.label, {required this.onPressed});
-  final String label;
-  final VoidCallback onPressed;
   @override
-  Widget build(BuildContext context) => Align(
-    alignment: Alignment.centerLeft,
-    child: Padding(
-      padding: const EdgeInsets.only(top: 6),
-      child: TextButton(onPressed: onPressed, child: Text(label)),
-    ),
-  );
-}
+  void dispose() {
+    _expiry?.cancel();
+    _lifecycle.dispose();
+    super.dispose();
+  }
 
-/// A further event still waiting for an answer, answerable in place.
-class _OpenResponseRow extends StatelessWidget {
-  const _OpenResponseRow({
-    super.key,
-    required this.event,
-    required this.controller,
-  });
-  final TheaterEvent event;
-  final AppController controller;
+  void _expireAt(DateTime until, DateTime now) {
+    _expiry?.cancel();
+    final left = until.difference(now) + const Duration(seconds: 1);
+    _expiry = Timer(left.isNegative ? const Duration(seconds: 1) : left, () {
+      if (mounted) setState(() {});
+    });
+  }
+
+  void _openMessages() => widget.onMessages != null
+      ? widget.onMessages!()
+      : openPage(context, MessagesScreen(controller: _controller));
+
+  void _openForms() => widget.onForms != null
+      ? widget.onForms!()
+      : openPage(
+          context,
+          MessagesScreen(controller: _controller, filter: PostFilter.forms),
+        );
+
+  void _openPolls() => widget.onPolls != null
+      ? widget.onPolls!()
+      : openPage(context, PollsScreen(controller: _controller));
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final start = event.startsAt;
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      color: theme.colorScheme.primaryContainer.withValues(alpha: .35),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(4, 4, 4, 14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            ListTile(
-              contentPadding: const EdgeInsets.symmetric(horizontal: 14),
-              leading: Icon(eventKindIcon(event.kind)),
-              title: Text(
-                event.title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.w700),
-              ),
-              subtitle: Text(
-                [
-                  if (start != null) _shortDate(start),
-                  eventTime(event),
-                  if (event.place.isNotEmpty) event.place,
-                ].join(' · '),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => openEvent(context, controller, event.id),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              child: QuickRsvp(
-                event: event,
-                controller: controller,
-                dense: true,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
+    // Also builds when the page is shown again: reading on in a script moves
+    // the place without a notification.
+    final visible = TickerMode.valuesOf(context).enabled;
+    final shown = _shown;
+    if (!visible && shown != null) {
+      _expiry?.cancel();
+      return shown;
+    }
+    final now = _controller.now;
+    final digest = TodayDigest.from(_controller);
+    _validUntil = digest.validUntil;
+    _expireAt(digest.validUntil, now);
 
-/// An open poll the person can vote in right here.
-class _PollPreview extends StatefulWidget {
-  const _PollPreview({
-    super.key,
-    required this.poll,
-    required this.controller,
-    this.onMultiVote,
-    this.onClosedDetail,
-  });
-  final Poll poll;
-  final AppController controller;
-  final VoidCallback? onMultiVote;
-  final VoidCallback? onClosedDetail;
-  @override
-  State<_PollPreview> createState() => _PollPreviewState();
-}
+    final day = now.toLocal();
+    final name = _controller.user?.firstName ?? '';
+    final header = _header([
+      name,
+    ], () => StageHeader(name.isEmpty ? 'Hallo.' : 'Hallo, $name.'));
+    final date = Fmt.weekdayDate.format(day);
 
-class _PollPreviewState extends State<_PollPreview> {
-  /// Options whose votes are currently being sent.
-  final Set<String> _sending = {};
-
-  Future<void> _vote(String optionId) async {
-    final poll = widget.poll;
-    if (_sending.contains(optionId)) return;
-    if (!poll.allowMultiple && _sending.isNotEmpty) return;
-    // A cast single-choice vote moves the poll out of the open items, so the
-    // confirmation goes through the captured messenger.
-    final messenger = ScaffoldMessenger.of(context);
-    if (poll.allowMultiple) widget.onMultiVote?.call();
-    setState(() => _sending.add(optionId));
-    try {
-      final outcome = await widget.controller.vote(poll.id, optionId);
-      if (!poll.allowMultiple) {
-        messenger.showSnackBar(
-          SnackBar(
-            content: Text(
-              outcomeText(
-                outcome,
-                done: 'Stimme gespeichert',
-                queued: 'Stimme vorgemerkt – wird bei Verbindung gesendet',
-              ),
-            ),
+    // On a new device there is nothing to show before the first sync.
+    if (_controller.lastSync == null && !_controller.isDemo) {
+      final error = _controller.error;
+      final waiting =
+          _controller.firstSyncPending.value ||
+          _controller.isRefreshing ||
+          _controller.busy;
+      if (error != null || waiting) {
+        return _shown = _page(
+          [header, date, error],
+          () => _layout(
+            header,
+            date,
+            top: error == null
+                ? const LoadingRows()
+                : LoadError(
+                    message: error,
+                    onRetry: () =>
+                        refreshWithFeedback(this.context, _controller),
+                  ),
           ),
         );
       }
-    } catch (e) {
-      if (mounted) {
-        showProblem(context, e);
-      } else {
-        messenger.showSnackBar(SnackBar(content: Text(userMessage(e))));
-      }
-    } finally {
-      if (mounted) setState(() => _sending.remove(optionId));
     }
+
+    final top = _topPart(digest);
+    final tasks = _taskPart(digest);
+    final later = digest.laterEvents.isEmpty
+        ? null
+        : _later(
+            [
+              digest.validUntil,
+              for (final e in digest.laterEvents) eventShown(e),
+            ],
+            () => _Upcoming(
+              events: digest.laterEvents,
+              controller: _controller,
+              onPlan: () => widget.onPlan(),
+            ),
+          );
+    final install = !_controller.isDemo;
+    return _shown = _page(
+      [header, date, top, tasks, later, install],
+      () => _layout(
+        header,
+        date,
+        top: top,
+        tasks: tasks,
+        later: later,
+        install: install,
+      ),
+    );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final poll = widget.poll;
+  /// The next event, above it one that is called off at short notice.
+  Widget _topPart(TodayDigest digest) {
+    final next = digest.next, off = digest.calledOff;
+    final production = digest.scriptProduction;
+    final label = production == null ? null : _scriptLabel(digest, production);
+    final waiting =
+        next != null &&
+        _controller.isOffline &&
+        _controller.responsePending(next.id);
+    final archive =
+        production == null && _controller.archivedProductions.isNotEmpty;
+    return _top(
+      [
+        digest.validUntil,
+        next == null ? null : eventShown(next),
+        off == null ? null : eventShown(off),
+        digest.nextOpen,
+        waiting,
+        production?.id,
+        production?.title,
+        digest.scriptSceneId,
+        label,
+        archive,
+      ],
+      () => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (off != null) ...[
+            NoticeBar(
+              '${relativeDay(off.startsAt!, digest.now)} fällt aus: '
+              '${off.title}',
+              detail: off.cancelReason.isEmpty ? null : off.cancelReason,
+              icon: Icons.event_busy_outlined,
+              tone: NoticeTone.error,
+              onTap: () => openEvent(context, _controller, off.id),
+            ),
+            const SizedBox(height: StageSpace.m),
+          ],
+          if (next != null)
+            NextEventCard(
+              event: next,
+              controller: _controller,
+              now: digest.now,
+              open: digest.nextOpen,
+              waiting: waiting,
+              scriptLabel: label,
+              onScript: () => _openScript(digest),
+            )
+          else ...[
+            const EmptyRow(
+              'Kein Termin geplant.',
+              icon: Icons.event_available_outlined,
+            ),
+            if (production != null)
+              RowSheet(
+                children: [
+                  SheetRow(
+                    icon: Icons.menu_book_outlined,
+                    title: production.title,
+                    subtitle: label,
+                    onTap: () => _openScript(digest),
+                  ),
+                ],
+              )
+            else if (archive)
+              RowSheet(
+                children: [
+                  SheetRow(
+                    icon: Icons.menu_book_outlined,
+                    title: 'Drehbücher',
+                    subtitle: 'Ältere Stücke nachlesen',
+                    onTap: () => widget.onScripts(),
+                  ),
+                ],
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// What the way into the script says: the scenes to rehearse, else where
+  /// the person stopped reading.
+  String _scriptLabel(TodayDigest digest, Production production) {
+    final scenes = scenesLabel(
+      _controller.scripts[production.id],
+      digest.scriptEvent?.sceneIds ?? const [],
+    );
+    if (scenes != null) return 'Drehbuch · $scenes';
+    final label = readLabel(
+      _controller,
+      production.id,
+      unread: 'Drehbuch öffnen',
+    );
+    // The play of the event itself, or a list row with the play as title.
+    return digest.scriptEvent != null || digest.next == null
+        ? label
+        : '$label · ${production.title}';
+  }
+
+  Future<void> _openScript(TodayDigest digest) => openScript(
+    context,
+    _controller,
+    digest.scriptProduction!.id,
+    sceneId: digest.scriptSceneId,
+  );
+
+  Widget _taskPart(TodayDigest digest) {
+    final pinned = _pinnedPoll == null
+        ? null
+        : _controller.polls
+              .where(
+                (p) =>
+                    p.id == _pinnedPoll &&
+                    p.allowMultiple &&
+                    !p.isClosedAt(digest.now),
+              )
+              .firstOrNull;
+    final poll = pinned ?? digest.pollsToVote.firstOrNull;
+    final polls =
+        digest.pollsToVote.length +
+        (pinned != null && !digest.pollsToVote.any((p) => p.id == pinned.id)
+            ? 1
+            : 0);
     final queued =
+        poll != null &&
         poll.allowMultiple &&
-        widget.controller.outbox.any(
+        _controller.outbox.any(
           (action) =>
               !action.failed &&
               action.payload['action'] == 'poll.vote' &&
               action.payload['pollId'] == poll.id,
         );
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Wrap(
-              spacing: 16,
-              runSpacing: 8,
-              children: [
-                Text(poll.privacyLabel),
-                Text(
-                  poll.closesAt == null
-                      ? 'Ohne Frist'
-                      : 'Bis ${_pollCloseFormat.format(poll.closesAt!.toLocal())}',
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            Text(poll.title, style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 8),
-            if (poll.allowMultiple)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: Text(
-                  'Du kannst mehrere Antworten wählen.',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ),
-            for (final option in poll.options.take(3))
-              Builder(
-                builder: (context) {
-                  final selected = poll.selectedOptionIds.contains(option.id);
-                  final busy = _sending.contains(option.id);
-                  final disabled = poll.allowMultiple
-                      ? busy
-                      : _sending.isNotEmpty;
-                  return Semantics(
-                    button: true,
-                    inMutuallyExclusiveGroup: !poll.allowMultiple,
-                    checked: selected,
-                    enabled: !disabled,
-                    label:
-                        '${option.label}, '
-                        '${option.votes == 1 ? '1 Stimme' : '${option.votes} Stimmen'}',
-                    excludeSemantics: true,
-                    onTap: disabled ? null : () => _vote(option.id),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(12),
-                      onTap: disabled ? null : () => _vote(option.id),
-                      child: ConstrainedBox(
-                        // One tap votes: a full-size target avoids mis-taps.
-                        constraints: const BoxConstraints(minHeight: 48),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 4,
-                            vertical: 9,
-                          ),
-                          child: Row(
-                            children: [
-                              if (!poll.allowMultiple && busy)
-                                const SizedBox.square(
-                                  dimension: 20,
-                                  child: Padding(
-                                    padding: EdgeInsets.all(2),
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  ),
-                                )
-                              else
-                                Icon(
-                                  poll.allowMultiple
-                                      ? (selected
-                                            ? Icons.check_box
-                                            : Icons.check_box_outline_blank)
-                                      : selected
-                                      ? Icons.radio_button_checked
-                                      : Icons.radio_button_off,
-                                  size: 20,
-                                ),
-                              const SizedBox(width: 10),
-                              Expanded(child: Text(option.label)),
-                              if (poll.allowMultiple && busy) ...[
-                                const SizedBox(width: 8),
-                                const SizedBox.square(
-                                  dimension: 14,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                ),
-                              ],
-                              const SizedBox(width: 12),
-                              Text('${option.votes}'),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  );
-                },
-              ),
-            if (poll.options.length > 3)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text('+ ${poll.options.length - 3} weitere Antworten'),
-              ),
-            if (queued)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Text(
-                  'Deine Auswahl wird synchronisiert, sobald eine Verbindung besteht.',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ),
-            const SizedBox(height: 12),
-            FilledButton.icon(
-              onPressed: () async {
-                await openPage(
-                  context,
-                  PollDetailScreen(
-                    controller: widget.controller,
-                    pollId: poll.id,
-                  ),
-                );
-                widget.onClosedDetail?.call();
-              },
-              icon: const Icon(Icons.poll_outlined),
-              label: Text(
-                !poll.hasVoted ? 'Jetzt abstimmen' : 'Stimme ansehen',
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// The next event while it still waits for an answer, with quick answers.
-class _NextRehearsal extends StatelessWidget {
-  const _NextRehearsal({
-    super.key,
-    required this.event,
-    required this.controller,
-    required this.now,
-    this.onAnswer,
-  });
-  final TheaterEvent event;
-  final AppController controller;
-  final DateTime now;
-  final VoidCallback? onAnswer;
-  @override
-  Widget build(BuildContext context) {
-    final marker = eventMarker(event, now);
-    final accent = eventKindColor(event.kind, dark: true);
-    return Container(
-      padding: const EdgeInsets.all(23),
-      decoration: BoxDecoration(
-        color: StageTheme.ink,
-        borderRadius: BorderRadius.circular(28),
-        // The frame also separates the dark card from the dark-mode surface.
-        border: Border.all(
-          color: marker != null
-              ? StageTheme.orange
-              : isProminentKind(event.kind)
-              ? accent.withValues(alpha: .6)
-              : Colors.white.withValues(alpha: .1),
-          width: marker != null ? 2 : 1,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Expanded(
-                child: Eyebrow(
-                  'Dein nächster Termin',
-                  color: Color(0xFFFFB18A),
-                ),
-              ),
-              if (marker != null)
-                EventMarker(marker, onDark: true)
-              else if (event.startsAt != null)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: .08),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    _badgeDayFormat.format(event.startsAt!),
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 21),
-          Text(
-            event.title,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 27,
-              height: 1.16,
-              letterSpacing: -.6,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 20),
-          _HeroMeta(
-            eventKindIcon(event.kind),
-            eventTypeLabel(event.kind),
-            iconColor: accent,
-          ),
-          const SizedBox(height: 9),
-          _HeroMeta(
-            Icons.schedule,
-            event.startsAt == null
-                ? eventTime(event)
-                : '${_shortDate(event.startsAt!)} · ${eventTime(event)}',
-          ),
-          const SizedBox(height: 9),
-          _HeroMeta(
-            Icons.location_on_outlined,
-            event.place.isEmpty ? 'Ort folgt' : event.place,
-          ),
-          const SizedBox(height: 20),
-          QuickRsvp(event: event, controller: controller, onAnswer: onAnswer),
-          const SizedBox(height: 20),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              style: FilledButton.styleFrom(
-                backgroundColor: StageTheme.orangeDeep,
-                foregroundColor: Colors.white,
-              ),
-              onPressed: () => openEvent(context, controller, event.id),
-              icon: const Icon(Icons.arrow_forward, size: 19),
-              label: const Text('Termin ansehen'),
-            ),
-          ),
+    return _tasks(
+      [
+        digest.validUntil,
+        for (final e in digest.openResponses) eventShown(e),
+        digest.moreOpenResponses,
+        for (final m in digest.unread) (m['id'], m['title'], m['body']),
+        for (final m in digest.openForms) (m['id'], TodayTasks.formTitle(m)),
+        for (final p in digest.slotPools) (p.id, p.title, slotPoolRange(p)),
+        digest.registrations,
+        polls,
+        queued,
+        if (poll != null) ...[
+          (poll.id, poll.title, poll.closesAt, poll.privacyLabel),
+          (poll.allowMultiple, poll.hasVoted),
+          for (final o in poll.options)
+            (o.id, o.label, o.votes, poll.selectedOptionIds.contains(o.id)),
         ],
+      ],
+      () => TodayTasks(
+        digest: digest,
+        poll: poll,
+        polls: polls,
+        pollQueued: queued,
+        controller: _controller,
+        onPlan: () => widget.onPlan(),
+        onMessages: _openMessages,
+        onForms: _openForms,
+        onPolls: _openPolls,
+        onMultiVote: (id) => setState(() => _pinnedPoll = id),
+        onPollDone: () => setState(() => _pinnedPoll = null),
       ),
     );
   }
-}
 
-/// The next event once it is answered (or can no longer be answered): one
-/// compact, tappable row with the essentials, leaving room for open items.
-class _NextCompact extends StatelessWidget {
-  const _NextCompact({
-    super.key,
-    required this.event,
-    required this.controller,
-    required this.now,
-  });
-  final TheaterEvent event;
-  final AppController controller;
-  final DateTime now;
-
-  String get _summary => switch (event.response) {
-    _ when controller.responsePending(event.id) =>
-      'Auf diesem Gerät vorgemerkt',
-    _ when event.implicitYes => 'Du bist eingeplant',
-    'yes' => 'Du bist dabei',
-    'late' => 'Du kommst später',
-    'no' => 'Du bist nicht dabei',
-    _ when event.fromSlotPool => 'Zeitfenster gebucht',
-    _ when !controller.canRespondTo(event) => 'Rückmeldung geschlossen',
-    _ => 'Rückmeldung offen',
-  };
-
-  @override
-  Widget build(BuildContext context) {
-    final marker = eventMarker(event, now);
-    return Material(
-      key: const ValueKey('today-next-compact'),
-      color: StageTheme.ink,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(22),
-        side: BorderSide(
-          color: marker != null
-              ? StageTheme.orange
-              : Colors.white.withValues(alpha: .1),
-          width: marker != null ? 2 : 1,
-        ),
-      ),
-      child: InkWell(
-        onTap: () => openEvent(context, controller, event.id),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 16, 12, 16),
-          child: Row(
+  /// The parts below each other; in wide windows the events on the left and
+  /// the tasks beside them.
+  Widget _layout(
+    Widget header,
+    String date, {
+    required Widget top,
+    Widget? tasks,
+    Widget? later,
+    bool install = false,
+  }) => LayoutBuilder(
+    builder: (context, constraints) {
+      final width = constraints.maxWidth;
+      final wide =
+          tasks != null &&
+          width >= Breakpoints.todayTwoColumn &&
+          MediaQuery.textScalerOf(context).scale(20) <= 27;
+      final maxWidth = wide ? Breakpoints.wideWidth : Breakpoints.readableWidth;
+      final side = math.max(
+        StageSpace.pageForWidth(width),
+        (width - maxWidth) / 2,
+      );
+      final events = [top, ?later];
+      final rest = [?tasks, if (install) const PwaInstallCard(homeHint: true)];
+      return StagePage(
+        header: header,
+        side: side,
+        child: RefreshIndicator(
+          onRefresh: () => refreshWithFeedback(context, _controller),
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: EdgeInsets.fromLTRB(side, 0, side, StageSpace.xxl),
             children: [
-              Expanded(
-                child: Column(
+              StageSubtitle(date),
+              if (wide)
+                Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        const Expanded(
-                          child: Eyebrow(
-                            'Dein nächster Termin',
-                            color: Color(0xFFFFB18A),
-                          ),
-                        ),
-                        if (marker != null) EventMarker(marker, onDark: true),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      event.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 17,
-                        height: 1.2,
-                        fontWeight: FontWeight.w700,
+                    Expanded(
+                      flex: 6,
+                      child: Column(
+                        key: const ValueKey('today-primary-column'),
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: events,
                       ),
                     ),
-                    const SizedBox(height: 6),
-                    Text(
-                      '${eventDate(event)} · ${eventTime(event)}',
-                      style: const TextStyle(
-                        color: Color(0xFFDAE0D9),
-                        fontSize: 13,
+                    const SizedBox(width: StageSpace.xl),
+                    Expanded(
+                      flex: 5,
+                      child: Column(
+                        key: const ValueKey('today-secondary-column'),
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: rest,
                       ),
-                    ),
-                    if (event.place.isNotEmpty) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        event.place,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Color(0xFFDAE0D9),
-                          fontSize: 13,
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        RsvpStatusBadge(
-                          status: displayResponse(event),
-                          expectedArrivalAt: event.expectedArrivalAt,
-                          locked: responsesClosed(controller, event),
-                          onDark: true,
-                        ),
-                        Text(
-                          _summary,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
                     ),
                   ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              const Icon(Icons.chevron_right, color: Colors.white),
+                )
+              else ...[
+                top,
+                if (tasks != null) const SizedBox(height: StageSpace.xl),
+                ...rest,
+                ?later,
+              ],
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _HeroMeta extends StatelessWidget {
-  const _HeroMeta(this.icon, this.label, {this.iconColor});
-  final IconData icon;
-  final String label;
-  final Color? iconColor;
-  @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Icon(icon, color: iconColor ?? const Color(0xFFBFC8C0), size: 17),
-      const SizedBox(width: 9),
-      Expanded(
-        child: Text(
-          label,
-          style: const TextStyle(color: Color(0xFFDAE0D9), fontSize: 13),
-        ),
-      ),
-    ],
+      );
+    },
   );
 }
 
-/// One compact, tappable row; tinted while it still needs attention.
-class _CompactTile extends StatelessWidget {
-  const _CompactTile({
-    super.key,
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-    this.highlight = false,
+/// "Demnächst": the events after the next one.
+class _Upcoming extends StatefulWidget {
+  const _Upcoming({
+    required this.events,
+    required this.controller,
+    required this.onPlan,
   });
-  final IconData icon;
-  final String title, subtitle;
-  final VoidCallback onTap;
-  final bool highlight;
+  final List<TheaterEvent> events;
+  final AppController controller;
+  final VoidCallback onPlan;
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      color: highlight
-          ? theme.colorScheme.primaryContainer.withValues(alpha: .35)
-          : null,
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 4),
-        leading: Badge(
-          isLabelVisible: highlight,
-          smallSize: 10,
-          backgroundColor: StageTheme.orange,
-          child: Icon(icon),
-        ),
-        title: Text(
-          title,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontWeight: highlight ? FontWeight.w800 : FontWeight.w600,
-          ),
-        ),
-        subtitle: Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: onTap,
-      ),
-    );
-  }
+  State<_Upcoming> createState() => _UpcomingState();
 }
 
-/// Opens the most relevant script; for the next rehearsal right at its first
-/// planned scene.
-class _ScriptShortcut extends StatelessWidget {
-  const _ScriptShortcut({
-    required this.production,
-    required this.controller,
-    this.event,
-    this.sceneId,
-  });
-  final Production production;
-  final AppController controller;
+class _UpcomingState extends State<_Upcoming> {
+  String? _answering;
 
-  /// The next event, when the script was picked for it.
-  final TheaterEvent? event;
-  final String? sceneId;
   @override
-  Widget build(BuildContext context) {
-    final offline = controller.scripts.containsKey(production.id);
-    return Card(
-      child: InkWell(
-        borderRadius: BorderRadius.circular(24),
-        onTap: () => openPage(
-          context,
-          ScriptReaderScreen(
-            controller: controller,
-            productionId: production.id,
-            initialSceneId: sceneId,
-          ),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Row(
-            children: [
-              Container(
-                width: 58,
-                height: 72,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFEBE4D9),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Icon(
-                  Icons.auto_stories_outlined,
-                  size: 28,
-                  color: StageTheme.ink,
-                ),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      production.title,
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    if (event != null) ...[
-                      const SizedBox(height: 7),
-                      Text(
-                        sceneId == null
-                            ? 'Für „${event!.title}“'
-                            : 'Für „${event!.title}“ · ab der ersten Szene',
-                        style: Theme.of(context).textTheme.bodyMedium,
-                      ),
-                    ],
-                    const SizedBox(height: 7),
-                    Text(
-                      !offline
-                          ? 'Öffnen & offline speichern'
-                          : sceneId == null
-                          ? 'Offline bereit · Weiterlesen'
-                          : 'Offline bereit',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ],
-                ),
-              ),
-              const Icon(Icons.arrow_forward, size: 20),
-            ],
-          ),
-        ),
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      SectionHead('Demnächst', action: 'Alle Termine', onAction: widget.onPlan),
+      RowSheet(
+        children: [
+          for (final event in widget.events)
+            EventRow(
+              key: ValueKey('today-later-${event.id}'),
+              event: event,
+              controller: widget.controller,
+              answering: event.id == _answering,
+              onAnswer: () => setState(() => _answering = event.id),
+            ),
+        ],
       ),
-    );
-  }
+    ],
+  );
 }

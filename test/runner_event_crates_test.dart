@@ -15,6 +15,7 @@ import 'package:theater_app/features/games/ui/event_crates_card.dart';
 import 'package:theater_app/features/games/ui/stage_runner_sound.dart';
 import 'package:theater_app/features/games/ui/wardrobe_screen.dart';
 import 'package:theater_app/features/rehearsal/rehearsal.dart';
+import 'package:theater_app/features/rehearsal/ui/attendance_view.dart';
 import 'package:theater_app/features/today/today.dart';
 
 import 'app_controller_test.dart'
@@ -127,26 +128,29 @@ void main() {
   setUpAll(() => initializeDateFormatting('de'));
 
   group('data', () {
-    test('the wardrobe lists the Termin-Kisten and counts them as waiting', () {
-      final w = Wardrobe.fromJson(_wardrobeJson());
-      expect(w.eventCrates.single.eventId, 'probe');
-      expect(w.eventCrates.single.title, 'Probe Akt 2');
-      expect(w.eventCrates.single.startsAt, _start.toLocal());
-      expect(w.progress.eventCrates, 1);
-      expect(w.progress.waiting, 1);
-      expect(crateWaiting(w), isTrue);
-      expect(
-        eventCrateTitle(w.eventCrates.single),
-        'Termin-Kiste · Probe Akt 2 · Sa. 31. Oktober',
-      );
-      expect(eventCrateTitle(null), 'Termin-Kiste');
-      // Older servers send nothing of it.
-      final old = Wardrobe.fromJson(
-        _wardrobeJson(events: [])..remove('eventCrates'),
-      );
-      expect(old.eventCrates, isEmpty);
-      expect(crateWaiting(old), isFalse);
-    });
+    test(
+      'the wardrobe lists the Termin-Kisten and counts them as waiting',
+      () async {
+        final w = Wardrobe.fromJson(_wardrobeJson());
+        expect(w.eventCrates.single.eventId, 'probe');
+        expect(w.eventCrates.single.title, 'Probe Akt 2');
+        expect(w.eventCrates.single.startsAt, _start.toLocal());
+        expect(w.progress.eventCrates, 1);
+        final (controller, _) = await _signedIn((_) => null);
+        expect(waitingCrates(controller, w), 1);
+        expect(
+          eventCrateTitle(w.eventCrates.single),
+          'Termin-Kiste · Probe Akt 2 · Sa. 31. Oktober',
+        );
+        expect(eventCrateTitle(null), 'Termin-Kiste');
+        // Older servers send nothing of it.
+        final old = Wardrobe.fromJson(
+          _wardrobeJson(events: [])..remove('eventCrates'),
+        );
+        expect(old.eventCrates, isEmpty);
+        expect(waitingCrates(controller, old), 0);
+      },
+    );
 
     test('an opening from a Termin-Kiste names its event', () {
       final outcome = CrateOutcome.fromJson({
@@ -493,7 +497,7 @@ void main() {
       expect(find.byKey(const ValueKey('attendance-auto')), findsOneWidget);
       final robin = find.ancestor(
         of: find.text('Robin Spielmann'),
-        matching: find.byType(Card),
+        matching: find.byType(AttendanceRow),
       );
       expect(
         find.descendant(
@@ -505,20 +509,12 @@ void main() {
       expect(find.textContaining('automatisch übernommen'), findsOneWidget);
       // Corrected by hand: no longer adopted.
       await tester.tap(
-        find.descendant(
-          of: find.descendant(
-            of: robin,
-            matching: find.byType(SegmentedButton<bool>),
-          ),
-          matching: find.text('Fehlt'),
-        ),
+        find.descendant(of: robin, matching: find.text('Fehlt')),
       );
       await tester.pumpAndSettle();
       expect(find.textContaining('automatisch übernommen'), findsNothing);
       server.offline = true;
-      await tester.tap(
-        find.widgetWithText(FilledButton, 'Änderungen speichern'),
-      );
+      await tester.tap(find.widgetWithText(FilledButton, 'Speichern'));
       await tester.pumpAndSettle();
       expect(server.actionBodies.last['action'], 'checkin.save');
       // Waiting in the outbox, the correction already counts as recorded.

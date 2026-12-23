@@ -5,11 +5,9 @@ import 'package:flutter/material.dart';
 
 import '../../../core/app_controller.dart';
 import '../../../core/models.dart';
-import '../../../shared/audience/recipients.dart';
 import '../../../shared/feedback.dart';
 import '../../../shared/navigation.dart';
-import '../../../shared/widgets/admin_page.dart';
-import '../../../shared/widgets/page_header.dart';
+import '../../../shared/widgets.dart';
 import '../../forms/ui/forms_admin_screen.dart';
 
 /// Writes a message that stays in the Mitteilungen tab. Pops `true` once
@@ -33,9 +31,18 @@ class _MessageComposerScreenState extends State<MessageComposerScreen> {
   late final _title = TextEditingController(text: widget.initialTitle),
       _body = TextEditingController(text: widget.initialBody);
   final _link = TextEditingController(), _linkLabel = TextEditingController();
+  late final _typed = Listenable.merge([_title, _body, _link, _linkLabel]);
+  final _titleFocus = FocusNode(), _bodyFocus = FocusNode();
+
+  /// Where the save bar jumps to.
+  final _linkKey = GlobalKey(), _audienceKey = GlobalKey();
   bool _push = true, _busy = false;
   JsonMap? _selectedForm;
   String? _publicationKey, _publicationBody;
+
+  /// Why the last attempt failed, and what it tried to publish: the message
+  /// goes once something changed.
+  String? _error, _failedState;
   late final String? _owner;
   Recipients _to = const Recipients();
   @override
@@ -62,6 +69,8 @@ class _MessageComposerScreenState extends State<MessageComposerScreen> {
     _body.dispose();
     _link.dispose();
     _linkLabel.dispose();
+    _titleFocus.dispose();
+    _bodyFocus.dispose();
     super.dispose();
   }
 
@@ -77,15 +86,38 @@ class _MessageComposerScreenState extends State<MessageComposerScreen> {
         : 'Bitte einen vollständigen Link mit https:// angeben.';
   }
 
-  /// What still keeps the message from being published.
-  List<String> get _missing => [
-    if (_title.text.trim().isEmpty) 'Betreff',
-    if (_body.text.trim().isEmpty) 'Nachricht',
-    if (_linkError != null) 'gültiger Link',
-    if (!_to.chosen) 'Empfänger',
-  ];
+  String get _state => jsonEncode([
+    _title.text,
+    _body.text,
+    _link.text,
+    _linkLabel.text,
+    _to.toJson(),
+    _push,
+    _selectedForm?['id'],
+    _selectedForm?['version'],
+  ]);
 
-  bool get _ready => _missing.isEmpty;
+  /// What still keeps the message from being published; [reach] is how many
+  /// people get it.
+  EditorStatus _status(int reach) => EditorStatus(
+    dirty: _dirty && !_busy,
+    isNew: true,
+    saving: _busy,
+    sends: true,
+    missing: _title.text.trim().isEmpty
+        ? EditorGap('Betreff', focus: _titleFocus)
+        : _body.text.trim().isEmpty
+        ? EditorGap('Nachricht', focus: _bodyFocus)
+        : !_to.chosen
+        ? EditorGap('Empfänger', field: _audienceKey)
+        : null,
+    problem: _linkError != null
+        ? EditorGap('Der Link ist nicht vollständig.', field: _linkKey)
+        : _to.chosen && !_to.everyone && reach == 0
+        ? EditorGap('Erreicht zurzeit niemanden.', field: _audienceKey)
+        : null,
+    error: _error != null && _failedState == _state ? _error : null,
+  );
 
   /// Unsaved input; text taken over from elsewhere still exists there.
   bool get _dirty =>
@@ -116,7 +148,11 @@ class _MessageComposerScreenState extends State<MessageComposerScreen> {
   Future<void> _send() async {
     if (_withPush && !await _confirmPush()) return;
     if (!mounted) return;
-    setState(() => _busy = true);
+    final state = _state;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
     try {
       final body = <String, dynamic>{
         'action': 'message.send',
@@ -172,7 +208,8 @@ class _MessageComposerScreenState extends State<MessageComposerScreen> {
         Navigator.pop(context, true);
       }
     } catch (e) {
-      if (mounted) showProblem(context, e);
+      _error = userMessage(e);
+      _failedState = state;
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -186,128 +223,177 @@ class _MessageComposerScreenState extends State<MessageComposerScreen> {
     if (mounted && selected != null) setState(() => _selectedForm = selected);
   }
 
-  @override
-  Widget build(BuildContext context) => DiscardGuard(
-    dirty: _dirty && !_busy,
-    child: AdminPage(
-      controller: widget.controller,
-      title: 'Mitteilung schreiben',
-      children: (context) => [
+  List<Widget> _fields(BuildContext context) => [
+    EditorFields(
+      children: [
         TextField(
           controller: _title,
-          decoration: const InputDecoration(labelText: 'Betreff'),
+          focusNode: _titleFocus,
+          decoration: const InputDecoration(label: RequiredLabel('Betreff')),
           maxLength: 250,
+          buildCounter: nearLimitCounter,
           textCapitalization: TextCapitalization.sentences,
-          onChanged: (_) => setState(() {}),
         ),
-        const SizedBox(height: 12),
         TextField(
           controller: _body,
+          focusNode: _bodyFocus,
           decoration: const InputDecoration(
-            labelText: 'Nachricht',
+            label: RequiredLabel('Nachricht'),
             alignLabelWithHint: true,
           ),
-          minLines: 7,
+          minLines: 5,
           maxLines: 18,
           maxLength: 10000,
+          buildCounter: nearLimitCounter,
           textCapitalization: TextCapitalization.sentences,
-          onChanged: (_) => setState(() {}),
         ),
-        const SizedBox(height: 4),
-        TextField(
-          controller: _link,
-          decoration: InputDecoration(
-            labelText: 'Link (optional)',
-            hintText: 'https://…',
-            prefixIcon: const Icon(Icons.link),
-            errorText: _linkError,
-          ),
-          keyboardType: TextInputType.url,
-          autocorrect: false,
-          maxLength: 2000,
-          buildCounter:
-              (_, {required currentLength, required isFocused, maxLength}) =>
-                  null,
-          onChanged: (_) => setState(() {}),
-        ),
-        if (_link.text.trim().isNotEmpty) ...[
-          const SizedBox(height: 12),
-          TextField(
-            controller: _linkLabel,
-            decoration: const InputDecoration(
-              labelText: 'Beschriftung des Links (optional)',
-              hintText: 'z. B. Zum Anmeldeformular',
-            ),
-            maxLength: 80,
-            textCapitalization: TextCapitalization.sentences,
-            onChanged: (_) => setState(() {}),
-          ),
-        ],
-        if (!widget.controller.isDemo &&
-            widget.controller.supports('forms')) ...[
-          const SectionTitle('Formular'),
-          if (_selectedForm case final selected?) ...[
-            Card(
-              child: ListTile(
-                leading: const Icon(Icons.description_outlined),
-                title: Text(textValue(selected['title'])),
-                subtitle: const Text('Direkt in der App ausfüllen und abgeben'),
-                trailing: IconButton(
-                  tooltip: 'Formular entfernen',
-                  onPressed: _busy
-                      ? null
-                      : () => setState(() => _selectedForm = null),
-                  icon: const Icon(Icons.close),
-                ),
-                onTap: _busy ? null : _chooseForm,
-              ),
-            ),
-            const Padding(
-              padding: EdgeInsets.only(top: 6, bottom: 6),
-              child: Text(
-                'Mit Formular wird die Mitteilung mit Verbindung veröffentlicht.',
-              ),
-            ),
-          ] else
-            OutlinedButton.icon(
-              onPressed: _busy ? null : _chooseForm,
-              icon: const Icon(Icons.note_add_outlined),
-              label: const Text('Formular auswählen'),
-            ),
-        ],
-        const SectionTitle('Empfänger'),
-        RecipientSelector(
-          controller: widget.controller,
-          value: _to,
-          onChanged: (value) => setState(() => _to = value),
-        ),
-        const SizedBox(height: 16),
-        SwitchListTile(
-          value: _push && widget.controller.pushConfigured,
-          onChanged: widget.controller.pushConfigured
-              ? (v) => setState(() => _push = v)
-              : null,
-          title: const Text('Auch als Push benachrichtigen'),
-          subtitle: Text(
-            widget.controller.pushConfigured
-                ? 'Die Mitteilung bleibt zusätzlich im Reiter „Post“ zum Nachlesen.'
-                : 'Push ist noch nicht eingerichtet.',
-          ),
-        ),
-        const SizedBox(height: 24),
-        FilledButton.icon(
-          onPressed: _busy || !_ready ? null : _send,
-          icon: const Icon(Icons.send_outlined),
-          label: const Text('Mitteilung veröffentlichen'),
-        ),
-        if (!_ready) ...[
-          const SizedBox(height: 8),
-          Text(
-            'Noch fehlt: ${_missing.join(', ')}',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-        ],
       ],
     ),
-  );
+    EditorFields(
+      key: _audienceKey,
+      title: 'Empfänger',
+      children: [
+        AudienceField(
+          controller: widget.controller,
+          value: _to,
+          enabled: !_busy,
+          onChanged: (value) => setState(() => _to = value),
+        ),
+      ],
+    ),
+    // Its rows show what is typed into them.
+    ListenableBuilder(
+      listenable: _link,
+      builder: (context, _) => _details(context),
+    ),
+  ];
+
+  Widget _details(BuildContext context) {
+    final c = widget.controller;
+    final link = _link.text.trim();
+    return EditorDetails(
+      children: [
+        EditorDetail(
+          icon: Icons.notifications_active_outlined,
+          title: 'Push',
+          value: () => !c.pushConfigured
+              ? 'Noch nicht eingerichtet'
+              : _push
+              ? 'An, alle Empfänger werden benachrichtigt'
+              : 'Aus',
+          child: SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            value: _withPush,
+            onChanged: c.pushConfigured && !_busy
+                ? (v) => setState(() => _push = v)
+                : null,
+            title: const Text('Auch als Push benachrichtigen'),
+            subtitle: Text(
+              c.pushConfigured
+                  ? 'Die Mitteilung bleibt zusätzlich im Reiter „Post“ zum Nachlesen.'
+                  : 'Push ist noch nicht eingerichtet.',
+            ),
+          ),
+        ),
+        EditorDetail(
+          key: _linkKey,
+          icon: Icons.link,
+          title: 'Link',
+          value: () => excerpt(link, empty: 'Keiner'),
+          invalid: _linkError != null,
+          child: Column(
+            children: [
+              TextField(
+                controller: _link,
+                decoration: InputDecoration(
+                  labelText: 'Link',
+                  hintText: 'https://…',
+                  errorText: _linkError,
+                  errorMaxLines: 3,
+                ),
+                keyboardType: TextInputType.url,
+                autocorrect: false,
+                maxLength: 2000,
+                buildCounter: nearLimitCounter,
+              ),
+              if (link.isNotEmpty) ...[
+                const SizedBox(height: StageSpace.m),
+                TextField(
+                  controller: _linkLabel,
+                  decoration: const InputDecoration(
+                    labelText: 'Beschriftung des Links',
+                    hintText: 'z. B. Zum Anmeldeformular',
+                  ),
+                  maxLength: 80,
+                  buildCounter: nearLimitCounter,
+                  textCapitalization: TextCapitalization.sentences,
+                ),
+              ],
+            ],
+          ),
+        ),
+        // Last, as only some servers have it.
+        if (!c.isDemo && c.supports('forms'))
+          EditorDetail(
+            icon: Icons.description_outlined,
+            title: 'Formular',
+            value: () => _selectedForm == null
+                ? 'Keins'
+                : textValue(_selectedForm!['title']),
+            child: _selectedForm == null
+                ? Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: OutlinedButton.icon(
+                      onPressed: _busy ? null : _chooseForm,
+                      icon: const Icon(Icons.note_add_outlined),
+                      label: const Text('Formular auswählen'),
+                    ),
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        'Direkt in der App ausfüllen und abgeben. Mit Formular '
+                        'wird die Mitteilung mit Verbindung veröffentlicht.',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                      const SizedBox(height: StageSpace.s),
+                      Wrap(
+                        spacing: StageSpace.s,
+                        children: [
+                          OutlinedButton(
+                            onPressed: _busy ? null : _chooseForm,
+                            child: const Text('Anderes Formular'),
+                          ),
+                          TextButton(
+                            onPressed: _busy
+                                ? null
+                                : () => setState(() => _selectedForm = null),
+                            child: const Text('Formular entfernen'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+          ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reach = _to.chosen ? _to.members(widget.controller).length : 0;
+    return EditorPage(
+      controller: widget.controller,
+      title: 'Mitteilung schreiben',
+      listenable: _typed,
+      status: () => _status(reach),
+      // The button that sends says how many people get it.
+      saveLabel: reach == 0
+          ? 'Mitteilung veröffentlichen'
+          : 'An ${Fmt.count(reach, 'Person', 'Personen')} senden',
+      onSave: _send,
+      children: _fields,
+    );
+  }
 }

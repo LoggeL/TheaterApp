@@ -15,10 +15,11 @@ import 'package:theater_app/features/games/data/leaderboard_api.dart';
 import 'package:theater_app/features/games/data/missions_api.dart';
 import 'package:theater_app/features/games/data/stage_calendar_api.dart';
 import 'package:theater_app/features/games/data/wardrobe_api.dart';
-import 'package:theater_app/features/games/games.dart';
 import 'package:theater_app/features/games/ui/figure_detail.dart';
 import 'package:theater_app/features/games/ui/missions_card.dart';
 import 'package:theater_app/features/games/ui/stage_calendar_screen.dart';
+import 'package:theater_app/features/games/ui/stage_runner_screen.dart'
+    show StageRunnerScreen;
 import 'package:theater_app/features/games/ui/stage_runner_sound.dart';
 import 'package:theater_app/features/games/ui/wardrobe_screen.dart';
 
@@ -776,13 +777,11 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Prominent entry card and app-bar icon are both visible.
-        expect(find.byKey(const ValueKey('wardrobe-calendar-entry')), findsOneWidget);
-        expect(find.byKey(const ValueKey('wardrobe-calendar-action')), findsOneWidget);
-        expect(find.text('1 von 4 gesammelt'), findsOneWidget);
+        // The way there is the app-bar icon alone.
+        expect(find.byKey(const ValueKey('wardrobe-calendar-entry')), findsNothing);
 
-        // Open visual calendar from entry card.
-        await tester.tap(find.byKey(const ValueKey('wardrobe-calendar-entry')));
+        // Open visual calendar from the header.
+        await tester.tap(find.byKey(const ValueKey('wardrobe-calendar-action')));
         await tester.pumpAndSettle();
         expect(find.byType(StageCalendarScreen), findsOneWidget);
 
@@ -1107,6 +1106,8 @@ void main() {
         expect(find.text('1 von 4 gesammelt'), findsOneWidget);
 
         // Reroll medium mission -> server completes all 3 & awards today's skin.
+        await tester.tap(find.byKey(const ValueKey('mission-medium')));
+        await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('mission-reroll-medium')));
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('mission-reroll-confirm-ok')));

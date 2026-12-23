@@ -96,12 +96,12 @@ Future<void> _pump(
 
 double _top(WidgetTester tester, Finder finder) => tester.getTopLeft(finder).dy;
 
-const _allDone = 'Alles erledigt – keine offenen Rückmeldungen.';
+const _allDone = 'Alles erledigt. Vorhang auf.';
 
 void main() {
   setUpAll(() => initializeDateFormatting('de'));
 
-  testWidgets('unread messages come first, handled items collapse below', (
+  testWidgets('the next event leads, below it only what still waits', (
     tester,
   ) async {
     addTearDown(tester.view.reset);
@@ -111,28 +111,30 @@ void main() {
     await _pump(tester, controller);
     final unread = find.byKey(const ValueKey('today-unread-new'));
     final next = find.byKey(const ValueKey('today-next-compact'));
-    final voted = find.byKey(const ValueKey('today-poll-voted'));
-    expect(find.text('Rückmeldungen offen'), findsNothing);
-    expect(find.text('Bist du dabei?'), findsNothing);
-    expect(find.text('Jetzt abstimmen'), findsNothing);
+    // Answered: one line instead of the three buttons, the card stays.
+    expect(find.text('Bin dabei'), findsNothing);
     expect(find.text('Du bist dabei'), findsOneWidget);
-    // Only the unread message is listed on top; the read one waits below.
+    // Handled items are gone: the read message and the voted poll.
     expect(find.text('Willkommen'), findsNothing);
-    expect(find.byKey(const ValueKey('today-messages-read')), findsNothing);
-    expect(_top(tester, unread), lessThan(_top(tester, next)));
+    expect(find.text('Welche Bühne?'), findsNothing);
+    expect(find.text('Zu erledigen 1', findRichText: true), findsOneWidget);
+    final order = [
+      next,
+      unread,
+      find.text('Demnächst'),
+      find.text('Durchlaufprobe'),
+    ];
+    for (var i = 1; i < order.length; i++) {
+      expect(_top(tester, order[i - 1]), lessThan(_top(tester, order[i])));
+    }
+    // The script is one tap away on the card of the next event.
     expect(
-      _top(tester, next),
-      lessThan(_top(tester, find.text('Weitere Termine'))),
+      find.descendant(
+        of: next,
+        matching: find.textContaining('Drehbuch öffnen'),
+      ),
+      findsOneWidget,
     );
-    expect(
-      _top(tester, find.text('Weitere Termine')),
-      lessThan(_top(tester, find.text('Dein Drehbuch'))),
-    );
-    expect(
-      _top(tester, find.text('Dein Drehbuch')),
-      lessThan(_top(tester, voted)),
-    );
-
     expect(find.text(_allDone), findsNothing);
 
     // Once it is read, one quiet line replaces the open items.
@@ -147,16 +149,16 @@ void main() {
     await controller.refresh();
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.text('Neue Mitteilungen'), findsNothing);
-    expect(find.byKey(const ValueKey('today-messages-read')), findsNothing);
+    expect(find.textContaining('Zu erledigen'), findsNothing);
     final done = find.text(_allDone);
     expect(done, findsOneWidget);
-    expect(_top(tester, done), lessThan(_top(tester, next)));
+    expect(_top(tester, next), lessThan(_top(tester, done)));
+    expect(_top(tester, done), lessThan(_top(tester, find.text('Demnächst'))));
     await tester.pumpWidget(const SizedBox());
     controller.dispose();
   });
 
-  testWidgets('an open next event and an open poll stay expanded on top', (
+  testWidgets('open items follow each other, the first can be answered', (
     tester,
   ) async {
     addTearDown(tester.view.reset);
@@ -173,14 +175,13 @@ void main() {
     await signIn(controller);
     await _pump(tester, controller);
     expect(find.byKey(const ValueKey('today-next-compact')), findsNothing);
-    expect(find.text('Erledigt'), findsNothing);
+    final poll = find.byKey(const ValueKey('today-poll-poll'));
     final order = [
-      find.text('Bist du dabei?'),
-      find.byKey(const ValueKey('today-unread-new')),
+      find.byKey(const ValueKey('today-next-open')),
       find.byKey(const ValueKey('today-open-later')),
-      find.text('Jetzt abstimmen'),
-      find.text('Weitere Termine'),
-      find.text('Dein Drehbuch'),
+      find.byKey(const ValueKey('today-unread-new')),
+      poll,
+      find.text('Demnächst'),
     ];
     // The open event is answerable above, so the preview only shows 'far'.
     expect(find.text('Durchlaufprobe'), findsOneWidget);
@@ -188,21 +189,27 @@ void main() {
     for (var i = 1; i < order.length; i++) {
       expect(_top(tester, order[i - 1]), lessThan(_top(tester, order[i])));
     }
+    // One item at a time is open: the poll waits for a tap.
+    expect(find.text('Bin dabei'), findsNWidgets(2));
+    expect(find.text('Großer Saal'), findsNothing);
+    await tester.tap(find.text('Welche Bühne?'));
+    await tester.pumpAndSettle();
+    expect(find.text('Bin dabei'), findsOneWidget);
     // One tap votes, so each answer row is a full-size target.
     final answer = find.ancestor(
       of: find.text('Großer Saal'),
       matching: find.byType(InkWell),
     );
     expect(tester.getSize(answer.first).height, greaterThanOrEqualTo(48));
-    // The expanded cards also fit a small phone with large text.
+    // The open row also fits a small phone with large text.
     await _pump(tester, controller, width: 320, scale: 2);
-    await tester.scrollUntilVisible(find.text('Jetzt abstimmen'), 300);
+    await tester.scrollUntilVisible(find.text('Abstimmung öffnen'), 300);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     controller.dispose();
   });
 
-  testWidgets('collapsed sections fit small phones, large text and desktop', (
+  testWidgets('sections fit small phones, large text and desktop', (
     tester,
   ) async {
     addTearDown(tester.view.reset);
@@ -210,30 +217,25 @@ void main() {
     await signIn(controller);
     for (final (width, scale) in [(320.0, 2.0), (412.0, 1.0), (1360.0, 1.0)]) {
       await _pump(tester, controller, width: width, scale: scale);
-      for (final key in ['today-next-compact', 'today-poll-voted']) {
+      for (final key in ['today-next-compact', 'today-later-later']) {
         await tester.scrollUntilVisible(find.byKey(ValueKey(key)), 300);
       }
       expect(tester.takeException(), isNull);
     }
-    // On wide windows the events stay left, open items lead the right column.
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('today-primary-column')),
-        matching: find.byKey(const ValueKey('today-next-compact')),
-      ),
-      findsOneWidget,
-    );
-    final secondary = find.byKey(const ValueKey('today-secondary-column'));
-    expect(
-      _top(
-        tester,
+    // On wide windows the events stay left, open items are the right column.
+    for (final (column, item) in [
+      ('today-primary-column', 'today-next-compact'),
+      ('today-primary-column', 'today-later-later'),
+      ('today-secondary-column', 'today-unread-new'),
+    ]) {
+      expect(
         find.descendant(
-          of: secondary,
-          matching: find.byKey(const ValueKey('today-unread-new')),
+          of: find.byKey(ValueKey(column)),
+          matching: find.byKey(ValueKey(item)),
         ),
-      ),
-      lessThan(_top(tester, find.text('Dein Drehbuch'))),
-    );
+        findsOneWidget,
+      );
+    }
     await tester.pumpWidget(const SizedBox());
     controller.dispose();
   });
@@ -249,10 +251,10 @@ void main() {
     await controller.init();
     await controller.startDemo();
     await _pump(tester, controller);
-    expect(find.text('Terminfinder'), findsOneWidget);
+    expect(find.textContaining('Zeitfenster wählen · '), findsOneWidget);
     expect(
       _top(tester, find.text('Fotos fürs Programmheft')),
-      lessThan(_top(tester, find.text('Weitere Termine'))),
+      lessThan(_top(tester, find.text('Demnächst'))),
     );
     await tester.pumpWidget(const SizedBox());
     controller.dispose();
@@ -278,14 +280,26 @@ void main() {
     await _pump(tester, controller, onPlan: () => plans++);
     final second = find.byKey(const ValueKey('today-open-second'));
     final third = find.byKey(const ValueKey('today-open-third'));
-    expect(find.text('Offene Rückmeldungen'), findsOneWidget);
+    final fourth = find.byKey(const ValueKey('today-open-fourth'));
+    Finder inside(Finder row, String text) =>
+        find.descendant(of: row, matching: find.text(text));
     expect(find.byKey(const ValueKey('today-open-fifth')), findsNothing);
-    await tester.tap(find.text('+ 1 weitere im Plan'));
+    // The fifth event still shows below, also with its answer.
+    final fifth = find.byKey(const ValueKey('today-later-fifth'));
+    expect(inside(fifth, 'Antworten'), findsOneWidget);
+    await tester.tap(find.text('1 weitere Rückmeldung'));
     expect(plans, 1);
 
-    await tester.tap(
-      find.descendant(of: second, matching: find.text('Bin dabei')),
-    );
+    // Another event than the first one can be opened to answer it.
+    expect(inside(second, 'Bin dabei'), findsOneWidget);
+    await tester.tap(inside(fourth, 'Antworten'));
+    await tester.pumpAndSettle();
+    expect(inside(second, 'Bin dabei'), findsNothing);
+    expect(inside(fourth, 'Bin dabei'), findsOneWidget);
+    await tester.tap(inside(second, 'Antworten'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(inside(second, 'Bin dabei'));
     await tester.pumpAndSettle();
     expect(
       [server.actionBodies.last['eventId'], server.actionBodies.last['status']],
@@ -294,9 +308,8 @@ void main() {
     expect(find.byType(SnackBar), findsNothing);
     expect(second, findsNothing);
 
-    await tester.tap(
-      find.descendant(of: third, matching: find.text('Kann nicht')),
-    );
+    // The next one opens by itself.
+    await tester.tap(inside(third, 'Kann nicht'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Absagen'));
     await tester.pumpAndSettle();
@@ -310,14 +323,15 @@ void main() {
     expect(server.actionBodies.map((a) => a['status']), ['yes', 'no']);
     expect(third, findsNothing);
     // The next event itself is still waiting on its large card.
-    expect(find.text('Bist du dabei?'), findsOneWidget);
+    expect(find.byKey(const ValueKey('today-next-open')), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     controller.dispose();
   });
 
-  testWidgets('an open poll can be voted in from its preview', (tester) async {
+  testWidgets('an open poll can be voted in from its row', (tester) async {
     addTearDown(tester.view.reset);
     final server = TestServer()
+      ..data['events'] = <dynamic>[]
       ..data['polls'] = [
         _poll(),
         {..._poll(), 'id': 'second', 'title': 'Welches Datum?'},
@@ -333,7 +347,9 @@ void main() {
     final controller = server.controller();
     await signIn(controller);
     await _pump(tester, controller);
-    expect(find.text('+ 1 weitere Abstimmung'), findsOneWidget);
+    // Nothing else to answer here: the poll is open right away.
+    expect(find.text('2 offene Abstimmungen'), findsOneWidget);
+    expect(find.text('Alle Abstimmungen'), findsOneWidget);
     await tester.tap(find.text('Kleine Bühne'));
     await tester.pumpAndSettle();
     final body = server.actionBodies.last;
@@ -344,55 +360,46 @@ void main() {
     expect(find.text('Stimme gespeichert'), findsOneWidget);
     // The second poll now leads, without a further hint.
     expect(find.text('Welches Datum?'), findsOneWidget);
-    expect(find.text('+ 1 weitere Abstimmung'), findsNothing);
+    expect(find.text('Alle Abstimmungen'), findsNothing);
     await tester.pumpWidget(const SizedBox());
     controller.dispose();
   });
 
-  testWidgets(
-    'Today opens the full multiple-choice poll and lets a voter return to it',
-    (tester) async {
-      addTearDown(tester.view.reset);
-      final server = TestServer()
-        ..data['polls'] = [
-          {..._poll(), 'allowMultiple': true, 'totalVotes': 3},
-        ];
-      final controller = server.controller();
-      await signIn(controller);
-      server.offline = true;
-      await _pump(tester, controller);
-      expect(find.text('Kleine Bühne'), findsOneWidget);
-      expect(find.byIcon(Icons.check_box_outline_blank), findsNWidgets(2));
-      await tester.tap(find.text('Jetzt abstimmen'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Großer Saal'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Kleine Bühne'));
-      await tester.pumpAndSettle();
-      expect(find.byIcon(Icons.check_box), findsNWidgets(2));
-      await tester.pageBack();
-      await tester.pumpAndSettle();
-      final changeVote = find.text('Abstimmung · Auswahl ändern');
-      await tester.scrollUntilVisible(
-        changeVote,
-        450,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.tap(changeVote);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Großer Saal'));
-      await tester.pumpAndSettle();
-      expect(controller.polls.single.selectedOptionIds, ['b']);
-      await tester.pumpWidget(const SizedBox());
-      controller.dispose();
-    },
-  );
+  testWidgets('a poll voted in on its own page leaves the start page', (
+    tester,
+  ) async {
+    addTearDown(tester.view.reset);
+    final server = TestServer()
+      ..data['events'] = <dynamic>[]
+      ..data['polls'] = [
+        {..._poll(), 'allowMultiple': true, 'totalVotes': 3},
+      ];
+    final controller = server.controller();
+    await signIn(controller);
+    server.offline = true;
+    await _pump(tester, controller);
+    expect(find.text('Kleine Bühne'), findsOneWidget);
+    expect(find.byIcon(Icons.check_box_outline_blank), findsNWidgets(2));
+    await tester.tap(find.text('Abstimmung öffnen'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Großer Saal'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Kleine Bühne'));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.check_box), findsNWidgets(2));
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Welche Bühne?'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    controller.dispose();
+  });
 
   testWidgets(
     'multiple-choice poll can be ticked inline on Today without disappearing',
     (tester) async {
       addTearDown(tester.view.reset);
       final server = TestServer()
+        ..data['events'] = <dynamic>[]
         ..data['polls'] = [
           {..._poll(), 'allowMultiple': true, 'totalVotes': 3},
         ];
@@ -410,12 +417,13 @@ void main() {
 
       await tester.tap(find.text('Großer Saal'));
       await tester.pumpAndSettle();
-      // Stays pinned on top so further options can be ticked immediately.
-      expect(find.byKey(const ValueKey('today-poll-poll')), findsOneWidget);
-      expect(find.byKey(const ValueKey('today-poll-voted')), findsNothing);
+      // Stays in place so further options can be ticked immediately.
+      final row = find.byKey(const ValueKey('today-poll-poll'));
+      expect(row, findsOneWidget);
       expect(find.byIcon(Icons.check_box), findsOneWidget);
       expect(find.byIcon(Icons.check_box_outline_blank), findsOneWidget);
       expect(controller.polls.single.selectedOptionIds, ['a']);
+      expect(find.textContaining('wird synchronisiert'), findsOneWidget);
 
       await tester.tap(find.text('Kleine Bühne'));
       await tester.pumpAndSettle();
@@ -425,6 +433,11 @@ void main() {
       // Fits small phones with large text too.
       await _pump(tester, controller, width: 320, scale: 2);
       expect(tester.takeException(), isNull);
+
+      // Done with it, the row goes.
+      await tester.tap(find.text('Fertig'));
+      await tester.pumpAndSettle();
+      expect(row, findsNothing);
       await tester.pumpWidget(const SizedBox());
       controller.dispose();
     },
@@ -472,12 +485,15 @@ void main() {
     final next = controller.events.firstWhere((e) => e.id == 'next');
     final day = DateFormat('EEE d. MMM', 'de').format(next.startsAt!);
     expect(find.textContaining(day), findsOneWidget);
-    // Answering keeps the slot on top while it collapses to one row.
+    // Answering keeps the card on top.
     await tester.tap(find.text('Bin dabei').first);
     await tester.pumpAndSettle();
     final compact = find.byKey(const ValueKey('today-next-compact'));
     expect(
-      find.descendant(of: compact, matching: find.text('Kolpingheim')),
+      find.descendant(
+        of: compact,
+        matching: find.textContaining('Kolpingheim'),
+      ),
       findsOneWidget,
     );
     expect(

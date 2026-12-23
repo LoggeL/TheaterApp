@@ -3,6 +3,8 @@ import '../../../core/models.dart';
 import '../../events/domain/event_selectors.dart';
 import '../../messages/domain/message_selectors.dart' as messages;
 import '../../polls/domain/poll_selectors.dart' as polls;
+import '../../scripts/domain/current_production.dart';
+import '../../scripts/domain/scene_numbers.dart';
 import '../../slots/domain/slot_pool.dart';
 
 class _TodayDigestCache {
@@ -42,18 +44,19 @@ class TodayDigest {
     required this.unread,
     this.openForms = const [],
     required this.pollsToVote,
-    required this.votedPoll,
     required this.slotPools,
     required this.registrations,
     required this.scriptProduction,
     required this.scriptEvent,
     required this.scriptSceneId,
+    required this.validUntil,
+    this.calledOff,
   });
 
   /// At most this many further open events are answerable inline.
   static const maxOpenResponses = 3;
 
-  /// At most this many events are previewed under "Weitere Termine".
+  /// At most this many events are previewed under "Demnächst".
   static const maxLaterEvents = 3;
 
   factory TodayDigest.from(AppController controller) {
@@ -95,7 +98,9 @@ class TodayDigest {
     final absences = controller.absences;
     TheaterEvent? next;
     for (final e in upcoming) {
-      if (e.addressedToMe && !deleting.contains(e.id) && _attends(e, absences)) {
+      if (e.addressedToMe &&
+          !deleting.contains(e.id) &&
+          _attends(e, absences)) {
         next = e;
         break;
       }
@@ -123,7 +128,10 @@ class TodayDigest {
     }
     final toVote = polls.pollsToVote(controller);
     final (production, scriptEvent) = _script(controller, next);
-    final scene = scriptEvent?.sceneIds.firstOrNull;
+    final scene = scenesInOrder(
+      controller.scripts[production?.id],
+      scriptEvent?.sceneIds ?? const [],
+    ).firstOrNull;
     final user = controller.user;
     final unread = <JsonMap>[];
     final openForms = <JsonMap>[];
@@ -143,14 +151,6 @@ class TodayDigest {
       unread: unread,
       openForms: openForms,
       pollsToVote: toVote,
-      // Only a poll the member actually voted in counts as done; admins
-      // also receive polls they were never asked to vote in (newer servers
-      // mark those with `addressedToMe`).
-      votedPoll: toVote.isEmpty
-          ? controller.polls
-                .where((p) => !p.isClosedAt(now) && p.hasVoted)
-                .firstOrNull
-          : null,
       slotPools: slotPoolsToChoose(controller),
       registrations: user?.isAdmin == true
           ? controller.openRegistrationCount
@@ -158,6 +158,8 @@ class TodayDigest {
       scriptProduction: production,
       scriptEvent: scriptEvent,
       scriptSceneId: scene,
+      validUntil: validUntil,
+      calledOff: _calledOff(upcoming, absences, localNow),
     );
     _todayDigestCache[controller] = _TodayDigestCache(
       version: controller.dataVersion,
@@ -179,6 +181,27 @@ class TodayDigest {
     final start = event.startsAt;
     if (event.response != 'open' || start == null) return true;
     return !absences.any((a) => a.coversDay(start));
+  }
+
+  /// The first event of today or tomorrow the person would have come to, had
+  /// it not been cancelled: too close to only strike it through in a list.
+  static TheaterEvent? _calledOff(
+    List<TheaterEvent> upcoming,
+    List<Absence> absences,
+    DateTime localNow,
+  ) {
+    final limit = DateTime(localNow.year, localNow.month, localNow.day + 2);
+    for (final e in upcoming) {
+      final start = e.startsAt;
+      if (start == null || !start.isBefore(limit)) break;
+      if (e.cancelled &&
+          e.addressedToMe &&
+          e.response != 'no' &&
+          !absences.any((a) => a.coversDay(start))) {
+        return e;
+      }
+    }
+    return null;
   }
 
   /// Ids of the events a queued, not yet confirmed `event.delete` removes;
@@ -240,12 +263,7 @@ class TodayDigest {
         ? null
         : controller.productionById(next!.productionId!);
     if (linked != null) return (linked, next);
-    final active = controller.activeProductions;
-    final personId = controller.user?.personId;
-    final own = personId == null
-        ? null
-        : active.where((p) => p.ensemble.contains(personId)).firstOrNull;
-    return (own ?? active.firstOrNull, null);
+    return (currentProduction(controller), null);
   }
 
   final DateTime now;
@@ -268,9 +286,6 @@ class TodayDigest {
   final List<JsonMap> unread;
   final List<JsonMap> openForms;
   final List<Poll> pollsToVote;
-
-  /// An open poll the person already voted in, while none waits for a vote.
-  final Poll? votedPoll;
   final List<SlotPool> slotPools;
 
   /// Registrations an admin can link now; 0 for everyone else.
@@ -283,6 +298,13 @@ class TodayDigest {
 
   /// The first scene linked to [scriptEvent], where the reader opens.
   final String? scriptSceneId;
+
+  /// When the same data gives another picture, at the latest at midnight: an
+  /// event starts or ends, a deadline passes, "Morgen" becomes "Heute".
+  final DateTime validUntil;
+
+  /// A cancelled event of today or tomorrow the person counted on.
+  final TheaterEvent? calledOff;
 
   /// Whether anything still waits for the person.
   bool get hasPending =>

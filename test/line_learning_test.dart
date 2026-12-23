@@ -255,7 +255,8 @@ void main() {
       await tester.tap(find.text('Übernehmen'));
       await tester.pumpAndSettle();
       expect(controller.preferences['learn.$productionId.roles'], ['LENA']);
-      expect(find.textContaining('Lernen ·'), findsOneWidget);
+      expect(find.text('Lernen'), findsOneWidget);
+      expect(find.textContaining(RegExp(r'^\d+ Repliken$')), findsWidgets);
       await close(tester, controller);
     });
 
@@ -323,6 +324,86 @@ void main() {
       expect(find.text('STICHWORT · Mira'), findsOneWidget);
       await close(tester, controller);
     });
+
+    testWidgets(
+      'a round ends with its weak lines, saved for this screen only',
+      (tester) async {
+        final controller = await demo(tester);
+        await controller.setPreference('learn.$productionId.roles', ['LENA']);
+        await controller.setPreference('learn.$productionId.scenes', ['2']);
+        await open(tester, controller);
+        var notified = 0;
+        controller.addListener(() => notified++);
+        Future<void> tap(String key) async {
+          await tester.tap(find.byKey(ValueKey(key)));
+          await tester.pumpAndSettle();
+        }
+
+        await tap('learn-start');
+        await tap('learn-reveal');
+        await tap('learn-again');
+        while (find
+            .byKey(const ValueKey('learn-reveal'))
+            .evaluate()
+            .isNotEmpty) {
+          await tap('learn-reveal');
+          await tap('learn-known');
+        }
+        expect(find.text('Durchgang geschafft.'), findsOneWidget);
+        expect(find.text('1 schwache Replik'), findsOneWidget);
+        await tap('learn-repeat-missed');
+        expect(find.text('1 / 1'), findsOneWidget);
+        await tap('learn-reveal');
+        await tap('learn-known');
+        expect(find.byKey(const ValueKey('learn-repeat-missed')), findsNothing);
+        await tap('learn-overview');
+        expect(find.byKey(const ValueKey('learn-start')), findsOneWidget);
+        final progress = LearnProgress.fromJson(
+          controller.preferences['learn.$productionId.progress'],
+        );
+        expect(progress.lines, isNotEmpty);
+        expect(notified, 0);
+        await close(tester, controller);
+      },
+    );
+
+    for (final size in const [Size(320, 640), Size(640, 320)]) {
+      testWidgets('fits $size with text twice as large', (tester) async {
+        final controller = await demo(tester);
+        await controller.setPreference('learn.$productionId.roles', ['LENA']);
+        tester.view.physicalSize = size;
+        tester.platformDispatcher.textScaleFactorTestValue = 2;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await open(tester, controller);
+        final page = find.byType(CustomScrollView);
+        for (var i = 0; i < 6; i++) {
+          await tester.drag(page, const Offset(0, -200));
+          await tester.pumpAndSettle();
+        }
+        await tester.drag(page, const Offset(0, 5000));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('learn-roles')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Übernehmen'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('learn-start')));
+        await tester.pumpAndSettle();
+        // The buttons leave room for the text.
+        expect(
+          tester.getSize(page).height,
+          greaterThan(size.height * (size.width > size.height ? .4 : .5)),
+        );
+        await tester.drag(page, const Offset(0, -300));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('learn-reveal')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('learn-known')));
+        await tester.pumpAndSettle();
+        // The next card starts at its top.
+        expect(find.textContaining('STICHWORT').hitTestable(), findsOneWidget);
+        await close(tester, controller);
+      });
+    }
 
     testWidgets('the production card and the reader menu open it', (
       tester,

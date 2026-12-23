@@ -12,8 +12,10 @@ import 'package:theater_app/core/models.dart';
 import 'package:theater_app/features/events/events.dart';
 import 'package:theater_app/features/rehearsal/rehearsal.dart';
 import 'package:theater_app/features/settings/settings.dart';
+import 'package:theater_app/shared/widgets.dart';
 
 import 'app_controller_test.dart' show TestServer, fixedNow, signIn;
+import 'editor_requests_test.dart' show detailValue, openDetail;
 import 'app_platform_test.dart' show demoController;
 
 // "Alle gelten als zugesagt": invitees without an own answer attend unless
@@ -85,11 +87,7 @@ void main() {
   }
 
   Future<void> scrollTo(WidgetTester tester, Finder target) async {
-    await tester.dragUntilVisible(
-      target,
-      find.byType(ListView).first,
-      const Offset(0, -300),
-    );
+    await tester.ensureVisible(target);
     await tester.pumpAndSettle();
   }
 
@@ -189,8 +187,8 @@ void main() {
     await openRoute(tester, () => EventEditorScreen(controller: controller));
     expect(find.byKey(const ValueKey('event-auto-accept')), findsNothing);
     await tester.enterText(find.widgetWithText(TextField, 'Titel'), 'Probe');
-    await scrollTo(tester, find.text('Termin speichern'));
-    await tester.tap(find.text('Termin speichern'));
+    await scrollTo(tester, find.byKey(EditorPage.save));
+    await tester.tap(find.byKey(EditorPage.save));
     await tester.pumpAndSettle();
     expect(old.actionBodies.last.containsKey('autoAccept'), isFalse);
     await finish(tester, controller);
@@ -200,7 +198,11 @@ void main() {
     await signIn(controller);
     await openRoute(tester, () => EventEditorScreen(controller: controller));
     final toggle = find.byKey(const ValueKey('event-auto-accept'));
-    await scrollTo(tester, toggle);
+    expect(
+      detailValue(tester, 'Rückmeldungen'),
+      'Offen · ausdrückliche Antwort nötig',
+    );
+    await openDetail(tester, 'Rückmeldungen');
     expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
     expect(
       find.text(
@@ -218,8 +220,8 @@ void main() {
     await tester.tap(find.text('Weiter bearbeiten'));
     await tester.pumpAndSettle();
     await tester.enterText(find.widgetWithText(TextField, 'Titel'), 'Probe');
-    await scrollTo(tester, find.text('Termin speichern'));
-    await tester.tap(find.text('Termin speichern'));
+    await scrollTo(tester, find.byKey(EditorPage.save));
+    await tester.tap(find.byKey(EditorPage.save));
     await tester.pumpAndSettle();
     expect(server.actionBodies.last['action'], 'event.save');
     expect(server.actionBodies.last['autoAccept'], isTrue);
@@ -244,6 +246,8 @@ void main() {
     );
     await tester.tap(find.text('Ganze Serie'));
     await tester.pumpAndSettle();
+    // It differs from the default, so its row is open from the start and
+    // stays so although a row goes with the switch to the series.
     final toggle = find.byKey(const ValueKey('event-auto-accept'));
     await scrollTo(tester, toggle);
     expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
@@ -255,8 +259,8 @@ void main() {
       ),
       findsOneWidget,
     );
-    await scrollTo(tester, find.text('Serie speichern'));
-    await tester.tap(find.text('Serie speichern'));
+    await scrollTo(tester, find.byKey(EditorPage.save));
+    await tester.tap(find.byKey(EditorPage.save));
     await tester.pumpAndSettle();
     final body = server.actionBodies.last;
     expect([body['autoAccept'], body['series']], [false, 'all']);
@@ -370,8 +374,7 @@ void main() {
       of: find.widgetWithText(ChoiceChip, chip),
       matching: find.text(n),
     );
-    expect(count('Offen', '1'), findsOneWidget);
-    expect(count('Zugesagt', '1'), findsOneWidget);
+    expect(count('Offen', ' 1'), findsOneWidget);
     await tester.tap(find.widgetWithText(ChoiceChip, 'Zugesagt'));
     await tester.pumpAndSettle();
     expect(find.text('Probe auto'), findsOneWidget);
@@ -409,7 +412,7 @@ void main() {
     );
     expect(find.text('automatisch'), findsNWidgets(2));
     expect(find.text('Noch keine Rückmeldung'), findsNothing);
-    expect(find.text('Offene erinnern'), findsNothing);
+    expect(find.byKey(const ValueKey('responses-remind')), findsNothing);
     expect(
       find.text('Eingeplante werden zwei Tage vorher automatisch erinnert.'),
       findsOneWidget,
@@ -601,7 +604,10 @@ void main() {
       );
       await tester.pumpWidget(
         MaterialApp(
-          home: SettingsScreen(controller: controller, devices: devices),
+          home: NotificationSettingsScreen(
+            controller: controller,
+            devices: devices,
+          ),
         ),
       );
       await tester.pumpAndSettle();

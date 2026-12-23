@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:intl/intl.dart';
 
 import '../../../app/theme/stage_theme.dart';
@@ -10,7 +12,7 @@ import '../../../data/api_client.dart' show ApiException;
 import '../../../shared/feedback.dart';
 import '../../../shared/layout/content_width.dart';
 import '../../../shared/navigation.dart';
-import '../../../shared/widgets/page_header.dart';
+import '../../../shared/widgets.dart';
 import '../data/runner_menu_preferences.dart';
 import '../data/wardrobe_api.dart' show weeklyRewardsAvailable;
 import '../data/weekly_api.dart';
@@ -80,7 +82,14 @@ class GhostModeChoice extends StatelessWidget {
                     for (final m in GhostMode.values)
                       ButtonSegment(
                         value: m,
-                        label: Text(m.label, key: ValueKey('ghosts-${m.name}')),
+                        // Smaller rather than broken inside the word.
+                        label: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            m.label,
+                            key: ValueKey('ghosts-${m.name}'),
+                          ),
+                        ),
                       ),
                   ],
                   selected: {mode},
@@ -177,8 +186,9 @@ class _RunnerWeeklyScreenState extends State<RunnerWeeklyScreen> {
   WeeklyChallenge? _week;
   String? _error, _startError;
   bool _loading = false, _starting = false;
-  bool _allRanking = false;
-  final _ownRankKey = GlobalKey();
+  bool _allRanking = false, _rules = false;
+  final _scroll = ScrollController();
+  final _ownRankKey = GlobalKey(), _firstRankKey = GlobalKey();
   final _seenWeeks = <String>{};
 
   /// Last week's reward, kept for this visit once the server shows it.
@@ -219,15 +229,12 @@ class _RunnerWeeklyScreenState extends State<RunnerWeeklyScreen> {
       _clock = null;
       return;
     }
-    // The countdown; a week that ends meanwhile brings the next.
+    // A week that ends meanwhile brings the next; the countdown ticks on its
+    // own ([RunnerClockText]).
     _clock ??= Timer.periodic(const Duration(seconds: 30), (_) {
       if (!mounted) return;
       final week = _week;
-      if (week != null && !week.currentAt(_now) && !_loading) {
-        _load();
-      } else {
-        setState(() {});
-      }
+      if (week != null && !week.currentAt(_now) && !_loading) _load();
     });
   }
 
@@ -238,6 +245,7 @@ class _RunnerWeeklyScreenState extends State<RunnerWeeklyScreen> {
   @override
   void dispose() {
     _clock?.cancel();
+    _scroll.dispose();
     _ticking?.removeListener(_syncClock);
     _menu.removeListener(_changed);
     if (widget.preferences == null) _menu.dispose();
@@ -327,6 +335,16 @@ class _RunnerWeeklyScreenState extends State<RunnerWeeklyScreen> {
           null => userMessage(e),
         };
       });
+      // The reason stands at the top of the list.
+      if (_scroll.hasClients) {
+        unawaited(
+          _scroll.animateTo(
+            0,
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOut,
+          ),
+        );
+      }
       // The attempts as the server counted them: also a start that got no
       // answer may have counted.
       unawaited(_load());
@@ -350,13 +368,19 @@ class _RunnerWeeklyScreenState extends State<RunnerWeeklyScreen> {
   }
 
   Widget _page(BuildContext context, WeeklyChallenge? week) {
+    final pad = pagePadding(context, maxWidth: 640, top: StageSpace.s);
     return Scaffold(
       appBar: AppBar(title: const Text('Wochenprobe')),
       body: week == null
-          ? Center(
-              child: _loading
-                  ? const CircularProgressIndicator()
-                  : Padding(
+          ? _loading
+                ? ListView(
+                    padding: pad,
+                    children: const [
+                      MenuWait(child: MenuPlaceholder(rows: 5, sheet: true)),
+                    ],
+                  )
+                : Center(
+                    child: Padding(
                       padding: const EdgeInsets.all(24),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
@@ -375,19 +399,91 @@ class _RunnerWeeklyScreenState extends State<RunnerWeeklyScreen> {
                         ],
                       ),
                     ),
-            )
-          : ListView(
-              padding: pagePadding(context, maxWidth: 640, top: 16),
+                  )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (_reward case final r? when !_rewardClosed) ...[
-                  _rewardBanner(context, r),
-                  const SizedBox(height: 16),
-                ],
-                _course(context, week),
-                const SizedBox(height: 16),
-                _ranking(context, week),
+                Expanded(
+                  child: CustomScrollView(
+                    controller: _scroll,
+                    slivers: [
+                      SliverPadding(
+                        padding: pad.copyWith(bottom: StageSpace.l),
+                        sliver: SliverMainAxisGroup(
+                          slivers: [
+                            SliverList.list(children: _head(context, week)),
+                            _ranking(context, week),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                _actions(context, week),
               ],
             ),
+    );
+  }
+
+  /// What there is to know, above the week itself.
+  List<Widget> _head(BuildContext context, WeeklyChallenge week) => [
+    if (_startError case final error?) ...[
+      _Notice(
+        error,
+        textKey: const ValueKey('weekly-start-error'),
+        tone: NoticeTone.error,
+        icon: Icons.error_outline,
+      ),
+      const SizedBox(height: StageSpace.m),
+    ],
+    if (week.cached) ...[
+      const _Notice(
+        weeklyOfflineText,
+        textKey: ValueKey('weekly-ranked-note'),
+        tone: NoticeTone.neutral,
+        icon: Icons.cloud_off_outlined,
+      ),
+      const SizedBox(height: StageSpace.m),
+    ],
+    if (_reward case final r? when !_rewardClosed) ...[
+      _rewardBanner(context, r),
+      const SizedBox(height: StageSpace.m),
+    ],
+    _course(context, week),
+    const SizedBox(height: StageSpace.m),
+  ];
+
+  /// The two ways to run, always in reach.
+  Widget _actions(BuildContext context, WeeklyChallenge week) {
+    final current = week.currentAt(_now);
+    return RunnerActionBar(
+      note: week.cached
+          ? null
+          : Text(
+              week.left == 0
+                  ? 'Nächste Woche gibt es neue Versuche. Training geht weiter.'
+                  : 'Ein Versuch zählt, sobald der Lauf startet.',
+              key: const ValueKey('weekly-ranked-note'),
+              textAlign: TextAlign.center,
+              style: StageText.note.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+      primary: RunnerBarAction(
+        key: const ValueKey('weekly-ranked'),
+        icon: Icons.flag_outlined,
+        label: 'Wertungslauf starten',
+        busy: _starting,
+        onPressed: !week.cached && current && week.left > 0 && !_starting
+            ? _startRanked
+            : null,
+      ),
+      secondary: RunnerBarAction(
+        key: const ValueKey('weekly-training'),
+        icon: Icons.fitness_center,
+        label: 'Training',
+        onPressed: current && !_starting ? _train : null,
+      ),
     );
   }
 
@@ -422,19 +518,37 @@ class _RunnerWeeklyScreenState extends State<RunnerWeeklyScreen> {
     }
   }
 
-  void _jumpToOwnRank(bool currentlyInShown) {
-    void scroll() {
-      final ctx = _ownRankKey.currentContext;
-      if (ctx == null) return;
+  /// Scrolls to the own row, the [index]th of all.
+  void _jumpToOwnRank(int index, {required bool shown}) {
+    void reveal() {
+      final own = _ownRankKey.currentContext;
+      if (own == null) return;
       Scrollable.ensureVisible(
-        ctx,
+        own,
         duration: const Duration(milliseconds: 280),
         curve: Curves.easeOut,
         alignment: 0.5,
       );
     }
 
-    if (!currentlyInShown && !_allRanking) {
+    void scroll() {
+      if (_ownRankKey.currentContext != null) return reveal();
+      // Further down than rows are built: there at once, as far as so many
+      // rows like the first one reach.
+      final first = _firstRankKey.currentContext?.findRenderObject();
+      if (first is! RenderBox || !_scroll.hasClients) return;
+      final top = RenderAbstractViewport.of(
+        first,
+      ).getOffsetToReveal(first, .5).offset;
+      _scroll.jumpTo(
+        min(top + index * first.size.height, _scroll.position.maxScrollExtent),
+      );
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) reveal();
+      });
+    }
+
+    if (!shown && !_allRanking) {
       setState(() => _allRanking = true);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) scroll();
@@ -447,9 +561,10 @@ class _RunnerWeeklyScreenState extends State<RunnerWeeklyScreen> {
   Widget _rewardBanner(BuildContext context, WeeklyLastWeek reward) {
     final theme = Theme.of(context);
     final trophy = reward.trophy;
-    return Card(
+    return Material(
       key: const ValueKey('weekly-reward'),
-      color: StageTheme.orange.withValues(alpha: StageTheme.tintAlpha),
+      color: StageTheme.selectedTint(theme.brightness),
+      borderRadius: StageRadius.sheetAll,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 10, 4, 10),
         child: Column(
@@ -477,8 +592,8 @@ class _RunnerWeeklyScreenState extends State<RunnerWeeklyScreen> {
                       trophy: trophy,
                       crates: reward.crates,
                     ),
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w800,
+                    style: StageText.button.copyWith(
+                      color: StageTheme.onSelectedTint(theme.brightness),
                     ),
                   ),
                 ),
@@ -492,8 +607,12 @@ class _RunnerWeeklyScreenState extends State<RunnerWeeklyScreen> {
             if (reward.crates > 0 && _rewards)
               Padding(
                 padding: const EdgeInsets.only(top: 8, right: 12, bottom: 2),
-                child: FilledButton.tonalIcon(
+                child: FilledButton.icon(
                   key: const ValueKey('weekly-reward-open-crate'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: StageTheme.orangeDeep,
+                    foregroundColor: Colors.white,
+                  ),
                   onPressed: () => _openWeeklyCrate(reward),
                   icon: const Icon(Icons.inventory_2_outlined),
                   label: Text(
@@ -509,172 +628,164 @@ class _RunnerWeeklyScreenState extends State<RunnerWeeklyScreen> {
     );
   }
 
-  /// The week, its countdown, the attempts and the two ways to run.
+  /// The week, its countdown, the own attempts and best, and the ghosts.
   Widget _course(BuildContext context, WeeklyChallenge week) {
     final theme = Theme.of(context);
-    final current = week.currentAt(_now);
-    final offline = week.cached;
-    final rankedOpen = !offline && current && week.left > 0 && !_starting;
+    final scheme = theme.colorScheme;
     final own = week.own;
     final best =
         week.best ?? (own == null ? null : WeeklyBest(score: own.score));
-    return Card(
+    final accent = StageTheme.accentText(StageTheme.orange, theme.brightness);
+    Widget row(Widget icon, Widget text, {Key? key}) => Padding(
+      key: key,
+      padding: const EdgeInsets.only(top: StageSpace.s),
+      child: Row(
+        children: [
+          icon,
+          const SizedBox(width: StageSpace.s),
+          Expanded(child: text),
+        ],
+      ),
+    );
+    return Material(
       key: const ValueKey('weekly-course'),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Eyebrow('Eine Strecke für alle'),
-            const SizedBox(height: 6),
-            Text(
-              weeklyHeadline(week.week, week.startsAt, week.endsAt),
-              style: theme.textTheme.titleLarge,
+      color: theme.cardTheme.color ?? scheme.surface,
+      borderRadius: StageRadius.sheetAll,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              StageSpace.l,
+              StageSpace.l,
+              StageSpace.l,
+              StageSpace.s,
             ),
-            const SizedBox(height: 2),
-            Text(
-              weeklyCountdown(week.endsAt, _now),
-              key: const ValueKey('weekly-countdown'),
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.hintColor,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              'Diese Woche laufen alle dieselbe Strecke. Drei Wertungsläufe, '
-              'der beste zählt; trainieren kannst du so oft du willst.',
-              style: theme.textTheme.bodyMedium,
-            ),
-            if (_rewards) ...[
-              const SizedBox(height: 6),
-              Text(
-                weeklyRewardsNote,
-                key: const ValueKey('weekly-rewards-note'),
-                style: theme.textTheme.bodySmall,
-              ),
-            ],
-            if (!week.trophies.isEmpty) ...[
-              const SizedBox(height: 8),
-              Row(
-                key: const ValueKey('weekly-trophies'),
-                children: [
-                  // The text beside says it all to a screen reader.
-                  ExcludeSemantics(
-                    child: WeeklyTrophyBadges(
-                      trophies: week.trophies,
-                      size: 18,
-                    ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  weeklyHeadline(week.week, week.startsAt, week.endsAt),
+                  style: StageText.section.copyWith(color: scheme.onSurface),
+                ),
+                DefaultTextStyle.merge(
+                  style: StageText.note.copyWith(
+                    color: scheme.onSurfaceVariant,
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Deine Pokale: ${week.trophies.text}',
-                      style: theme.textTheme.titleSmall,
-                    ),
+                  child: RunnerClockText(
+                    (now) => weeklyCountdown(week.endsAt, now),
+                    key: const ValueKey('weekly-countdown'),
+                    now: () => _now,
                   ),
-                ],
-              ),
-            ],
-            const SizedBox(height: 14),
-            if (!offline)
-              Row(
-                children: [
-                  for (var i = 0; i < week.max; i++)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 6),
-                      child: Icon(
-                        i < week.used ? Icons.circle : Icons.circle_outlined,
-                        size: 14,
-                        color: StageTheme.orange,
-                      ),
+                ),
+                if (!week.cached)
+                  row(
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (var i = 0; i < week.max; i++)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 6),
+                            child: Icon(
+                              i < week.used
+                                  ? Icons.circle
+                                  : Icons.circle_outlined,
+                              size: 14,
+                              color: accent,
+                            ),
+                          ),
+                      ],
                     ),
-                  const SizedBox(width: 4),
-                  Expanded(
-                    child: Text(
+                    Text(
                       weeklyAttemptsText(week.used, week.max),
                       key: const ValueKey('weekly-attempts'),
-                      style: theme.textTheme.titleSmall,
+                      style: StageText.button.copyWith(color: scheme.onSurface),
                     ),
                   ),
+                if (best != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: StageSpace.s),
+                    child: Text(
+                      own == null
+                          ? 'Dein Wochenbestwert: ${_number.format(best.score)} Punkte'
+                          : 'Dein Wochenbestwert: ${_number.format(best.score)} '
+                                'Punkte · Platz ${own.rank}',
+                      key: const ValueKey('weekly-best'),
+                      style: StageText.button.copyWith(color: accent),
+                    ),
+                  ),
+                if (!week.trophies.isEmpty)
+                  row(
+                    key: const ValueKey('weekly-trophies'),
+                    // The text beside says it all to a screen reader.
+                    ExcludeSemantics(
+                      child: WeeklyTrophyBadges(
+                        trophies: week.trophies,
+                        size: 18,
+                      ),
+                    ),
+                    Text(
+                      'Deine Pokale: ${week.trophies.text}',
+                      style: StageText.button.copyWith(color: scheme.onSurface),
+                    ),
+                  ),
+                if (!week.cached) ...[
+                  const SizedBox(height: StageSpace.l),
+                  GhostModeChoice(
+                    key: const ValueKey('weekly-ghosts'),
+                    preferences: _menu,
+                  ),
                 ],
-              ),
-            if (best != null) ...[
-              const SizedBox(height: 6),
-              Text(
-                own == null
-                    ? 'Dein Wochenbestwert: ${_number.format(best.score)} Punkte'
-                    : 'Dein Wochenbestwert: ${_number.format(best.score)} '
-                          'Punkte · Platz ${own.rank}',
-                key: const ValueKey('weekly-best'),
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.primary,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
-            const SizedBox(height: 16),
-            FilledButton.icon(
-              key: const ValueKey('weekly-ranked'),
-              style: FilledButton.styleFrom(
-                backgroundColor: StageTheme.orange,
-                foregroundColor: Colors.white,
-                minimumSize: const Size.fromHeight(52),
-              ),
-              onPressed: rankedOpen ? _startRanked : null,
-              icon: _starting
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.flag_outlined),
-              label: const Text('Wertungslauf starten'),
+              ],
             ),
-            const SizedBox(height: 6),
-            Text(
-              offline
-                  ? weeklyOfflineText
-                  : week.left == 0
-                  ? 'Nächste Woche gibt es neue Versuche. Training geht weiter.'
-                  : 'Ein Versuch zählt, sobald der Lauf startet.',
-              key: const ValueKey('weekly-ranked-note'),
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodySmall,
-            ),
-            if (_startError case final error?) ...[
-              const SizedBox(height: 8),
-              Text(
-                error,
-                key: const ValueKey('weekly-start-error'),
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.error,
-                ),
-              ),
-            ],
-            const SizedBox(height: 12),
-            OutlinedButton.icon(
-              key: const ValueKey('weekly-training'),
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size.fromHeight(48),
-              ),
-              onPressed: current && !_starting ? _train : null,
-              icon: const Icon(Icons.fitness_center),
-              label: const Text('Training'),
-            ),
-            if (!offline) ...[
-              const SizedBox(height: 12),
-              GhostModeChoice(
-                key: const ValueKey('weekly-ghosts'),
-                preferences: _menu,
-              ),
-            ],
-          ],
-        ),
+          ),
+          MenuRow(
+            key: const ValueKey('weekly-rules'),
+            icon: Icons.help_outline,
+            title: 'So funktioniert’s',
+            expanded: _rules,
+            onTap: () => setState(() => _rules = !_rules),
+            below: !_rules
+                ? null
+                : Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      MenuBlock.textEdge,
+                      0,
+                      StageSpace.l,
+                      StageSpace.s,
+                    ),
+                    child: DefaultTextStyle.merge(
+                      style: StageText.note.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Diese Woche laufen alle dieselbe Strecke. Drei '
+                            'Wertungsläufe, der beste zählt; trainieren kannst '
+                            'du so oft du willst.',
+                          ),
+                          if (_rewards) ...[
+                            const SizedBox(height: StageSpace.s),
+                            const Text(
+                              weeklyRewardsNote,
+                              key: ValueKey('weekly-rewards-note'),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+          ),
+          const SizedBox(height: StageSpace.xs),
+        ],
       ),
     );
   }
 
+  /// The week's list as a sliver: opened in full it may be long, and only
+  /// the rows in view are built.
   Widget _ranking(BuildContext context, WeeklyChallenge week) {
     final theme = Theme.of(context);
     final rows = week.leaderboard;
@@ -719,98 +830,161 @@ class _RunnerWeeklyScreenState extends State<RunnerWeeklyScreen> {
       return attachKey ? KeyedSubtree(key: _ownRankKey, child: row) : row;
     }
 
-    return Card(
+    final quiet = StageText.note.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    Widget note(String text, {Key? key}) => Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: StageSpace.l,
+        vertical: StageSpace.s,
+      ),
+      child: Text(text, key: key, style: quiet),
+    );
+    Widget link(String label, VoidCallback? onPressed, {Key? key}) => Padding(
+      padding: const EdgeInsets.symmetric(horizontal: StageSpace.xs),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: TextButton(key: key, onPressed: onPressed, child: Text(label)),
+      ),
+    );
+    final listed = !week.cached && rows.isNotEmpty;
+    return DecoratedSliver(
       key: const ValueKey('weekly-ranking'),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 16, 16, 14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Icon(
-                  Icons.emoji_events_outlined,
-                  color: StageTheme.orange,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    'Wochenwertung',
-                    style: theme.textTheme.titleMedium,
-                  ),
-                ),
-                if (!week.cached &&
-                    mine != null &&
-                    rows.length > RunnerWeeklyScreen.shortList)
-                  TextButton.icon(
-                    key: const ValueKey('weekly-jump-own'),
-                    onPressed: () => _jumpToOwnRank(mineInShown),
-                    icon: const Icon(Icons.my_location, size: 16),
-                    label: const Text('Zu meinem Rang'),
-                  ),
-              ],
+      decoration: BoxDecoration(
+        color: theme.cardTheme.color ?? theme.colorScheme.surface,
+        borderRadius: StageRadius.sheetAll,
+      ),
+      sliver: SliverMainAxisGroup(
+        slivers: [
+          SliverToBoxAdapter(
+            child: MenuBlock(
+              icon: Icons.emoji_events_outlined,
+              title: 'Wochenwertung',
+              value:
+                  !week.cached &&
+                      mine != null &&
+                      rows.length > RunnerWeeklyScreen.shortList
+                  ? IconButton(
+                      key: const ValueKey('weekly-jump-own'),
+                      tooltip: 'Zu meinem Rang',
+                      onPressed: () =>
+                          _jumpToOwnRank(mineIndex, shown: mineInShown),
+                      icon: const Icon(Icons.my_location, size: 20),
+                    )
+                  : null,
             ),
-            const SizedBox(height: 10),
-            if (week.cached)
-              Text(
-                _error == null
-                    ? 'Die Wochenwertung lädt, sobald der Server erreichbar ist.'
-                    : 'Gerade keine Verbindung: Die Wochenwertung lädt, '
-                          'sobald der Server erreichbar ist.',
-                key: const ValueKey('weekly-offline'),
-              )
-            else if (rows.isEmpty)
-              const Text(
-                'Diese Woche hat noch niemand gewertet. Lauf als Erste oder '
-                'Erster!',
-              )
-            else ...[
-              for (var i = 0; i < limit; i++)
-                rankRow(rows[i], attachKey: rows[i].me),
-              if (mine != null && !mineInShown) ...[
-                const Divider(height: 12),
-                rankRow(mine, attachKey: !more),
-              ],
-              if (above case final target?)
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: () {
-                    final gap = target.score - mine!.score + 1;
-                    return Text(
-                      gap == 1
-                          ? 'Noch 1 Punkt bis Platz ${target.rank}'
-                          : 'Noch ${_number.format(gap)} Punkte bis Platz ${target.rank}',
-                      key: const ValueKey('weekly-rank-gap'),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    );
-                  }(),
-                ),
-              if (more ||
-                  (_allRanking && rows.length > RunnerWeeklyScreen.shortList))
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: TextButton(
-                    key: const ValueKey('weekly-ranking-all'),
-                    onPressed: () => setState(() => _allRanking = !_allRanking),
-                    child: Text(
-                      _allRanking
-                          ? 'Weniger anzeigen'
-                          : 'Alle ${rows.length} anzeigen',
+          ),
+          if (listed)
+            SliverList.builder(
+              itemCount: limit,
+              itemBuilder: (context, i) {
+                final row = rankRow(rows[i], attachKey: rows[i].me);
+                return i == 0
+                    ? KeyedSubtree(key: _firstRankKey, child: row)
+                    : row;
+              },
+            ),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: StageSpace.xs),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (week.cached) ...[
+                    note(
+                      _error == null
+                          ? 'Die Wochenwertung lädt, sobald der Server erreichbar ist.'
+                          : 'Gerade keine Verbindung: Die Wochenwertung lädt, '
+                                'sobald der Server erreichbar ist.',
+                      key: const ValueKey('weekly-offline'),
                     ),
+                    link('Erneut laden', _loading ? null : _load),
+                  ] else if (rows.isEmpty)
+                    note(
+                      'Diese Woche hat noch niemand gewertet. Lauf als Erste oder '
+                      'Erster!',
+                    )
+                  else ...[
+                    if (mine != null && !mineInShown) ...[
+                      const Divider(
+                        height: StageSpace.m,
+                        indent: StageSpace.l,
+                        endIndent: StageSpace.l,
+                      ),
+                      rankRow(mine, attachKey: !more),
+                    ],
+                    if (above case final target?)
+                      note(switch (target.score - mine!.score + 1) {
+                        1 => 'Noch 1 Punkt bis Platz ${target.rank}',
+                        final gap =>
+                          'Noch ${_number.format(gap)} Punkte bis Platz ${target.rank}',
+                      }, key: const ValueKey('weekly-rank-gap')),
+                    if (more ||
+                        (_allRanking &&
+                            rows.length > RunnerWeeklyScreen.shortList))
+                      link(
+                        _allRanking
+                            ? 'Weniger anzeigen'
+                            : 'Alle ${rows.length} anzeigen',
+                        () => setState(() => _allRanking = !_allRanking),
+                        key: const ValueKey('weekly-ranking-all'),
+                      ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A sentence in its own box at the top of the page.
+class _Notice extends StatelessWidget {
+  const _Notice(
+    this.text, {
+    required this.textKey,
+    required this.tone,
+    required this.icon,
+  });
+  final Key textKey;
+  final String text;
+  final NoticeTone tone;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final (:fill, :foreground) = NoticeBar.colors(
+      tone,
+      Theme.of(context).brightness,
+    );
+    return Semantics(
+      liveRegion: true,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: fill,
+          borderRadius: StageRadius.sheetAll,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(StageSpace.l),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(icon, size: 20, color: foreground),
+              const SizedBox(width: StageSpace.m),
+              Expanded(
+                child: Text(
+                  text,
+                  key: textKey,
+                  style: StageText.note.copyWith(
+                    fontSize: 14,
+                    color: foreground,
                   ),
-                ),
-            ],
-            if (week.cached)
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: TextButton(
-                  onPressed: _loading ? null : _load,
-                  child: const Text('Erneut laden'),
                 ),
               ),
-          ],
+            ],
+          ),
         ),
       ),
     );

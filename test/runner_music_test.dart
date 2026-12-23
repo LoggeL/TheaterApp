@@ -12,14 +12,16 @@ import 'package:theater_app/app/theme/stage_theme.dart';
 import 'package:theater_app/core/app_controller.dart';
 import 'package:theater_app/core/models.dart';
 import 'package:theater_app/features/games/data/wardrobe_api.dart';
-import 'package:theater_app/features/games/games.dart';
 import 'package:theater_app/features/games/ui/stage_runner_art.dart';
 import 'package:theater_app/features/games/ui/stage_runner_look.dart';
 import 'package:theater_app/features/games/ui/stage_runner_music.dart';
+import 'package:theater_app/features/games/ui/stage_runner_screen.dart'
+    show StageRunnerScreen;
 import 'package:theater_app/features/games/ui/stage_runner_sound.dart';
 import 'package:theater_app/features/games/ui/wardrobe_screen.dart';
 
 import 'app_controller_test.dart' show TestServer, jsonResponse, signIn;
+import 'until.dart';
 
 /// An M4A file as far as the app looks at it: an MP4 `ftyp` box.
 final _m4a = Uint8List.fromList([0, 0, 0, 24, ...'ftypM4A '.codeUnits, 1, 2]);
@@ -298,10 +300,15 @@ void main() {
         ),
       );
       // Let both wardrobe and bundled graphics finish arriving.
+      await pumpUntil(
+        tester,
+        () =>
+            RunnerArt.loaded != null &&
+            find.byKey(const ValueKey('runner-stand')).evaluate().isNotEmpty,
+        'Garderobe und Spielgrafik',
+        frame: const Duration(milliseconds: 100),
+      );
       for (var i = 0; i < 10; i++) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 20)),
-        );
         await tester.pump(const Duration(milliseconds: 100));
       }
       expect(loads, 0);
@@ -314,12 +321,11 @@ void main() {
       reply.complete(
         http.Response.bytes(_m4a, 200, headers: {'content-type': 'audio/mp4'}),
       );
-      for (var i = 0; i < 10 && RunnerTunes.cached(_music) == null; i++) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 20)),
-        );
-        await tester.pump();
-      }
+      await pumpUntil(
+        tester,
+        () => RunnerTunes.cached(_music) != null,
+        'die Musik des Bühnenbilds',
+      );
       expect(RunnerTunes.cached(_music), _m4a);
       expect(sound.tunes, isEmpty);
 
@@ -387,16 +393,12 @@ void main() {
           home: StageRunnerScreen(controller: controller, sound: sound),
         ),
       );
-      Future<void> settle(bool Function() done) async {
-        for (var i = 0; i < 50 && !done(); i++) {
-          await tester.runAsync(
-            () => Future<void>.delayed(const Duration(milliseconds: 10)),
-          );
-          await tester.pump(const Duration(milliseconds: 100));
-        }
-      }
-
-      await settle(() => dressCount == 1);
+      await pumpUntil(
+        tester,
+        () => dressCount == 1,
+        'das erste Kostüm',
+        frame: const Duration(milliseconds: 100),
+      );
       await tester.tap(find.byKey(const ValueKey('runner-wardrobe')));
       await tester.pumpAndSettle();
       final wardrobe = tester.widget<WardrobeScreen>(
@@ -407,7 +409,12 @@ void main() {
       wardrobe.onChanged!(
         Wardrobe.fromJson(_wardrobeJson(backdrop: 'b1', image: picture)),
       );
-      await settle(() => sound.tunes.lastOrNull == _m4a);
+      await pumpUntil(
+        tester,
+        () => sound.tunes.lastOrNull != null,
+        'die Musik des anderen Bühnenbilds',
+        frame: const Duration(milliseconds: 100),
+      );
       expect(sound.tunes.last, _m4a);
       expect(dressCount, 2);
 
@@ -465,12 +472,12 @@ void main() {
           ),
         );
         // The music comes after the wardrobe, as its own request.
-        for (var i = 0; i < 10 && sound.tunes.isEmpty; i++) {
-          await tester.runAsync(
-            () => Future<void>.delayed(const Duration(milliseconds: 20)),
-          );
-          await tester.pump(const Duration(milliseconds: 100));
-        }
+        await pumpUntil(
+          tester,
+          () => sound.tunes.lastOrNull != null,
+          'die Musik nach der Garderobe',
+          frame: const Duration(milliseconds: 100),
+        );
         expect(loads, 1);
         expect(sound.tunes.last, _m4a);
         expect(RunnerTunes.cached(_music), _m4a);

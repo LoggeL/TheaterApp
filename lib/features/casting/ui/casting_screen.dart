@@ -4,9 +4,8 @@ import '../../../app/theme/stage_theme.dart';
 import '../../../core/app_controller.dart';
 import '../../../core/models.dart';
 import '../../../shared/feedback.dart';
-import '../../../shared/widgets/member_avatar.dart';
-import '../../../shared/widgets/page_header.dart';
-import '../../../shared/widgets/state_pill.dart';
+import '../../../shared/layout/breakpoints.dart';
+import '../../../shared/widgets.dart';
 import '../domain/casting.dart';
 
 /// Common team functions offered as one-tap choices.
@@ -41,6 +40,7 @@ class _CastingScreenState extends State<CastingScreen> {
   bool _onlyOpen = false;
 
   AppController get _controller => widget.controller;
+  String get _id => widget.productionId;
 
   @override
   void initState() {
@@ -93,11 +93,47 @@ class _CastingScreenState extends State<CastingScreen> {
   }
 
   TheaterMember? _member(int? id) =>
-      _controller.members.where((m) => m.id == id).firstOrNull;
+      id == null ? null : _controller.memberById(id);
+
+  // What the page shows of the production; the suggestions compare every
+  // open role with every person, so they are kept while nothing changed.
+  _View? _view;
+  (int, ScriptDocument?)? _viewFor;
+
+  _View? _currentView() {
+    final record = _record;
+    if (record == null) return null;
+    final key = (_controller.dataVersion, _controller.scripts[_id]);
+    if (_viewFor == key) return _view;
+    _viewFor = key;
+    final cast = ProductionCast.fromRecord(record);
+    final counts = roleLineCounts(key.$2);
+    final roles = rolesByImportance(cast.roles, counts);
+    return _view = (
+      cast: cast,
+      counts: counts,
+      roles: roles,
+      open: [
+        for (final r in roles)
+          if (!cast.isCast(r.id)) r,
+      ],
+      suggestions: {
+        for (final s in castingSuggestions(cast, _controller.members, [
+          for (final p in _controller.productionRecords)
+            if (p['id'] != cast.id) ProductionCast.fromRecord(p),
+        ], order: roles))
+          s.role.id: s,
+      },
+      ensemble: cast.ensemble.toList()
+        ..sort(
+          (a, b) => normalizeName(_name(a)).compareTo(normalizeName(_name(b))),
+        ),
+    );
+  }
 
   String _name(int id) => _member(id)?.name ?? 'Unbekannte Person';
 
-  Widget _avatar(int? id, {double radius = 20}) {
+  Widget _avatar(int? id) {
     final member = _member(id);
     return MemberAvatar(
       controller: _controller,
@@ -105,7 +141,6 @@ class _CastingScreenState extends State<CastingScreen> {
       initials: member?.initials.isNotEmpty == true
           ? member!.initials
           : (member?.name.isNotEmpty == true ? member!.name[0] : '?'),
-      radius: radius,
     );
   }
 
@@ -115,144 +150,48 @@ class _CastingScreenState extends State<CastingScreen> {
     CastingSuggestion? suggestion,
   ) async {
     final current = cast.personFor(role.id);
-    final choice = await _choosePerson(
+    final person = await _choosePerson(
       cast,
       title: 'Rolle „${role.name}“ besetzen',
       current: current,
       suggestion: suggestion,
-      removeLabel: 'Besetzung entfernen',
     );
-    if (choice == null || choice.personId == current) return;
-    await _apply([
+    if (person == null || person.id == current) return;
+    await _apply([_roleChange(role, person.id, previous: current)]);
+  }
+
+  static JsonMap _roleChange(ScriptRole role, int? personId, {int? previous}) =>
       {
         'kind': 'role',
         'roleId': role.id,
-        'personId': choice.personId,
-        'previous': current,
-      },
-    ]);
-  }
+        'personId': personId,
+        'previous': previous,
+      };
 
-  Future<_Choice?> _choosePerson(
+  Future<TheaterMember?> _choosePerson(
     ProductionCast cast, {
     required String title,
     int? current,
     CastingSuggestion? suggestion,
-    String? removeLabel,
     Set<int> exclude = const {},
-  }) {
-    var query = '';
-    return showModalBottomSheet<_Choice>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setSheetState) {
-          final needle = normalizeName(query);
-          final people =
-              _controller.members
-                  .where(
-                    (m) =>
-                        (m.active || m.id == current) &&
-                        !exclude.contains(m.id) &&
-                        normalizeName(
-                          '${m.name} ${_controller.roleNames(m.roleIds)}',
-                        ).contains(needle),
-                  )
-                  .toList()
-                ..sort((a, b) {
-                  final first =
-                      (b.id == suggestion?.personId ? 1 : 0) -
-                      (a.id == suggestion?.personId ? 1 : 0);
-                  return first != 0
-                      ? first
-                      : normalizeName(a.name).compareTo(normalizeName(b.name));
-                });
-          final theme = Theme.of(context);
-          // The keyboard shrinks the sheet so the search and results stay
-          // visible above it.
-          final keyboard = MediaQuery.viewInsetsOf(context).bottom;
-          return Padding(
-            padding: EdgeInsets.only(bottom: keyboard),
-            child: SafeArea(
-              child: SizedBox(
-                height: (MediaQuery.sizeOf(context).height * .8 - keyboard)
-                    .clamp(220.0, double.infinity),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-                      child: Text(title, style: theme.textTheme.titleLarge),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
-                      child: TextField(
-                        key: const ValueKey('casting-person-search'),
-                        decoration: const InputDecoration(
-                          prefixIcon: Icon(Icons.search),
-                          hintText: 'Person suchen',
-                        ),
-                        onChanged: (v) => setSheetState(() => query = v),
-                      ),
-                    ),
-                    Expanded(
-                      child: ListView(
-                        children: [
-                          if (current != null && removeLabel != null)
-                            ListTile(
-                              leading: const Icon(Icons.person_remove_outlined),
-                              title: Text(removeLabel),
-                              onTap: () =>
-                                  Navigator.pop(context, const _Choice(null)),
-                            ),
-                          for (final m in people)
-                            ListTile(
-                              key: ValueKey('casting-person-${m.id}'),
-                              leading: _avatar(m.id),
-                              title: Text(m.name),
-                              subtitle: _personHint(cast, m, suggestion),
-                              trailing: m.id == current
-                                  ? Icon(
-                                      Icons.check_circle,
-                                      color: theme.colorScheme.primary,
-                                    )
-                                  : null,
-                              onTap: () =>
-                                  Navigator.pop(context, _Choice(m.id)),
-                            ),
-                          if (people.isEmpty)
-                            const Padding(
-                              padding: EdgeInsets.all(24),
-                              child: Text('Keine passende Person gefunden.'),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  Widget? _personHint(
-    ProductionCast cast,
-    TheaterMember m,
-    CastingSuggestion? suggestion,
-  ) {
-    final parts = [
-      if (m.id == suggestion?.personId) 'Vorschlag: ${suggestion!.reason}',
+  }) => pickPerson(
+    context,
+    _controller,
+    title: title,
+    people: [
+      for (final m in _controller.members)
+        if ((m.active || m.id == current) && !exclude.contains(m.id)) m,
+    ]..sort((a, b) => normalizeName(a.name).compareTo(normalizeName(b.name))),
+    suggested: {?suggestion?.personId},
+    detail: (m) => [
+      if (m.id == current) 'Bisher besetzt',
+      if (m.id == suggestion?.personId) suggestion!.reason,
       if (cast.dutiesOf(m.id).isNotEmpty)
         'Hier: ${cast.dutiesOf(m.id).join(', ')}',
       if (m.roleIds.isNotEmpty) _controller.roleNames(m.roleIds),
-      if (!m.active) 'Nicht aktiv',
-    ];
-    return parts.isEmpty ? null : Text(parts.join(' · '));
-  }
+      if (!m.active) 'Inaktiv',
+    ].join(' · '),
+  );
 
   Future<String?> _editFunction(String name, String current) async {
     final result = await showDialog<String>(
@@ -263,359 +202,231 @@ class _CastingScreenState extends State<CastingScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: _controller,
-    builder: (context, _) {
-      final record = _record;
-      return Scaffold(
-        appBar: AppBar(
-          title: const Text('Besetzung & Team'),
-          bottom: _pending > 0
-              ? const PreferredSize(
-                  preferredSize: Size.fromHeight(3),
-                  child: LinearProgressIndicator(minHeight: 3),
-                )
-              : null,
+  Widget build(BuildContext context) => AdminScaffold(
+    controller: _controller,
+    title: 'Besetzung & Team',
+    actions: [
+      if (_pending > 0)
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: StageSpace.l),
+          child: SizedBox.square(
+            dimension: 20,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
         ),
-        body: _controller.user?.isAdmin != true
-            ? const Center(child: Text('Admin-Zugang erforderlich.'))
-            : record == null
-            ? const Center(child: Text('Die Produktion ist nicht verfügbar.'))
-            : _content(context, ProductionCast.fromRecord(record)),
+    ],
+    body: (context) {
+      final view = _currentView();
+      return view == null
+          ? const Center(child: Text('Die Produktion ist nicht verfügbar.'))
+          : _content(context, view);
+    },
+  );
+
+  Widget _content(BuildContext context, _View view) => LayoutBuilder(
+    builder: (context, constraints) {
+      final wide = constraints.maxWidth >= Breakpoints.rail;
+      final left = [..._summary(context, view), ..._roles(context, view)];
+      final right = [
+        ..._directors(context, view.cast, top: wide ? 0 : null),
+        ..._team(context, view.cast),
+        ..._ensemble(context, view),
+      ];
+      final side = StageSpace.page(context);
+      final maxWidth = wide ? Breakpoints.wideWidth : Breakpoints.readableWidth;
+      final margin = (constraints.maxWidth - maxWidth) / 2;
+      return RefreshIndicator(
+        onRefresh: () => refreshWithFeedback(context, _controller),
+        child: CustomScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          slivers: [
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(
+                margin > side ? margin : side,
+                StageSpace.m,
+                margin > side ? margin : side,
+                StageSpace.xxl + MediaQuery.paddingOf(context).bottom,
+              ),
+              sliver: wide
+                  ? SliverCrossAxisGroup(
+                      slivers: [
+                        SliverCrossAxisExpanded(
+                          flex: 3,
+                          sliver: SliverMainAxisGroup(slivers: left),
+                        ),
+                        const SliverConstrainedCrossAxis(
+                          maxExtent: StageSpace.xl,
+                          sliver: SliverToBoxAdapter(),
+                        ),
+                        SliverCrossAxisExpanded(
+                          flex: 2,
+                          sliver: SliverMainAxisGroup(slivers: right),
+                        ),
+                      ],
+                    )
+                  : SliverMainAxisGroup(slivers: [...left, ...right]),
+            ),
+          ],
+        ),
       );
     },
   );
 
-  Widget _content(BuildContext context, ProductionCast cast) {
-    final counts = roleLineCounts(_controller.scripts[cast.id]);
-    final roles = rolesByImportance(cast.roles, counts);
-    final others = _controller.productionRecords
-        .where((p) => p['id'] != cast.id)
-        .map(ProductionCast.fromRecord)
-        .toList();
-    final suggestions = castingSuggestions(
-      cast,
-      _controller.members,
-      others,
-      order: roles,
-    );
-    final byRole = {for (final s in suggestions) s.role.id: s};
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final wide = constraints.maxWidth >= 900;
-        final left = [
-          _summary(context, cast),
-          if (suggestions.isNotEmpty) _suggestions(context, cast, suggestions),
-          ..._roles(context, cast, roles, counts, byRole),
-        ];
-        final right = [
-          ..._directors(context, cast),
-          ..._team(context, cast),
-          ..._ensemble(context, cast),
-        ];
-        return RefreshIndicator(
-          onRefresh: _controller.refresh,
-          child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: EdgeInsets.fromLTRB(
-              16,
-              8,
-              16,
-              32 + MediaQuery.paddingOf(context).bottom,
-            ),
-            children: [
-              Center(
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: wide ? 1200 : 760),
-                  child: wide
-                      ? Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              flex: 3,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: left,
-                              ),
-                            ),
-                            const SizedBox(width: 28),
-                            Expanded(
-                              flex: 2,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: right,
-                              ),
-                            ),
-                          ],
-                        )
-                      : Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [...left, ...right],
-                        ),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
+  static Widget _box(Widget child) => SliverToBoxAdapter(child: child);
 
-  Widget _summary(BuildContext context, ProductionCast cast) {
-    final theme = Theme.of(context), scheme = theme.colorScheme;
-    final total = cast.roles.length, done = cast.castCount;
-    final open = total - done;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+  static Widget _rows(int count, Widget Function(int index) row) =>
+      SliverRowSheet.builder(itemCount: count, itemBuilder: (_, i) => row(i));
+
+  Widget _note(String text) => _box(
+    Padding(
+      padding: const EdgeInsets.only(bottom: StageSpace.s),
+      child: Text(
+        text,
+        style: StageText.note.copyWith(
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+      ),
+    ),
+  );
+
+  List<Widget> _summary(BuildContext context, _View view) {
+    final scheme = Theme.of(context).colorScheme;
+    final total = view.roles.length, open = view.open.length;
+    return [
+      _box(
+        RowSheet(
+          leading: false,
           children: [
-            const Eyebrow('Produktion'),
-            const SizedBox(height: 8),
-            Text(cast.title, style: theme.textTheme.headlineSmall),
-            const SizedBox(height: 14),
-            if (total == 0)
-              Text(
-                'Noch keine Rollen – sie erscheinen nach dem Drehbuchimport. '
-                'Regie und Team lassen sich schon zuordnen.',
-                style: theme.textTheme.bodyMedium,
-              )
-            else ...[
-              Text(
-                '$done von $total Rollen besetzt',
-                key: const ValueKey('casting-progress'),
-                style: theme.textTheme.titleMedium,
-              ),
-              const SizedBox(height: 10),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: LinearProgressIndicator(
-                  value: done / total,
-                  minHeight: 8,
-                ),
-              ),
-            ],
-            const SizedBox(height: 14),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                if (open > 0)
-                  StatePill(
-                    open == 1 ? '1 Rolle offen' : '$open Rollen offen',
-                    color: scheme.error,
-                    icon: Icons.error_outline,
+            Padding(
+              padding: const EdgeInsets.all(StageSpace.l),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  WholeText(
+                    view.cast.title,
+                    style: StageText.section.copyWith(color: scheme.onSurface),
                   ),
-                StatePill(
-                  'Ensemble: ${_people(cast.ensemble.length)}',
-                  color: scheme.secondary,
-                  icon: Icons.groups_outlined,
-                ),
-                StatePill(
-                  'Regie: ${cast.directors.length}',
-                  color: scheme.tertiary,
-                  icon: Icons.campaign_outlined,
-                ),
-                StatePill(
-                  'Team: ${cast.team.length}',
-                  color: scheme.tertiary,
-                  icon: Icons.handyman_outlined,
-                ),
-              ],
+                  const SizedBox(height: StageSpace.s),
+                  if (total == 0)
+                    const Text(
+                      'Noch keine Rollen – sie erscheinen nach dem '
+                      'Drehbuchimport. Regie und Team lassen sich schon '
+                      'zuordnen.',
+                    )
+                  else ...[
+                    Text(
+                      '${total - open} von $total Rollen besetzt',
+                      key: const ValueKey('casting-progress'),
+                    ),
+                    const SizedBox(height: StageSpace.s),
+                    LinearProgressIndicator(
+                      value: (total - open) / total,
+                      minHeight: 8,
+                      borderRadius: StageRadius.controlAll,
+                    ),
+                  ],
+                  const SizedBox(height: StageSpace.m),
+                  Wrap(
+                    spacing: StageSpace.s,
+                    runSpacing: StageSpace.s,
+                    children: [
+                      if (open > 0)
+                        StatePill(
+                          '${Fmt.count(open, 'Rolle', 'Rollen')} offen',
+                          color: scheme.error,
+                          icon: Icons.error_outline,
+                        ),
+                      StatePill(
+                        'Ensemble: ${Fmt.count(view.ensemble.length, 'Person', 'Personen')}',
+                        color: scheme.secondary,
+                        icon: Icons.groups_outlined,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: StageSpace.m),
+                  Text(
+                    'Änderungen werden sofort gespeichert.',
+                    style: StageText.note.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
       ),
-    );
-  }
-
-  Widget _suggestions(
-    BuildContext context,
-    ProductionCast cast,
-    List<CastingSuggestion> suggestions,
-  ) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(top: 24),
-      child: Card(
-        key: const ValueKey('casting-suggestions'),
-        color: StageTheme.green.withValues(alpha: .1),
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            // The accept button sits beside the suggestion when there is room.
-            final inline = constraints.maxWidth >= 480;
-            Widget accept(CastingSuggestion s) => TextButton.icon(
-              key: ValueKey('casting-accept-${s.role.id}'),
-              onPressed: () => _apply([
-                {
-                  'kind': 'role',
-                  'roleId': s.role.id,
-                  'personId': s.personId,
-                  'previous': null,
-                },
-              ], done: '${s.role.name}: ${_name(s.personId)}'),
-              icon: const Icon(Icons.check),
-              label: const Text('Übernehmen'),
-            );
-            return Padding(
-              padding: EdgeInsets.fromLTRB(
-                constraints.maxWidth < 360 ? 14 : 20,
-                18,
-                constraints.maxWidth < 360 ? 14 : 20,
-                16,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text.rich(
-                    TextSpan(
-                      children: [
-                        WidgetSpan(
-                          alignment: PlaceholderAlignment.middle,
-                          child: Padding(
-                            padding: const EdgeInsetsDirectional.only(end: 8),
-                            child: Icon(
-                              Icons.auto_awesome_outlined,
-                              color: StageTheme.greenTone.of(
-                                Theme.of(context).brightness,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const TextSpan(text: 'Automatische Vorschläge'),
-                      ],
-                    ),
-                    style: theme.textTheme.titleMedium,
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Aus dem Drehbuch und früheren Besetzungen. '
-                    'Bitte kurz prüfen, bevor du sie übernimmst.',
-                    style: theme.textTheme.bodySmall,
-                  ),
-                  for (final s in suggestions) ...[
-                    const Divider(height: 24),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _avatar(s.personId, radius: 18),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                '${s.role.name}: ${_name(s.personId)}',
-                                style: theme.textTheme.bodyLarge?.copyWith(
-                                  fontWeight: FontWeight.w600,
-                                  height: 1.25,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(s.reason, style: theme.textTheme.bodySmall),
-                            ],
-                          ),
-                        ),
-                        if (inline) ...[const SizedBox(width: 8), accept(s)],
-                      ],
-                    ),
-                    if (!inline)
-                      Align(
-                        alignment: AlignmentDirectional.centerEnd,
-                        child: accept(s),
-                      ),
-                  ],
-                  if (suggestions.length > 1) ...[
-                    const SizedBox(height: 8),
-                    FilledButton.icon(
-                      key: const ValueKey('casting-accept-all'),
-                      onPressed: () => _apply([
-                        for (final s in suggestions)
-                          {
-                            'kind': 'role',
-                            'roleId': s.role.id,
-                            'personId': s.personId,
-                            'previous': null,
-                          },
-                      ], done: '${suggestions.length} Rollen besetzt.'),
-                      icon: const Icon(Icons.done_all),
-                      label: Text(
-                        'Alle Vorschläge übernehmen (${suggestions.length})',
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            );
-          },
-        ),
-      ),
-    );
-  }
-
-  List<Widget> _roles(
-    BuildContext context,
-    ProductionCast cast,
-    List<ScriptRole> roles,
-    Map<String, int> counts,
-    Map<String, CastingSuggestion> suggestions,
-  ) {
-    if (roles.isEmpty) return const [];
-    final theme = Theme.of(context), scheme = theme.colorScheme;
-    final open = roles.where((r) => !cast.isCast(r.id)).length;
-    final shown = _onlyOpen
-        ? roles.where((r) => !cast.isCast(r.id)).toList()
-        : roles;
-    final sortedByLines = roles.any((r) => linesOf(r, counts) > 0);
-    return [
-      SectionTitle(
-        'Rollen aus dem Drehbuch',
-        trailing: FilterChip(
-          key: const ValueKey('casting-only-open'),
-          label: Text('Nur offene ($open)'),
-          selected: _onlyOpen,
-          onSelected: (on) => setState(() => _onlyOpen = on),
-        ),
-      ),
-      Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: Text(
-          sortedByLines
-              ? 'Sortiert nach Textmenge. Tippe auf eine Rolle, um sie zu besetzen.'
-              : 'Alphabetisch sortiert. Tippe auf eine Rolle, um sie zu besetzen.',
-          style: theme.textTheme.bodySmall,
-        ),
-      ),
-      if (shown.isEmpty)
-        const Padding(
-          padding: EdgeInsets.symmetric(vertical: 8),
-          child: Text('Alle Rollen sind besetzt.'),
-        ),
-      for (final role in shown)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: _roleTile(
-            context,
-            cast,
-            role,
-            linesOf(role, counts),
-            suggestions[role.id],
-            scheme,
-          ),
-        ),
     ];
   }
 
-  Widget _roleTile(
-    BuildContext context,
-    ProductionCast cast,
-    ScriptRole role,
-    int lines,
-    CastingSuggestion? suggestion,
-    ColorScheme scheme,
-  ) {
-    final theme = Theme.of(context);
+  /// Takes over every suggestion at once; the single ones stand in the rows
+  /// of their roles.
+  Widget _acceptAll(BuildContext context, List<CastingSuggestion> all) {
+    final green = StageTheme.greenTone.of(Theme.of(context).brightness);
+    return RowSheet(
+      key: const ValueKey('casting-suggestions'),
+      children: [
+        SheetRow(
+          icon: Icons.auto_awesome_outlined,
+          iconColor: green,
+          title: '${all.length} automatische Vorschläge',
+          subtitle:
+              'Aus dem Drehbuch und früheren Besetzungen. Bitte kurz prüfen, '
+              'bevor du sie übernimmst.',
+          below: FilledButton.icon(
+            key: const ValueKey('casting-accept-all'),
+            onPressed: () => _apply([
+              for (final s in all) _roleChange(s.role, s.personId),
+            ], done: '${all.length} Rollen besetzt.'),
+            icon: const Icon(Icons.done_all),
+            label: Text('Alle Vorschläge übernehmen (${all.length})'),
+          ),
+        ),
+      ],
+    );
+  }
+
+  List<Widget> _roles(BuildContext context, _View view) {
+    final roles = view.roles;
+    if (roles.isEmpty) return const [];
+    final shown = _onlyOpen ? view.open : roles;
+    final suggestions = view.suggestions.values.toList();
+    final sortedByLines = roles.any((r) => linesOf(r, view.counts) > 0);
+    return [
+      _box(
+        SectionHead(
+          'Rollen aus dem Drehbuch',
+          trailing: FilterChip(
+            key: const ValueKey('casting-only-open'),
+            label: Text('Nur offene (${view.open.length})'),
+            selected: _onlyOpen,
+            onSelected: (on) => setState(() => _onlyOpen = on),
+          ),
+        ),
+      ),
+      _note(
+        sortedByLines
+            ? 'Sortiert nach Textmenge. Tippe auf eine Rolle, um sie zu besetzen.'
+            : 'Alphabetisch sortiert. Tippe auf eine Rolle, um sie zu besetzen.',
+      ),
+      if (suggestions.length > 1)
+        _box(
+          Padding(
+            padding: const EdgeInsets.only(bottom: StageSpace.m),
+            child: _acceptAll(context, suggestions),
+          ),
+        ),
+      if (shown.isEmpty)
+        _box(const EmptyRow('Alle Rollen sind besetzt.'))
+      else
+        _rows(shown.length, (i) => _roleRow(context, view, shown[i])),
+    ];
+  }
+
+  Widget _roleRow(BuildContext context, _View view, ScriptRole role) {
+    final scheme = Theme.of(context).colorScheme;
+    final cast = view.cast, suggestion = view.suggestions[role.id];
+    final lines = linesOf(role, view.counts);
     final personId = cast.personFor(role.id);
     final open = personId == null;
     final details = [
@@ -624,245 +435,254 @@ class _CastingScreenState extends State<CastingScreen> {
           normalizeName(role.actor) != normalizeName(_name(personId ?? -1)))
         'Drehbuch: ${role.actor}',
     ];
-    // Open roles stand out by a neutral tint; red is kept for the summary.
-    return Card(
+    final note = StageText.note.copyWith(color: scheme.onSurfaceVariant);
+    return SheetRow(
       key: ValueKey('casting-role-${role.id}'),
-      color: open ? scheme.surfaceContainerHighest.withValues(alpha: .6) : null,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: open ? BorderSide(color: scheme.outlineVariant) : BorderSide.none,
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-        leading: open
-            ? CircleAvatar(
-                radius: 20,
-                backgroundColor: scheme.primary.withValues(alpha: .1),
-                child: Icon(Icons.person_add_alt, color: scheme.primary),
-              )
-            : _avatar(personId),
-        title: Text(
-          role.name,
-          style: theme.textTheme.bodyLarge?.copyWith(
-            fontWeight: FontWeight.w700,
-            height: 1.25,
+      leading: open ? const IconBlock(Icons.person_add_alt) : _avatar(personId),
+      title: role.name,
+      strong: true,
+      subtitleWidget: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            open ? 'Noch nicht besetzt' : _name(personId),
+            style: open ? note.copyWith(fontWeight: FontWeight.w700) : null,
           ),
-        ),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              open ? 'Noch nicht besetzt' : _name(personId),
-              style: open
-                  ? TextStyle(
-                      color: scheme.onSurfaceVariant,
-                      fontWeight: FontWeight.w700,
-                    )
-                  : null,
+          if (details.isNotEmpty) Text(details.join(' · '), style: note),
+        ],
+      ),
+      trailing: open
+          ? null
+          : IconButton(
+              tooltip: '${role.name}: Besetzung entfernen',
+              icon: const Icon(Icons.remove_circle_outline),
+              onPressed: () => _apply(
+                [_roleChange(role, null, previous: personId)],
+                done: '${role.name} ist wieder offen.',
+                undo: [_roleChange(role, personId)],
+              ),
             ),
-            if (details.isNotEmpty)
-              Text(details.join(' · '), style: theme.textTheme.bodySmall),
-          ],
+      below: suggestion == null ? null : _suggestion(context, suggestion),
+      onTap: () => _castRole(cast, role, suggestion),
+    );
+  }
+
+  Widget _suggestion(BuildContext context, CastingSuggestion s) {
+    final scheme = Theme.of(context).colorScheme;
+    final large = StageText.isLarge(context);
+    final text = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Vorschlag: ${_name(s.personId)}', style: StageText.chip),
+        Text(
+          s.reason,
+          style: StageText.note.copyWith(color: scheme.onSurfaceVariant),
         ),
-        trailing: Icon(
-          open ? Icons.add_circle_outline : Icons.edit_outlined,
-          color: open ? scheme.primary : scheme.onSurfaceVariant,
-        ),
-        onTap: () => _castRole(cast, role, suggestion),
+      ],
+    );
+    final accept = OutlinedButton(
+      key: ValueKey('casting-accept-${s.role.id}'),
+      onPressed: () => _apply([
+        _roleChange(s.role, s.personId),
+      ], done: '${s.role.name}: ${_name(s.personId)}'),
+      child: const Text('Übernehmen'),
+    );
+    if (large) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          text,
+          const SizedBox(height: StageSpace.s),
+          accept,
+        ],
+      );
+    }
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(
+        start: SheetRow.leadingSize + StageSpace.m,
+      ),
+      child: Row(
+        children: [
+          Expanded(child: text),
+          const SizedBox(width: StageSpace.s),
+          accept,
+        ],
       ),
     );
   }
 
-  Widget _personTile(
-    BuildContext context, {
+  Widget _personRow({
     required Key key,
     required int personId,
     required String subtitle,
     required String removeTooltip,
     required VoidCallback onRemove,
     VoidCallback? onTap,
-  }) {
-    final member = _member(personId);
-    return ListTile(
-      key: key,
-      contentPadding: const EdgeInsets.only(left: 16, right: 4),
-      leading: _avatar(personId),
-      title: Text(_name(personId)),
-      subtitle: Text(
-        member?.active == false ? '$subtitle · Nicht aktiv' : subtitle,
-      ),
-      onTap: onTap,
-      trailing: IconButton(
-        tooltip: removeTooltip,
-        icon: const Icon(Icons.remove_circle_outline),
-        onPressed: onRemove,
-      ),
-    );
-  }
-
-  Widget _group(List<Widget> tiles) => Card(
-    clipBehavior: Clip.antiAlias,
-    child: Column(
-      children: [
-        for (final (i, tile) in tiles.indexed) ...[
-          if (i > 0) const Divider(height: 1, indent: 72),
-          tile,
-        ],
-      ],
+  }) => SheetRow(
+    key: key,
+    leading: _avatar(personId),
+    title: _name(personId),
+    subtitle: _member(personId)?.active == false
+        ? '$subtitle · Inaktiv'
+        : subtitle,
+    onTap: onTap,
+    trailing: IconButton(
+      tooltip: removeTooltip,
+      icon: const Icon(Icons.remove_circle_outline),
+      onPressed: onRemove,
     ),
   );
 
-  List<Widget> _directors(BuildContext context, ProductionCast cast) => [
-    const SectionTitle('Regie'),
-    if (cast.directors.isNotEmpty)
-      _group([
-        for (final id in cast.directors)
-          _personTile(
-            context,
-            key: ValueKey('casting-director-$id'),
-            personId: id,
-            subtitle: 'Darf den gemeinsamen Fokus im Drehbuch setzen',
-            removeTooltip: '${_name(id)} aus der Regie entfernen',
-            onRemove: () => _apply(
-              [
-                {'kind': 'director', 'personId': id, 'on': false},
-              ],
-              done: '${_name(id)} ist nicht mehr in der Regie.',
-              undo: [
-                {'kind': 'director', 'personId': id, 'on': true},
-              ],
-            ),
-          ),
-      ]),
-    Padding(
-      padding: const EdgeInsets.only(top: 10),
-      child: Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: OutlinedButton.icon(
+  /// The last row of a group: chooses somebody and adds them with [change].
+  Widget _addRow({
+    required Key key,
+    required String label,
+    required String title,
+    required ProductionCast cast,
+    required Iterable<int> exclude,
+    required JsonMap Function(int personId) change,
+  }) => SheetRow(
+    key: key,
+    icon: Icons.person_add_alt,
+    title: label,
+    onTap: () async {
+      final person = await _choosePerson(
+        cast,
+        title: title,
+        exclude: exclude.toSet(),
+      );
+      if (person != null) await _apply([change(person.id)]);
+    },
+  );
+
+  List<Widget> _directors(
+    BuildContext context,
+    ProductionCast cast, {
+    double? top,
+  }) => [
+    _box(SectionHead('Regie', top: top ?? StageSpace.xl)),
+    _rows(cast.directors.length + 1, (i) {
+      if (i == cast.directors.length) {
+        return _addRow(
           key: const ValueKey('casting-add-director'),
-          onPressed: () async {
-            final choice = await _choosePerson(
-              cast,
-              title: 'Regie hinzufügen',
-              exclude: cast.directors.toSet(),
-            );
-            if (choice?.personId == null) return;
-            await _apply([
-              {'kind': 'director', 'personId': choice!.personId, 'on': true},
-            ]);
-          },
-          icon: const Icon(Icons.person_add_alt),
-          label: const Text('Regie hinzufügen'),
+          label: 'Regie hinzufügen',
+          title: 'Regie hinzufügen',
+          cast: cast,
+          exclude: cast.directors,
+          change: (id) => {'kind': 'director', 'personId': id, 'on': true},
+        );
+      }
+      final id = cast.directors[i];
+      return _personRow(
+        key: ValueKey('casting-director-$id'),
+        personId: id,
+        subtitle: 'Darf den gemeinsamen Fokus im Drehbuch setzen',
+        removeTooltip: '${_name(id)} aus der Regie entfernen',
+        onRemove: () => _apply(
+          [
+            {'kind': 'director', 'personId': id, 'on': false},
+          ],
+          done: '${_name(id)} ist nicht mehr in der Regie.',
+          undo: [
+            {'kind': 'director', 'personId': id, 'on': true},
+          ],
         ),
-      ),
-    ),
+      );
+    }),
   ];
 
   List<Widget> _team(BuildContext context, ProductionCast cast) => [
-    const SectionTitle('Team & Mitwirkende'),
-    Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Text(
-        'Technik, Maske, Souffleuse … – Personen ohne Rolle im Drehbuch. '
-        'Tippe auf eine Person, um ihre Funktion einzutragen.',
-        style: Theme.of(context).textTheme.bodySmall,
-      ),
+    _box(const SectionHead('Team & Mitwirkende')),
+    _note(
+      'Technik, Maske, Souffleuse … – Personen ohne Rolle im Drehbuch. '
+      'Tippe auf eine Person, um ihre Funktion einzutragen.',
     ),
-    if (cast.team.isNotEmpty)
-      _group([
-        for (final id in cast.team)
-          _personTile(
-            context,
-            key: ValueKey('casting-team-$id'),
-            personId: id,
-            subtitle: cast.functions[id] ?? 'Funktion ergänzen',
-            removeTooltip: '${_name(id)} aus dem Team entfernen',
-            onRemove: () => _apply(
-              [
-                {'kind': 'member', 'personId': id, 'on': false},
-              ],
-              done: '${_name(id)} ist nicht mehr im Team.',
-              undo: [
-                {
-                  'kind': 'member',
-                  'personId': id,
-                  'on': true,
-                  // Removing also dropped the function; undo brings it back.
-                  if (cast.functions[id] != null)
-                    'function': cast.functions[id],
-                },
-              ],
-            ),
-            onTap: () async {
-              final label = await _editFunction(
-                _name(id),
-                cast.functions[id] ?? '',
-              );
-              if (label == null || label == (cast.functions[id] ?? '')) return;
-              await _apply([
-                {'kind': 'member', 'personId': id, 'function': label},
-              ]);
-            },
-          ),
-      ]),
-    Padding(
-      padding: const EdgeInsets.only(top: 10),
-      child: Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: OutlinedButton.icon(
+    _rows(cast.team.length + 1, (i) {
+      if (i == cast.team.length) {
+        return _addRow(
           key: const ValueKey('casting-add-team'),
-          onPressed: () async {
-            final choice = await _choosePerson(
-              cast,
-              title: 'Person zum Team hinzufügen',
-              exclude: cast.team.toSet(),
-            );
-            if (choice?.personId == null) return;
-            await _apply([
-              {'kind': 'member', 'personId': choice!.personId, 'on': true},
-            ]);
-          },
-          icon: const Icon(Icons.person_add_alt),
-          label: const Text('Person hinzufügen'),
+          label: 'Person hinzufügen',
+          title: 'Person zum Team hinzufügen',
+          cast: cast,
+          exclude: cast.team,
+          change: (id) => {'kind': 'member', 'personId': id, 'on': true},
+        );
+      }
+      final id = cast.team[i];
+      return _personRow(
+        key: ValueKey('casting-team-$id'),
+        personId: id,
+        subtitle: cast.functions[id] ?? 'Funktion ergänzen',
+        removeTooltip: '${_name(id)} aus dem Team entfernen',
+        onRemove: () => _apply(
+          [
+            {'kind': 'member', 'personId': id, 'on': false},
+          ],
+          done: '${_name(id)} ist nicht mehr im Team.',
+          undo: [
+            {
+              'kind': 'member',
+              'personId': id,
+              'on': true,
+              // Removing also dropped the function; undo brings it back.
+              if (cast.functions[id] != null) 'function': cast.functions[id],
+            },
+          ],
         ),
-      ),
-    ),
+        onTap: () async {
+          final label = await _editFunction(
+            _name(id),
+            cast.functions[id] ?? '',
+          );
+          if (label == null || label == (cast.functions[id] ?? '')) return;
+          await _apply([
+            {'kind': 'member', 'personId': id, 'function': label},
+          ]);
+        },
+      );
+    }),
   ];
 
-  List<Widget> _ensemble(BuildContext context, ProductionCast cast) {
-    final theme = Theme.of(context);
-    final people = cast.ensemble.toList()
-      ..sort(
-        (a, b) => normalizeName(_name(a)).compareTo(normalizeName(_name(b))),
-      );
+  List<Widget> _ensemble(BuildContext context, _View view) {
+    final people = view.ensemble;
     return [
-      SectionTitle('Ensemble (${people.length})'),
-      Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: Text(
-          'Besetzung, Regie und Team. Das Ensemble lässt sich bei Terminen, '
-          'Push und Mitteilungen als Empfänger wählen.',
-          style: theme.textTheme.bodySmall,
-        ),
+      _box(SectionHead('Ensemble (${people.length})')),
+      _note(
+        'Besetzung, Regie und Team. Das Ensemble lässt sich bei Terminen, '
+        'Push und Mitteilungen als Empfänger wählen.',
       ),
       if (people.isEmpty)
-        const Text('Noch niemand zugeordnet.')
+        _box(const EmptyRow('Noch niemand zugeordnet.'))
       else
-        _group([
-          for (final id in people)
-            ListTile(
-              key: ValueKey('casting-ensemble-$id'),
-              leading: _avatar(id, radius: 18),
-              title: Text(_name(id)),
-              subtitle: Text(cast.dutiesOf(id).join(' · ')),
-            ),
-        ]),
+        _rows(
+          people.length,
+          (i) => SheetRow(
+            key: ValueKey('casting-ensemble-${people[i]}'),
+            leading: _avatar(people[i]),
+            title: _name(people[i]),
+            subtitle: view.cast.dutiesOf(people[i]).join(' · '),
+          ),
+        ),
     ];
   }
 }
 
-String _people(int count) => count == 1 ? '1 Person' : '$count Personen';
+typedef _View = ({
+  ProductionCast cast,
+
+  /// Spoken lines per role, see [linesOf].
+  Map<String, int> counts,
+
+  /// All roles in the order of the page, and those nobody plays yet.
+  List<ScriptRole> roles,
+  List<ScriptRole> open,
+
+  /// By role, in the order of the page.
+  Map<String, CastingSuggestion> suggestions,
+
+  /// Everyone involved by name.
+  List<int> ensemble,
+});
 
 /// Edits a team member's function; owns its text field controller so the
 /// closing animation never sees a disposed one.
@@ -926,9 +746,4 @@ class _FunctionDialogState extends State<_FunctionDialog> {
       ),
     ],
   );
-}
-
-class _Choice {
-  const _Choice(this.personId);
-  final int? personId;
 }

@@ -39,6 +39,10 @@ class CommentsRepository extends ChangeNotifier {
   final String productionId;
 
   List<CueComment> _comments = const [];
+
+  /// Comments per cue, counted once per state of [_comments]: every line of
+  /// the script asks for its own.
+  Map<String, int>? _counts;
   Future<void>? _loading;
   bool _loaded = false, _busy = false, _disposed = false;
   String? _error;
@@ -57,7 +61,21 @@ class CommentsRepository extends ChangeNotifier {
             (a.createdAt ?? DateTime(0)).compareTo(b.createdAt ?? DateTime(0)),
       );
 
-  int countFor(String cueId) => _comments.where((c) => c.cueId == cueId).length;
+  int countFor(String cueId) {
+    final counts = _counts ??= () {
+      final counts = <String, int>{};
+      for (final comment in _comments) {
+        counts[comment.cueId] = (counts[comment.cueId] ?? 0) + 1;
+      }
+      return counts;
+    }();
+    return counts[cueId] ?? 0;
+  }
+
+  void _keep(List<CueComment> comments) {
+    _comments = comments;
+    _counts = null;
+  }
 
   /// Loads the comments unless they are already there. The demo has none.
   Future<void> ensureLoaded() {
@@ -77,9 +95,10 @@ class CommentsRepository extends ChangeNotifier {
       final data = await controller.remote(
         '/productions/${Uri.encodeComponent(productionId)}/comments',
       );
-      _comments = jsonList(
-        data['comments'],
-      ).map((c) => CueComment.fromJson(jsonMap(c))).toList();
+      _keep([
+        for (final comment in jsonList(data['comments']))
+          CueComment.fromJson(jsonMap(comment)),
+      ]);
       _loaded = true;
       _error = null;
     } catch (e) {
@@ -112,7 +131,10 @@ class CommentsRepository extends ChangeNotifier {
       'action': 'comment.delete',
       'id': id,
     });
-    _comments = _comments.where((c) => c.id != id).toList();
+    _keep([
+      for (final comment in _comments)
+        if (comment.id != id) comment,
+    ]);
     _notify();
     return outcome;
   }

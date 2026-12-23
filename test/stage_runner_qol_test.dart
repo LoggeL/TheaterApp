@@ -28,6 +28,7 @@ import 'package:theater_app/shared/feedback.dart';
 
 import 'app_controller_test.dart'
     show TestServer, fixedNow, jsonResponse, signIn;
+import 'until.dart';
 
 class _SpySound
     implements RunnerSound, RunnerMusic, RunnerVolumes, RunnerMusicPreview {
@@ -987,27 +988,37 @@ void main() {
 
   group('Post-Run-Flow, Garderoben-Tab, Mobile-CTA, Shortcuts und Stand', () {
     testWidgets(
-      'RunnerStandCard zeigt Monats- und Allzeit-Rang und routet Kisten/Gage auf onCrates',
+      'Bestwertzeile zeigt den Monats- oder Allzeit-Rang, Sammlung routet Kisten/Gage auf onCrates',
       (tester) async {
         var wardrobeTapped = 0;
         var cratesTapped = 0;
         await _pumpApp(
           tester,
           Scaffold(
-            body: RunnerStandCard(
-              best: 920,
-              rank: 8,
-              monthRank: 3,
-              monthShown: true,
+            body: RunnerCollectionCard(
               gage: 640,
               crates: 2,
+              collected: 4,
+              collectible: 6,
               onWardrobe: () => wardrobeTapped++,
               onCrates: () => cratesTapped++,
             ),
           ),
         );
-        expect(find.text('Platz 3 diesen Monat'), findsOneWidget);
-        expect(find.text('Allzeit #8'), findsOneWidget);
+        expect(
+          runnerBestText(
+            920,
+            rank: 8,
+            players: 9,
+            monthRank: 3,
+            monthShown: true,
+          ),
+          'Bestwert 920 · Platz 3 im Monat',
+        );
+        expect(
+          runnerBestText(920, rank: 8, players: 9),
+          'Bestwert 920 · Platz 8 von 9',
+        );
 
         await tester.tap(find.byKey(const ValueKey('stand-crates')));
         await tester.tap(find.byKey(const ValueKey('stand-gage')));
@@ -1100,18 +1111,22 @@ void main() {
 
         await _runUntilFinished(tester);
         await tester.pumpAndSettle();
+        expect(wardrobeLoads, 1, reason: 'the result shows undisturbed');
+        await tester.pump(StageRunnerScreen.quietBeforeLoads);
+        await tester.pumpAndSettle();
 
         // _finish refreshed the wardrobe.
         expect(wardrobeLoads, greaterThanOrEqualTo(2));
 
-        // On narrow screen (< 720), CTA wrap sits ABOVE crate progress.
-        final actionsRect = tester.getRect(
-          find.byKey(const ValueKey('runner-result-actions')),
-        );
-        final progressRect = tester.getRect(
-          find.byKey(const ValueKey('runner-progress')),
-        );
-        expect(actionsRect.bottom, lessThanOrEqualTo(progressRect.top));
+        // The actions stay at the bottom edge, wherever the list is.
+        final actions = find.byKey(const ValueKey('runner-result-actions'));
+        final actionsRect = tester.getRect(actions);
+        expect(actionsRect.bottom, 820);
+        await tester.drag(find.byType(ListView), const Offset(0, -200));
+        await tester.pump();
+        expect(tester.getRect(actions), actionsRect);
+        await tester.drag(find.byType(ListView), const Offset(0, 400));
+        await tester.pumpAndSettle();
 
         // 'Kiste öffnen' CTA opens WardrobeScreen directly on Kisten-Tab (1).
         final openCrate = find.byKey(const ValueKey('runner-result-open-crate'));
@@ -1217,15 +1232,12 @@ void main() {
         );
         expect(primary.positions, hasLength(1));
 
-        // On compact-height phone landscape, actions sit ABOVE crate progress
-        // and "Nochmal" is immediately visible without scrolling.
+        // On compact-height phone landscape, the actions keep their place
+        // below the result: "Nochmal" is visible without scrolling.
         final actionsRect = tester.getRect(
           find.byKey(const ValueKey('runner-result-actions')),
         );
-        final progressRect = tester.getRect(
-          find.byKey(const ValueKey('runner-progress')),
-        );
-        expect(actionsRect.bottom, lessThanOrEqualTo(progressRect.top));
+        expect(actionsRect.bottom, lessThanOrEqualTo(337));
 
         final nochmal = find.text('Nochmal');
         final nochmalRect = tester.getRect(nochmal);
@@ -1329,6 +1341,68 @@ void main() {
         expect(find.textContaining('Training'), findsOneWidget);
 
         await tester.pumpWidget(const SizedBox());
+      },
+    );
+
+    testWidgets(
+      'Zurück führt vom Ergebnis ins Menü und erst von dort aus dem Spiel',
+      (tester) async {
+        final controller = await _demoController();
+        final sound = _SpySound();
+        addTearDown(sound.dispose);
+        final games = <StageRunner>[];
+        await _pumpApp(
+          tester,
+          Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => StageRunnerScreen(
+                      controller: controller,
+                      random: Random(4),
+                      sound: sound,
+                      onRun: games.add,
+                    ),
+                  ),
+                ),
+                child: const Text('Launch'),
+              ),
+            ),
+          ),
+          size: const Size(390, 600),
+        );
+        await tester.tap(find.text('Launch'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('runner-start')));
+        await tester.pump();
+        await _runUntilFinished(tester);
+        await tester.pumpAndSettle();
+
+        // Also when the result itself is scrolled out of the list.
+        await tester.drag(find.byType(ListView), const Offset(0, -2000));
+        await tester.pumpAndSettle();
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('runner-result')), findsNothing);
+        expect(find.byKey(const ValueKey('runner-start')), findsOneWidget);
+        expect(find.byType(StageRunnerScreen), findsOneWidget);
+
+        // The next run starts from there as usual.
+        await tester.tap(find.byKey(const ValueKey('runner-start')));
+        await tester.pump();
+        expect(games, hasLength(2));
+        await _runUntilFinished(tester);
+        await tester.pumpAndSettle();
+
+        // The system's back does the same; the second one leaves the game.
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('runner-start')), findsOneWidget);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.byType(StageRunnerScreen), findsNothing);
+        expect(find.text('Launch'), findsOneWidget);
       },
     );
 
@@ -1699,20 +1773,28 @@ void main() {
 
         // Prepare within user gesture so AudioContext opens and music decodes.
         sound.prepare();
-        await Future<void>.delayed(const Duration(milliseconds: 20));
+        await until(
+          () =>
+              audio.log.where((e) => e.startsWith('decode')).length ==
+              RunnerSfx.values.length + 1,
+          'alle Klänge dekodiert',
+        );
+        await pumpEventQueue();
 
         // Hidden tab: startMusic must not start a loop.
         sound.pauseMusic();
         audio.log.clear();
         sound.startMusic();
-        await Future<void>.delayed(const Duration(milliseconds: 20));
+        await pumpEventQueue();
         expect(audio.log, isNot(contains('playLoop:music')));
 
         // Returning visible starts the wanted loop; subsequent resumeMusic
         // still calls audio.resume() (Safari interruption recovery).
         sound.resumeMusic();
-        await Future<void>.delayed(const Duration(milliseconds: 20));
-        expect(audio.log, contains('playLoop:music'));
+        await until(
+          () => audio.log.contains('playLoop:music'),
+          'die Musik läuft wieder',
+        );
 
         audio.log.clear();
         sound.resumeMusic();

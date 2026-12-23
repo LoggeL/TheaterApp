@@ -5,7 +5,6 @@ import 'package:theater_app/core/app_controller.dart';
 import 'package:theater_app/data/local_store.dart';
 import 'package:theater_app/features/polls/polls.dart';
 import 'package:theater_app/features/today/today.dart';
-import 'package:theater_app/shared/widgets.dart';
 
 import 'app_controller_test.dart' show TestServer, signIn;
 
@@ -39,14 +38,13 @@ void main() {
     await signIn(controller);
     addTearDown(controller.dispose);
     var plans = 0;
-    var scripts = 0;
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: TodayScreen(
             controller: controller,
             onPlan: () => plans++,
-            onScripts: () => scripts++,
+            onScripts: () {},
           ),
         ),
       ),
@@ -61,18 +59,11 @@ void main() {
     );
     await tester.tap(find.text('Alle Termine'));
     expect(plans, 1);
-    await tester.tap(
-      find.descendant(
-        of: find.widgetWithText(SectionTitle, 'Dein Drehbuch'),
-        matching: find.text('Alle ansehen'),
-      ),
-    );
-    expect(scripts, 1);
     final poll = controller.polls.firstWhere((p) => !p.isClosed);
-    expect(find.text(poll.title), findsOneWidget);
+    await tester.tap(find.text(poll.title));
+    await tester.pumpAndSettle();
     expect(find.text(poll.options.first.label), findsOneWidget);
-    await tester.ensureVisible(find.text('Jetzt abstimmen'));
-    await tester.tap(find.text('Jetzt abstimmen'));
+    await tester.tap(find.text('Abstimmung öffnen'));
     await tester.pumpAndSettle();
     expect(find.byType(PollDetailScreen), findsOneWidget);
     expect(find.text(poll.title), findsOneWidget);
@@ -119,14 +110,10 @@ void main() {
 
       await pump(600, 1);
       expect(find.byKey(const ValueKey('today-primary-column')), findsNothing);
-      expect(find.text('Keine anstehenden Termine'), findsOneWidget);
-      expect(find.text('Kein aktuelles Stück'), findsOneWidget);
+      expect(find.text('Kein Termin geplant.'), findsOneWidget);
       // Nothing to preview and nothing waiting: no empty sections.
-      expect(find.text('Weitere Termine'), findsNothing);
-      expect(
-        find.text('Alles erledigt – keine offenen Rückmeldungen.'),
-        findsOneWidget,
-      );
+      expect(find.text('Demnächst'), findsNothing);
+      expect(find.text('Alles erledigt. Vorhang auf.'), findsOneWidget);
       await pump(1360, 1);
       expect(
         find.byKey(const ValueKey('today-primary-column')),
@@ -135,7 +122,7 @@ void main() {
       await pump(1360, 2);
       expect(find.byKey(const ValueKey('today-primary-column')), findsNothing);
       await pump(390, 2);
-      expect(find.text('Keine anstehenden Termine'), findsOneWidget);
+      expect(find.text('Kein Termin geplant.'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );

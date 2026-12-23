@@ -4,10 +4,8 @@ import 'package:flutter/material.dart';
 
 import '../../../core/app_controller.dart';
 import '../../../core/app_version.dart';
-import '../../../shared/layout/content_width.dart';
 import '../../../shared/navigation.dart';
-import '../../../shared/widgets/page_header.dart';
-import '../../../shared/widgets/state_pill.dart';
+import '../../../shared/widgets.dart';
 import '../domain/changelog.dart';
 
 /// Preference key storing the newest app version whose changelog was opened.
@@ -50,7 +48,8 @@ class _ChangelogScreenState extends State<ChangelogScreen> {
   bool _showOlder = false;
   bool _showAdminItems = false;
 
-  bool get _isAdmin => widget.isAdmin ?? widget.controller?.user?.isAdmin ?? false;
+  bool get _isAdmin =>
+      widget.isAdmin ?? widget.controller?.user?.isAdmin ?? false;
 
   static bool _isAdminItem(String item) => item.startsWith(_adminItemPrefix);
 
@@ -90,60 +89,43 @@ class _ChangelogScreenState extends State<ChangelogScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final visible = _filteredEntries;
     final shown = _showOlder || visible.length <= _initialChangelogCount
-        ? visible
-        : visible.take(_initialChangelogCount).toList();
-    final hiddenOlder = visible.length - shown.length;
+        ? visible.length
+        : _initialChangelogCount;
+    final hiddenOlder = visible.length - shown;
     return Scaffold(
-      appBar: AppBar(title: const Text('Was ist neu')),
-      body: ListView(
-        padding: pagePadding(context),
-        children: [
-          const PageHeader(
-            'Was ist neu',
-            eyebrow: 'Neuigkeiten',
-            subtitle: 'Was sich in den letzten Versionen der App getan hat.',
-          ),
+      appBar: AppBar(title: const Text('Was ist neu?')),
+      body: PageSlivers(
+        slivers: (margin) => [
           if (!_isAdmin && _hasAdminItems)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 14),
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  FilterChip(
-                    key: const ValueKey('changelog-show-all'),
-                    selected: _showAdminItems,
-                    avatar: const Icon(Icons.visibility_outlined, size: 18),
-                    label: const Text('Alle zeigen'),
-                    onSelected: (value) =>
-                        setState(() => _showAdminItems = value),
-                  ),
-                  Text(
-                    _showAdminItems
-                        ? 'Auch Änderungen für die Theaterleitung werden angezeigt.'
-                        : 'Änderungen nur für die Theaterleitung sind ausgeblendet.',
-                    style: theme.textTheme.bodySmall,
-                  ),
-                ],
+            SliverPadding(
+              padding: margin + const EdgeInsets.only(bottom: StageSpace.l),
+              sliver: SliverToBoxAdapter(child: _adminToggle()),
+            ),
+          if (shown == 0)
+            SliverPadding(
+              padding: margin,
+              sliver: const SliverToBoxAdapter(
+                child: EmptyRow(
+                  'In den letzten Versionen gab es nur Änderungen für die Theaterleitung.',
+                ),
+              ),
+            )
+          else
+            SliverPadding(
+              padding: margin,
+              sliver: SliverList.separated(
+                itemCount: shown,
+                separatorBuilder: (_, _) =>
+                    const SizedBox(height: StageSpace.m),
+                itemBuilder: (_, i) => _Entry(visible[i]),
               ),
             ),
-          if (shown.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              child: Text(
-                'In den letzten Versionen gab es nur Änderungen für die Theaterleitung.',
-                style: theme.textTheme.bodyMedium,
-              ),
-            ),
-          for (final entry in shown) _EntryCard(entry: entry),
           if (hiddenOlder > 0)
-            Padding(
-              padding: const EdgeInsets.only(top: 4, bottom: 16),
-              child: Center(
+            SliverPadding(
+              padding: margin + const EdgeInsets.only(top: StageSpace.l),
+              sliver: SliverToBoxAdapter(
                 child: OutlinedButton.icon(
                   key: const ValueKey('changelog-show-older'),
                   onPressed: () => setState(() => _showOlder = true),
@@ -160,57 +142,89 @@ class _ChangelogScreenState extends State<ChangelogScreen> {
       ),
     );
   }
+
+  Widget _adminToggle() => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      FilterChip(
+        key: const ValueKey('changelog-show-all'),
+        selected: _showAdminItems,
+        label: const Text('Alle zeigen'),
+        onSelected: (value) => setState(() => _showAdminItems = value),
+      ),
+      PageNote(
+        _showAdminItems
+            ? 'Auch Änderungen für die Theaterleitung werden angezeigt.'
+            : 'Änderungen nur für die Theaterleitung sind ausgeblendet.',
+      ),
+    ],
+  );
 }
 
-class _EntryCard extends StatelessWidget {
-  const _EntryCard({required this.entry});
+/// One version on a sheet of its own.
+class _Entry extends StatelessWidget {
+  const _Entry(this.entry);
   final ChangelogEntry entry;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Card(
-      margin: const EdgeInsets.only(bottom: 14),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Wrap(
-              spacing: 10,
-              runSpacing: 6,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text(
-                  'Version ${entry.version}',
-                  style: theme.textTheme.titleMedium,
-                ),
-                if (entry.version == appVersion)
-                  const StatePill('Deine Version'),
-              ],
-            ),
-            const SizedBox(height: 2),
-            Text(entry.date, style: theme.textTheme.bodySmall),
-            const SizedBox(height: 10),
-            for (final item in entry.items)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+    final scheme = Theme.of(context).colorScheme;
+    return RowSheet(
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(StageSpace.l),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Wrap(
+                spacing: StageSpace.s,
+                runSpacing: StageSpace.xs,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    'Version ${entry.version}',
+                    style: StageText.section.copyWith(color: scheme.onSurface),
+                  ),
+                  if (entry.version == appVersion)
+                    const StatePill('Deine Version'),
+                ],
+              ),
+              Text(
+                entry.date,
+                style: StageText.note.copyWith(color: scheme.onSurfaceVariant),
+              ),
+              WholeWords(
+                texts: [
+                  for (final item in entry.items)
+                    (item, DefaultTextStyle.of(context).style),
+                ],
+                // The bullet.
+                inset: 2 * StageSpace.l,
+                child: Column(
                   children: [
-                    ExcludeSemantics(
-                      child: Text(
-                        '•  ',
-                        style: TextStyle(color: theme.colorScheme.primary),
+                    for (final item in entry.items)
+                      Padding(
+                        padding: const EdgeInsets.only(top: StageSpace.s),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            ExcludeSemantics(
+                              child: Text(
+                                '•  ',
+                                style: TextStyle(color: scheme.primary),
+                              ),
+                            ),
+                            Expanded(child: Text(item)),
+                          ],
+                        ),
                       ),
-                    ),
-                    Expanded(child: Text(item)),
                   ],
                 ),
               ),
-          ],
+            ],
+          ),
         ),
-      ),
+      ],
     );
   }
 }
@@ -238,7 +252,7 @@ class VersionLink extends StatelessWidget {
       excludeSemantics: true,
       child: InkWell(
         key: const ValueKey('version-link'),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: StageRadius.controlAll,
         onTap: () => openChangelog(context, controller: controller),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),

@@ -10,6 +10,7 @@ import 'package:theater_app/features/games/ui/stage_runner_look.dart';
 import 'package:theater_app/features/games/ui/stage_runner_screen.dart';
 
 import 'app_controller_test.dart' show TestServer, signIn;
+import 'until.dart';
 
 void main() {
   testWidgets('the admin scene uses each selected skin, on the same course', (
@@ -102,13 +103,7 @@ void main() {
       );
       final section = find.byType(AdminSkinScene);
       AdminSkinScene scene() => tester.widget<AdminSkinScene>(section);
-      for (var i = 0; i < 50 && scene().loading; i++) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 10)),
-        );
-        await tester.pump();
-      }
-      expect(scene().loading, isFalse);
+      await pumpUntil(tester, () => !scene().loading, 'die Spielgrafik');
       if (skin.item.id == 'missing') {
         expect(scene().art, isNull);
         expect(

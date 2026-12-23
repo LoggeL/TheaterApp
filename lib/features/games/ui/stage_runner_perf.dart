@@ -1,5 +1,6 @@
 import '../../../core/frame_pacing.dart';
 import '../../../core/telemetry/perf_telemetry.dart';
+import '../data/runner_quality_preferences.dart';
 import '../data/wardrobe_api.dart';
 import '../domain/stage_runner.dart';
 
@@ -13,15 +14,22 @@ class RunnerPerf {
     required this.curtainStart,
     PerfRunRecorder? recorder,
     this.sound,
+    this.quality,
   }) : _recorder = recorder ?? PerfTelemetry.instance.beginRun();
   final StageRunner _game;
   final PerfRunRecorder _recorder;
+
+  /// How evenly the pictures came, for the next run's [RunnerQuality].
+  final pace = RunnerPace();
 
   /// Seconds after the crash when the curtain starts to close.
   final double curtainStart;
 
   /// Whether sound is on, asked at the end of the run.
   final bool Function()? sound;
+
+  /// How much of the picture this run draws; it stays so to the end.
+  final RunnerQuality? quality;
   Object? _lastObstacle;
   Object? _debut;
   bool _crashed = false, _curtain = false;
@@ -41,6 +49,7 @@ class RunnerPerf {
       _firstStepMs = seconds * 1000;
       _recorder.clear();
     }
+    pace.frame(seconds * 1000);
     _recorder.frame(seconds * 1000, seconds: _game.time, meters: _game.meters);
   }
 
@@ -92,6 +101,7 @@ class RunnerPerf {
       fx: worn(WardrobeKind.fx),
       end: end,
       sound: sound?.call(),
+      quality: quality?.name,
       firstStepMs: _firstStepMs,
     );
   }

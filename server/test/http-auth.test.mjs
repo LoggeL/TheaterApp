@@ -20,7 +20,7 @@ async function serve(t, verifyToken) {
   const base = `http://127.0.0.1:${server.address().port}/api/mobile/v1`;
   const request = async (method, path, token, headers = {}, body = {}) => {
     const response = await fetch(`${base}${path}`, { method, headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), 'Content-Type': 'application/json', ...headers }, ...(['POST', 'PUT', 'DELETE'].includes(method) ? { body: JSON.stringify(body) } : {}) });
-    return { status: response.status, headers: response.headers, body: response.status === 204 ? null : await response.json() };
+    return { status: response.status, headers: response.headers, body: [204, 304].includes(response.status) ? null : await response.json() };
   };
   return { request, calls, app };
 }
@@ -70,13 +70,51 @@ test('API answers carry Server-Timing, exposed to allowed origins', async t => {
   const signedIn = await request('GET', '/snapshot', 'admin', { Origin: origin });
   assert.equal(signedIn.status, 200);
   assert.match(signedIn.headers.get('server-timing'), /^auth;dur=\d+\.\d, app;dur=\d+\.\d$/);
-  assert.equal(signedIn.headers.get('access-control-expose-headers'), 'Server-Timing');
+  assert.equal(signedIn.headers.get('access-control-expose-headers'), 'ETag, Server-Timing');
   // Without a token check only the app part; errors and binary answers are timed as well.
   assert.match((await request('GET', '/config')).headers.get('server-timing'), /^app;dur=\d+\.\d$/);
   assert.match((await request('GET', '/snapshot')).headers.get('server-timing'), /^app;dur=/);
   assert.match((await request('GET', '/snapshot', 'google-down')).headers.get('server-timing'), /^auth;dur=\d+\.\d, app;dur=/);
   assert.match((await request('POST', '/telemetry/perf', 'admin')).headers.get('server-timing'), /^auth;dur=/);
   assert.match((await request('GET', '/games/runner/skins/missing', 'admin')).headers.get('server-timing'), /^auth;dur=/);
+});
+
+test('an app that still has the current snapshot gets 304, only with its access', async t => {
+  const { request, app } = await serve(t, fakeVerify);
+  const person = app.session({ uid: 'sam', name: 'Sam', email: 'sam@example.invalid', email_verified: true });
+  assert.equal(person.status, 'pending');
+  const first = await request('GET', '/snapshot', 'admin'), etag = first.headers.get('etag');
+  assert.equal(first.status, 200);
+  assert.match(etag, /^"[\w-]{43}"$/);
+  assert.equal(first.headers.get('cache-control'), 'no-store');
+  // The answer is the whole snapshot with the server's time, as older apps know it.
+  const { serverTime, ...data } = app.snapshot('admin');
+  assert.deepEqual({ ...first.body, serverTime }, JSON.parse(JSON.stringify({ ...data, serverTime })));
+  assert.ok(Date.parse(first.body.serverTime));
+  await new Promise(resolve => setTimeout(resolve, 5));
+  for (const known of [etag, `W/${etag}`, `"other", ${etag}`]) {
+    const same = await request('GET', '/snapshot', 'admin', { 'If-None-Match': known, Origin: origin });
+    assert.equal(same.status, 304, known);
+    assert.equal(same.headers.get('etag'), etag);
+    assert.match(same.headers.get('server-timing'), /^auth;dur=/);
+    assert.equal(same.headers.get('access-control-expose-headers'), 'ETag, Server-Timing');
+  }
+  const preflight = await request('OPTIONS', '/snapshot', null, { Origin: origin });
+  assert.match(preflight.headers.get('access-control-allow-headers'), /If-None-Match/);
+  // Someone without access learns nothing, whatever they know.
+  const waiting = await request('GET', '/snapshot', 'sam', { 'If-None-Match': etag });
+  assert.equal(waiting.status, 403);
+  assert.equal(waiting.headers.get('etag'), null);
+  assert.equal((await request('GET', '/snapshot', 'expired', { 'If-None-Match': etag })).status, 401);
+  // A change makes it a new snapshot, for everyone their own.
+  const personId = app.action('admin', { action: 'member.save', name: 'Sam', roleIds: [] }, 'sam').id;
+  app.action('admin', { action: 'account.approve', uid: 'sam', personId, version: 1, role: 'member' }, 'approve-sam');
+  const changed = await request('GET', '/snapshot', 'admin', { 'If-None-Match': etag });
+  assert.equal(changed.status, 200);
+  assert.notEqual(changed.headers.get('etag'), etag);
+  const own = await request('GET', '/snapshot', 'sam', { 'If-None-Match': changed.headers.get('etag') });
+  assert.equal(own.status, 200);
+  assert.equal(own.body.user.userId, 'sam');
 });
 
 test('the auth part of Server-Timing reflects a slow token check', async t => {

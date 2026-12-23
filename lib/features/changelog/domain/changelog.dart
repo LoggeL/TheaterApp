@@ -27,6 +27,18 @@ class ChangelogEntry {
 /// matches the app version.
 const changelog = [
   ChangelogEntry(
+    version: '0.18.0',
+    date: '23. Dezember 2026',
+    items: [
+      'Die App ist übersichtlicher geworden. „Heute“ sammelt alles, was noch auf dich wartet, in einer Liste. Unter „Termine“ siehst du mehr auf einen Blick und sagst direkt in der Liste zu oder ab.',
+      '„Post“ zeigt Mitteilungen, Abstimmungen, Formulare und den Terminfinder zusammen. Was auf deine Antwort wartet, steht oben.',
+      '„Skript“ heißt jetzt „Drehbuch“. Beim Lesen hat der Text mehr Platz; Szenen, Einsätze und deine Rolle findest du unten.',
+      'Benachrichtigungen, Passwort, Anmeldearten und Abmelden findest du jetzt unter „Ich › Einstellungen“.',
+      'Wir haben viel dafür getan, dass die App flüssiger läuft, vor allem auf iPhones. Hakt es bei dir noch, schreib uns über „Feedback geben“.',
+      'Für die Theaterleitung: Rückmeldungen und Anwesenheit eines Termins stehen auf einer Seite, und der Speichern-Knopf sagt, wie viele Personen er informiert.',
+    ],
+  ),
+  ChangelogEntry(
     version: '0.17.17',
     date: '16. Dezember 2026',
     items: [
@@ -515,7 +527,7 @@ const changelog = [
           'schreibst du ein paar Sätze über dich.',
       'Die Theaterleitung kann dir auf dein Feedback antworten. Unter „Mein '
           'Feedback“ liest du die Antworten und schreibst zurück.',
-      'Alle Neuerungen findest du jetzt auch unter „Mein Bereich → App → '
+      'Alle Neuerungen findest du jetzt auch unter „Mein Bereich › App › '
           'Changelog“.',
       'Im Browser startet und läuft die App auf vielen Geräten flüssiger.',
       'Auswahlknöpfe brechen ihre Beschriftung nicht mehr mitten im Wort um.',
@@ -528,7 +540,7 @@ const changelog = [
     version: '0.7.1',
     date: '18. Oktober 2026',
     items: [
-      'Neu: Über „Mein Bereich → Feedback geben“ schickst du Ideen, Fehler '
+      'Neu: Über „Mein Bereich › Feedback geben“ schickst du Ideen, Fehler '
           'oder Anregungen direkt an die Theaterleitung.',
       'Wartest du noch auf deine Freigabe, kannst du schon Benachrichtigungen '
           'einschalten – dann erfährst du sofort, wenn dein Zugang '

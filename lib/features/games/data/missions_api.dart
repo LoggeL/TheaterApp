@@ -3,14 +3,10 @@ import 'package:intl/intl.dart';
 import '../../../core/app_controller.dart';
 import '../../../core/models.dart';
 import '../domain/stage_runner.dart';
+import 'request_keys.dart';
 import 'stage_calendar_api.dart';
-import 'wardrobe_api.dart';
 
-/// The "Tagesmissionen" (`runnerMissions`): three missions a day, measured
-/// on the own runs. The server picks them, sets the targets, checks the runs
-/// and pays out; the app shows them and tells live when a run makes one.
-bool missionsAvailable(AppController controller) =>
-    wardrobeAvailable(controller) && controller.supports('runnerMissions');
+export 'game_features.dart' show missionsAvailable;
 
 /// Plurals of the pickups' names, the plain ones and those of the backdrops
 /// (`collectibleNames` in the catalog, singular there).
@@ -24,6 +20,7 @@ const _plurals = {
   'Pfennig': 'Pfennige',
   'Siegel': 'Siegel',
   'Krone': 'Kronen',
+  'Kugel': 'Kugeln',
   'Garnrolle': 'Garnrollen',
   'Blumenstrauß': 'Blumensträuße',
   'Drehbuch': 'Drehbücher',
@@ -178,6 +175,34 @@ class DailyMission {
     if (!_collects || name == null || name.trim().isEmpty) return unit;
     return collectiblePlural(name);
   }
+
+  /// "13/1.100 Punkte": [value] of [of] (else [target]) in this mission's
+  /// [unit], as everywhere it is counted.
+  String countText(int value, {int? of, String? unit}) =>
+      '${_number.format(value)}/${_number.format(of ?? target)} ${unit ?? this.unit}'
+          .trim();
+
+  /// How far a run is with it, in a few words for the stage: [value] is what
+  /// [live] says, [meters] the run's own, [things] what [unitFor] calls the
+  /// pickups or obstacles.
+  String runText(int value, {required int meters, required String things}) =>
+      switch (type) {
+        'noPickup' => 'Ohne Requisite: ${countText(value, unit: 'm')}',
+        'ground' || 'dailyGround' => 'Boden: ${countText(value, unit: 'm')}',
+        'ceiling' || 'dailyCeiling' => 'Oben: ${countText(value, unit: 'm')}',
+        'collect' ||
+        'pass' ||
+        'dailyCollect' ||
+        'dailyPass' => '$things: ${countText(value, unit: '')}',
+        'points' ||
+        'debut' ||
+        'dailyPoints' => 'Mission: ${countText(value, unit: 'Pkt.')}',
+        'runs' =>
+          min > 0
+              ? 'Mission: ${countText(meters, of: min, unit: 'm')}'
+              : 'Mission: ${countText(value, unit: '')}',
+        _ => 'Mission: ${countText(value, unit: 'm')}',
+      };
 
   double get fraction =>
       target <= 0 ? 1 : (progress / target).clamp(0, 1).toDouble();

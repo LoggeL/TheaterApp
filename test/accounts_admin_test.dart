@@ -10,6 +10,7 @@ import 'package:theater_app/app/theme/stage_theme.dart';
 import 'package:theater_app/core/app_controller.dart';
 import 'package:theater_app/core/models.dart';
 import 'package:theater_app/features/accounts/accounts.dart';
+import 'package:theater_app/features/accounts/ui/access_row.dart';
 import 'package:theater_app/features/casting/casting.dart';
 import 'package:theater_app/features/ensemble/ensemble.dart';
 
@@ -72,12 +73,37 @@ Future<void> _menu(WidgetTester tester, String key) async {
   await tester.pumpAndSettle();
 }
 
-/// Opens the collapsed section of inactive people.
-Future<void> _showInactive(WidgetTester tester) async {
-  final toggle = find.byKey(const ValueKey('access-inactive-toggle'));
-  await tester.ensureVisible(toggle);
-  await tester.tap(toggle);
+/// The rows of the list, without the waiting block on top.
+final _rows = find.byWidgetPredicate(
+  (w) => w is AccessRow && accessStatus(w.entry) != 'waiting',
+);
+
+/// The filter [label] above the list.
+Finder _chip(String label) =>
+    find.ancestor(of: find.text(label), matching: find.byType(ChoiceChip));
+
+/// Selects the choice [key] in the sheet with the further filters.
+Future<void> _filter(WidgetTester tester, String key) async {
+  final open = find.byType(ActionChip);
+  await tester.ensureVisible(open);
+  await tester.tap(open);
   await tester.pumpAndSettle();
+  final choice = find.byKey(ValueKey(key));
+  await tester.ensureVisible(choice);
+  await tester.tap(choice);
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Fertig'));
+  await tester.pumpAndSettle();
+}
+
+/// [fixture] with enough further people for the search to show.
+JsonMap _crowd() {
+  final data = jsonMap(jsonDecode(jsonEncode(fixture())));
+  (data['members'] as List).addAll([
+    for (var i = 10; i < 20; i++)
+      {'id': i, 'name': 'Person $i', 'active': true},
+  ]);
+  return data;
 }
 
 Finder _inRow(String key, String text) => find.descendant(
@@ -371,7 +397,7 @@ void main() {
         initialFilter: 'suspended',
       ),
     );
-    expect(find.text('1 Eintrag'), findsOneWidget);
+    expect(_rows, findsOneWidget);
     await _menu(tester, '4');
     await tester.tap(find.text('Konto löschen'));
     await tester.pumpAndSettle();
@@ -406,7 +432,7 @@ void main() {
         initialFilter: 'approved',
       ),
     );
-    expect(find.text('1 Eintrag'), findsOneWidget);
+    expect(_rows, findsOneWidget);
     await _menu(tester, '1');
     await tester.tap(find.text('Zugang sperren'));
     await tester.pumpAndSettle();
@@ -428,7 +454,7 @@ void main() {
     });
     expect(find.text('Zugang von Alex gesperrt.'), findsOneWidget);
     // The reloaded list keeps the screen; the filter now finds nobody.
-    expect(find.text('0 Einträge'), findsOneWidget);
+    expect(_rows, findsNothing);
 
     await tester.tap(find.text('Rückgängig'));
     await tester.pumpAndSettle();
@@ -438,7 +464,7 @@ void main() {
       'version': 2,
       'status': 'approved',
     });
-    expect(find.text('1 Eintrag'), findsOneWidget);
+    expect(_rows, findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
@@ -608,9 +634,6 @@ void main() {
     final changes = <JsonMap>[];
     _serve(server, data, changes);
     await _pump(tester, server, (c) => AccountsAdminScreen(controller: c));
-    // Kim is inactive: the section at the end opens on demand.
-    expect(find.byKey(const ValueKey('access-entry-4')), findsNothing);
-    await _showInactive(tester);
     expect(_inRow('4', 'Termine verwalten · ruht'), findsOneWidget);
     expect(_inRow('4', 'Person inaktiv'), findsOneWidget);
     await _menu(tester, '4');
@@ -746,7 +769,7 @@ void main() {
       server,
       (c) => AccountsAdminScreen(controller: c, initialStatus: 'suspended'),
     );
-    expect(find.text('2 Einträge'), findsOneWidget);
+    expect(_rows, findsNWidgets(2));
     // Kim's linked account can return, with its resting right.
     await _menu(tester, '4');
     expect(find.text('Wieder freigeben'), findsOneWidget);
@@ -775,13 +798,13 @@ void main() {
     await _pump(tester, server, (c) => AccountsAdminScreen(controller: c));
     expect(find.text('Personen & Zugänge'), findsOneWidget);
     // Four people; the waiting registration stands apart on top.
-    expect(find.text('4 Einträge'), findsOneWidget);
+    expect(_rows, findsNWidgets(4));
     expect(find.text('Wartet auf Zuordnung (1)'), findsOneWidget);
     expect(find.text('Drehbuchrollen (4)'), findsNothing);
     fail = true;
     await tester.tap(find.byTooltip('Aktualisieren'));
     await tester.pumpAndSettle();
-    expect(find.text('4 Einträge'), findsOneWidget);
+    expect(_rows, findsNWidgets(4));
     expect(find.byKey(const ValueKey('access-not-loaded')), findsNothing);
     expect(find.byType(SnackBar), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
@@ -805,13 +828,15 @@ void main() {
       size: const Size(400, 900),
     );
     expect(find.text('Zora Zuletzt').hitTestable(), findsOneWidget);
-    final card = tester.widget<Card>(
-      find.byKey(const ValueKey('access-entry-99')),
-    );
-    expect((card.shape! as RoundedRectangleBorder).side.width, 2);
     expect(
-      tester.widget<Card>(find.byKey(const ValueKey('access-entry-3'))).shape,
-      isNull,
+      tester
+          .widget<AccessRow>(find.byKey(const ValueKey('access-entry-99')))
+          .focused,
+      isTrue,
+    );
+    expect(
+      tester.widgetList<AccessRow>(_rows).where((r) => r.focused).length,
+      1,
     );
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
@@ -833,13 +858,8 @@ void main() {
     );
     // The former waiting filter shows the whole list; the registration is
     // highlighted in the block on top.
-    expect(find.text('4 Einträge'), findsOneWidget);
-    expect(
-      tester
-          .widget<FilterChip>(find.byKey(const ValueKey('status-all')))
-          .selected,
-      isTrue,
-    );
+    expect(_rows, findsNWidgets(4));
+    expect(tester.widget<ChoiceChip>(_chip('Alle')).selected, isTrue);
     expect(
       find.descendant(
         of: find.byKey(const ValueKey('access-waiting')),
@@ -847,27 +867,28 @@ void main() {
       ),
       findsOneWidget,
     );
-    final card = tester.widget<Card>(
-      find.byKey(const ValueKey('access-entry-new')),
+    expect(
+      tester
+          .widget<AccessRow>(find.byKey(const ValueKey('access-entry-new')))
+          .focused,
+      isTrue,
     );
-    expect((card.shape! as RoundedRectangleBorder).side.width, 2);
-    expect(_inRow('new', 'Wartet auf Freigabe'), findsOneWidget);
-    expect(_inRow('new', 'Konto ohne Person'), findsOneWidget);
     expect(_inRow('new', 'Prüfen & verknüpfen'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
-  for (final (view, filter, status, count) in [
+  for (final (view, filter, label, count) in [
     // Waiting registrations always show on top, so no filter is needed.
-    ('accounts', 'pending', 'all', '4 Einträge'),
-    ('accounts', 'approved', 'approved', '1 Eintrag'),
-    ('accounts', 'suspended', 'suspended', '1 Eintrag'),
-    ('accounts', 'rejected', 'rejected', '0 Einträge'),
-    ('people', 'linked', 'approved', '1 Eintrag'),
-    ('people', 'unlinked', 'noAccount', '2 Einträge'),
-    ('people', 'all', 'all', '4 Einträge'),
+    ('accounts', 'pending', 'Alle', 4),
+    ('accounts', 'approved', 'Freigegeben', 1),
+    // The rarer states are in the filter sheet.
+    ('accounts', 'suspended', 'Filter (1)', 1),
+    ('accounts', 'rejected', 'Filter (1)', 0),
+    ('people', 'linked', 'Freigegeben', 1),
+    ('people', 'unlinked', 'Ohne Konto', 2),
+    ('people', 'all', 'Alle', 4),
   ]) {
-    testWidgets('the former view $view/$filter opens the $status filter', (
+    testWidgets('the former view $view/$filter opens the filter "$label"', (
       tester,
     ) async {
       final server = TestServer();
@@ -881,13 +902,12 @@ void main() {
           initialFilter: filter,
         ),
       );
-      expect(
-        tester
-            .widget<FilterChip>(find.byKey(ValueKey('status-$status')))
-            .selected,
-        isTrue,
-      );
-      expect(find.text(count), findsOneWidget);
+      expect(_rows, findsNWidgets(count));
+      if (label.startsWith('Filter')) {
+        expect(find.widgetWithText(ActionChip, label), findsOneWidget);
+      } else {
+        expect(tester.widget<ChoiceChip>(_chip(label)).selected, isTrue);
+      }
       await tester.pumpWidget(const SizedBox());
     });
   }
@@ -910,57 +930,55 @@ void main() {
     );
     // They live in "Produktionen & Besetzung" now and need no account list.
     expect(find.byType(ScriptRolesScreen), findsOneWidget);
-    expect(
-      tester
-          .widget<FilterChip>(
-            find.byKey(const ValueKey('script-roles-unassigned')),
-          )
-          .selected,
-      isTrue,
-    );
+    expect(tester.widget<ChoiceChip>(_chip('Ohne Besetzung')).selected, isTrue);
     expect(loads, 0);
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('a summary part clears the other filters and the search', (
+  testWidgets('further filters combine and reset together with the search', (
     tester,
   ) async {
     final server = TestServer();
     server.data['personRoles'] = [
       {'id': 'role-3', 'name': 'Technik'},
     ];
-    final data = jsonMap(jsonDecode(jsonEncode(fixture())));
-    (data['members'] as List).first['roleIds'] = ['role-3'];
+    final data = _crowd();
+    for (final m in (data['members'] as List).cast<JsonMap>()) {
+      if (intValue(m['id']) != 2) m['roleIds'] = ['role-3'];
+    }
     _serve(server, data, []);
     await _pump(tester, server, (c) => AccountsAdminScreen(controller: c));
-    await tester.tap(find.byKey(const ValueKey('access-role-filter')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Technik').last);
-    await tester.pumpAndSettle();
-    expect(find.text('1 Eintrag'), findsOneWidget);
+    expect(_rows, findsNWidgets(14));
+    await _filter(tester, 'role-role-3');
+    expect(find.text('Filter (1)'), findsOneWidget);
+    expect(_rows, findsNWidgets(13));
     await tester.enterText(find.byType(TextField), 'Alex');
     await tester.pumpAndSettle();
-    final summary = find.byKey(const ValueKey('access-summary'));
-    await tester.tap(
-      find.descendant(of: summary, matching: find.text('4 Personen')),
-    );
+    expect(_rows, findsOneWidget);
+    // Names of person roles are found as well.
+    await tester.enterText(find.byType(TextField), 'technik');
     await tester.pumpAndSettle();
-    expect(find.text('4 Einträge'), findsOneWidget);
-    expect(find.text('Alle Rollen'), findsOneWidget);
+    expect(_rows, findsNWidgets(13));
+    await tester.tap(find.text('Zurücksetzen'));
+    await tester.pumpAndSettle();
+    expect(_rows, findsNWidgets(14));
+    expect(find.text('Filter'), findsOneWidget);
     expect(
       tester.widget<TextField>(find.byType(TextField)).controller!.text,
       '',
     );
 
-    // Filters that find nobody say so.
-    await tester.tap(find.byKey(const ValueKey('status-suspended')));
+    // Filters that find nobody say so and lead back.
+    await _filter(tester, 'status-suspended');
+    await tester.tap(_chip('Freigegeben'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('right-admin')));
-    await tester.pumpAndSettle();
-    expect(find.text('0 Einträge'), findsOneWidget);
-    expect(find.text('Keine Treffer'), findsOneWidget);
+    expect(_rows, findsNothing);
+    expect(find.text('Nichts gefunden'), findsOneWidget);
     // The waiting registration stays on top, whatever the filters say.
     expect(find.text('Wartet auf Zuordnung (1)'), findsOneWidget);
+    await tester.tap(find.text('Zurücksetzen'));
+    await tester.pumpAndSettle();
+    expect(_rows, findsNWidgets(14));
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
@@ -983,7 +1001,7 @@ void main() {
     tester,
   ) async {
     final server = TestServer();
-    _serve(server, jsonMap(jsonDecode(jsonEncode(fixture()))), []);
+    _serve(server, _crowd(), []);
     await _pump(tester, server, (c) => AccountsAdminScreen(controller: c));
     final block = find.byKey(const ValueKey('access-waiting'));
     expect(
@@ -995,25 +1013,59 @@ void main() {
     // A search narrows the list below, never the block.
     await tester.enterText(find.byType(TextField), 'Alex');
     await tester.pumpAndSettle();
-    expect(find.text('1 Eintrag'), findsOneWidget);
+    expect(_rows, findsOneWidget);
     expect(find.byKey(const ValueKey('access-entry-new')), findsOneWidget);
     await tester.enterText(find.byType(TextField), '');
     await tester.pumpAndSettle();
 
-    // Kim is inactive: collapsed at the end until opened.
-    expect(find.text('Nicht aktiv (1)'), findsOneWidget);
-    expect(find.byKey(const ValueKey('access-entry-4')), findsNothing);
-    await _showInactive(tester);
+    // Kim is inactive and comes last, under a heading of her own.
+    final kim = find.byKey(const ValueKey('access-entry-4'));
+    for (final row in tester.widgetList<AccessRow>(_rows)) {
+      if (row.entry.personId == 4) continue;
+      expect(top(find.byWidget(row)), lessThan(top(kim)));
+    }
+    // The filter above the list has the same name.
+    expect(top(find.text('Inaktiv').last), lessThan(top(kim)));
     expect(
-      top(find.byKey(const ValueKey('access-entry-4'))),
-      greaterThan(top(find.byKey(const ValueKey('access-entry-3')))),
+      top(find.text('Inaktiv').last),
+      greaterThan(top(find.byType(TextField))),
     );
-    // Searching shows inactive matches right away.
-    await _showInactive(tester);
-    expect(find.byKey(const ValueKey('access-entry-4')), findsNothing);
     await tester.enterText(find.byType(TextField), 'Kim');
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('access-entry-4')), findsOneWidget);
+    expect(_rows, findsOneWidget);
+    expect(kim, findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a waiting registration is one tap away from its approval', (
+    tester,
+  ) async {
+    final server = TestServer();
+    _serve(server, _crowd(), []);
+    await _pump(
+      tester,
+      server,
+      (c) => AccountsAdminScreen(controller: c),
+      size: const Size(390, 844),
+    );
+    // The whole row, not only the words "Prüfen & verknüpfen".
+    await tester.tap(_inRow('new', 'Sam').hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.byType(AccountApprovalScreen), findsOneWidget);
+    expect(
+      tester
+          .widget<AccountApprovalScreen>(find.byType(AccountApprovalScreen))
+          .account['uid'],
+      'new',
+    );
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    // Its menu still deletes the account, after the same question.
+    await _menu(tester, 'new');
+    await tester.tap(find.text('Konto löschen'));
+    await tester.pumpAndSettle();
+    expect(find.text('Konto löschen?'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
@@ -1028,13 +1080,8 @@ void main() {
     expect(find.byType(PersonAccessSection), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    // A registration has no person to open.
-    await tester.tap(_inRow('new', 'Sam'));
-    await tester.pumpAndSettle();
-    expect(find.byType(MemberEditorScreen), findsNothing);
-    await tester.tap(
-      find.widgetWithText(FloatingActionButton, 'Person anlegen'),
-    );
+    // Wide screens have the button in the app bar.
+    await tester.tap(find.widgetWithText(FilledButton, 'Person anlegen'));
     await tester.pumpAndSettle();
     expect(find.byType(MemberEditorScreen), findsOneWidget);
     expect(
@@ -1044,6 +1091,45 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
+
+  for (final size in const [Size(390, 844), Size(320, 568)]) {
+    for (final gestureBar in [0.0, 34.0]) {
+      testWidgets('the create button covers no row at the end of the list at '
+          '${size.width} px with $gestureBar px below', (tester) async {
+        tester.view.padding = FakeViewPadding(bottom: gestureBar);
+        tester.view.viewPadding = FakeViewPadding(bottom: gestureBar);
+        final server = TestServer();
+        _serve(server, _crowd(), []);
+        await _pump(
+          tester,
+          server,
+          (c) => AccountsAdminScreen(controller: c),
+          size: size,
+        );
+        final position = tester
+            .state<ScrollableState>(
+              find
+                  .descendant(
+                    of: find.byType(CustomScrollView),
+                    matching: find.byType(Scrollable),
+                  )
+                  .first,
+            )
+            .position;
+        while (position.pixels < position.maxScrollExtent) {
+          position.jumpTo(position.maxScrollExtent);
+          await tester.pumpAndSettle();
+        }
+        final last = tester.getRect(_rows.last);
+        final button = tester.getRect(find.byType(FloatingActionButton));
+        expect(last.bottom, lessThanOrEqualTo(button.top));
+        await _menu(tester, '4');
+        expect(find.text('Konto löschen'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+      });
+    }
+  }
 
   testWidgets('without the account list the people stay editable', (
     tester,
@@ -1064,8 +1150,9 @@ void main() {
     );
     final row = find.byKey(ValueKey('access-entry-${person['id']}'));
     expect(row, findsOneWidget);
-    expect(find.byKey(const ValueKey('access-summary')), findsNothing);
-    expect(find.byKey(const ValueKey('status-all')), findsNothing);
+    // No filters that need the accounts.
+    expect(_chip('Alle'), findsOneWidget);
+    expect(find.byType(ChoiceChip), findsOneWidget);
     expect(
       find.descendant(of: row, matching: find.text('Kein Konto')),
       findsNothing,

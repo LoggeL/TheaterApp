@@ -100,6 +100,9 @@ class PerfRunRecorder {
   final _worst = WorstFrames();
   final _build = TimingStats(), _raster = TimingStats();
   int _timings = 0, _events = 0;
+
+  /// The frame of the last step, -1 when unknown.
+  int _lastFrame = -1;
   bool _done = false;
 
   /// Notes [event] (a [PerfRunEvent] bit) for the next measured frame:
@@ -120,6 +123,7 @@ class PerfRunRecorder {
     if (owner != null && (owner._suspended || owner._epoch != _epoch)) {
       _epoch = owner._epoch;
       _events = 0;
+      _lastFrame = -1;
       return;
     }
     if (ms >= 5000) return;
@@ -130,11 +134,19 @@ class PerfRunRecorder {
         at: seconds,
         meters: meters,
         events: PerfRunEvent.describe(_events),
+        shaders: owner?._newShaders(),
       );
       _worst.offer(worst);
-      owner?._awaitTimings(worst, ms);
+      if (owner != null) {
+        // The loop steps before its frame is built: build and raster of the
+        // previous step's frame lie in between, this frame's do not.
+        final last = owner._frameNumberNow() - 1;
+        final first = _lastFrame < 0 ? last : _lastFrame;
+        owner._awaitTimings(worst, build: (first, last), raster: (first, last));
+      }
     }
     _events = 0;
+    _lastFrame = owner?._frameNumberNow() ?? -1;
   }
 
   void _timing(double build, double raster) {
@@ -144,7 +156,8 @@ class PerfRunRecorder {
   }
 
   /// Ends the run and queues its report. [end] is how it ended, e.g.
-  /// `crash` or `quit`; [sound] whether sound was on, [firstStepMs] the
+  /// `crash` or `quit`; [sound] whether sound was on, [quality] how much of
+  /// the picture was drawn (`full`, `calm`, `sparse`), [firstStepMs] the
   /// run's first game-loop step.
   void finish({
     required Duration duration,
@@ -155,6 +168,7 @@ class PerfRunRecorder {
     String? fx,
     String end = 'crash',
     bool? sound,
+    String? quality,
     double? firstStepMs,
   }) {
     if (_done) return;
@@ -168,6 +182,7 @@ class PerfRunRecorder {
       'fx': ?fx,
       'end': end,
       'snd': ?sound,
+      'q': ?quality,
       if (firstStepMs != null) 'f0': (firstStepMs * 10).roundToDouble() / 10,
     });
   }
@@ -210,12 +225,34 @@ class _HeldFrame {
   final WorstFrame? worst;
 }
 
-/// A worst frame waiting for the engine's FrameTimings of the frames whose
-/// vsync stamp ([PerfTelemetry._vsyncNow]) lies between [fromUs] and [toUs].
+/// The build and raster time (ms) the engine reported for one frame.
+class _FrameTimes {
+  int frame = -1;
+  double build = 0, raster = 0;
+}
+
+/// A worst frame waiting for the engine's times. It took the build of the
+/// frames [build] and the raster of the frames [raster] (first and last
+/// frame number, both included).
 class _AwaitedTiming {
-  _AwaitedTiming(this.frame, this.fromUs, this.toUs);
-  final WorstFrame frame;
-  final int fromUs, toUs;
+  _AwaitedTiming(this.worst, this.build, this.raster);
+  final WorstFrame worst;
+  final (int, int) build, raster;
+
+  /// The last frame this one waits for.
+  int get last => max(build.$2, raster.$2);
+
+  static bool _within((int, int) range, int frame) =>
+      frame >= range.$1 && frame <= range.$2;
+
+  void take(_FrameTimes t) {
+    if (_within(build, t.frame)) {
+      worst.build = max(worst.build ?? 0, t.build);
+    }
+    if (_within(raster, t.frame)) {
+      worst.raster = max(worst.raster ?? 0, t.raster);
+    }
+  }
 }
 
 class _RouteStats {
@@ -262,19 +299,6 @@ class PerfTelemetry {
   int Function()? clock;
   int _now() => clock?.call() ?? _clock.elapsedMicroseconds;
 
-  /// The current frame's vsync time stamp in the engine's clock (the one
-  /// of FrameTiming), -1 when unknown; tests can replace it.
-  @visibleForTesting
-  int Function()? vsyncClock;
-  int _vsyncNow() =>
-      vsyncClock?.call() ??
-      (_testing
-          ? -1
-          // Where the frames begin with paced stamps, the engine's own one.
-          : (FramePacing.rawTimeStamp ??
-                    SchedulerBinding.instance.currentSystemFrameTimeStamp)
-                .inMicroseconds);
-
   /// The current frame's number (the one of FrameTiming), -1 when unknown;
   /// tests can replace it.
   @visibleForTesting
@@ -312,7 +336,7 @@ class PerfTelemetry {
   // Start.
   double? _preMs, _firstFrameMs, _readyMs, _dataMs, _fcpMs;
   Map<String, Object> _startInfo = const {};
-  bool _startupSent = false;
+  bool _startupSent = false, _accessKnown = false;
 
   /// Whether the page or app was hidden before its first frame: the start
   /// then waited for the user, not for the app.
@@ -337,20 +361,19 @@ class PerfTelemetry {
   static const _holdMs = 250.0, _holdUs = 300000;
   _HeldFrame? _held;
 
-  /// Worst frames waiting for their FrameTimings, which the engine reports
-  /// in batches and late (on Android about once a second).
+  /// Worst frames waiting for their times, which the engine reports in
+  /// batches: on Android about once a second, on the web at most every
+  /// 100 ms and right after a long frame.
   final _awaited = List<_AwaitedTiming?>.filled(32, null);
   int _awaitedNext = 0, _awaitedCount = 0;
 
-  /// The vsync stamps of the last frames by frame number. The framework's
-  /// stamp is not FrameTiming's vsyncStart: on Android and iOS it is the
-  /// frame's target time a refresh later, on the web the browser's frame
-  /// time, which can lie well before the engine reads its clock. A timing
-  /// is matched by its frame's own stamp, otherwise shifted by the last
-  /// known difference.
-  final _stampFrames = List<int>.filled(256, -1);
-  final _stampsUs = List<int>.filled(256, 0);
-  int _stampOffsetUs = 0;
+  /// The last reported times. A long raster on the web is reported before
+  /// the next frame, the one that turns out late because of it.
+  final _times = List.generate(32, (_) => _FrameTimes());
+  int _timesNext = 0;
+
+  /// The last sampled frame's number, -1 when unknown.
+  int _lastFrame = -1;
 
   /// Counts trips to the background, so a run skips the step across one.
   int _epoch = 0;
@@ -473,6 +496,8 @@ class PerfTelemetry {
       _queueRead = true;
       if (available && !_active) {
         _activate();
+        // What was compiled while it was off is not sent later.
+        _shaders = _shaderStats() ?? _shaders;
         _resetWindow();
         if (_device.isEmpty && !_testing) unawaited(_probeDevice());
       }
@@ -502,14 +527,16 @@ class PerfTelemetry {
 
   /// For tests: measures without engine hooks or timers. With
   /// [restoreQueue] the saved queue waits for [restoreForTest], as at a
-  /// real start.
+  /// real start; [firstFrameMs] is when the first frame came.
   @visibleForTesting
   void startForTest({
     required PerfUplink uplink,
     Map<String, Object>? device,
     bool restoreQueue = false,
+    double? firstFrameMs,
   }) {
     _testing = true;
+    _firstFrameMs = firstFrameMs;
     _queueRead = !restoreQueue;
     _active = enabled.value;
     _uplink = uplink;
@@ -735,34 +762,72 @@ class PerfTelemetry {
   /// The renderer's memory as of the last frame, in bytes; tests can
   /// replace where it comes from.
   int? _heapBytes;
-  int _lastHeapCheckUs = -1;
-  static const _heapCheckIntervalUs = 500000;
+  int _lastRendererLookUs = -1;
+  static const _rendererLookIntervalUs = 500000;
   @visibleForTesting
   int? Function()? heapClock;
+
+  /// The renderer's shader programs as of the last look and as last sent;
+  /// tests can replace where they come from.
+  ShaderStats? _shaders, _shadersSent;
+  @visibleForTesting
+  ShaderStats? Function()? shaderClock;
+  ShaderStats? _shaderStats() => shaderClock != null
+      ? shaderClock!()
+      : _testing
+      ? null
+      : platform.shaderStats();
+
+  /// Programs new since the last look at the renderer, which is at most
+  /// [_rendererLookIntervalUs] before a frame, and the wait for them.
+  (int, double)? _newShaders([ShaderStats? stats]) {
+    stats ??= _shaderStats();
+    if (stats == null) return null;
+    final last = _shaders ?? ShaderStats.none;
+    final count = stats.programs - last.programs;
+    return count <= 0 ? null : (count, max(0, stats.waitMs - last.waitMs));
+  }
+
+  /// Marks `shader` when the page compiled programs since the last look: a
+  /// slow frame then lists it. Returns how many and how long it waited.
+  (int, double)? _watchShaders(int nowUs) {
+    final stats = _shaderStats();
+    if (stats == null) return null;
+    final found = _newShaders(stats);
+    _shaders = stats;
+    if (found != null) _eventAt['shader'] = nowUs;
+    return found;
+  }
 
   /// Marks `grow` when the renderer's WebAssembly memory grew since the
   /// last check: a slow frame then lists it. Where the browser cannot grow
   /// that memory in place (Safari on iOS), growing copies all of it.
-  ///
-  /// In production we only cross JS interop on slow frames or periodically
-  /// every 500 ms so smooth 60 Hz frames pay zero JS interop overhead.
-  void _watchHeap(int nowUs, {bool force = false}) {
+  void _watchHeap(int nowUs) {
     final custom = heapClock;
-    if (custom == null) {
-      if (_testing) return;
-      if (!force &&
-          _heapBytes != null &&
-          _lastHeapCheckUs >= 0 &&
-          nowUs - _lastHeapCheckUs < _heapCheckIntervalUs) {
-        return;
-      }
-      _lastHeapCheckUs = nowUs;
-    }
-    final heap = custom?.call() ?? platform.rendererHeapBytes();
+    if (custom == null && _testing) return;
+    final heap = custom != null ? custom() : platform.rendererHeapBytes();
     if (heap == null) return;
     final last = _heapBytes;
     _heapBytes = heap;
     if (last != null && heap > last) _eventAt['grow'] = nowUs;
+  }
+
+  /// Looks at what the renderer counts itself, its memory and its shader
+  /// programs; returns the new programs.
+  ///
+  /// In production we only cross JS interop on slow frames or periodically
+  /// every 500 ms so smooth 60 Hz frames pay zero JS interop overhead.
+  (int, double)? _watchRenderer(int nowUs, {bool force = false}) {
+    if (!kIsWeb && !_testing) return null;
+    if (!force &&
+        !_testing &&
+        _lastRendererLookUs >= 0 &&
+        nowUs - _lastRendererLookUs < _rendererLookIntervalUs) {
+      return null;
+    }
+    _lastRendererLookUs = nowUs;
+    _watchHeap(nowUs);
+    return _watchShaders(nowUs);
   }
 
   /// Watches the main thread between frames, so a slow frame can say
@@ -830,12 +895,16 @@ class PerfTelemetry {
   int _moves = 0;
   bool _dragged = false;
 
-  void _watchDrag(int nowUs) {
+  ///
+  /// Returns whether the frame at [nowUs] was one of them.
+  bool _watchDrag(int nowUs) {
     final moves = _moves, last = _lastFrameUs;
     _moves = 0;
     final gap = nowUs - last;
     // Further apart, the finger rested.
-    if (moves > 0 && _dragged && !_suspended && last >= 0 && gap < 100000) {
+    final counted =
+        moves > 0 && _dragged && !_suspended && last >= 0 && gap < 100000;
+    if (counted) {
       final late = gap > 25000;
       _drag[0]++;
       if (late) _drag[1]++;
@@ -843,6 +912,19 @@ class PerfTelemetry {
       if (moves > 1 && late) _drag[3]++;
     }
     _dragged = moves > 0;
+    return counted;
+  }
+
+  /// Distances between frames that followed each other, as the browser
+  /// stamped them ([FramePacing.rawInterval], Safari only). Throttled to
+  /// 30 Hz (low power mode, heat) even the shortest are about 33 ms; an app
+  /// too slow for 60 Hz has shorter ones among them.
+  final _raw = TimingStats();
+  static const _rawMinFrames = 30;
+
+  void _watchRaw() {
+    final ms = (FramePacing.rawInterval?.inMicroseconds ?? 0) / 1000;
+    if (ms > 0 && ms < 100) _raw.add(ms);
   }
 
   /// A frame was built at [nowUs]. While frames follow each other (an
@@ -851,13 +933,13 @@ class PerfTelemetry {
   /// the input. Other frames (after idle pauses) are not sampled.
   @visibleForTesting
   void frameEnded(int nowUs, {required bool nextScheduled}) {
-    _noteStamp();
-    _watchDrag(nowUs);
+    final dragged = _watchDrag(nowUs);
     final gap = _probe.take();
     double? sample;
     String? input;
     ThreadGap? thread;
     if (!_suspended) {
+      if (dragged || _continuous && _lastFrameUs >= 0) _watchRaw();
       if (_continuous && _lastFrameUs >= 0) {
         sample = (nowUs - _lastFrameUs) / 1000;
         thread = gap;
@@ -866,18 +948,25 @@ class PerfTelemetry {
         input = _lastInput;
       }
     }
-    _watchHeap(nowUs, force: sample != null && sample > 25);
+    final shaders = _watchRenderer(nowUs, force: sample != null && sample > 25);
     _lastFrameUs = nowUs;
     _inputAt = -1;
     _continuous = nextScheduled;
     // Longer gaps are suspended pages (e.g. a locked screen), not frames.
     if (sample != null && sample >= 0 && sample < 5000) {
-      _record(sample, nowUs, input, thread);
+      _record(sample, nowUs, input, thread, shaders);
     }
+    _lastFrame = _frameNumberNow();
     _watchThread(nowUs, nextScheduled: nextScheduled);
   }
 
-  void _record(double ms, int nowUs, String? input, ThreadGap? thread) {
+  void _record(
+    double ms,
+    int nowUs,
+    String? input,
+    ThreadGap? thread,
+    (int, double)? shaders,
+  ) {
     _commitHeld();
     final route = _currentRoute();
     WorstFrame? worst;
@@ -889,8 +978,18 @@ class PerfTelemetry {
         input: input ?? (_lastInputUs > nowUs - 1000000 ? _lastInput : null),
         events: _eventsBefore(nowUs),
         thread: thread,
+        shaders: shaders,
       );
-      _awaitTimings(worst, ms);
+      // Measured at the end of each frame's build: this frame's raster only
+      // follows, the previous frame's lies in between. After an input the
+      // time runs from the input, so no raster belongs to it.
+      final frame = _frameNumberNow();
+      final last = _lastFrame < 0 ? frame - 1 : _lastFrame;
+      _awaitTimings(
+        worst,
+        build: (input == null ? last + 1 : frame, frame),
+        raster: input == null ? (last, frame - 1) : _noFrames,
+      );
     }
     if (ms > _holdMs) {
       _held = _HeldFrame(ms, nowUs, route, worst);
@@ -913,57 +1012,42 @@ class PerfTelemetry {
     _add(held.ms, held.route, held.worst);
   }
 
-  /// Notes [worst] (of [ms], ending in the current frame) for the build and
-  /// raster times of the frames that began meanwhile.
-  void _awaitTimings(WorstFrame worst, double ms) {
-    final vsync = _vsyncNow();
-    if (vsync < 0) return;
-    // Timings are matched by their frames' stamps (see [_stampOf]): the
-    // window is generous by 2 ms on both sides only for rounding.
+  static const _noFrames = (0, -1);
+
+  /// Gives [worst] the longest build time of the frames [build] and raster
+  /// time of the frames [raster]: what the engine already reported, and the
+  /// rest when it comes.
+  void _awaitTimings(
+    WorstFrame worst, {
+    required (int, int) build,
+    required (int, int) raster,
+  }) {
+    if (_frameNumberNow() < 0) return;
+    final awaited = _AwaitedTiming(worst, build, raster);
+    _times.forEach(awaited.take);
     if (_awaited[_awaitedNext] == null) _awaitedCount++;
-    _awaited[_awaitedNext] = _AwaitedTiming(
-      worst,
-      vsync - (ms * 1000).round() - 2000,
-      vsync + 2000,
-    );
+    _awaited[_awaitedNext] = awaited;
     _awaitedNext = (_awaitedNext + 1) % _awaited.length;
   }
 
-  /// Notes the current frame's vsync stamp under its number.
-  void _noteStamp() {
-    final frame = _frameNumberNow();
+  /// Notes the [build] and [raster] time of [frame] and gives them to the
+  /// worst frames waiting for it.
+  void _matchTiming(int frame, double build, double raster) {
     if (frame < 0) return;
-    final stamp = _vsyncNow();
-    if (stamp < 0) return;
-    _stampFrames[frame % _stampFrames.length] = frame;
-    _stampsUs[frame % _stampsUs.length] = stamp;
-  }
-
-  /// The vsync stamp of [frame], whose FrameTiming began at [vsyncStartUs].
-  int _stampOf(int frame, int vsyncStartUs) {
-    if (frame >= 0 && _stampFrames[frame % _stampFrames.length] == frame) {
-      final stamp = _stampsUs[frame % _stampsUs.length];
-      _stampOffsetUs = stamp - vsyncStartUs;
-      return stamp;
-    }
-    return vsyncStartUs + _stampOffsetUs;
-  }
-
-  /// Gives the worst frames around [vsyncUs] (a frame's vsync stamp) the
-  /// longest [build] and [raster] time.
-  void _matchTiming(int vsyncUs, double build, double raster) {
+    final times = _times[_timesNext]
+      ..frame = frame
+      ..build = build
+      ..raster = raster;
+    _timesNext = (_timesNext + 1) % _times.length;
     if (_awaitedCount == 0) return;
     for (var i = 0; i < _awaited.length; i++) {
-      final a = _awaited[i];
-      if (a == null) continue;
-      if (vsyncUs > a.toUs + 1000000) {
-        // Timings arrive in order: nothing for this one will come.
+      final awaited = _awaited[i];
+      if (awaited == null) continue;
+      awaited.take(times);
+      // Times arrive in order: nothing more will come for this one.
+      if (frame >= awaited.last) {
         _awaited[i] = null;
         _awaitedCount--;
-      } else if (vsyncUs >= a.fromUs && vsyncUs <= a.toUs) {
-        final f = a.frame;
-        f.build = max(f.build ?? 0, build);
-        f.raster = max(f.raster ?? 0, raster);
       }
     }
   }
@@ -988,14 +1072,7 @@ class PerfTelemetry {
         ui.FramePhase.vsyncStart,
       );
       _timing(build, raster, total, route, run);
-      _matchTiming(
-        _stampOf(
-          t.frameNumber,
-          t.timestampInMicroseconds(ui.FramePhase.vsyncStart),
-        ),
-        build,
-        raster,
-      );
+      _matchTiming(t.frameNumber, build, raster);
     }
   }
 
@@ -1007,18 +1084,16 @@ class PerfTelemetry {
       (t.timestampInMicroseconds(end) - t.timestampInMicroseconds(start)) /
       1000;
 
-  /// One FrameTiming: build, raster and total span in ms, for the frame
-  /// [frame] that began (vsyncStart) at [vsyncUs].
+  /// One FrameTiming: build, raster and total span in ms of [frame].
   @visibleForTesting
   void recordTiming(
     double build,
     double raster,
     double total, {
-    int vsyncUs = -1,
     int frame = -1,
   }) {
     _timing(build, raster, total, _currentRoute(), _run);
-    if (vsyncUs >= 0) _matchTiming(_stampOf(frame, vsyncUs), build, raster);
+    _matchTiming(frame, build, raster);
   }
 
   void _timing(
@@ -1068,8 +1143,15 @@ class PerfTelemetry {
             serverMs: serverMs,
           );
     }
-    if (pattern == '/snapshot' && status >= 200 && status < 300) {
-      _dataMs ??= _ms();
+    // 304: the stored snapshot is still the current one.
+    if (status >= 200 && status < 300 || status == 304) {
+      if (pattern == '/snapshot') _dataMs ??= _ms();
+      // A start asks for both at once and shows the snapshot only after the
+      // session confirmed the access.
+      if (pattern == '/auth/session' && !_accessKnown) {
+        _accessKnown = true;
+        if (_dataMs != null) _dataMs = _ms();
+      }
     }
     // Costume pictures and sounds are decoded after the answer: their own
     // event tells them apart from data.
@@ -1174,6 +1256,7 @@ class PerfTelemetry {
     final api = _api.entries.toList()
       ..sort((a, b) => b.value.count.compareTo(a.value.count));
     final startup = _startup;
+    _shaders = _shaderStats() ?? _shaders;
     return {
       ..._header('app'),
       'span': (_now() - _windowStartUs) ~/ 1000,
@@ -1198,6 +1281,13 @@ class PerfTelemetry {
       if (!_worst.isEmpty) 'worst': _worst.toJson(),
       if (_drag[0] > 0)
         'drag': {'n': _drag[0], 'g': _drag[1], 'd': _drag[2], 'gd': _drag[3]},
+      if (_raw.count >= _rawMinFrames)
+        'raw': {
+          'n': _raw.count,
+          for (final (key, q) in [('p10', 0.1), ('p50', 0.5)])
+            key: ((_raw.quantile(q) ?? 0) * 10).round() / 10,
+        },
+      'shader': ?_shaders?.since(_shadersSent ?? ShaderStats.none),
       'api': [
         for (final e in api)
           e.value.toJson(e.key.split(' ').first, e.key.split(' ').last),
@@ -1235,6 +1325,8 @@ class PerfTelemetry {
     _timings = 0;
     _worst.reset();
     _drag.fillRange(0, _drag.length, 0);
+    _raw.reset();
+    _shadersSent = _shaders;
     for (final r in _routes.values) {
       r.reset();
     }

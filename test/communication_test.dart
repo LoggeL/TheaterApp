@@ -8,6 +8,7 @@ import 'package:theater_app/features/messages/messages.dart';
 import 'package:theater_app/features/polls/polls.dart';
 
 import 'app_controller_test.dart' show TestServer, jsonResponse, signIn;
+import 'editor_requests_test.dart' show detailValue;
 import 'messages_test.dart' show message;
 
 /// A server that signs in as [role] linked to the person [personId].
@@ -202,12 +203,13 @@ void main() {
     expect(pollsToVote(member).map((p) => p.id), ['tech']);
   });
 
-  testWidgets('the Mitteilungen tab switches between messages and polls', (
+  testWidgets('the Post tab shows everything and filters the polls', (
     tester,
   ) async {
     final server = TestServer();
     server.data['messages'] = [message('m1', 'Kostümprobe')];
     server.data['polls'] = [poll('p', 'Welche Bühne?')];
+    server.data['slotPools'] = <JsonMap>[];
     final controller = await signedIn(
       tester,
       server,
@@ -217,19 +219,22 @@ void main() {
       app(Scaffold(body: CommunicationScreen(controller: controller))),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Mitteilungen.'), findsOneWidget);
-    expect(find.text('Kostümprobe'), findsOneWidget);
-    expect(find.text('Welche Bühne?'), findsNothing);
+    expect(find.text('Post.'), findsOneWidget);
+    expect(find.text('1 zu beantworten · 1 ungelesen'), findsOneWidget);
+    // What waits for an answer stands above the messages.
+    expect(
+      tester.getTopLeft(find.text('Welche Bühne?')).dy,
+      lessThan(tester.getTopLeft(find.text('Kostümprobe')).dy),
+    );
 
-    await tester.tap(find.text('Abstimmungen · 1 offen'));
+    await tester.tap(find.text('Abstimmungen'));
     await tester.pumpAndSettle();
-    expect(find.text('Mitteilungen.'), findsOneWidget);
-    expect(find.text('1 offene Abstimmung für dich'), findsOneWidget);
+    expect(find.text('Post.'), findsOneWidget);
     expect(find.text('Welche Bühne?'), findsOneWidget);
     expect(find.text('Noch nicht abgestimmt'), findsOneWidget);
     expect(find.text('Kostümprobe'), findsNothing);
 
-    await tester.tap(find.text('Mitteilungen · 1'));
+    await tester.tap(find.text('Alle'));
     await tester.pumpAndSettle();
     expect(find.text('Kostümprobe'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -243,9 +248,8 @@ void main() {
       app(Scaffold(body: CommunicationScreen(controller: controller))),
     );
     await tester.pumpAndSettle();
-    expect(find.byType(FloatingActionButton), findsOneWidget);
-    expect(find.text('Schreiben'), findsNothing);
-    await tester.tap(find.text('Neu'));
+    expect(find.byType(FloatingActionButton), findsNothing);
+    await tester.tap(find.byTooltip('Neu erstellen'));
     await tester.pumpAndSettle();
     expect(find.text('Mitteilung'), findsOneWidget);
     expect(find.text('Push senden'), findsOneWidget);
@@ -268,11 +272,11 @@ void main() {
         },
       ),
     ];
+    server.data['polls'] = <JsonMap>[];
+    server.data['slotPools'] = <JsonMap>[];
     final controller = await signedIn(tester, server);
     await tester.pumpWidget(
-      app(
-        Scaffold(body: MessagesScreen(controller: controller, embedded: true)),
-      ),
+      app(Scaffold(body: CommunicationScreen(controller: controller))),
     );
     await tester.pumpAndSettle();
     expect(unreadMessageCount(controller), 0);
@@ -290,7 +294,8 @@ void main() {
     );
     await tester.tap(find.text('Öffnen'));
     await tester.pumpAndSettle();
-    expect(find.text('Noch fehlt: Betreff, Nachricht'), findsOneWidget);
+    // One thing at a time, a tap on it leads there.
+    expect(find.text('Noch fehlt: Betreff'), findsOneWidget);
     await tester.enterText(find.widgetWithText(TextField, 'Betreff'), 'Fest');
     await tester.pump();
     expect(find.text('Noch fehlt: Nachricht'), findsOneWidget);
@@ -359,9 +364,9 @@ void main() {
     await tester.pumpWidget(launcher(PollEditorScreen(controller: controller)));
     await tester.tap(find.text('Öffnen'));
     await tester.pumpAndSettle();
-    expect(find.text('Beschreibung (optional)'), findsOneWidget);
+    expect(detailValue(tester, 'Beschreibung'), 'Keine');
     await tester.enterText(
-      find.widgetWithText(TextFormField, 'Frage'),
+      find.widgetWithText(TextField, 'Frage'),
       'Wann grillen wir?',
     );
     await tester.pump();
@@ -375,20 +380,15 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     await tester.enterText(
-      find.widgetWithText(TextFormField, 'Antwort 1'),
+      find.widgetWithText(TextField, 'Antwort 1'),
       'Freitag',
     );
     await tester.enterText(
-      find.widgetWithText(TextFormField, 'Antwort 2'),
+      find.widgetWithText(TextField, 'Antwort 2'),
       'Samstag',
     );
-    final save = find.widgetWithText(FilledButton, 'Speichern');
-    await tester.scrollUntilVisible(
-      save,
-      250,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.tap(save);
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'Speichern'));
     await tester.pumpAndSettle();
     expect(server.actionBodies.last['action'], 'poll.save');
     expect(find.byType(PollEditorScreen), findsNothing);
@@ -413,7 +413,7 @@ void main() {
     expect(find.text('Noch nicht abgestimmt'), findsNWidgets(2));
     expect(find.text('Abgestimmt'), findsOneWidget);
     expect(find.byType(FloatingActionButton), findsOneWidget);
-    expect(find.text('Neue Abstimmung'), findsOneWidget);
+    expect(find.text('Abstimmung erstellen'), findsOneWidget);
     expect(find.byIcon(Icons.add), findsOneWidget);
   });
 

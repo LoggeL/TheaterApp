@@ -4,13 +4,15 @@ import '../../../core/app_controller.dart';
 import '../../../core/models.dart';
 import '../../../shared/feedback.dart';
 import '../../../shared/navigation.dart';
-import '../../../shared/widgets/admin_page.dart';
-import '../../../shared/widgets/empty_state.dart';
+import '../../../shared/widgets.dart';
+import '../../../shared/widgets/visible_listenable_builder.dart';
 import '../../casting/domain/casting.dart';
 import '../../casting/ui/casting_screen.dart';
 import '../../casting/ui/script_roles_screen.dart';
 import 'production_editor_screen.dart';
 
+/// "Produktionen & Besetzung": the plays with their casting one tap away,
+/// the archive as a filter, and below them all script roles and the import.
 class ProductionsAdminScreen extends StatefulWidget {
   const ProductionsAdminScreen({super.key, required this.controller});
   final AppController controller;
@@ -38,7 +40,7 @@ class _ProductionsAdminScreenState extends State<ProductionsAdminScreen> {
             if (entries.isEmpty)
               const Padding(
                 padding: EdgeInsets.fromLTRB(24, 8, 24, 16),
-                child: Text('In der Skriptquelle ist noch kein Drehbuch.'),
+                child: Text('In der Drehbuchquelle ist noch kein Drehbuch.'),
               ),
             for (final p in entries)
               SimpleDialogOption(
@@ -68,7 +70,7 @@ class _ProductionsAdminScreenState extends State<ProductionsAdminScreen> {
           title: 'Drehbuch erneut importieren?',
           message:
               'Die Fassung von „${textValue(selected['title'])}“ wird durch '
-              'den Stand aus der Skriptquelle ersetzt. Besetzungen bleiben für '
+              'den Stand aus der Drehbuchquelle ersetzt. Besetzungen bleiben für '
               'Rollen erhalten, die es weiterhin gibt; Regie und Team bleiben '
               'unverändert. Ein gesetzter gemeinsamer Fokus wird zurückgesetzt.',
           confirmLabel: 'Ersetzen',
@@ -91,6 +93,7 @@ class _ProductionsAdminScreenState extends State<ProductionsAdminScreen> {
   }
 
   Future<void> _create() async {
+    if (_busy) return;
     final id = await openPage<String>(
       context,
       ProductionEditorScreen(controller: widget.controller),
@@ -114,26 +117,33 @@ class _ProductionsAdminScreenState extends State<ProductionsAdminScreen> {
     final newest =
         p['id'] == widget.controller.activeProductions.firstOrNull?.id;
     final roles = jsonList(p['roles']).length;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Card(
-        color: newest ? Theme.of(context).colorScheme.primaryContainer : null,
-        child: ListTile(
-          leading: Icon(
-            p['archived'] == true
-                ? Icons.inventory_2_outlined
-                : Icons.auto_stories_outlined,
-          ),
-          title: Text(textValue(p['title'])),
-          subtitle: Text(
-            '${newest ? 'Neuestes Stück · ' : ''}'
-            '${intValue(p['sceneCount']) == 1 ? '1 Szene' : '${intValue(p['sceneCount'])} Szenen'} · '
-            '${roles == 0 ? '0 Rollen' : '${ProductionCast.fromRecord(p).castCount} von $roles ${roles == 1 ? 'Rolle' : 'Rollen'} besetzt'}',
-          ),
-          trailing: IconButton(
+    return SheetRow(
+      key: ValueKey('production-${p['id']}'),
+      icon: p['archived'] == true
+          ? Icons.inventory_2_outlined
+          : Icons.auto_stories_outlined,
+      title: textValue(p['title']),
+      strong: true,
+      subtitle: [
+        if (newest) 'Neuestes Stück',
+        Fmt.count(intValue(p['sceneCount']), 'Szene', 'Szenen'),
+        roles == 0
+            ? '0 Rollen'
+            : '${ProductionCast.fromRecord(p).castCount} von $roles '
+                  '${roles == 1 ? 'Rolle' : 'Rollen'} besetzt',
+      ].join(' · '),
+      below: Padding(
+        padding: EdgeInsetsDirectional.only(
+          start: StageText.isLarge(context)
+              ? 0
+              : SheetRow.leadingSize + StageSpace.m,
+        ),
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: OutlinedButton.icon(
             key: ValueKey('production-casting-${p['id']}'),
-            tooltip: 'Besetzung & Team',
-            icon: const Icon(Icons.groups_outlined),
+            icon: const Icon(Icons.groups_outlined, size: 18),
+            label: const Text('Besetzung & Team'),
             onPressed: () => openPage(
               context,
               CastingScreen(
@@ -142,90 +152,90 @@ class _ProductionsAdminScreenState extends State<ProductionsAdminScreen> {
               ),
             ),
           ),
-          onTap: () => openPage(
-            context,
-            ProductionEditorScreen(
-              controller: widget.controller,
-              production: p,
-            ),
-          ),
         ),
+      ),
+      onTap: () => openPage(
+        context,
+        ProductionEditorScreen(controller: widget.controller, production: p),
       ),
     );
   }
 
   /// All script roles of the current productions; the subtitle counts the
   /// ones nobody plays yet, which the list then opens with.
-  Widget _scriptRoles(BuildContext context, List<JsonMap> active) {
+  Widget _scriptRoles(BuildContext context, Iterable<JsonMap> active) {
     final casts = active.map(ProductionCast.fromRecord);
     final open = casts.fold(0, (n, p) => n + p.roles.length - p.castCount);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 22),
-      child: Card(
-        child: ListTile(
-          key: const ValueKey('productions-script-roles'),
-          leading: const Icon(Icons.theater_comedy_outlined),
-          title: const Text('Drehbuchrollen'),
-          subtitle: Text(
-            open == 0
-                ? 'Alle Rollen der aktuellen Stücke besetzt'
-                : open == 1
-                ? '1 Rolle ohne Besetzung'
-                : '$open Rollen ohne Besetzung',
-          ),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => openPage(
-            context,
-            ScriptRolesScreen(
-              controller: widget.controller,
-              initialFilter: open > 0 ? 'unassigned' : 'all',
-            ),
-          ),
+    return SheetRow(
+      key: const ValueKey('productions-script-roles'),
+      icon: Icons.theater_comedy_outlined,
+      title: 'Drehbuchrollen',
+      subtitle: open == 0
+          ? 'Alle Rollen der aktuellen Stücke besetzt'
+          : '${Fmt.count(open, 'Rolle', 'Rollen')} ohne Besetzung',
+      onTap: () => openPage(
+        context,
+        ScriptRolesScreen(
+          controller: widget.controller,
+          initialFilter: open > 0 ? 'unassigned' : 'all',
         ),
       ),
     );
   }
 
+  static bool _archived(JsonMap p) => p['archived'] == true;
+
   @override
-  Widget build(BuildContext context) => AdminPage(
-    controller: widget.controller,
-    title: 'Produktionen & Besetzung',
-    floatingActionButton: FloatingActionButton.extended(
-      onPressed: _busy ? null : _create,
-      icon: const Icon(Icons.add),
-      label: const Text('Produktion anlegen'),
-    ),
-    children: (context) {
+  Widget build(BuildContext context) => VisibleListenableBuilder(
+    listenable: widget.controller,
+    builder: (context, _) {
       final records = widget.controller.productionRecords;
-      final active = records.where((p) => p['archived'] != true).toList();
-      final archived = records.where((p) => p['archived'] == true).toList();
-      return [
-        OutlinedButton.icon(
-          onPressed: _busy ? null : _import,
-          icon: const Icon(Icons.cloud_download_outlined),
-          label: const Text('Drehbuch importieren'),
-        ),
-        const SizedBox(height: 22),
-        if (_busy) const LinearProgressIndicator(),
-        if (active.any((p) => jsonList(p['roles']).isNotEmpty))
-          _scriptRoles(context, active),
-        if (records.isEmpty)
-          const EmptyState(
-            icon: Icons.auto_stories_outlined,
-            title: 'Noch keine Produktionen',
-            message:
-                'Lege eine Produktion an oder importiere ein Drehbuch aus der '
-                'Skriptquelle.',
+      final active = records.where((p) => !_archived(p));
+      return AdminListPage<JsonMap>(
+        controller: widget.controller,
+        title: 'Produktionen & Besetzung',
+        items: records,
+        row: _production,
+        searchText: (p) =>
+            '${textValue(p['title'])} ${textValue(p['subtitle'])}',
+        searchHint: 'Stück suchen',
+        filters: [
+          if (active.length < records.length) ...[
+            ListFilter('Aktuell', (p) => !_archived(p)),
+            const ListFilter('Archiv', _archived),
+          ],
+        ],
+        createLabel: 'Produktion anlegen',
+        onCreate: _create,
+        emptyTitle: records.isEmpty
+            ? 'Noch keine Produktionen'
+            : 'Keine aktuelle Produktion',
+        emptyMessage: records.isEmpty
+            ? 'Lege eine Produktion an oder importiere ein Drehbuch aus der '
+                  'Drehbuchquelle.'
+            : 'Frühere Stücke stehen unter „Archiv“.',
+        emptyIcon: Icons.auto_stories_outlined,
+        footer: [
+          RowSheet(
+            children: [
+              if (active.any((p) => jsonList(p['roles']).isNotEmpty))
+                _scriptRoles(context, active),
+              SheetRow(
+                icon: Icons.cloud_download_outlined,
+                title: 'Drehbuch importieren',
+                subtitle: 'Neue Fassung aus der Drehbuchquelle holen',
+                trailing: _busy
+                    ? const SizedBox.square(
+                        dimension: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : null,
+                onTap: _busy ? null : _import,
+              ),
+            ],
           ),
-        for (final p in active) _production(context, p),
-        if (archived.isNotEmpty)
-          ExpansionTile(
-            key: const ValueKey('productions-admin-archive'),
-            tilePadding: const EdgeInsets.symmetric(horizontal: 4),
-            title: Text('Archiv (${archived.length})'),
-            children: [for (final p in archived) _production(context, p)],
-          ),
-      ];
+        ],
+      );
     },
   );
 }

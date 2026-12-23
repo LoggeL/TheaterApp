@@ -262,7 +262,7 @@ void main() {
     var controller = await open(tester, server, 'a');
     expect(find.byKey(const ValueKey('event-cancel')), findsNothing);
     // Nobody attends a cancelled event: no check-in.
-    expect(find.text('Anwesenheit erfassen'), findsNothing);
+    expect(find.text('Anwesenheit'), findsNothing);
     final undo = find.byKey(const ValueKey('event-uncancel'));
     await tester.ensureVisible(undo);
     await tester.pumpAndSettle();
@@ -377,10 +377,9 @@ void main() {
     await tester.pumpWidget(
       app(
         Scaffold(
-          body: QuickRsvp(
+          body: RsvpBar(
             event: controller.events.single,
             controller: controller,
-            dense: true,
           ),
         ),
       ),

@@ -1,14 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
 import '../../../app/theme/stage_theme.dart';
 import '../../../core/app_controller.dart';
 import '../../../core/controller/pending_action.dart';
 import '../../../shared/feedback.dart';
-import '../../../shared/layout/content_width.dart';
-import '../../../shared/widgets/empty_state.dart';
-import '../../../shared/widgets/page_header.dart';
-import '../../../shared/widgets/state_pill.dart';
+import '../../../shared/widgets.dart';
+import '../../../shared/widgets/visible_listenable_builder.dart';
 
 /// What is still waiting after a manual sync, or null when nothing is left.
 String? remainingChanges(int pending, int failed) {
@@ -58,143 +55,142 @@ class SyncScreen extends StatelessWidget {
     );
   }
 
+  Widget _entry(BuildContext context, PendingAction entry) => SheetRow(
+    leading: IconBlock(
+      entry.failed ? Icons.error_outline : Icons.schedule_send_outlined,
+      color: entry.failed
+          ? Theme.of(context).colorScheme.error
+          : StageTheme.orange,
+    ),
+    title: entry.label,
+    subtitle:
+        entry.lastError ??
+        'Wartet auf Übertragung · ${Fmt.time(entry.createdAt)}',
+    trailing: PopupMenuButton<String>(
+      tooltip: 'Änderung bearbeiten',
+      itemBuilder: (_) => [
+        // Retrying cannot help after e.g. a passed deadline.
+        if (entry.failed && entry.retryable)
+          const PopupMenuItem(value: 'retry', child: Text('Erneut versuchen')),
+        const PopupMenuItem(
+          value: 'discard',
+          child: Text('Änderung verwerfen'),
+        ),
+      ],
+      onSelected: (choice) => choice == 'retry'
+          ? runAction(context, () => controller.retryFailed(entry.id))
+          : _discard(context, entry),
+    ),
+  );
+
+  /// Where the member stands: the demo, offline or connected, and since when.
+  Widget _state(BuildContext context) {
+    if (controller.isDemo) {
+      return const SheetRow(
+        icon: Icons.phone_android_outlined,
+        title: 'Lokale Demo',
+        subtitle:
+            'Alles bleibt auf diesem Gerät. Es gibt nichts zu übertragen.',
+      );
+    }
+    final offline = controller.isOffline;
+    final last = controller.lastSync;
+    return SheetRow(
+      leading: IconBlock(
+        offline ? Icons.cloud_off : Icons.cloud_done_outlined,
+        color: offline ? StageTheme.orange : StageTheme.green,
+      ),
+      title: offline ? 'Offline' : 'Server verbunden',
+      subtitle: last == null
+          ? 'Noch keine Server-Synchronisierung.'
+          : 'Zuletzt aktualisiert: ${Fmt.numericDateTime.format(last.toLocal())}',
+    );
+  }
+
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: controller,
-    builder: (context, _) {
-      final theme = Theme.of(context);
-      return Scaffold(
-        appBar: AppBar(title: const Text('Synchronisierung')),
-        body: ListView(
-          padding: pagePadding(context),
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Synchronisierung')),
+    body: VisibleListenableBuilder(
+      listenable: controller,
+      builder: (context, _) {
+        final demo = controller.isDemo;
+        final outbox = controller.outbox;
+        return PageList(
           children: [
-            Align(
-              alignment: Alignment.centerLeft,
-              child: controller.isDemo
-                  ? StatePill(
-                      'Lokale Demo',
-                      color: theme.colorScheme.outline,
-                      icon: Icons.phone_android_outlined,
-                    )
-                  : StatePill(
-                      controller.isOffline ? 'Offline' : 'Server verbunden',
-                      color: controller.isOffline
-                          ? StageTheme.orange
-                          : StageTheme.green,
-                      icon: controller.isOffline
-                          ? Icons.cloud_off
-                          : Icons.cloud_done_outlined,
-                    ),
-            ),
-            const SizedBox(height: 18),
-            Text(
-              controller.isDemo
-                  ? 'In der Demo bleibt alles auf diesem Gerät. Es gibt nichts zu übertragen.'
-                  : controller.lastSync == null
-                  ? 'Noch keine Server-Synchronisierung.'
-                  : 'Zuletzt aktualisiert: ${DateFormat('dd.MM.yyyy · HH:mm').format(controller.lastSync!.toLocal())}',
-              style: theme.textTheme.bodyMedium,
-            ),
-            if (!controller.isDemo) ...[
-              const SizedBox(height: 20),
+            RowSheet(children: [_state(context)]),
+            if (controller.error case final error?) ...[
+              const SizedBox(height: StageSpace.m),
+              NoticeBar(
+                error,
+                icon: Icons.error_outline,
+                tone: NoticeTone.error,
+              ),
+            ],
+            if (!demo) ...[
+              const SizedBox(height: StageSpace.l),
               FilledButton.icon(
                 onPressed: controller.busy ? null : () => _sync(context),
                 icon: const Icon(Icons.sync),
                 label: const Text('Jetzt synchronisieren'),
               ),
             ],
-            if (controller.error != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 18),
-                child: Text(
-                  controller.error!,
-                  style: TextStyle(color: theme.colorScheme.error),
-                ),
-              ),
-            const SectionTitle('Ausstehende Änderungen'),
-            if (controller.outbox.isEmpty)
-              const EmptyState(
-                icon: Icons.done_all,
-                title: 'Alles auf dem aktuellen Stand.',
-                message: 'Es warten keine lokalen Änderungen auf Übertragung.',
-              ),
-            ...controller.outbox.map(
-              (entry) => Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: Card(
-                  child: ListTile(
-                    contentPadding: const EdgeInsets.all(16),
-                    leading: Icon(
-                      entry.failed
-                          ? Icons.error_outline
-                          : Icons.schedule_send_outlined,
-                      color: entry.failed
-                          ? theme.colorScheme.error
-                          : StageTheme.orange,
-                    ),
-                    title: Text(entry.label),
-                    subtitle: Text(
-                      entry.lastError ??
-                          'Wartet auf Übertragung · ${DateFormat.Hm().format(entry.createdAt)}',
-                    ),
-                    isThreeLine: entry.lastError != null,
-                    trailing: PopupMenuButton<String>(
-                      tooltip: 'Änderung bearbeiten',
-                      itemBuilder: (_) => [
-                        // Retrying cannot help after e.g. a passed deadline.
-                        if (entry.failed && entry.retryable)
-                          const PopupMenuItem(
-                            value: 'retry',
-                            child: Text('Erneut versuchen'),
-                          ),
-                        const PopupMenuItem(
-                          value: 'discard',
-                          child: Text('Änderung verwerfen'),
-                        ),
-                      ],
-                      onSelected: (choice) => choice == 'retry'
-                          ? runAction(
-                              context,
-                              () => controller.retryFailed(entry.id),
-                            )
-                          : _discard(context, entry),
-                    ),
-                  ),
-                ),
-              ),
+            SectionHead(
+              'Ausstehende Änderungen',
+              count: outbox.isEmpty ? null : outbox.length,
             ),
-            const SectionTitle('Offline'),
-            const Card(
-              child: Padding(
-                padding: EdgeInsets.all(20),
-                child: Text(
+            if (outbox.isEmpty)
+              const EmptyRow(
+                'Alles auf dem aktuellen Stand.',
+                icon: Icons.done_all,
+              )
+            else
+              RowSheet(
+                children: [for (final entry in outbox) _entry(context, entry)],
+              ),
+            const SectionHead('Ohne Internet'),
+            const RowSheet(
+              children: [
+                SheetText(
                   'Geöffnete Drehbücher und zuletzt geladene Termine bleiben auf diesem Gerät verfügbar. Rückmeldungen werden zwischengespeichert und bei der nächsten Synchronisierung übertragen. Beim Abmelden werden diese Kontodaten entfernt.',
                 ),
-              ),
+              ],
             ),
-            if (!controller.isDemo) ...[
-              const SizedBox(height: 12),
-              Theme(
-                data: theme.copyWith(dividerColor: Colors.transparent),
-                child: ExpansionTile(
-                  tilePadding: const EdgeInsets.symmetric(horizontal: 4),
-                  title: const Text('Technische Details'),
-                  childrenPadding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
-                  expandedCrossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Server', style: theme.textTheme.labelMedium),
-                    const SizedBox(height: 4),
-                    SelectableText(
-                      controller.apiBaseUrl,
-                      style: theme.textTheme.bodySmall,
+            if (!demo) ...[
+              const SizedBox(height: StageSpace.l),
+              RowSheet(
+                leading: false,
+                children: [
+                  ExpansionTile(
+                    title: const Text(
+                      'Technische Details',
+                      style: StageText.row,
                     ),
-                  ],
-                ),
+                    tilePadding: const EdgeInsets.symmetric(
+                      horizontal: StageSpace.l,
+                    ),
+                    shape: const Border(),
+                    collapsedShape: const Border(),
+                    childrenPadding: const EdgeInsets.fromLTRB(
+                      StageSpace.l,
+                      0,
+                      StageSpace.l,
+                      StageSpace.l,
+                    ),
+                    expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Server', style: StageText.note),
+                      SelectableText(
+                        controller.apiBaseUrl,
+                        style: StageText.note,
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ],
           ],
-        ),
-      );
-    },
+        );
+      },
+    ),
   );
 }

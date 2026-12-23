@@ -4,10 +4,7 @@ import '../../../core/app_controller.dart';
 import '../../../core/models.dart';
 import '../../../shared/feedback.dart';
 import '../../../shared/navigation.dart';
-import '../../../shared/widgets/admin_page.dart';
-import '../../../shared/widgets/member_avatar.dart';
-import '../../../shared/widgets/page_header.dart';
-import '../../../shared/widgets/state_pill.dart';
+import '../../../shared/widgets.dart';
 import '../../casting/domain/casting.dart';
 import '../../casting/ui/casting_screen.dart';
 import '../domain/ensemble_membership.dart';
@@ -37,6 +34,47 @@ class _EnsemblesAdminScreenState extends State<EnsemblesAdminScreen> {
 
   AppController get _controller => widget.controller;
 
+  // What the page shows of the chosen production, read once per change.
+  _View? _view;
+  (int, String?)? _viewFor;
+
+  _View? _currentView() {
+    final key = (_controller.dataVersion, _selected);
+    if (_viewFor == key) return _view;
+    _viewFor = key;
+    final record = _record;
+    if (record == null) return _view = null;
+    final cast = ProductionCast.fromRecord(record);
+    final memberships = ensembleMemberships(cast)
+      ..sort(
+        (a, b) => normalizeName(
+          _name(a.personId),
+        ).compareTo(normalizeName(_name(b.personId))),
+      );
+    final now = _controller.now;
+    return _view = (
+      cast: cast,
+      byHand: memberships.where((m) => m.byHand).toList(),
+      viaCasting: memberships.where((m) => !m.byHand).toList(),
+      events: _controller.events
+          .where(
+            (e) =>
+                e.productionIds.contains(cast.id) &&
+                e.slotPoolId == null &&
+                (e.endsAt ?? e.startsAt)?.isAfter(now) == true,
+          )
+          .length,
+      choices: [
+        for (final p in _choices)
+          (
+            id: textValue(p['id']),
+            label: textValue(p['title']),
+            people: ProductionCast.fromRecord(p).ensemble.length,
+          ),
+      ],
+    );
+  }
+
   /// Active productions, newest first, plus the chosen one when archived.
   List<JsonMap> get _choices => _controller.productionRecords
       .where((p) => p['archived'] != true || p['id'] == _selected)
@@ -48,8 +86,7 @@ class _EnsemblesAdminScreenState extends State<EnsemblesAdminScreen> {
         choices.firstOrNull;
   }
 
-  TheaterMember? _member(int id) =>
-      _controller.members.where((m) => m.id == id).firstOrNull;
+  TheaterMember? _member(int id) => _controller.memberById(id);
 
   String _name(int id) => _member(id)?.name ?? 'Unbekannte Person';
 
@@ -61,7 +98,6 @@ class _EnsemblesAdminScreenState extends State<EnsemblesAdminScreen> {
       initials: member?.initials.isNotEmpty == true
           ? member!.initials
           : (member?.name.isNotEmpty == true ? member!.name[0] : '?'),
-      radius: 20,
     );
   }
 
@@ -103,8 +139,19 @@ class _EnsemblesAdminScreenState extends State<EnsemblesAdminScreen> {
   }
 
   Future<void> _add(ProductionCast cast) async {
-    final personId = await _pickPerson(cast);
-    if (personId == null || !mounted) return;
+    // Active people not yet in the ensemble.
+    final ensemble = cast.ensemble;
+    final person = await pickPerson(
+      context,
+      _controller,
+      title: 'Zum Ensemble hinzufügen',
+      people: [
+        for (final m in _controller.members)
+          if (m.active && !ensemble.contains(m.id)) m,
+      ]..sort((a, b) => normalizeName(a.name).compareTo(normalizeName(b.name))),
+    );
+    if (person == null || !mounted) return;
+    final personId = person.id;
     final name = _name(personId);
     await _apply(
       cast.id,
@@ -190,288 +237,191 @@ class _EnsemblesAdminScreenState extends State<EnsemblesAdminScreen> {
     if (open == true && mounted) await _openCasting(cast.id);
   }
 
-  /// Active people not yet in [cast]'s ensemble, searchable by name and role.
-  Future<int?> _pickPerson(ProductionCast cast) {
-    var query = '';
-    final ensemble = cast.ensemble;
-    return showModalBottomSheet<int>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setSheetState) {
-          final needle = normalizeName(query);
-          final people =
-              _controller.members
-                  .where(
-                    (m) =>
-                        m.active &&
-                        !ensemble.contains(m.id) &&
-                        normalizeName(
-                          '${m.name} ${_controller.roleNames(m.roleIds)}',
-                        ).contains(needle),
-                  )
-                  .toList()
-                ..sort(
-                  (a, b) =>
-                      normalizeName(a.name).compareTo(normalizeName(b.name)),
-                );
-          final keyboard = MediaQuery.viewInsetsOf(context).bottom;
-          return Padding(
-            padding: EdgeInsets.only(bottom: keyboard),
-            child: SafeArea(
-              child: SizedBox(
-                height: (MediaQuery.sizeOf(context).height * .8 - keyboard)
-                    .clamp(220.0, double.infinity),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
-                      child: Text(
-                        'Zum Ensemble von „${cast.title}“',
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
-                      child: Text(
-                        'Als weitere Mitwirkende, z. B. Technik, Maske oder '
-                        'Springer.',
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
-                      child: TextField(
-                        key: const ValueKey('ensemble-person-search'),
-                        decoration: const InputDecoration(
-                          prefixIcon: Icon(Icons.search),
-                          hintText: 'Person suchen',
-                        ),
-                        onChanged: (v) => setSheetState(() => query = v),
-                      ),
-                    ),
-                    Expanded(
-                      child: ListView(
-                        children: [
-                          for (final m in people)
-                            ListTile(
-                              key: ValueKey('ensemble-pick-${m.id}'),
-                              leading: _avatar(m.id),
-                              title: Text(m.name),
-                              subtitle: m.roleIds.isEmpty
-                                  ? null
-                                  : Text(_controller.roleNames(m.roleIds)),
-                              onTap: () => Navigator.pop(context, m.id),
-                            ),
-                          if (people.isEmpty)
-                            const Padding(
-                              padding: EdgeInsets.all(24),
-                              child: Text(
-                                'Keine passende Person, die noch nicht zum '
-                                'Ensemble gehört.',
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) => AdminPage(
     controller: _controller,
     title: 'Ensembles & Verteiler',
-    children: (context) {
-      final record = _record;
-      if (record == null) {
-        return const [
-          Padding(
-            padding: EdgeInsets.symmetric(vertical: 24),
-            child: Text(
-              'Noch keine aktive Produktion. Lege unter „Produktionen & '
-              'Besetzung“ eine an.',
-            ),
+    actions: [
+      if (_pending > 0)
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: StageSpace.l),
+          child: SizedBox.square(
+            dimension: 20,
+            child: CircularProgressIndicator(strokeWidth: 2),
           ),
-        ];
-      }
-      final cast = ProductionCast.fromRecord(record);
-      final memberships = ensembleMemberships(cast)
-        ..sort(
-          (a, b) => normalizeName(
-            _name(a.personId),
-          ).compareTo(normalizeName(_name(b.personId))),
-        );
-      final byHand = memberships.where((m) => m.byHand).toList();
-      final viaCasting = memberships.where((m) => !m.byHand).toList();
-      final choices = _choices;
+        ),
+    ],
+    slivers: (context) {
+      final view = _currentView();
       return [
-        if (_pending > 0) const LinearProgressIndicator(minHeight: 3),
-        if (choices.length > 1) ...[
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final p in choices)
-                ChoiceChip(
-                  key: ValueKey('ensemble-production-${p['id']}'),
-                  label: Text(
-                    '${textValue(p['title'])} '
-                    '(${ProductionCast.fromRecord(p).ensemble.length})',
-                    overflow: TextOverflow.ellipsis,
+        SliverPadding(
+          padding: EdgeInsets.fromLTRB(
+            StageSpace.page(context),
+            StageSpace.m,
+            StageSpace.page(context),
+            StageSpace.xxl + MediaQuery.paddingOf(context).bottom,
+          ),
+          sliver: view == null
+              ? const SliverToBoxAdapter(
+                  child: EmptyState(
+                    icon: Icons.diversity_3_outlined,
+                    title: 'Noch keine aktive Produktion',
+                    message:
+                        'Lege unter „Produktionen & Besetzung“ eine Produktion '
+                        'an.',
                   ),
-                  selected: p['id'] == cast.id,
-                  onSelected: (_) =>
-                      setState(() => _selected = textValue(p['id'])),
-                ),
-            ],
-          ),
-          const SizedBox(height: 18),
-        ],
-        _summary(context, cast),
-        SectionTitle('Weitere Mitwirkende (${byHand.length})'),
-        Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: Text(
-            'Von Hand hinzugefügt, ohne Rolle im Drehbuch – z. B. Technik, '
-            'Maske, Souffleuse oder wer bei den Proben dabei sein soll.',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-        ),
-        if (byHand.isEmpty)
-          const Padding(
-            padding: EdgeInsets.only(bottom: 4),
-            child: Text('Noch niemand von Hand hinzugefügt.'),
-          )
-        else
-          _group([for (final m in byHand) _byHandTile(cast, m)]),
-        Padding(
-          padding: const EdgeInsets.only(top: 12),
-          child: Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: FilledButton.tonalIcon(
-              key: const ValueKey('ensemble-add'),
-              onPressed: () => _add(cast),
-              icon: const Icon(Icons.person_add_alt),
-              label: const Text('Person hinzufügen'),
-            ),
-          ),
-        ),
-        SectionTitle('Über Rollen & Regie (${viaCasting.length})'),
-        Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: Text(
-            'Gehören über die Rollenbesetzung oder die Regie automatisch '
-            'dazu. Ändern lässt sich das unter „Besetzung & Team“.',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-        ),
-        if (viaCasting.isEmpty)
-          const Text('Noch keine Rolle besetzt und keine Regie eingetragen.')
-        else
-          _group([for (final m in viaCasting) _castingTile(cast, m)]),
-        Padding(
-          padding: const EdgeInsets.only(top: 12),
-          child: Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: OutlinedButton.icon(
-              key: const ValueKey('ensemble-casting'),
-              onPressed: () => _openCasting(cast.id),
-              icon: const Icon(Icons.theater_comedy_outlined),
-              label: const Text('Besetzung & Team öffnen'),
-            ),
-          ),
+                )
+              : SliverMainAxisGroup(slivers: _content(context, view)),
         ),
       ];
     },
   );
 
-  Widget _summary(BuildContext context, ProductionCast cast) {
-    final theme = Theme.of(context), scheme = theme.colorScheme;
-    final now = _controller.now;
-    final scoped = _controller.events
-        .where(
-          (e) =>
-              e.productionIds.contains(cast.id) &&
-              e.slotPoolId == null &&
-              (e.endsAt ?? e.startsAt)?.isAfter(now) == true,
-        )
-        .length;
-    final size = cast.ensemble.length;
-    return Card(
-      key: const ValueKey('ensemble-summary'),
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Eyebrow('Ensemble'),
-            const SizedBox(height: 8),
-            Text(cast.title, style: theme.textTheme.headlineSmall),
-            const SizedBox(height: 10),
-            Text(
-              'Wer hier steht, sieht die Termine, Mitteilungen und '
-              'Abstimmungen, die an das Ensemble dieses Stücks gehen.',
-              style: theme.textTheme.bodyMedium,
-            ),
-            const SizedBox(height: 14),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                StatePill(
-                  size == 1 ? '1 Person' : '$size Personen',
-                  color: scheme.secondary,
-                  icon: Icons.groups_outlined,
-                ),
-                StatePill(
-                  scoped == 1
-                      ? '1 kommender Termin nur fürs Ensemble'
-                      : '$scoped kommende Termine nur fürs Ensemble',
-                  color: scheme.tertiary,
-                  icon: Icons.event_outlined,
-                ),
-              ],
-            ),
-          ],
+  static Widget _box(Widget child) => SliverToBoxAdapter(child: child);
+
+  Widget _note(BuildContext context, String text) => _box(
+    Padding(
+      padding: const EdgeInsets.only(bottom: StageSpace.s),
+      child: Text(
+        text,
+        style: StageText.note.copyWith(
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
         ),
       ),
-    );
-  }
-
-  Widget _group(List<Widget> tiles) => Card(
-    clipBehavior: Clip.antiAlias,
-    child: Column(
-      children: [
-        for (final (i, tile) in tiles.indexed) ...[
-          if (i > 0) const Divider(height: 1, indent: 72),
-          tile,
-        ],
-      ],
     ),
   );
 
-  String _inactive(int id, String text) =>
-      _member(id)?.active == false ? '$text · Nicht aktiv' : text;
-
-  Widget _byHandTile(ProductionCast cast, EnsembleMembership m) => ListTile(
-    key: ValueKey('ensemble-member-${m.personId}'),
-    contentPadding: const EdgeInsets.only(left: 16, right: 4),
-    leading: _avatar(m.personId),
-    title: Text(_name(m.personId)),
-    subtitle: Text(
-      _inactive(
-        m.personId,
-        [m.function ?? 'Weitere Mitwirkende', ...m.castingReasons].join(' · '),
+  List<Widget> _content(BuildContext context, _View view) {
+    final cast = view.cast, byHand = view.byHand, viaCasting = view.viaCasting;
+    return [
+      if (view.choices.length > 1)
+        _box(
+          Padding(
+            padding: const EdgeInsets.only(bottom: StageSpace.m),
+            child: FilterChips(
+              options: [
+                for (final p in view.choices)
+                  FilterOption(
+                    p.id,
+                    p.label,
+                    count: p.people,
+                    key: ValueKey('ensemble-production-${p.id}'),
+                  ),
+              ],
+              selected: cast.id,
+              onSelected: (id) => setState(() => _selected = id),
+            ),
+          ),
+        ),
+      _box(_summary(context, view)),
+      _box(SectionHead('Weitere Mitwirkende', count: byHand.length)),
+      _note(
+        context,
+        'Von Hand hinzugefügt, ohne Rolle im Drehbuch – z. B. Technik, '
+        'Maske, Souffleuse oder wer bei den Proben dabei sein soll.',
       ),
+      if (byHand.isEmpty)
+        _box(const EmptyRow('Noch niemand von Hand hinzugefügt.')),
+      SliverRowSheet.builder(
+        itemCount: byHand.length + 1,
+        itemBuilder: (_, i) => i < byHand.length
+            ? _byHandRow(cast, byHand[i])
+            : SheetRow(
+                key: const ValueKey('ensemble-add'),
+                icon: Icons.person_add_alt,
+                title: 'Person hinzufügen',
+                onTap: () => _add(cast),
+              ),
+      ),
+      _box(SectionHead('Über Rollen & Regie', count: viaCasting.length)),
+      _note(
+        context,
+        'Gehören über die Rollenbesetzung oder die Regie automatisch '
+        'dazu. Ändern lässt sich das unter „Besetzung & Team“.',
+      ),
+      if (viaCasting.isEmpty)
+        _box(
+          const EmptyRow(
+            'Noch keine Rolle besetzt und keine Regie eingetragen.',
+          ),
+        ),
+      SliverRowSheet.builder(
+        itemCount: viaCasting.length + 1,
+        itemBuilder: (_, i) => i < viaCasting.length
+            ? _castingRow(context, cast, viaCasting[i])
+            : SheetRow(
+                key: const ValueKey('ensemble-casting'),
+                icon: Icons.theater_comedy_outlined,
+                title: 'Besetzung & Team öffnen',
+                onTap: () => _openCasting(cast.id),
+              ),
+      ),
+    ];
+  }
+
+  Widget _summary(BuildContext context, _View view) {
+    final scheme = Theme.of(context).colorScheme;
+    return RowSheet(
+      key: const ValueKey('ensemble-summary'),
+      leading: false,
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(StageSpace.l),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              WholeText(
+                view.cast.title,
+                style: StageText.section.copyWith(color: scheme.onSurface),
+              ),
+              const SizedBox(height: StageSpace.s),
+              const Text(
+                'Wer hier steht, sieht die Termine, Mitteilungen und '
+                'Abstimmungen, die an das Ensemble dieses Stücks gehen.',
+              ),
+              const SizedBox(height: StageSpace.m),
+              Wrap(
+                spacing: StageSpace.s,
+                runSpacing: StageSpace.s,
+                children: [
+                  StatePill(
+                    Fmt.count(view.cast.ensemble.length, 'Person', 'Personen'),
+                    color: scheme.secondary,
+                    icon: Icons.groups_outlined,
+                  ),
+                  StatePill(
+                    Fmt.count(
+                      view.events,
+                      'kommender Termin nur fürs Ensemble',
+                      'kommende Termine nur fürs Ensemble',
+                    ),
+                    color: scheme.tertiary,
+                    icon: Icons.event_outlined,
+                  ),
+                ],
+              ),
+              const SizedBox(height: StageSpace.m),
+              Text(
+                'Änderungen werden sofort gespeichert.',
+                style: StageText.note.copyWith(color: scheme.onSurfaceVariant),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  String _inactive(int id, String text) =>
+      _member(id)?.active == false ? '$text · Inaktiv' : text;
+
+  Widget _byHandRow(ProductionCast cast, EnsembleMembership m) => SheetRow(
+    key: ValueKey('ensemble-member-${m.personId}'),
+    leading: _avatar(m.personId),
+    title: _name(m.personId),
+    subtitle: _inactive(
+      m.personId,
+      [m.function ?? 'Weitere Mitwirkende', ...m.castingReasons].join(' · '),
     ),
     trailing: IconButton(
       key: ValueKey('ensemble-remove-${m.personId}'),
@@ -481,18 +431,35 @@ class _EnsemblesAdminScreenState extends State<EnsemblesAdminScreen> {
     ),
   );
 
-  Widget _castingTile(ProductionCast cast, EnsembleMembership m) => ListTile(
+  Widget _castingRow(
+    BuildContext context,
+    ProductionCast cast,
+    EnsembleMembership m,
+  ) => SheetRow(
     key: ValueKey('ensemble-member-${m.personId}'),
-    contentPadding: const EdgeInsets.only(left: 16, right: 4),
     leading: _avatar(m.personId),
-    title: Text(_name(m.personId)),
-    subtitle: Text(_inactive(m.personId, m.castingReasons.join(' · '))),
+    title: _name(m.personId),
+    subtitle: _inactive(m.personId, m.castingReasons.join(' · ')),
     onTap: () => _explain(cast, m),
-    trailing: IconButton(
+    // The whole row explains why there is nothing to remove.
+    trailing: Padding(
       key: ValueKey('ensemble-locked-${m.personId}'),
-      tooltip: 'Über die Besetzung im Ensemble',
-      icon: const Icon(Icons.lock_outline),
-      onPressed: () => _explain(cast, m),
+      padding: const EdgeInsets.all(StageSpace.m),
+      child: Icon(
+        Icons.lock_outline,
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
+        semanticLabel: 'Über die Besetzung im Ensemble',
+      ),
     ),
   );
 }
+
+typedef _View = ({
+  ProductionCast cast,
+  List<EnsembleMembership> byHand,
+  List<EnsembleMembership> viaCasting,
+
+  /// Upcoming events limited to this ensemble.
+  int events,
+  List<({String id, String label, int people})> choices,
+});

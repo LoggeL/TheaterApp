@@ -13,6 +13,7 @@ import 'package:theater_app/features/rehearsal/rehearsal.dart';
 import 'package:theater_app/features/settings/settings.dart';
 import 'package:theater_app/features/slots/slots.dart';
 import 'package:theater_app/main.dart';
+import 'package:theater_app/shared/widgets.dart';
 
 import 'app_controller_test.dart'
     show TestServer, fixedNow, jsonResponse, signIn;
@@ -144,10 +145,7 @@ void main() {
       _holder(),
       (c) => ScheduleScreen(controller: c),
     );
-    expect(
-      find.widgetWithText(FloatingActionButton, 'Termin anlegen'),
-      findsOneWidget,
-    );
+    expect(find.byTooltip('Termin anlegen'), findsOneWidget);
     await tester.tap(find.byTooltip('Weitere Optionen'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Termine verwalten'));
@@ -170,7 +168,7 @@ void main() {
       server,
       (c) => ScheduleScreen(controller: c),
     );
-    expect(find.byType(FloatingActionButton), findsNothing);
+    expect(find.byTooltip('Termin anlegen'), findsNothing);
     await tester.tap(find.byTooltip('Weitere Optionen'));
     await tester.pumpAndSettle();
     expect(find.text('Termine verwalten'), findsNothing);
@@ -211,11 +209,7 @@ void main() {
     expect(find.byTooltip('Termin bearbeiten'), findsOneWidget);
     expect(find.text('Probenleitung'), findsOneWidget);
     expect(find.text('Zuletzt geändert von Robin Spielmann'), findsOneWidget);
-    for (final label in [
-      'Rückmeldungen ansehen',
-      'Anwesenheit erfassen',
-      'Szenen planen',
-    ]) {
+    for (final label in ['Rückmeldungen', 'Anwesenheit', 'Szenen planen']) {
       expect(find.text(label), findsOneWidget, reason: label);
     }
     await finish(tester, controller);
@@ -273,7 +267,7 @@ void main() {
     expect(find.text('Du bist nicht eingeladen'), findsOneWidget);
     expect(
       find.text(
-        'Weil du Termine verwaltest, kannst du Personen über „Person zuweisen“ eintragen.',
+        'Weil du Termine verwaltest, kannst du Personen eintragen: Tippe auf eine Uhrzeit.',
       ),
       findsOneWidget,
     );
@@ -299,7 +293,7 @@ void main() {
       find.widgetWithText(TextField, 'Titel'),
       'Probe neu',
     );
-    final save = find.text('Termin speichern');
+    final save = find.byKey(EditorPage.save);
     await tester.ensureVisible(save);
     await tester.pumpAndSettle();
     await tester.tap(save);
@@ -378,12 +372,15 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Termine verwalten'), findsOneWidget);
-    expect(find.text('Administration'), findsNothing);
+    expect(find.text('Admin'), findsNothing);
 
     await tester.pumpWidget(
       MaterialApp(
         theme: StageTheme.build(Brightness.light),
-        home: SettingsScreen(controller: controller, devices: devices),
+        home: NotificationSettingsScreen(
+          controller: controller,
+          devices: devices,
+        ),
       ),
     );
     await tester.pumpAndSettle();

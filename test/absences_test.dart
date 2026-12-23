@@ -8,9 +8,10 @@ import 'package:theater_app/core/app_controller.dart';
 import 'package:theater_app/core/models.dart';
 import 'package:theater_app/data/api_client.dart';
 import 'package:theater_app/features/absences/absences.dart';
+import 'package:theater_app/shared/widgets/row_sheet.dart';
 
 import 'app_controller_test.dart'
-    show TestServer, signIn, fixedNow, jsonResponse;
+    show fixedNow, jsonResponse, signIn, tapTwice, TestServer;
 
 /// An event at a local wall-clock time, so dates hold in any time zone.
 JsonMap event(String id, DateTime start, {JsonMap extra = const {}}) => {
@@ -136,7 +137,10 @@ void main() {
     expect(find.text('Kur'), findsOneWidget);
 
     final delete = find.descendant(
-      of: find.ancestor(of: find.text('Arbeit'), matching: find.byType(Card)),
+      of: find.ancestor(
+        of: find.text('Arbeit'),
+        matching: find.byType(SheetRow),
+      ),
       matching: find.byTooltip('Abwesenheit löschen'),
     );
     await tester.tap(delete);
@@ -201,14 +205,52 @@ void main() {
     final controller = server.controller();
     await signIn(controller);
     await report(tester, controller);
-    await tester.tap(save());
+    await tapTwice(tester, save());
     await tester.pumpAndSettle();
-    expect(server.actionBodies.last['action'], 'absence.create');
+    expect(server.actionBodies.single['action'], 'absence.create');
     expect(find.text('öffnen'), findsOneWidget);
     expect(
       find.text('Abwesenheit gespeichert · 2 Termine abgesagt'),
       findsOneWidget,
     );
+    await tester.pumpWidget(const SizedBox());
+    controller.dispose();
+  });
+
+  testWidgets('leaving a report with input asks first', (tester) async {
+    final server = TestServer();
+    seedEvents(server);
+    final controller = server.controller();
+    await signIn(controller);
+    await report(tester, controller);
+    Future<void> back() async {
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+    }
+
+    await back();
+    expect(find.text('Änderungen verwerfen?'), findsOneWidget);
+    await tester.tap(find.text('Weiter bearbeiten'));
+    await tester.pumpAndSettle();
+    expect(find.text('Damit sagst du 2 Termine ab'), findsOneWidget);
+    await back();
+    await tester.tap(find.text('Verwerfen'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AddAbsenceScreen), findsNothing);
+    expect(server.actionBodies, isEmpty);
+
+    // Untouched it closes at once; the reason alone counts as well.
+    await tester.tap(find.text('öffnen'));
+    await tester.pumpAndSettle();
+    await back();
+    expect(find.byType(AddAbsenceScreen), findsNothing);
+    await tester.tap(find.text('öffnen'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Urlaub');
+    await tester.pump();
+    await back();
+    expect(find.text('Änderungen verwerfen?'), findsOneWidget);
+    expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     controller.dispose();
   });

@@ -1,12 +1,16 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart';
 import 'package:theater_app/app/theme/stage_theme.dart';
 import 'package:theater_app/core/app_controller.dart';
+import 'package:theater_app/core/json.dart';
 import 'package:theater_app/data/api_client.dart';
 import 'package:theater_app/features/events/domain/event_format.dart';
 import 'package:theater_app/features/events/ui/rsvp/rsvp_actions.dart';
+import 'package:theater_app/features/events/ui/rsvp/rsvp_bar.dart';
 import 'package:theater_app/features/today/today.dart';
 
 import 'app_controller_test.dart' show TestServer, fixedNow, signIn;
@@ -17,7 +21,7 @@ void main() {
   for (final answered in [false, true]) {
     testWidgets(
       answered
-          ? 'answered events collapse to a compact row on the start page'
+          ? 'an answered event says so in one line and can be changed'
           : 'open events can be answered on the start page',
       (tester) async {
         tester.view.physicalSize = const Size(390, 1400);
@@ -59,12 +63,19 @@ void main() {
         await tester.pumpAndSettle();
         final compact = find.byKey(const ValueKey('today-next-compact'));
         if (answered) {
-          expect(find.text('Bist du dabei?'), findsNothing);
+          expect(find.text('Bin dabei'), findsNothing);
           expect(compact, findsOneWidget);
           expect(find.text('Du bist dabei'), findsOneWidget);
+          // The three answers come back to change it, without leaving.
+          await tester.tap(find.text('Ändern'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Kann nicht'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.widgetWithText(FilledButton, 'Absagen'));
+          await tester.pumpAndSettle();
+          expect(controller.events.single.response, 'no');
         } else {
           expect(compact, findsNothing);
-          expect(find.text('Bist du dabei?'), findsOneWidget);
           await tester.tap(find.text('Kann nicht'));
           await tester.pumpAndSettle();
           expect(find.text('Teilnahme absagen?'), findsOneWidget);
@@ -77,14 +88,14 @@ void main() {
             [body['action'], body['eventId'], body['status']],
             ['attendance', 'next', 'yes'],
           );
-          expect(find.text('Bist du dabei?'), findsNothing);
+          expect(find.text('Bin dabei'), findsNothing);
           expect(compact, findsOneWidget);
           expect(find.text('Du bist dabei'), findsOneWidget);
           expect(find.byType(SnackBar), findsNothing);
           expect(find.text('Rückgängig'), findsNothing);
           // Open the answered event, check which occurrence the sheet names,
           // then cancel without touching the stored commitment.
-          await tester.tap(compact);
+          await tester.tap(find.text('Szenenprobe'));
           await tester.pumpAndSettle();
           expect(find.text('Rückmeldung zurücknehmen'), findsNothing);
           await tester.tap(find.text('Kann nicht'));
@@ -158,7 +169,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Bist du dabei?'), findsNothing);
+    expect(find.text('Bin dabei'), findsNothing);
     expect(find.byKey(const ValueKey('today-next-compact')), findsOneWidget);
     expect(find.text('Du bist eingeplant'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -238,7 +249,7 @@ void main() {
     expect(controller.events.single.response, 'late');
     expect(find.text('Du kommst später'), findsOneWidget);
     expect(find.byType(SnackBar), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('today-next-compact')));
+    await tester.tap(find.text('Szenenprobe'));
     await tester.pumpAndSettle();
     expect(find.text('Rückmeldung zurücknehmen'), findsNothing);
     expect(find.text('Kann nicht'), findsOneWidget);
@@ -264,9 +275,10 @@ void main() {
       MaterialApp(
         home: Scaffold(
           backgroundColor: StageTheme.ink,
-          body: QuickRsvp(
+          body: RsvpBar(
             event: controller.events.single,
             controller: controller,
+            onDark: true,
             pickArrival: (_, event) async => LateArrival(
               event.startsAt!.subtract(const Duration(minutes: 30)),
             ),
@@ -315,6 +327,89 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     controller.dispose();
   });
+
+  for (final calm in [false, true]) {
+    testWidgets(
+      'a double tap answers one item only${calm ? ', without motion too' : ''}',
+      (tester) async {
+        tester.platformDispatcher.accessibilityFeaturesTestValue =
+            FakeAccessibilityFeatures(disableAnimations: calm);
+        addTearDown(
+          tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+        );
+        String at(int days, [int hours = 0]) => fixedNow
+            .add(Duration(days: days, hours: hours))
+            .toUtc()
+            .toIso8601String();
+        final server = TestServer();
+        server.data['events'] = [
+          for (final (i, id) in ['next', 'a', 'b', 'c'].indexed)
+            {
+              'id': id,
+              'title': 'Probe $id',
+              'startsAt': at(i + 1),
+              'endsAt': at(i + 1, 2),
+              'place': 'Kolpingheim',
+            },
+        ];
+        server.data['attendanceByEvent'] = {'next': 'yes'};
+        server.data['polls'] = [
+          for (final id in ['p', 'q'])
+            {
+              'id': id,
+              'title': 'Umfrage $id',
+              'options': [
+                {'id': 'x', 'label': 'Pizza', 'votes': 0},
+              ],
+            },
+        ];
+        server.override = (request) {
+          if (!request.url.path.contains('/actions')) return null;
+          final id = jsonMap(jsonDecode(request.body))['pollId'];
+          for (final poll in server.data['polls'] as List<JsonMap>) {
+            if (poll['id'] == id) poll['choice'] = 'x';
+          }
+          return null;
+        };
+        final controller = server.controller();
+        await signIn(controller);
+        await _pumpToday(tester, controller);
+        List<Object?> sent() => [
+          for (final b in server.actionBodies) b['eventId'] ?? b['pollId'],
+        ];
+        // Each second tap finds the next item where the first one was. The
+        // first item of all takes a tap at once, the others after a moment.
+        for (final (i, (id, answer, wait)) in [
+          ('today-open-a', 'Bin dabei', 16),
+          ('today-open-b', 'Bin dabei', 150),
+          ('today-open-c', 'Bin dabei', 350),
+          ('today-poll-p', 'Pizza', 150),
+          ('today-poll-q', 'Pizza', 16),
+        ].indexed) {
+          final button = find.descendant(
+            of: find.byKey(ValueKey(id)),
+            matching: find.text(answer),
+          );
+          await tester.ensureVisible(button);
+          await tester.pump();
+          final place = tester.getCenter(button);
+          await tester.tapAt(place);
+          await tester.pump();
+          await tester.pump(Duration(milliseconds: wait));
+          await tester.tapAt(place);
+          await tester.pump();
+          expect(sent(), hasLength(i + 1), reason: 'after $id');
+          await tester.pump(const Duration(milliseconds: 450));
+          await tester.pump();
+        }
+        expect(sent(), ['a', 'b', 'c', 'p', 'q']);
+
+        await tester.pumpAndSettle();
+        await tester.pumpWidget(const SizedBox());
+        controller.dispose();
+      },
+    );
+  }
 }
 
 TestServer _serverWith({required DateTime start, required DateTime? end}) =>

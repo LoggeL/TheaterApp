@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../../../core/app_controller.dart';
 import '../data/stage_calendar_api.dart';
 import '../data/wardrobe_api.dart';
+import 'stage_mesh.dart';
 import 'stage_runner_art.dart';
 import 'stage_runner_look.dart';
 import 'wardrobe_cards.dart';
@@ -133,11 +134,7 @@ class _StageCalendarPortraitState extends State<StageCalendarPortrait> {
     try {
       bool shown() => mounted;
       final loaded = path == widget.door.thumb
-          ? await WardrobePictures.load(
-              widget.controller,
-              path,
-              shown: shown,
-            )
+          ? await WardrobePictures.load(widget.controller, path, shown: shown)
           : await WardrobePictures.loadPortrait(
               widget.controller,
               path,
@@ -275,10 +272,10 @@ class StageCalendarStateBadge extends StatelessWidget {
 ///
 /// Every state uses distinct non-color cues (iconography, frame geometry/border
 /// style, background texture, badge label and full semantics):
-/// - Collected (past): real portrait, solid stage frame, green check emblem,
-///   character name, rarity stripe.
-/// - Collected (today): real portrait, glowing gold double frame, parted
-///   curtain valance, TODAY star/check emblem.
+/// - Collected (past): real portrait on a ground in the tone of its rarity,
+///   green check emblem, character name, rarity lip.
+/// - Collected (today): real portrait, thick gold frame, parted curtains,
+///   TODAY star/check emblem.
 /// - Today earnable: parted spotlight curtains, thick bright gold/orange frame,
 ///   prominent TODAY badge, mission flag/play medallion, actionable CTA cue.
 /// - Past missed: muted dashed frame, empty/missed icon, zero unowned portrait,
@@ -358,6 +355,29 @@ class StageCalendarDoorTile extends StatelessWidget {
     );
   }
 
+  /// The tappable surface on a painted ground. Nothing is clipped, so there is
+  /// no ripple either, which would have to be cut to the round corners; a
+  /// tapped tile lights up instead.
+  Widget _surface({
+    required StageGround ground,
+    CustomPainter? scene,
+    required Widget child,
+  }) => CustomPaint(
+    painter: ground,
+    child: Material(
+      key: ValueKey('calendar-door-${door.day}'),
+      type: MaterialType.transparency,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: _tileRadius,
+        splashFactory: NoSplash.splashFactory,
+        child: scene == null
+            ? child
+            : CustomPaint(painter: scene, child: child),
+      ),
+    ),
+  );
+
   Widget _buildCollected(BuildContext context, {required bool isToday}) {
     final item = door.resolveItem(wardrobe);
     final colors = stageCalendarRarityColors(door, wardrobe);
@@ -365,618 +385,383 @@ class StageCalendarDoorTile extends StatelessWidget {
     final shiny = item != null && (wardrobe?.isShiny(item) ?? false);
     final figureName = item?.name ?? door.itemName ?? door.displayName ?? '';
     final statusText = _statusText();
-    final radius = BorderRadius.circular(14);
+    final statusColor = isToday
+        ? StageCalendarPalette.goldSoft
+        : StageCalendarPalette.collectedGreenLight;
 
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: radius,
-        boxShadow: isToday
-            ? const [
-                BoxShadow(
-                  color: Color(0x55E4AE39),
-                  blurRadius: 14,
-                  spreadRadius: 1,
-                  offset: Offset(0, 3),
+    return _surface(
+      ground: StageGround(
+        color: Color.alphaBlend(
+          (isToday ? StageCalendarPalette.gold : primaryRarity).withValues(
+            alpha: isToday ? .2 : .22,
+          ),
+          StageCalendarPalette.stageDark,
+        ),
+        border: isToday
+            ? StageCalendarPalette.goldSoft
+            : primaryRarity.withValues(alpha: .72),
+        borderWidth: isToday ? 2.4 : 1.5,
+        lip: colors,
+      ),
+      scene: isToday
+          ? const _CurtainScene(drape: 11, valance: 10, spot: .22, foot: 4)
+          : null,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Padding(
+                  padding: EdgeInsets.fromLTRB(6, isToday ? 22 : 20, 6, 2),
+                  child: StageCalendarPortrait(
+                    door: door,
+                    controller: controller,
+                    wardrobe: wardrobe,
+                    art: art,
+                    small: true,
+                  ),
                 ),
-              ]
-            : const [
-                BoxShadow(
-                  color: Color(0x22000000),
-                  blurRadius: 6,
-                  offset: Offset(0, 2),
+                Positioned(
+                  left: 6,
+                  top: 6,
+                  child: _DayNumberPlaque(
+                    day: door.day,
+                    background: isToday
+                        ? StageCalendarPalette.gold
+                        : StageCalendarPalette.stageDark,
+                    foreground: isToday
+                        ? StageCalendarPalette.stageDark
+                        : StageCalendarPalette.goldSoft,
+                  ),
+                ),
+                Positioned(
+                  right: 6,
+                  top: 6,
+                  child: isToday
+                      ? _TodayCrownChip(
+                          label: copy.todayBadge,
+                          icon: Icons.stars_rounded,
+                          background: StageCalendarPalette.collectedGreen,
+                          foreground: Colors.white,
+                        )
+                      : Icon(
+                          Icons.check_circle_rounded,
+                          key: ValueKey('calendar-check-${door.day}'),
+                          size: 20,
+                          color: StageCalendarPalette.collectedGreenLight,
+                        ),
+                ),
+                if (shiny)
+                  const Positioned(
+                    right: 6,
+                    bottom: 2,
+                    child: Icon(
+                      Icons.auto_awesome,
+                      size: 14,
+                      color: StageCalendarPalette.goldSoft,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: EdgeInsets.fromLTRB(isToday ? 15 : 8, 2, 8, 9),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (figureName.isNotEmpty)
+                  Text(
+                    figureName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w800,
+                      height: 1.15,
+                    ),
+                  ),
+                const SizedBox(height: 1.5),
+                Text(
+                  statusText,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: statusColor,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    height: 1.1,
+                  ),
                 ),
               ],
-      ),
-      child: Material(
-        key: ValueKey('calendar-door-${door.day}'),
-        color: StageCalendarPalette.stageDark,
-        clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(
-          borderRadius: radius,
-          side: BorderSide(
-            color: isToday
-                ? StageCalendarPalette.goldSoft
-                : primaryRarity.withValues(alpha: .72),
-            width: isToday ? 2.4 : 1.5,
+            ),
           ),
-        ),
-        child: InkWell(
-          onTap: onTap,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: RadialGradient(
-                      center: const Alignment(0, -.15),
-                      radius: .95,
-                      colors: [
-                        (isToday ? StageCalendarPalette.gold : primaryRarity)
-                            .withValues(alpha: isToday ? .38 : .28),
-                        StageCalendarPalette.stageDark,
-                      ],
-                    ),
-                  ),
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      if (isToday)
-                        const Positioned.fill(
-                          child: IgnorePointer(
-                            child: CustomPaint(
-                              painter: _StageValancePainter(
-                                showSideDrapes: true,
-                              ),
-                            ),
-                          ),
-                        ),
-                      Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          6,
-                          isToday ? 22 : 20,
-                          6,
-                          4,
-                        ),
-                        child: StageCalendarPortrait(
-                          door: door,
-                          controller: controller,
-                          wardrobe: wardrobe,
-                          art: art,
-                          small: true,
-                        ),
-                      ),
-                      Positioned(
-                        left: 6,
-                        top: 6,
-                        child: _DayNumberPlaque(
-                          day: door.day,
-                          background: isToday
-                              ? StageCalendarPalette.gold
-                              : const Color(0xD9151A17),
-                          foreground: isToday
-                              ? StageCalendarPalette.stageDark
-                              : StageCalendarPalette.goldSoft,
-                          borderColor: isToday
-                              ? StageCalendarPalette.goldSoft
-                              : StageCalendarPalette.gold.withValues(
-                                  alpha: .55,
-                                ),
-                        ),
-                      ),
-                      Positioned(
-                        right: 6,
-                        top: 6,
-                        child: isToday
-                            ? _TodayCrownChip(
-                                label: copy.todayBadge,
-                                icon: Icons.stars_rounded,
-                                background: StageCalendarPalette.collectedGreen,
-                                foreground: Colors.white,
-                                borderColor: StageCalendarPalette.goldSoft,
-                              )
-                            : DecoratedBox(
-                                key: ValueKey('calendar-check-${door.day}'),
-                                decoration: BoxDecoration(
-                                  color: StageCalendarPalette.collectedGreen,
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: StageCalendarPalette
-                                        .collectedGreenLight,
-                                    width: 1.2,
-                                  ),
-                                ),
-                                child: const Padding(
-                                  padding: EdgeInsets.all(2.5),
-                                  child: Icon(
-                                    Icons.check_rounded,
-                                    size: 12,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                              ),
-                      ),
-                      if (shiny)
-                        const Positioned(
-                          right: 6,
-                          bottom: 4,
-                          child: Icon(
-                            Icons.auto_awesome,
-                            size: 14,
-                            color: StageCalendarPalette.goldSoft,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-              Container(
-                color: const Color(0xFF1E2521),
-                padding: const EdgeInsets.fromLTRB(7, 4, 7, 5),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (figureName.isNotEmpty)
-                      Text(
-                        figureName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w800,
-                          height: 1.15,
-                        ),
-                      ),
-                    const SizedBox(height: 1.5),
-                    Row(
-                      children: [
-                        Icon(
-                          isToday
-                              ? Icons.stars_rounded
-                              : Icons.check_circle_rounded,
-                          size: 11,
-                          color: isToday
-                              ? StageCalendarPalette.goldSoft
-                              : StageCalendarPalette.collectedGreenLight,
-                        ),
-                        const SizedBox(width: 3),
-                        Expanded(
-                          child: Text(
-                            statusText,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: isToday
-                                  ? StageCalendarPalette.goldSoft
-                                  : StageCalendarPalette.collectedGreenLight,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                              height: 1.1,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              SizedBox(
-                height: 4,
-                child: colors.length == 1
-                    ? ColoredBox(color: colors.first)
-                    : DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: rarityGradient(colors),
-                        ),
-                      ),
-              ),
-            ],
-          ),
-        ),
+        ],
       ),
     );
   }
 
   Widget _buildTodayEarnable(BuildContext context) {
-    final radius = BorderRadius.circular(14);
     final statusText = _statusText();
     final missions = todayMissions;
     final missionBadge = missions != null && missions.total > 0
         ? '${missions.done}/${missions.total}'
         : null;
 
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: radius,
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x66E96131),
-            blurRadius: 16,
-            spreadRadius: 1,
-            offset: Offset(0, 3),
-          ),
-        ],
+    return _surface(
+      ground: const StageGround(
+        color: Color(0xFF211714),
+        border: StageCalendarPalette.goldSoft,
+        borderWidth: 2.5,
       ),
-      child: Material(
-        key: ValueKey('calendar-door-${door.day}'),
-        color: const Color(0xFF211714),
-        clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(
-          borderRadius: radius,
-          side: const BorderSide(
-            color: StageCalendarPalette.goldSoft,
-            width: 2.5,
-          ),
-        ),
-        child: InkWell(
-          onTap: onTap,
-          child: CustomPaint(
-            painter: const _TodaySpotlightStagePainter(),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(7, 7, 7, 7),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      _DayNumberPlaque(
-                        day: door.day,
-                        background: StageCalendarPalette.goldSoft,
-                        foreground: StageCalendarPalette.stageDark,
-                        borderColor: Colors.white,
-                      ),
-                      const SizedBox(width: 4),
-                      Expanded(
-                        child: Align(
-                          alignment: Alignment.centerRight,
-                          child: _TodayCrownChip(
-                            label: copy.todayBadge,
-                            icon: Icons.auto_awesome,
-                            background: StageCalendarPalette.todayDeep,
-                            foreground: Colors.white,
-                            borderColor: StageCalendarPalette.goldSoft,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  Expanded(
-                    child: Center(
-                      child: Container(
-                        width: 48,
-                        height: 48,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: const RadialGradient(
-                            colors: [Color(0xFFE96131), Color(0xFF9F3310)],
-                          ),
-                          border: Border.all(
-                            color: StageCalendarPalette.goldSoft,
-                            width: 1.8,
-                          ),
-                          boxShadow: const [
-                            BoxShadow(
-                              color: Color(0x80FFE7A3),
-                              blurRadius: 12,
-                            ),
-                          ],
-                        ),
-                        child: const Icon(
-                          Icons.flag_rounded,
-                          size: 24,
-                          color: Colors.white,
-                        ),
-                      ),
+      scene: const _CurtainScene(drape: 16, valance: 8, spot: .4),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(7, 7, 7, 7),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                _DayNumberPlaque(
+                  day: door.day,
+                  background: StageCalendarPalette.goldSoft,
+                  foreground: StageCalendarPalette.stageDark,
+                ),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: _TodayCrownChip(
+                      label: copy.todayBadge,
+                      icon: Icons.auto_awesome,
+                      background: StageCalendarPalette.todayDeep,
+                      foreground: Colors.white,
                     ),
                   ),
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: StageCalendarPalette.todayDeep,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: StageCalendarPalette.goldSoft.withValues(
-                          alpha: .65,
-                        ),
-                        width: 1,
-                      ),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 5,
-                        vertical: 4,
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const Icon(
-                            Icons.play_arrow_rounded,
-                            size: 13,
-                            color: Colors.white,
-                          ),
-                          const SizedBox(width: 2),
-                          Flexible(
-                            child: Text(
-                              missionBadge ?? statusText,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w800,
-                                height: 1.1,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                ),
+              ],
+            ),
+            const Expanded(
+              child: Center(
+                child: StageMedallion(
+                  size: 48,
+                  color: Color(0xFF9F3310),
+                  light: StageCalendarPalette.todayGlow,
+                  rim: StageCalendarPalette.goldSoft,
+                  rimWidth: 1.8,
+                  glow: Color(0x66FFE7A3),
+                  child: Icon(
+                    Icons.flag_rounded,
+                    size: 24,
+                    color: Colors.white,
                   ),
-                  if (missionBadge != null) ...[
-                    const SizedBox(height: 3),
-                    Text(
-                      statusText,
-                      textAlign: TextAlign.center,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: StageCalendarPalette.goldSoft,
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.w700,
-                        height: 1.1,
-                      ),
-                    ),
-                  ],
-                ],
+                ),
               ),
             ),
-          ),
+            _TileStrip(
+              icon: Icons.play_arrow_rounded,
+              label: missionBadge ?? statusText,
+              background: StageCalendarPalette.todayDeep,
+              foreground: Colors.white,
+              strong: true,
+            ),
+            if (missionBadge != null) ...[
+              const SizedBox(height: 3),
+              Text(
+                statusText,
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: StageCalendarPalette.goldSoft,
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w700,
+                  height: 1.1,
+                ),
+              ),
+            ],
+          ],
         ),
       ),
     );
   }
 
   Widget _buildMissed(BuildContext context) {
-    final theme = Theme.of(context);
-    final dark = theme.brightness == Brightness.dark;
+    final dark = Theme.of(context).brightness == Brightness.dark;
     final bg = dark ? const Color(0xFF1F2421) : const Color(0xFFECE9E1);
-    final dashColor = dark
-        ? const Color(0xFF647068)
-        : const Color(0xFF8C867A);
+    final dashColor = dark ? const Color(0xFF647068) : const Color(0xFF8C867A);
     final ink = dark ? const Color(0xFFD5DCD6) : const Color(0xFF39413C);
     final subInk = dark ? const Color(0xFF9EA8A0) : const Color(0xFF5D645E);
-    final radius = BorderRadius.circular(14);
-    final statusText = _statusText();
 
-    return Material(
-      key: ValueKey('calendar-door-${door.day}'),
-      color: bg,
-      borderRadius: radius,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: CustomPaint(
-          painter: _DashedRRectPainter(
-            color: dashColor,
-            radius: 13.5,
-            strokeWidth: 1.5,
-          ),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(7, 7, 7, 7),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+    return _surface(
+      ground: StageGround(color: bg, border: bg),
+      scene: _DashedRRectPainter(
+        color: dashColor,
+        radius: 13,
+        strokeWidth: 1.5,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(7, 7, 7, 7),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
               children: [
-                Row(
-                  children: [
-                    _DayNumberPlaque(
-                      day: door.day,
-                      background: dark
-                          ? const Color(0xFF2B322E)
-                          : const Color(0xFFDED9CE),
-                      foreground: ink,
-                      borderColor: dashColor.withValues(alpha: .7),
-                    ),
-                    const Spacer(),
-                    Icon(
-                      Icons.event_busy_outlined,
-                      key: ValueKey('calendar-missed-icon-${door.day}'),
-                      size: 16,
-                      color: subInk,
-                    ),
-                  ],
+                _DayNumberPlaque(
+                  day: door.day,
+                  background: dark
+                      ? const Color(0xFF2F3732)
+                      : const Color(0xFFDAD4C7),
+                  foreground: ink,
                 ),
-                Expanded(
-                  child: Center(
-                    child: Container(
-                      width: 42,
-                      height: 42,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: dark
-                            ? const Color(0xFF282F2B)
-                            : const Color(0xFFE1DDD2),
-                        border: Border.all(
-                          color: dashColor.withValues(alpha: .55),
-                          width: 1.2,
-                        ),
-                      ),
-                      child: Icon(
-                        Icons.hourglass_empty_rounded,
-                        size: 21,
-                        color: subInk,
-                      ),
-                    ),
-                  ),
-                ),
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: dark
-                        ? const Color(0xFF29302C)
-                        : const Color(0xFFE0DBD0),
-                    borderRadius: BorderRadius.circular(7),
-                    border: Border.all(
-                      color: dashColor.withValues(alpha: .6),
-                      width: 1,
-                    ),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 5,
-                      vertical: 3,
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          Icons.remove_circle_outline_rounded,
-                          size: 11,
-                          color: ink,
-                        ),
-                        const SizedBox(width: 3),
-                        Flexible(
-                          child: Text(
-                            statusText,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: ink,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                              height: 1.1,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                const Spacer(),
+                Icon(
+                  Icons.event_busy_outlined,
+                  key: ValueKey('calendar-missed-icon-${door.day}'),
+                  size: 16,
+                  color: subInk,
                 ),
               ],
             ),
-          ),
+            Expanded(
+              child: Center(
+                child: Icon(
+                  Icons.hourglass_empty_rounded,
+                  size: 28,
+                  color: dashColor,
+                ),
+              ),
+            ),
+            _TileStrip(
+              icon: Icons.remove_circle_outline_rounded,
+              label: _statusText(),
+              background: dark
+                  ? const Color(0xFF2B322E)
+                  : const Color(0xFFDFDACE),
+              foreground: ink,
+            ),
+          ],
         ),
       ),
     );
   }
 
-  Widget _buildFutureLocked(BuildContext context) {
-    final radius = BorderRadius.circular(14);
-    final statusText = _statusText();
-
-    return Material(
-      key: ValueKey('calendar-door-${door.day}'),
+  Widget _buildFutureLocked(BuildContext context) => _surface(
+    ground: StageGround(
       color: StageCalendarPalette.velvetDeep,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: radius,
-        side: BorderSide(
-          color: StageCalendarPalette.goldRim.withValues(alpha: .58),
-          width: 1.4,
-        ),
-      ),
-      child: InkWell(
-        onTap: onTap,
-        child: CustomPaint(
-          painter: const _ClosedTheaterDoorPainter(),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(7, 9, 7, 7),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Align(
-                  alignment: Alignment.topCenter,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: const Color(0xCC21070B),
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(
-                        color: StageCalendarPalette.gold.withValues(alpha: .72),
-                        width: 1,
-                      ),
-                    ),
-                    child: Text(
-                      '${door.day}',
-                      style: const TextStyle(
-                        color: StageCalendarPalette.goldSoft,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: -.2,
-                        height: 1.1,
-                      ),
-                    ),
+      border: StageCalendarPalette.goldRim.withValues(alpha: .58),
+      borderWidth: 1.4,
+    ),
+    scene: const _ClosedTheaterDoorPainter(),
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(9, 12, 9, 9),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Align(
+            alignment: Alignment.topCenter,
+            child: DecoratedBox(
+              decoration: const BoxDecoration(
+                color: Color(0xE621070B),
+                borderRadius: _plaqueRadius,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 3,
+                ),
+                child: Text(
+                  '${door.day}',
+                  style: const TextStyle(
+                    color: StageCalendarPalette.goldSoft,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: -.2,
+                    height: 1.1,
                   ),
                 ),
-                Expanded(
-                  child: Center(
-                    child: Container(
-                      width: 38,
-                      height: 38,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: const Color(0xCC24080D),
-                        border: Border.all(
-                          color: StageCalendarPalette.gold.withValues(
-                            alpha: .65,
-                          ),
-                          width: 1.2,
-                        ),
-                      ),
-                      child: const Icon(
-                        Icons.lock_rounded,
-                        size: 18,
-                        color: StageCalendarPalette.goldSoft,
-                      ),
-                    ),
-                  ),
-                ),
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: const Color(0xB81C060A),
-                    borderRadius: BorderRadius.circular(7),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 5,
-                      vertical: 3,
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Icon(
-                          Icons.schedule_rounded,
-                          size: 10.5,
-                          color: StageCalendarPalette.goldSoft,
-                        ),
-                        const SizedBox(width: 3),
-                        Flexible(
-                          child: Text(
-                            statusText,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: StageCalendarPalette.goldSoft,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                              height: 1.1,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
-        ),
+          Expanded(
+            child: Center(
+              child: StageMedallion(
+                size: 38,
+                color: const Color(0xFF26090E),
+                rim: StageCalendarPalette.gold.withValues(alpha: .75),
+                rimWidth: 1.2,
+                child: const Icon(
+                  Icons.lock_rounded,
+                  size: 18,
+                  color: StageCalendarPalette.goldSoft,
+                ),
+              ),
+            ),
+          ),
+          _TileStrip(
+            icon: Icons.schedule_rounded,
+            label: _statusText(),
+            background: const Color(0xD91C060A),
+            foreground: StageCalendarPalette.goldSoft,
+          ),
+        ],
       ),
-    );
-  }
+    ),
+  );
+}
+
+const _tileRadius = BorderRadius.all(Radius.circular(14));
+const _plaqueRadius = BorderRadius.all(Radius.circular(7));
+
+/// The state of a door in words, on a strip along its foot.
+class _TileStrip extends StatelessWidget {
+  const _TileStrip({
+    required this.icon,
+    required this.label,
+    required this.background,
+    required this.foreground,
+    this.strong = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color background, foreground;
+  final bool strong;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(color: background, borderRadius: _plaqueRadius),
+    child: Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: 5,
+        vertical: strong ? 4.5 : 3.5,
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(icon, size: strong ? 13 : 11, color: foreground),
+          const SizedBox(width: 3),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: foreground,
+                fontSize: 11,
+                fontWeight: strong ? FontWeight.w800 : FontWeight.w700,
+                height: 1.1,
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 /// Crisp numbered plaque used across door states.
@@ -985,36 +770,32 @@ class _DayNumberPlaque extends StatelessWidget {
     required this.day,
     required this.background,
     required this.foreground,
-    required this.borderColor,
   });
 
   final int day;
   final Color background;
   final Color foreground;
-  final Color borderColor;
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(color: background, borderRadius: _plaqueRadius),
+    child: ConstrainedBox(
       constraints: const BoxConstraints(minWidth: 24, minHeight: 22),
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(7),
-        border: Border.all(color: borderColor, width: 1),
-      ),
-      child: Text(
-        '$day',
-        style: TextStyle(
-          color: foreground,
-          fontSize: 12,
-          fontWeight: FontWeight.w900,
-          height: 1.05,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+        child: Text(
+          '$day',
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: foreground,
+            fontSize: 13,
+            fontWeight: FontWeight.w900,
+            height: 1.15,
+          ),
         ),
       ),
-    );
-  }
+    ),
+  );
 }
 
 /// Prominent TODAY indicator chip pairing icon + uppercase server label.
@@ -1024,214 +805,155 @@ class _TodayCrownChip extends StatelessWidget {
     required this.icon,
     required this.background,
     required this.foreground,
-    required this.borderColor,
   });
 
   final String label;
   final IconData icon;
   final Color background;
   final Color foreground;
-  final Color borderColor;
 
   @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(7),
-        border: Border.all(color: borderColor, width: 1),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 10.5, color: foreground),
-            const SizedBox(width: 2.5),
-            Flexible(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: foreground,
-                  fontSize: 9.5,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: .3,
-                  height: 1.05,
-                ),
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(color: background, borderRadius: _plaqueRadius),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3.5),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 11, color: foreground),
+          const SizedBox(width: 2.5),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: foreground,
+                fontSize: 10.5,
+                fontWeight: FontWeight.w900,
+                letterSpacing: .2,
+                height: 1.05,
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
-    );
-  }
+    ),
+  );
 }
 
-/// Paints a top theater velvet valance and optional parted side drapes.
-class _StageValancePainter extends CustomPainter {
-  const _StageValancePainter({this.showSideDrapes = false});
+/// Parted velvet curtains around a warm spotlight: TODAY's stage.
+class _CurtainScene extends CustomPainter {
+  const _CurtainScene({
+    required this.drape,
+    required this.valance,
+    required this.spot,
+    this.radius = 14,
+    this.foot = 0,
+  });
 
-  final bool showSideDrapes;
+  final double drape, valance, radius;
+
+  /// Height of the ground's lip, which stays free.
+  final double foot;
+  static const inset = 2.0;
+
+  /// Strength of the light in the middle.
+  final double spot;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final velvet = Paint()..color = StageCalendarPalette.velvetMid;
-    final darkFold = Paint()..color = StageCalendarPalette.velvetDeep;
-    final fringe = Paint()..color = StageCalendarPalette.gold;
-
-    if (showSideDrapes) {
-      final drapeW = min(size.width * .11, 14.0);
-      canvas.drawRect(Rect.fromLTWH(0, 0, drapeW, size.height), velvet);
-      canvas.drawRect(
-        Rect.fromLTWH(size.width - drapeW, 0, drapeW, size.height),
-        velvet,
-      );
-      canvas.drawRect(
-        Rect.fromLTWH(drapeW * .45, 0, 2, size.height),
-        darkFold,
-      );
-      canvas.drawRect(
-        Rect.fromLTWH(size.width - drapeW * .55, 0, 2, size.height),
-        darkFold,
-      );
-    }
-
-    final valanceH = min(size.height * .08, 10.0);
-    canvas.drawRect(Rect.fromLTWH(0, 0, size.width, valanceH), velvet);
-    canvas.drawRect(Rect.fromLTWH(0, valanceH - 2, size.width, 2), fringe);
+    final mesh = StageMesh();
+    const warm = StageCalendarPalette.goldSoft;
+    const ember = StageCalendarPalette.todayGlow;
+    // From above onto the middle of the stage, gone before the edges.
+    mesh.field(
+      Rect.fromLTRB(inset, valance, size.width - inset, size.height - radius),
+      10,
+      8,
+      (x, y) {
+        final d = sqrt(pow((x - .5) * 2, 2) + pow((y - .3) / .7, 2));
+        final light = max(0.0, 1 - d);
+        return Color.lerp(
+          ember,
+          warm,
+          light,
+        )!.withValues(alpha: spot * light * (1.6 - .6 * light));
+      },
+    );
+    paintStageCurtain(
+      mesh,
+      Size(size.width, size.height - foot),
+      radius: radius,
+      inset: inset,
+      drape: min(size.width * .12, drape),
+      valance: valance,
+    );
+    mesh.draw(canvas);
   }
 
   @override
-  bool shouldRepaint(_StageValancePainter old) =>
-      old.showSideDrapes != showSideDrapes;
+  bool shouldRepaint(_CurtainScene old) =>
+      old.drape != drape ||
+      old.valance != valance ||
+      old.spot != spot ||
+      old.radius != radius ||
+      old.foot != foot;
 }
 
-/// Paints the spotlight beam + parted velvet curtains for TODAY's earnable tile.
-class _TodaySpotlightStagePainter extends CustomPainter {
-  const _TodaySpotlightStagePainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    // Warm top-down theater spotlight beam.
-    canvas.drawRect(
-      rect,
-      Paint()
-        ..shader = const RadialGradient(
-          center: Alignment(0, -.55),
-          radius: 1.15,
-          colors: [
-            Color(0x66FFE7A3),
-            Color(0x4DE96131),
-            Color(0x001B211D),
-          ],
-          stops: [0.0, 0.45, 1.0],
-        ).createShader(rect),
-    );
-
-    // Parted side curtains framing the lit stage.
-    final drapeW = min(size.width * .12, 16.0);
-    final velvet = Paint()..color = StageCalendarPalette.velvetMid;
-    final fold = Paint()..color = StageCalendarPalette.velvetDeep;
-    final leftPath = Path()
-      ..moveTo(0, 0)
-      ..lineTo(drapeW * 1.4, 0)
-      ..quadraticBezierTo(drapeW * .55, size.height * .48, drapeW * .85, size.height)
-      ..lineTo(0, size.height)
-      ..close();
-    final rightPath = Path()
-      ..moveTo(size.width, 0)
-      ..lineTo(size.width - drapeW * 1.4, 0)
-      ..quadraticBezierTo(
-        size.width - drapeW * .55,
-        size.height * .48,
-        size.width - drapeW * .85,
-        size.height,
-      )
-      ..lineTo(size.width, size.height)
-      ..close();
-    canvas.drawPath(leftPath, velvet);
-    canvas.drawPath(rightPath, velvet);
-
-    // Valance & gold trim across the top edge.
-    const valanceH = 6.0;
-    canvas.drawRect(Rect.fromLTWH(0, 0, size.width, valanceH), fold);
-    canvas.drawRect(
-      Rect.fromLTWH(0, valanceH - 1.8, size.width, 1.8),
-      Paint()..color = StageCalendarPalette.gold,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_TodaySpotlightStagePainter old) => false;
-}
-
-/// Paints closed velvet double theater doors with subtle pleats and brass trim.
+/// Closed velvet double theater doors with pleats and brass trim.
 class _ClosedTheaterDoorPainter extends CustomPainter {
-  const _ClosedTheaterDoorPainter();
+  const _ClosedTheaterDoorPainter({this.radius = 14});
+
+  /// The corners of the ground: the doors keep clear of them.
+  final double radius;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    // Vertical velvet pleat gradient.
-    final foldW = max(size.width / 6, 14.0);
-    canvas.drawRect(
-      rect,
-      Paint()
-        ..shader = const LinearGradient(
-          colors: [
-            StageCalendarPalette.velvetDeep,
-            StageCalendarPalette.velvetMid,
-            StageCalendarPalette.velvetDeep,
-          ],
-          tileMode: TileMode.repeated,
-        ).createShader(Rect.fromLTWH(0, 0, foldW, size.height)),
-    );
-
-    // Subtle vignette so center brass lock and door number pop clearly.
-    canvas.drawRect(
-      rect,
-      Paint()
-        ..shader = const RadialGradient(
-          center: Alignment(0, -.1),
-          radius: .95,
-          colors: [Color(0x18FFE7A3), Color(0x66160407)],
-        ).createShader(rect),
-    );
-
-    // Double-door vertical seam + subtle inner brass frame.
-    final cx = size.width / 2;
-    canvas.drawLine(
-      Offset(cx, 6),
-      Offset(cx, size.height - 6),
-      Paint()
-        ..color = const Color(0x55120306)
-        ..strokeWidth = 2,
-    );
-    final inset = Rect.fromLTWH(5, 5, size.width - 10, size.height - 10);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(inset, const Radius.circular(9)),
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1
-        ..color = StageCalendarPalette.gold.withValues(alpha: .28),
-    );
-
-    // Top gold cornice bar.
-    canvas.drawRect(
-      Rect.fromLTWH(0, 0, size.width, 4),
-      Paint()..color = StageCalendarPalette.gold.withValues(alpha: .72),
-    );
+    final panel = (Offset.zero & size).deflate(radius * .3 + 1);
+    if (panel.width <= 0 || panel.height <= 0) return;
+    // Two fields per fold, and a whole number of folds per wing.
+    final folds = max(2, (panel.width / 32).round()) * 2;
+    const deep = StageCalendarPalette.velvetDeep;
+    const mid = StageCalendarPalette.velvetMid;
+    const gold = StageCalendarPalette.gold;
+    var column = 0;
+    final mesh = StageMesh()
+      ..field(panel, folds * 2, 4, (x, y) {
+        final fold = column++ % (folds * 2 + 1);
+        // Lit in the upper middle, darker towards the floor.
+        final shade = .1 + .4 * (y - .35).abs();
+        return Color.lerp(
+          fold.isOdd ? mid : deep,
+          const Color(0xFF160407),
+          shade,
+        )!;
+      })
+      ..line([panel.topCenter, panel.bottomCenter], 2, const Color(0x80120306))
+      ..line(
+        [
+          panel.topLeft,
+          panel.topRight,
+          panel.bottomRight,
+          panel.bottomLeft,
+          panel.topLeft,
+        ],
+        1,
+        gold.withValues(alpha: .36),
+      )
+      ..rect(
+        Rect.fromLTWH(panel.left, panel.top, panel.width, 3),
+        gold.withValues(alpha: .72),
+      );
+    mesh.draw(canvas);
   }
 
   @override
-  bool shouldRepaint(_ClosedTheaterDoorPainter old) => false;
+  bool shouldRepaint(_ClosedTheaterDoorPainter old) => old.radius != radius;
 }
 
 /// Paints a crisp dashed rounded rectangle border (non-color-only indicator for
-/// missed/empty past slots).
+/// missed/empty past slots), all dashes in one drawing.
 class _DashedRRectPainter extends CustomPainter {
   const _DashedRRectPainter({
     required this.color,
@@ -1245,31 +967,27 @@ class _DashedRRectPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final inset = strokeWidth;
-    final rect = Rect.fromLTWH(
-      inset,
-      inset,
-      max(0, size.width - inset * 2),
-      max(0, size.height - inset * 2),
-    );
+    final rect = (Offset.zero & size).deflate(strokeWidth);
+    if (rect.width <= 2 * radius || rect.height <= 2 * radius) return;
     final path = Path()
       ..addRRect(RRect.fromRectAndRadius(rect, Radius.circular(radius)));
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = strokeWidth
-      ..strokeCap = StrokeCap.round;
-
-    const dash = 6.0;
-    const gap = 4.5;
+    final mesh = StageMesh();
     for (final metric in path.computeMetrics()) {
-      var distance = 0.0;
-      while (distance < metric.length) {
-        final next = min(distance + dash, metric.length);
-        canvas.drawPath(metric.extractPath(distance, next), paint);
-        distance += dash + gap;
+      // Whole dashes only: the last gap is as wide as the others.
+      final count = (metric.length / 10.5).round();
+      final step = metric.length / count;
+      for (var i = 0; i < count; i++) {
+        mesh.line(
+          [
+            for (var k = 0; k < 4; k++)
+              metric.getTangentForOffset(i * step + k * 2)!.position,
+          ],
+          strokeWidth,
+          color,
+        );
       }
     }
+    mesh.draw(canvas);
   }
 
   @override
@@ -1280,32 +998,46 @@ class _DashedRRectPainter extends CustomPainter {
 }
 
 /// Public painter for a miniature closed velvet theater door (reused in detail
-/// sheets and entry cards).
+/// sheets and entry cards). [radius] is that of the frame around it.
 class StageClosedDoorBackdrop extends StatelessWidget {
-  const StageClosedDoorBackdrop({super.key, required this.child});
+  const StageClosedDoorBackdrop({
+    super.key,
+    required this.child,
+    this.radius = 14,
+  });
 
   final Widget child;
+  final double radius;
 
   @override
-  Widget build(BuildContext context) {
-    return CustomPaint(painter: const _ClosedTheaterDoorPainter(), child: child);
-  }
+  Widget build(BuildContext context) => CustomPaint(
+    painter: _ClosedTheaterDoorPainter(radius: radius),
+    child: child,
+  );
 }
 
 /// Public painter for a spotlight parted-curtain stage backdrop (reused in
-/// detail sheets and entry cards).
+/// detail sheets and entry cards). [radius] is that of the frame around it.
 class StageSpotlightBackdrop extends StatelessWidget {
-  const StageSpotlightBackdrop({super.key, required this.child});
+  const StageSpotlightBackdrop({
+    super.key,
+    required this.child,
+    this.radius = 14,
+  });
 
   final Widget child;
+  final double radius;
 
   @override
-  Widget build(BuildContext context) {
-    return CustomPaint(
-      painter: const _TodaySpotlightStagePainter(),
-      child: child,
-    );
-  }
+  Widget build(BuildContext context) => CustomPaint(
+    painter: _CurtainScene(
+      drape: radius * 1.2,
+      valance: 8,
+      spot: .4,
+      radius: radius,
+    ),
+    child: child,
+  );
 }
 
 /// Public dashed frame container (reused for missed state in detail sheets).

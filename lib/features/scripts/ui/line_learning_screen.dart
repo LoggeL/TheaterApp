@@ -4,14 +4,16 @@ import 'package:flutter/services.dart';
 import '../../../app/theme/stage_theme.dart';
 import '../../../core/app_controller.dart';
 import '../../../core/models.dart';
-import '../../../shared/widgets/empty_state.dart';
+import '../../../shared/layout/breakpoints.dart';
+import '../../../shared/widgets.dart';
+import '../../../shared/widgets/one_line_segmented_button.dart';
 import '../data/learn_preferences.dart';
 import '../data/reader_preferences.dart';
 import '../domain/line_learning.dart';
 import '../domain/reader_entries.dart';
 import '../domain/script_roles.dart';
+import 'widgets/learning_blocks.dart';
 import 'widgets/reader_sheet_frame.dart';
-import 'widgets/reader_style.dart';
 
 /// Learning one's own lines with cue cards: the line before is shown, the
 /// own line stays hidden until the member asks for the first letters or the
@@ -30,9 +32,6 @@ class LineLearningScreen extends StatefulWidget {
   State<LineLearningScreen> createState() => _LineLearningScreenState();
 }
 
-/// How much of the own line is visible.
-enum _Hint { hidden, initials, full }
-
 class _LineLearningScreenState extends State<LineLearningScreen> {
   ScriptDocument? _document;
   bool _loading = false;
@@ -44,7 +43,7 @@ class _LineLearningScreenState extends State<LineLearningScreen> {
   LearnProgress _progress = const LearnProgress();
   double _fontScale = 1;
   LearnSession? _session;
-  _Hint _hint = _Hint.hidden;
+  LearnHint _hint = LearnHint.hidden;
 
   AppController get _controller => widget.controller;
 
@@ -53,7 +52,7 @@ class _LineLearningScreenState extends State<LineLearningScreen> {
           .where((p) => p.id == widget.productionId)
           .firstOrNull
           ?.title ??
-      'Skript';
+      'Drehbuch';
 
   @override
   void initState() {
@@ -104,7 +103,7 @@ class _LineLearningScreenState extends State<LineLearningScreen> {
       _document = _controller.scripts[widget.productionId];
       if (_document == null) {
         _loadError =
-            _controller.error ?? 'Das Skript konnte nicht geladen werden.';
+            _controller.error ?? 'Das Drehbuch konnte nicht geladen werden.';
       } else {
         _readPreferences();
       }
@@ -113,9 +112,11 @@ class _LineLearningScreenState extends State<LineLearningScreen> {
 
   Future<void> _save(String name, Object? value) async {
     try {
+      // Only this screen shows these: the app below need not rebuild.
       await _controller.setPreference(
         LearnPreferences.key(widget.productionId, name),
         value,
+        notify: false,
       );
     } catch (_) {
       if (!mounted) return;
@@ -129,22 +130,54 @@ class _LineLearningScreenState extends State<LineLearningScreen> {
     }
   }
 
+  /// The own lines by scene, kept until what they were read from changes.
+  ({
+    ScriptDocument document,
+    Set<String> roles,
+    bool groups,
+    List<LearnCard> cards,
+    Map<String, List<LearnCard>> byScene,
+  })?
+  _lines;
+
   /// All own lines of the chosen roles, before the scene filter.
-  List<LearnCard> get _allCards => _document == null
-      ? const []
-      : learnCards(_document!, _roles, includeGroups: _groups);
+  Map<String, List<LearnCard>> get _cardsByScene {
+    final document = _document, last = _lines;
+    if (document == null) return const {};
+    if (last != null &&
+        identical(last.document, document) &&
+        identical(last.roles, _roles) &&
+        last.groups == _groups) {
+      return last.byScene;
+    }
+    final cards = learnCards(document, _roles, includeGroups: _groups);
+    final byScene = <String, List<LearnCard>>{};
+    for (final card in cards) {
+      byScene.putIfAbsent(card.sceneId, () => []).add(card);
+    }
+    _lines = (
+      document: document,
+      roles: _roles,
+      groups: _groups,
+      cards: cards,
+      byScene: byScene,
+    );
+    return byScene;
+  }
 
   /// The own lines in the chosen scenes.
-  List<LearnCard> get _cards => [
-    for (final card in _allCards)
-      if (_scenes == null || _scenes!.contains(card.sceneId)) card,
-  ];
+  List<LearnCard> get _cards => _cardsByScene.isEmpty
+      ? const []
+      : [
+          for (final card in _lines!.cards)
+            if (_scenes == null || _scenes!.contains(card.sceneId)) card,
+        ];
 
   void _start(List<LearnCard> queue) {
     if (queue.isEmpty) return;
     setState(() {
       _session = LearnSession(queue);
-      _hint = _Hint.hidden;
+      _hint = LearnHint.hidden;
     });
   }
 
@@ -155,8 +188,8 @@ class _LineLearningScreenState extends State<LineLearningScreen> {
     HapticFeedback.selectionClick();
     setState(() {
       _hint = switch (_hint) {
-        _Hint.hidden => _Hint.initials,
-        _ => _Hint.full,
+        LearnHint.hidden => LearnHint.initials,
+        _ => LearnHint.full,
       };
     });
   }
@@ -164,17 +197,17 @@ class _LineLearningScreenState extends State<LineLearningScreen> {
   void _reveal() {
     if (_session?.current == null) return;
     HapticFeedback.selectionClick();
-    setState(() => _hint = _Hint.full);
+    setState(() => _hint = LearnHint.full);
   }
 
   void _answer(bool known) {
     final session = _session, card = session?.current;
-    if (session == null || card == null || _hint != _Hint.full) return;
+    if (session == null || card == null || _hint != LearnHint.full) return;
     HapticFeedback.lightImpact();
     setState(() {
       _progress = _progress.rate(card.line, known: known);
       session.answer(known: known);
-      _hint = _Hint.hidden;
+      _hint = LearnHint.hidden;
     });
     _save('progress', _progress.toJson());
   }
@@ -230,38 +263,38 @@ class _LineLearningScreenState extends State<LineLearningScreen> {
         builder: (sheet, update) => ReaderSheetFrame(
           title: 'Rolle wählen',
           subtitle: 'Du lernst die Repliken der gewählten Rollen.',
-          footer: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
-            child: SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                onPressed: () => Navigator.pop(sheet, chosen),
-                child: const Text('Übernehmen'),
-              ),
-            ),
+          footer: FilledButton(
+            onPressed: () => Navigator.pop(sheet, chosen),
+            child: const Text('Übernehmen'),
           ),
           child: ListView(
             shrinkWrap: true,
+            padding: ReaderSheetFrame.padding.copyWith(bottom: 0),
             children: [
-              for (final role in doc.roles)
-                if (!isGroupSpeaker(role.id))
-                  CheckboxListTile(
-                    key: ValueKey('learn-role-${role.id}'),
-                    value: chosen.contains(role.id),
-                    onChanged: (value) => update(() {
-                      if (value == true) {
-                        chosen.add(role.id);
-                      } else {
-                        chosen.remove(role.id);
-                      }
-                    }),
-                    title: Text(role.name.isEmpty ? role.id : role.name),
-                    subtitle: assigned.contains(role.id)
-                        ? const Text('Dir zugewiesen')
-                        : role.actor.isEmpty
-                        ? null
-                        : Text(role.actor),
-                  ),
+              RowSheet(
+                leading: false,
+                children: [
+                  for (final role in doc.roles)
+                    if (!isGroupSpeaker(role.id))
+                      CheckboxListTile(
+                        key: ValueKey('learn-role-${role.id}'),
+                        value: chosen.contains(role.id),
+                        onChanged: (value) => update(() {
+                          if (value == true) {
+                            chosen.add(role.id);
+                          } else {
+                            chosen.remove(role.id);
+                          }
+                        }),
+                        title: Text(role.name.isEmpty ? role.id : role.name),
+                        subtitle: assigned.contains(role.id)
+                            ? const Text('Dir zugewiesen')
+                            : role.actor.isEmpty
+                            ? null
+                            : Text(role.actor),
+                      ),
+                ],
+              ),
             ],
           ),
         ),
@@ -329,15 +362,7 @@ class _LineLearningScreenState extends State<LineLearningScreen> {
               ),
           ],
         ),
-        body: SafeArea(
-          top: false,
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 680),
-              child: _buildBody(context),
-            ),
-          ),
-        ),
+        body: _buildBody(context),
       ),
     );
   }
@@ -351,7 +376,7 @@ class _LineLearningScreenState extends State<LineLearningScreen> {
         child: SingleChildScrollView(
           child: EmptyState(
             icon: Icons.cloud_off_rounded,
-            title: 'Noch kein Skript auf dem Gerät.',
+            title: 'Noch kein Drehbuch auf dem Gerät.',
             message:
                 _loadError ??
                 'Öffne dieses Stück einmal mit Internetverbindung, um offline zu lernen.',
@@ -370,12 +395,51 @@ class _LineLearningScreenState extends State<LineLearningScreen> {
     return _buildCard(context, session);
   }
 
+  /// The scrolling part of the page above its [bar].
+  /// A new [scrollKey] starts at the top again.
+  Widget _page({
+    Key? scrollKey,
+    required List<Widget> slivers,
+    required Widget bar,
+  }) {
+    final side = StageSpace.page(context);
+    return Column(
+      children: [
+        Expanded(
+          child: SafeArea(
+            top: false,
+            bottom: false,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: Breakpoints.readablePage,
+                ),
+                child: CustomScrollView(
+                  key: scrollKey,
+                  slivers: [
+                    for (final sliver in slivers)
+                      SliverPadding(
+                        padding: EdgeInsets.symmetric(horizontal: side),
+                        sliver: sliver,
+                      ),
+                    const SliverPadding(
+                      padding: EdgeInsets.only(bottom: StageSpace.xl),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        bar,
+      ],
+    );
+  }
+
   // ---------------------------------------------------------------- setup
 
   Widget _buildSetup(BuildContext context) {
-    final doc = _document!;
-    final theme = Theme.of(context);
-    final all = _allCards;
+    final byScene = _cardsByScene;
     final cards = _cards;
     final queue = learnQueue(
       cards,
@@ -384,70 +448,48 @@ class _LineLearningScreenState extends State<LineLearningScreen> {
       skipMastered: _skipMastered,
     );
     final summary = _progress.summary(cards);
-    final byScene = <String, List<LearnCard>>{};
-    for (final card in all) {
-      byScene.putIfAbsent(card.sceneId, () => []).add(card);
-    }
-    final scenes = [
-      for (final scene in doc.scenes)
-        if (byScene.containsKey(scene.id)) scene,
-    ];
     final roleText = _names(_roles);
-    return Column(
-      children: [
-        Expanded(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-            children: [
-              Card(
-                child: ListTile(
+    return _page(
+      slivers: [
+        SliverList.list(
+          children: [
+            const SizedBox(height: StageSpace.s),
+            RowSheet(
+              children: [
+                SheetRow(
                   key: const ValueKey('learn-roles'),
-                  minTileHeight: 64,
-                  leading: const Icon(Icons.person_outline_rounded),
-                  title: Text(
-                    roleText.isEmpty ? 'Keine Rolle gewählt' : roleText,
-                  ),
-                  subtitle: Text(
-                    _roles.isEmpty
-                        ? 'Wähle die Rolle, deren Text du lernst.'
-                        : _roles.length == 1
-                        ? 'Deine Rolle'
-                        : 'Deine Rollen',
-                  ),
-                  trailing: TextButton(
-                    onPressed: _chooseRoles,
-                    child: Text(_roles.isEmpty ? 'Wählen' : 'Ändern'),
-                  ),
+                  icon: Icons.person_outline_rounded,
+                  title: roleText.isEmpty ? 'Keine Rolle gewählt' : roleText,
+                  subtitle: _roles.isEmpty
+                      ? 'Wähle die Rolle, deren Text du lernst.'
+                      : _roles.length == 1
+                      ? 'Deine Rolle · ändern'
+                      : 'Deine Rollen · ändern',
                   onTap: _chooseRoles,
                 ),
+              ],
+            ),
+            if (_roles.isNotEmpty && byScene.isEmpty)
+              const EmptyState(
+                icon: Icons.speaker_notes_off_outlined,
+                title: 'Keine Repliken gefunden.',
+                message:
+                    'Diese Rolle hat in der gespeicherten Fassung keinen Text.',
               ),
-              if (_roles.isNotEmpty && all.isEmpty)
-                const EmptyState(
-                  icon: Icons.speaker_notes_off_outlined,
-                  title: 'Keine Repliken gefunden.',
-                  message:
-                      'Diese Rolle hat in der gespeicherten Fassung keinen Text.',
-                ),
-              if (all.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                _SummaryCard(
-                  total: cards.length,
-                  fresh: summary.fresh,
-                  weak: summary.weak,
-                  mastered: summary.mastered,
-                ),
-                const SizedBox(height: 20),
-                Row(
+            if (byScene.isNotEmpty) ...[
+              const SizedBox(height: StageSpace.m),
+              LearnSummary(
+                total: cards.length,
+                fresh: summary.fresh,
+                weak: summary.weak,
+                mastered: summary.mastered,
+              ),
+              ..._buildOptions(),
+              SectionHead(
+                'Szenen',
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Expanded(
-                      child: Semantics(
-                        header: true,
-                        child: Text(
-                          'Szenen',
-                          style: theme.textTheme.titleMedium,
-                        ),
-                      ),
-                    ),
                     TextButton(
                       onPressed: _scenes == null
                           ? null
@@ -462,129 +504,129 @@ class _LineLearningScreenState extends State<LineLearningScreen> {
                     ),
                   ],
                 ),
-                Card(
-                  clipBehavior: Clip.antiAlias,
-                  child: Column(
-                    children: [
-                      for (final scene in scenes)
-                        CheckboxListTile(
-                          key: ValueKey('learn-scene-${scene.id}'),
-                          minTileHeight: 60,
-                          value: _scenes?.contains(scene.id) ?? true,
-                          onChanged: (value) {
-                            final next = {
-                              ..._scenes ?? {for (final s in scenes) s.id},
-                            };
-                            if (value == true) {
-                              next.add(scene.id);
-                            } else {
-                              next.remove(scene.id);
-                            }
-                            // Every scene again means all, new ones included.
-                            _setScenes(
-                              scenes.every((s) => next.contains(s.id))
-                                  ? null
-                                  : next,
-                            );
-                          },
-                          title: Text(scene.title),
-                          subtitle: Text(_sceneProgress(byScene[scene.id]!)),
-                        ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 20),
-                Semantics(
-                  header: true,
-                  child: Text('Abfrage', style: theme.textTheme.titleMedium),
-                ),
-                const SizedBox(height: 8),
-                SizedBox(
-                  width: double.infinity,
-                  child: SegmentedButton<LearnOrder>(
-                    segments: [
-                      for (final order in LearnOrder.values)
-                        ButtonSegment(value: order, label: Text(order.label)),
-                    ],
-                    selected: {_order},
-                    onSelectionChanged: (value) {
-                      setState(() => _order = value.single);
-                      _save('order', _order.code);
-                    },
-                  ),
-                ),
-                const SizedBox(height: 4),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  value: _skipMastered,
-                  onChanged: (value) {
-                    setState(() => _skipMastered = value);
-                    _save('skipMastered', value);
-                  },
-                  title: const Text('Sichere Repliken auslassen'),
-                  subtitle: const Text('Was du dreimal in Folge konntest'),
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  value: _directions,
-                  onChanged: (value) {
-                    setState(() => _directions = value);
-                    _save('directions', value);
-                  },
-                  title: const Text('Regieanweisungen zeigen'),
-                  subtitle: const Text(
-                    'Als Hinweis zwischen Stichwort und Text',
-                  ),
-                ),
-                if (hasGroupLines(doc))
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    value: _groups,
-                    onChanged: (value) {
-                      setState(() => _groups = value);
-                      _save('groups', value);
-                    },
-                    title: const Text('Gruppenrepliken mitlernen'),
-                    subtitle: const Text('Zum Beispiel „ALLE“ oder „CHOR“'),
-                  ),
-              ],
-            ],
-          ),
-        ),
-        _BottomBar(
-          children: [
-            Expanded(
-              child: FilledButton.icon(
-                key: const ValueKey('learn-start'),
-                style: _bigButton,
-                onPressed: queue.isEmpty
-                    ? (_roles.isEmpty ? _chooseRoles : null)
-                    : () => _start(queue),
-                icon: Icon(
-                  _roles.isEmpty
-                      ? Icons.person_search_outlined
-                      : Icons.play_arrow_rounded,
-                ),
-                label: Text(
-                  _roles.isEmpty
-                      ? 'Rolle wählen'
-                      : queue.isEmpty
-                      ? 'Keine Repliken in dieser Auswahl'
-                      : queue.length == 1
-                      ? 'Lernen · 1 Replik'
-                      : 'Lernen · ${queue.length} Repliken',
-                ),
               ),
-            ),
+            ],
           ],
         ),
+        if (byScene.isNotEmpty) SheetTileTheme(child: _buildScenes(byScene)),
       ],
+      bar: BottomActionBar(
+        message: _roles.isEmpty
+            ? null
+            : queue.isEmpty
+            ? 'Keine Repliken in dieser Auswahl'
+            : Fmt.count(queue.length, 'Replik', 'Repliken'),
+        action: FilledButton.icon(
+          key: const ValueKey('learn-start'),
+          style: _bigButton,
+          onPressed: _roles.isEmpty
+              ? _chooseRoles
+              : queue.isEmpty
+              ? null
+              : () => _start(queue),
+          icon: Icon(
+            _roles.isEmpty
+                ? Icons.person_search_outlined
+                : Icons.play_arrow_rounded,
+          ),
+          label: Text(_roles.isEmpty ? 'Rolle wählen' : 'Lernen'),
+        ),
+      ),
     );
+  }
+
+  Widget _buildScenes(Map<String, List<LearnCard>> byScene) {
+    final scenes = [
+      for (final scene in _document!.scenes)
+        if (byScene.containsKey(scene.id)) scene,
+    ];
+    return SliverRowSheet.builder(
+      leading: false,
+      itemCount: scenes.length,
+      itemBuilder: (context, index) {
+        final scene = scenes[index];
+        return CheckboxListTile(
+          key: ValueKey('learn-scene-${scene.id}'),
+          minTileHeight: 60,
+          value: _scenes?.contains(scene.id) ?? true,
+          onChanged: (value) {
+            final next = {
+              ..._scenes ?? {for (final s in scenes) s.id},
+            };
+            if (value == true) {
+              next.add(scene.id);
+            } else {
+              next.remove(scene.id);
+            }
+            // Every scene again means all, new ones included.
+            _setScenes(scenes.every((s) => next.contains(s.id)) ? null : next);
+          },
+          title: Text(scene.title),
+          subtitle: Text(_sceneProgress(byScene[scene.id]!)),
+        );
+      },
+    );
+  }
+
+  /// How the lines are asked.
+  List<Widget> _buildOptions() {
+    final groups = hasGroupLines(_document!);
+    return [
+      const SectionHead('Abfrage'),
+      OneLineSegmentedButton<LearnOrder>(
+        segments: [
+          for (final order in LearnOrder.values)
+            ButtonSegment(value: order, label: Text(order.label)),
+        ],
+        selected: {_order},
+        onSelectionChanged: (value) {
+          setState(() => _order = value.single);
+          _save('order', _order.code);
+        },
+      ),
+      const SizedBox(height: StageSpace.m),
+      RowSheet(
+        leading: false,
+        children: [
+          SwitchRow(
+            first: true,
+            title: 'Sichere Repliken auslassen',
+            subtitle: 'Was du dreimal in Folge konntest',
+            value: _skipMastered,
+            onChanged: (value) {
+              setState(() => _skipMastered = value);
+              _save('skipMastered', value);
+            },
+          ),
+          SwitchRow(
+            last: !groups,
+            title: 'Regieanweisungen zeigen',
+            subtitle: 'Als Hinweis zwischen Stichwort und Text',
+            value: _directions,
+            onChanged: (value) {
+              setState(() => _directions = value);
+              _save('directions', value);
+            },
+          ),
+          if (groups)
+            SwitchRow(
+              last: true,
+              title: 'Gruppenrepliken mitlernen',
+              subtitle: 'Zum Beispiel „ALLE“ oder „CHOR“',
+              value: _groups,
+              onChanged: (value) {
+                setState(() => _groups = value);
+                _save('groups', value);
+              },
+            ),
+        ],
+      ),
+    ];
   }
 
   String _sceneProgress(List<LearnCard> cards) {
     final summary = _progress.summary(cards);
-    final lines = cards.length == 1 ? '1 Replik' : '${cards.length} Repliken';
+    final lines = Fmt.count(cards.length, 'Replik', 'Repliken');
     return summary.mastered == 0
         ? lines
         : '$lines · ${summary.mastered} sicher';
@@ -595,8 +637,9 @@ class _LineLearningScreenState extends State<LineLearningScreen> {
   Widget _buildCard(BuildContext context, LearnSession session) {
     final card = session.current!;
     final doc = _document!;
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final quiet = StageText.note.copyWith(
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    );
     final prompt = card.prompt;
     final textSize = 19 * _fontScale;
     final ownLabel = card.group
@@ -629,104 +672,80 @@ class _LineLearningScreenState extends State<LineLearningScreen> {
               minHeight: 3,
             ),
             Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-                children: [
-                  Row(
+              child: _page(
+                scrollKey: ValueKey(session.position),
+                slivers: [
+                  SliverList.list(
                     children: [
-                      Expanded(
-                        child: Text(
-                          sceneTitle(doc, card.sceneId),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.labelLarge?.copyWith(
-                            color: scheme.onSurfaceVariant,
+                      const SizedBox(height: StageSpace.l),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              sceneTitle(doc, card.sceneId),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: quiet,
+                            ),
                           ),
-                        ),
+                          const SizedBox(width: StageSpace.m),
+                          Text(
+                            '${session.position + 1} / ${session.length}',
+                            semanticsLabel:
+                                'Karte ${session.position + 1} von ${session.length}',
+                            style: quiet,
+                          ),
+                        ],
                       ),
+                      const SizedBox(height: StageSpace.m),
+                      CuePanel(
+                        label: prompt == null
+                            ? 'SZENENBEGINN'
+                            : card.promptIsOwn
+                            ? 'DEIN VORHERIGER SATZ · ${_speaker(prompt)}'
+                            : 'STICHWORT · ${_speaker(prompt)}',
+                        text: prompt?.text ?? sceneTitle(doc, card.sceneId),
+                        directions: [
+                          if (_directions)
+                            for (final direction in card.directions)
+                              direction.text,
+                        ],
+                        textSize: textSize,
+                      ),
+                      const SizedBox(height: StageSpace.m),
+                      OwnLinePanel(
+                        label: [
+                          'DEIN TEXT · ${ownLabel.isEmpty ? card.line.role : ownLabel}',
+                          if (partners.isNotEmpty) 'mit ${_names(partners)}',
+                        ].join(' '),
+                        hint: _hint,
+                        text: card.line.text,
+                        textSize: textSize,
+                        onTap: _hint == LearnHint.full ? null : _showMore,
+                      ),
+                      const SizedBox(height: StageSpace.m),
                       Text(
-                        '${session.position + 1} / ${session.length}',
-                        style: theme.textTheme.labelLarge?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
+                        progress.isNew
+                            ? 'Neu'
+                            : progress.mastered
+                            ? 'Sitzt · ${progress.known} von ${progress.seen} gekonnt'
+                            : '${progress.known} von ${progress.seen} gekonnt',
+                        textAlign: TextAlign.center,
+                        style: quiet,
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
-                  _Panel(
-                    color: scheme.surfaceContainerHigh,
-                    label: prompt == null
-                        ? 'SZENENBEGINN'
-                        : card.promptIsOwn
-                        ? 'DEIN VORHERIGER SATZ · ${_speaker(prompt)}'
-                        : 'STICHWORT · ${_speaker(prompt)}',
-                    labelColor: scheme.onSurfaceVariant,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          prompt?.text ?? sceneTitle(doc, card.sceneId),
-                          key: const ValueKey('learn-prompt'),
-                          style: TextStyle(fontSize: textSize, height: 1.4),
-                        ),
-                        if (_directions)
-                          for (final direction in card.directions)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 10),
-                              child: Text(
-                                direction.text,
-                                style: TextStyle(
-                                  fontSize: textSize * .78,
-                                  fontStyle: FontStyle.italic,
-                                  height: 1.35,
-                                  color: scheme.onSurfaceVariant,
-                                ),
-                              ),
-                            ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  _OwnLine(
-                    label: [
-                      'DEIN TEXT · ${ownLabel.isEmpty ? card.line.role : ownLabel}',
-                      if (partners.isNotEmpty) 'mit ${_names(partners)}',
-                    ].join(' '),
-                    hint: _hint,
-                    text: card.line.text,
-                    textSize: textSize,
-                    onTap: _hint == _Hint.full ? null : _showMore,
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    progress.isNew
-                        ? 'Neu'
-                        : progress.mastered
-                        ? 'Sitzt · ${progress.known} von ${progress.seen} gekonnt'
-                        : '${progress.known} von ${progress.seen} gekonnt',
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
                 ],
-              ),
-            ),
-            _BottomBar(
-              children: _hint == _Hint.full
-                  ? [
-                      Expanded(
-                        child: OutlinedButton.icon(
+                bar: _hint == LearnHint.full
+                    ? _choice(
+                        secondary: OutlinedButton.icon(
                           key: const ValueKey('learn-again'),
                           style: _bigButton,
                           onPressed: () => _answer(false),
                           icon: const Icon(Icons.replay_rounded),
                           label: const Text('Nochmal'),
                         ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: FilledButton.icon(
+                        action: FilledButton.icon(
                           key: const ValueKey('learn-known'),
                           style: _bigButton.merge(
                             FilledButton.styleFrom(
@@ -738,21 +757,18 @@ class _LineLearningScreenState extends State<LineLearningScreen> {
                           icon: const Icon(Icons.check_rounded),
                           label: const Text('Konnte ich'),
                         ),
-                      ),
-                    ]
-                  : [
-                      Expanded(
-                        child: OutlinedButton.icon(
+                      )
+                    : _choice(
+                        secondary: OutlinedButton.icon(
                           key: const ValueKey('learn-hint'),
                           style: _bigButton,
-                          onPressed: _hint == _Hint.hidden ? _showMore : null,
+                          onPressed: _hint == LearnHint.hidden
+                              ? _showMore
+                              : null,
                           icon: const Icon(Icons.lightbulb_outline_rounded),
                           label: const Text('Hinweis'),
                         ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: FilledButton.icon(
+                        action: FilledButton.icon(
                           key: const ValueKey('learn-reveal'),
                           style: _bigButton,
                           onPressed: _reveal,
@@ -760,7 +776,7 @@ class _LineLearningScreenState extends State<LineLearningScreen> {
                           label: const Text('Aufdecken'),
                         ),
                       ),
-                    ],
+              ),
             ),
           ],
         ),
@@ -768,17 +784,27 @@ class _LineLearningScreenState extends State<LineLearningScreen> {
     );
   }
 
+  /// The two buttons of a card. They stay side by side where large text would
+  /// stack them although the screen is wide and the height is needed.
+  Widget _choice({required Widget secondary, required Widget action}) {
+    final size = MediaQuery.sizeOf(context);
+    if (!StageText.isLarge(context) || size.width < 480 || size.height > 600) {
+      return BottomActionBar(secondary: secondary, action: action);
+    }
+    return BottomActionBar(
+      action: Row(
+        children: [
+          Expanded(child: secondary),
+          const SizedBox(width: StageSpace.m),
+          Expanded(child: action),
+        ],
+      ),
+    );
+  }
+
   /// Large buttons for the thumb zone.
-  ButtonStyle get _bigButton => ButtonStyle(
-    minimumSize: const WidgetStatePropertyAll(Size(0, 60)),
-    textStyle: WidgetStatePropertyAll(
-      Theme.of(
-        context,
-      ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
-    ),
-    shape: WidgetStatePropertyAll(
-      RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-    ),
+  static const _bigButton = ButtonStyle(
+    minimumSize: WidgetStatePropertyAll(Size(0, 56)),
   );
 
   static bool _same(String a, String b) =>
@@ -795,6 +821,11 @@ class _LineLearningScreenState extends State<LineLearningScreen> {
   Widget _buildFinished(BuildContext context, LearnSession session) {
     final summary = _progress.summary(_cards);
     final missed = session.missed;
+    final overview = OutlinedButton(
+      key: const ValueKey('learn-overview'),
+      onPressed: _stop,
+      child: const Text('Zur Übersicht'),
+    );
     return Column(
       children: [
         Expanded(
@@ -807,297 +838,27 @@ class _LineLearningScreenState extends State<LineLearningScreen> {
                   '${session.known} gekonnt · ${session.again}× nochmal',
                   '${summary.mastered} von ${_cards.length} Repliken sitzen.',
                 ].join('\n'),
+                action: overview,
               ),
             ),
           ),
         ),
-        _BottomBar(
-          vertical: true,
-          children: [
-            if (missed.isNotEmpty)
-              FilledButton.icon(
-                key: const ValueKey('learn-repeat-missed'),
-                style: _bigButton,
-                onPressed: () => _start(List.of(missed)),
-                icon: const Icon(Icons.replay_rounded),
-                label: Text(
-                  missed.length == 1
-                      ? 'Die schwache Replik wiederholen'
-                      : '${missed.length} schwache Repliken wiederholen',
-                ),
-              ),
-            OutlinedButton(
-              key: const ValueKey('learn-overview'),
+        if (missed.isNotEmpty)
+          BottomActionBar(
+            message: Fmt.count(
+              missed.length,
+              'schwache Replik',
+              'schwache Repliken',
+            ),
+            action: FilledButton.icon(
+              key: const ValueKey('learn-repeat-missed'),
               style: _bigButton,
-              onPressed: _stop,
-              child: const Text('Zur Übersicht'),
+              onPressed: () => _start(List.of(missed)),
+              icon: const Icon(Icons.replay_rounded),
+              label: const Text('Wiederholen'),
             ),
-          ],
-        ),
+          ),
       ],
-    );
-  }
-}
-
-/// Accent and green as text: 4.5:1 on the light and on the dark surfaces.
-Color _accentText(Brightness brightness) => brightness == Brightness.dark
-    ? StageTheme.onInkAccent
-    : const Color(0xFFB13C15);
-Color _greenText(Brightness brightness) =>
-    brightness == Brightness.dark ? const Color(0xFF9ED6B6) : StageTheme.green;
-
-/// The bar at the bottom of the screen that holds the main actions.
-class _BottomBar extends StatelessWidget {
-  const _BottomBar({required this.children, this.vertical = false});
-  final List<Widget> children;
-  final bool vertical;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-    decoration: BoxDecoration(
-      color: Theme.of(context).colorScheme.surface,
-      border: Border(
-        top: BorderSide(
-          color: Theme.of(context).dividerColor.withValues(alpha: .15),
-        ),
-      ),
-    ),
-    child: vertical
-        ? Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final (index, child) in children.indexed) ...[
-                if (index > 0) const SizedBox(height: 10),
-                child,
-              ],
-            ],
-          )
-        : Row(children: children),
-  );
-}
-
-/// A rounded panel with a small caps [label] above its [child].
-class _Panel extends StatelessWidget {
-  const _Panel({
-    required this.color,
-    required this.label,
-    required this.labelColor,
-    required this.child,
-  });
-  final Color color, labelColor;
-  final String label;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    width: double.infinity,
-    padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-    decoration: BoxDecoration(
-      color: color,
-      borderRadius: BorderRadius.circular(20),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w700,
-            letterSpacing: .8,
-            color: labelColor,
-          ),
-        ),
-        const SizedBox(height: 10),
-        child,
-      ],
-    ),
-  );
-}
-
-/// The own line: hidden, as first letters or in full. Tapping it shows more.
-class _OwnLine extends StatelessWidget {
-  const _OwnLine({
-    required this.label,
-    required this.hint,
-    required this.text,
-    required this.textSize,
-    required this.onTap,
-  });
-  final String label, text;
-  final _Hint hint;
-  final double textSize;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final accent = dark ? StageTheme.onInkAccent : readerAccent;
-    final accentText = _accentText(Theme.of(context).brightness);
-    final body = switch (hint) {
-      _Hint.hidden => Semantics(
-        label: 'Dein Text ist verdeckt. Tippen zeigt die Anfangsbuchstaben.',
-        child: ExcludeSemantics(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Icon(
-                    Icons.visibility_off_outlined,
-                    color: accentText,
-                    size: 20,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Sprich deinen Text. Tippe hier für die Anfangsbuchstaben.',
-                      style: TextStyle(color: scheme.onSurfaceVariant),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              for (final width in const [1.0, .82, .55])
-                FractionallySizedBox(
-                  widthFactor: width,
-                  child: Container(
-                    height: textSize * .7,
-                    margin: const EdgeInsets.only(bottom: 10),
-                    decoration: BoxDecoration(
-                      color: accent.withValues(alpha: .18),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
-      _Hint.initials => Text(
-        initialsHint(text),
-        key: const ValueKey('learn-initials'),
-        style: TextStyle(
-          fontSize: textSize * 1.05,
-          height: 1.5,
-          letterSpacing: 2,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-      _Hint.full => Text(
-        text,
-        key: const ValueKey('learn-line'),
-        style: TextStyle(
-          fontSize: textSize,
-          height: 1.4,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-    };
-    return Material(
-      color: accent.withValues(alpha: dark ? .12 : .08),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: accent.withValues(alpha: .6), width: 1.5),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        key: const ValueKey('learn-own-line'),
-        onTap: onTap,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 140),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-            child: SizedBox(
-              width: double.infinity,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    label,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: .8,
-                      color: accentText,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 180),
-                    child: KeyedSubtree(key: ValueKey(hint), child: body),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// The learning state of the chosen scenes at a glance.
-class _SummaryCard extends StatelessWidget {
-  const _SummaryCard({
-    required this.total,
-    required this.fresh,
-    required this.weak,
-    required this.mastered,
-  });
-  final int total, fresh, weak, mastered;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    Widget stat(String value, String label, Color color) => Expanded(
-      child: Column(
-        children: [
-          Text(
-            value,
-            style: theme.textTheme.headlineSmall?.copyWith(
-              fontWeight: FontWeight.w700,
-              color: color,
-            ),
-          ),
-          Text(label, style: theme.textTheme.labelMedium),
-        ],
-      ),
-    );
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 18, 16, 18),
-        child: Column(
-          children: [
-            Row(
-              children: [
-                stat('$mastered', 'sitzen', _greenText(theme.brightness)),
-                stat('$weak', 'üben', _accentText(theme.brightness)),
-                stat('$fresh', 'neu', theme.colorScheme.onSurfaceVariant),
-              ],
-            ),
-            const SizedBox(height: 14),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: LinearProgressIndicator(
-                minHeight: 8,
-                value: total == 0 ? 0 : mastered / total,
-                color: StageTheme.green,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              total == 1
-                  ? '1 Replik in deiner Auswahl'
-                  : '$total Repliken in deiner Auswahl',
-              style: theme.textTheme.bodySmall,
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

@@ -18,7 +18,8 @@ const version = (actual, expected) => {
 };
 const stamp = theater => theater.clock().toISOString();
 const fieldTypes = new Set(['text', 'multiline', 'choice', 'checkbox', 'date']);
-const berlinDay = at => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(at);
+const dayFormat = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' });
+const berlinDay = at => dayFormat.format(at);
 export const formSubmissionDays = 365;
 const realDate = value => {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;

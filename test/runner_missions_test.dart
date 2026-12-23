@@ -12,7 +12,8 @@ import 'package:theater_app/core/app_controller.dart';
 import 'package:theater_app/core/models.dart';
 import 'package:theater_app/features/games/data/missions_api.dart';
 import 'package:theater_app/features/games/domain/stage_runner.dart';
-import 'package:theater_app/features/games/games.dart';
+import 'package:theater_app/features/games/ui/stage_runner_screen.dart'
+    show StageRunnerScreen;
 import 'package:theater_app/features/games/ui/stage_runner_sound.dart';
 import 'package:theater_app/features/games/ui/wardrobe_screen.dart';
 
@@ -132,6 +133,7 @@ JsonMap _mission(
   int progress = 0,
   bool done = false,
   bool justDone = false,
+  int min = 0,
   String unit = 'm',
 }) => {
   'slot': slot,
@@ -143,6 +145,7 @@ JsonMap _mission(
   'reward': {'easy': 300, 'medium': 600, 'hard': 1000}[slot],
   'text': text,
   'unit': unit,
+  if (min > 0) 'min': min,
   'scope': 'run',
   if (justDone) 'justDone': true,
 };
@@ -496,6 +499,31 @@ void main() {
     });
   });
 
+  group('counted on the stage', () {
+    test('every kind of mission in its own unit', () {
+      String text(String type, {int min = 0}) => DailyMission.fromJson(
+        _mission('easy', type, 'Text', 1100, kind: 'rose', min: min),
+      ).runText(25, meters: 1300, things: 'Rosen');
+      expect(text('distance'), 'Mission: 25/1.100 m');
+      expect(text('reach'), 'Mission: 25/1.100 m');
+      expect(text('noPickup'), 'Ohne Requisite: 25/1.100 m');
+      expect(text('runs'), 'Mission: 25/1.100');
+      expect(text('runs', min: 1500), 'Mission: 1.300/1.500 m');
+      // What adds up over the day counts the same as what one run must make.
+      for (final (run, day, said) in [
+        ('distance', 'dailyDistance', 'Mission: 25/1.100 m'),
+        ('points', 'dailyPoints', 'Mission: 25/1.100 Pkt.'),
+        ('collect', 'dailyCollect', 'Rosen: 25/1.100'),
+        ('pass', 'dailyPass', 'Rosen: 25/1.100'),
+        ('ground', 'dailyGround', 'Boden: 25/1.100 m'),
+        ('ceiling', 'dailyCeiling', 'Oben: 25/1.100 m'),
+      ]) {
+        expect(text(run), said, reason: run);
+        expect(text(day), said, reason: day);
+      }
+    });
+  });
+
   group('names of the worn backdrop', () {
     test('plurals of the themed pickups', () {
       expect(
@@ -514,6 +542,7 @@ void main() {
           'Daumenschraube',
           'Ausgestopfter Falke',
           'Pergamentrolle',
+          'Goldkugel',
           'Blumenstrauß',
           'Ritterhelm',
           'Stift',
@@ -535,6 +564,7 @@ void main() {
           'Daumenschrauben',
           'Ausgestopfte Falken',
           'Pergamentrollen',
+          'Goldkugeln',
           'Blumensträuße',
           'Ritterhelme',
           'Stifte',
@@ -731,9 +761,25 @@ void main() {
         ),
       );
       await tester.pump(const Duration(milliseconds: 200));
-      expect(find.text('Tagesmissionen'), findsOneWidget);
-      expect(find.text('Leicht · Lauf 1 m in einem Durchgang'), findsOneWidget);
-      expect(find.text('0/25 Rosen · +600 m für die Kisten'), findsOneWidget);
+      expect(find.text('Heute'), findsOneWidget);
+      expect(find.text('Lauf 1 m in einem Durchgang'), findsOneWidget);
+      // The details are a tap away.
+      Future<void> unfold(String slot) async {
+        final row = find.byKey(ValueKey('mission-$slot'));
+        await tester.ensureVisible(row);
+        await tester.tap(row);
+        await tester.pump();
+      }
+
+      await unfold('medium');
+      expect(
+        find.text('Mittel · 0/25 Rosen · +600 m für die Kisten'),
+        findsOneWidget,
+      );
+      await unfold('hard');
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('mission-reroll-hard')),
+      );
       await tester.tap(find.byKey(const ValueKey('mission-reroll-hard')));
       await tester.pumpAndSettle();
       expect(
@@ -744,7 +790,8 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
       expect(calls, contains('POST missions/reroll'));
-      expect(find.text('Schwer · Bleib 2 m am Boden'), findsOneWidget);
+      expect(find.text('Bleib 2 m am Boden'), findsOneWidget);
+      await unfold('easy');
       expect(find.byKey(const ValueKey('mission-reroll-easy')), findsNothing);
 
       await tester.tap(find.text('Vorhang auf'));
@@ -764,16 +811,12 @@ void main() {
       expect(banner, isTrue);
       final stats = jsonMap(submitted!['missionStats']);
       expect(stats.keys, containsAll(['rose', 'ground', 'ceiling', 'passed']));
-      expect(
-        find.text(
-          'Mission geschafft: Lauf 1 m in einem Durchgang · +300 m für die Kisten',
-        ),
-        findsOneWidget,
-      );
+      expect(find.text('Mission: Lauf 1 m in einem Durchgang'), findsOneWidget);
+      expect(find.text('+300 m'), findsOneWidget);
       expect(find.byKey(const ValueKey('runner-missions-all')), findsOneWidget);
-      expect(find.textContaining('Missionen +1.300 m'), findsOneWidget);
+      expect(find.text('+1.000 m'), findsOneWidget);
       expect(sound.played, contains(RunnerSfx.jackpot));
-      expect(find.text('3/3 geschafft'), findsOneWidget);
+      expect(find.text('Alle 3 Missionen geschafft'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     });
 
@@ -801,7 +844,7 @@ void main() {
         StageRunnerScreen(controller: controller, sound: _Sound()),
       );
       await tester.pump(const Duration(milliseconds: 200));
-      expect(find.text('Tagesmissionen'), findsNothing);
+      expect(find.byKey(const ValueKey('runner-missions')), findsNothing);
       await _pump(
         tester,
         WardrobeScreen(controller: controller, sound: _Sound()),

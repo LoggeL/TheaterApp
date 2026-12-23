@@ -150,13 +150,14 @@ class _RoutePageState extends State<_RoutePage> {
       child: KeyedSubtree(key: _page, child: widget.screen),
     );
     final controller = _controller;
-    final selection = AppNavigationScope.maybeOf(context);
-    if (widget.fullscreen || controller == null || selection == null) {
+    // The frame itself follows the selected section, where it shows the rail.
+    if (widget.fullscreen ||
+        controller == null ||
+        AppNavigationScope.selectionOf(context) == null) {
       return page;
     }
     return DesktopRouteFrame(
       controller: controller,
-      selectedIndex: selection.value,
       pageType: widget.screen.runtimeType,
       child: page,
     );

@@ -83,15 +83,14 @@ void main() {
     final digest = await _digest(server);
     expect(digest.nextOpen, isFalse);
     expect(digest.openResponses, isEmpty);
-    // A single upcoming event leaves nothing for "Weitere Termine".
+    // A single upcoming event leaves nothing for "Demnächst".
     expect(digest.laterEvents, isEmpty);
     expect(digest.pollsToVote, isEmpty);
-    expect(digest.votedPoll?.id, 'voted');
     expect(digest.hasPending, isFalse);
   });
 
   test(
-    'polls to vote hide the voted one and registrations count for admins',
+    'polls to vote leave out the voted one and registrations count for admins',
     () async {
       final server = TestServer()
         ..data['polls'] = [_poll('open'), _poll('voted', choice: 'a')]
@@ -101,7 +100,6 @@ void main() {
         ];
       final digest = await _digest(server);
       expect(digest.pollsToVote.map((p) => p.id), ['open']);
-      expect(digest.votedPoll, isNull);
       expect(digest.registrations, 1);
 
       final member = _MemberServer()
@@ -111,7 +109,7 @@ void main() {
   );
 
   test(
-    'admins outside a poll audience see it neither as open nor as voted',
+    'admins outside a poll audience are not asked to vote in it',
     () async {
       final unaddressed = {
         ..._poll('others'),
@@ -120,11 +118,10 @@ void main() {
       final server = TestServer()..data['polls'] = [unaddressed];
       final digest = await _digest(server);
       expect(digest.pollsToVote, isEmpty);
-      expect(digest.votedPoll, isNull);
 
       final mixed = TestServer()
         ..data['polls'] = [unaddressed, _poll('voted', choice: 'a')];
-      expect((await _digest(mixed)).votedPoll?.id, 'voted');
+      expect((await _digest(mixed)).pollsToVote, isEmpty);
     },
   );
 

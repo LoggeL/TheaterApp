@@ -452,7 +452,10 @@ void main() {
         await tester.pumpWidget(
           MaterialApp(
             theme: StageTheme.build(Brightness.light),
-            home: SettingsScreen(controller: controller, devices: devices),
+            home: NotificationSettingsScreen(
+              controller: controller,
+              devices: devices,
+            ),
           ),
         );
         await tester.pumpAndSettle();
@@ -660,7 +663,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Login hängt im Keller.'), findsOneWidget);
       expect(find.text('Der Spielplan ist super.'), findsNothing);
-      expect(find.text('Offen (1)'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.widgetWithText(ChoiceChip, 'Offen'),
+          matching: find.text(' 1'),
+        ),
+        findsOneWidget,
+      );
 
       // Search with zero hits shows reset action.
       await tester.enterText(search, 'unbekannter-begriff');
@@ -706,7 +715,9 @@ void main() {
           find.byKey(const ValueKey('changelog-new-badge')),
           findsOneWidget,
         );
-        await tester.tap(find.text('Changelog'));
+        await tester.tap(find.text('Über die App'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Was ist neu?').last);
         await tester.pumpAndSettle();
 
         // Member hides leadership-only items by default and can opt in via Alle zeigen.

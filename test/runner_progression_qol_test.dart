@@ -13,6 +13,7 @@ import 'package:theater_app/core/models.dart';
 import 'package:theater_app/data/api_client.dart';
 import 'package:theater_app/data/local_store.dart';
 import 'package:theater_app/features/games/data/wardrobe_api.dart';
+import 'package:theater_app/features/games/ui/runner/runner_ranking.dart';
 import 'package:theater_app/features/games/ui/crate_choice.dart';
 import 'package:theater_app/features/games/ui/crate_opening.dart';
 import 'package:theater_app/features/games/ui/gala.dart';
@@ -21,7 +22,8 @@ import 'package:theater_app/features/games/ui/next_drop.dart';
 import 'package:theater_app/features/games/ui/runner_weekly.dart';
 import 'package:theater_app/features/games/ui/stage_runner_sound.dart';
 
-import 'app_controller_test.dart' show TestServer, jsonResponse, signIn;
+import 'app_controller_test.dart'
+    show jsonResponse, signIn, tapTwice, TestServer;
 
 class _Sound implements RunnerSound {
   final played = <RunnerSfx>[];
@@ -407,7 +409,7 @@ void main() {
         // Repeat same target without invoking chooseTarget!
         expect(find.byKey(const ValueKey('crate-next-same')), findsOneWidget);
         expect(find.text('Nächste Kiste (1)'), findsOneWidget);
-        await tester.tap(find.byKey(const ValueKey('crate-next-same')));
+        await tapTwice(tester, find.byKey(const ValueKey('crate-next-same')));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 200));
         expect(chooseCalls, 0);
@@ -480,7 +482,7 @@ void main() {
         await tester.tapAt(const Offset(400, 200));
         await tester.pump(const Duration(milliseconds: 50));
         await tester.pump(const Duration(milliseconds: 50));
-        expect(find.text('Kontostand: 60 Gage'), findsOneWidget);
+        expect(find.text('Kontostand: 60\u00A0Gage'), findsOneWidget);
         expect(find.text('Reicht für Kostümkiste'), findsOneWidget);
 
         // When not yet affordable: tells how much is missing for the cheapest offer.
@@ -519,8 +521,8 @@ void main() {
         await tester.tapAt(const Offset(400, 200));
         await tester.pump(const Duration(milliseconds: 50));
         await tester.pump(const Duration(milliseconds: 50));
-        expect(find.text('Kontostand: 30 Gage'), findsOneWidget);
-        expect(find.text('Noch 20 Gage bis Kostümkiste'), findsOneWidget);
+        expect(find.text('Kontostand: 30\u00A0Gage'), findsOneWidget);
+        expect(find.text('Noch 20\u00A0Gage bis Kostümkiste'), findsOneWidget);
         await tester.pumpWidget(const SizedBox());
       },
     );
@@ -566,8 +568,8 @@ void main() {
           find.byKey(const ValueKey('crate-target-odds-play:creepshow')),
           findsOneWidget,
         );
-        expect(find.text('Hellblau 66 %'), findsOneWidget);
-        expect(find.text('Gold 34 %'), findsOneWidget);
+        expect(find.text('Hellblau 66\u00A0%'), findsOneWidget);
+        expect(find.text('Gold 34\u00A0%'), findsOneWidget);
         expect(
           find.byKey(const ValueKey('crate-target-shiny-tech')),
           findsOneWidget,
@@ -587,7 +589,10 @@ void main() {
             ),
           ),
         );
-        expect(find.text('Glanz: 2/2 komplett (nur noch Gage)'), findsOneWidget);
+        expect(
+          find.text('Glanz: 2/2 komplett (nur noch Gage)'),
+          findsOneWidget,
+        );
       },
     );
   });
@@ -617,90 +622,87 @@ void main() {
       (tester) async {
         var failMissions = true;
         var rerolls = 0;
-        final controller = await _signedIn(
-          (request) {
-            final p = _path(request);
-            if (p.endsWith('/games/runner/missions')) {
-              if (failMissions) {
-                return Future.value(jsonResponse({'error': 'offline'}, 503));
-              }
-              return Future.value(
-                jsonResponse({
-                  'day': '2026-10-24',
-                  'rerollAvailable': true,
-                  'allDone': false,
-                  'crate': {'earned': false, 'shinyChance': 0.05},
-                  'missions': [
-                    {
-                      'slot': 'easy',
-                      'type': 'distance',
-                      'target': 300,
-                      'progress': 120,
-                      'done': false,
-                      'reward': 450,
-                      'rewardUnit': 'points',
-                      'text': 'Lauf 300 m in einem Durchgang',
-                      'unit': 'm',
-                      'scope': 'run',
-                    },
-                    {
-                      'slot': 'medium',
-                      'type': 'dailyDistance',
-                      'target': 900,
-                      'progress': 250,
-                      'done': false,
-                      'reward': 900,
-                      'rewardUnit': 'points',
-                      'text': 'Lauf heute insgesamt 900 m',
-                      'unit': 'm',
-                      'scope': 'day',
-                    },
-                    {
-                      'slot': 'hard',
-                      'type': 'points',
-                      'target': 500,
-                      'progress': 0,
-                      'done': false,
-                      'reward': 1500,
-                      'rewardUnit': 'points',
-                      'text': 'Hol 500 Punkte in einem Lauf',
-                      'unit': 'Punkte',
-                      'scope': 'run',
-                    },
-                  ],
-                }),
-              );
+        final controller = await _signedIn((request) {
+          final p = _path(request);
+          if (p.endsWith('/games/runner/missions')) {
+            if (failMissions) {
+              return Future.value(jsonResponse({'error': 'offline'}, 503));
             }
-            if (p.endsWith('/games/runner/missions/reroll')) {
-              rerolls++;
-              return Future.value(
-                jsonResponse({
-                  'day': '2026-10-24',
-                  'rerollAvailable': false,
-                  'allDone': false,
-                  'crate': {'earned': false, 'shinyChance': 0.05},
-                  'missions': [
-                    {
-                      'slot': 'easy',
-                      'type': 'ground',
-                      'target': 50,
-                      'progress': 0,
-                      'done': false,
-                      'reward': 450,
-                      'rewardUnit': 'points',
-                      'text': 'Bleib 50 m am Boden in einem Lauf',
-                      'unit': 'm',
-                      'scope': 'run',
-                      'rerolled': true,
-                    },
-                  ],
-                }),
-              );
-            }
-            return null;
-          },
-          now: DateTime.utc(2026, 7, 10, 16, 45),
-        );
+            return Future.value(
+              jsonResponse({
+                'day': '2026-10-24',
+                'rerollAvailable': true,
+                'allDone': false,
+                'crate': {'earned': false, 'shinyChance': 0.05},
+                'missions': [
+                  {
+                    'slot': 'easy',
+                    'type': 'distance',
+                    'target': 300,
+                    'progress': 120,
+                    'done': false,
+                    'reward': 450,
+                    'rewardUnit': 'points',
+                    'text': 'Lauf 300 m in einem Durchgang',
+                    'unit': 'm',
+                    'scope': 'run',
+                  },
+                  {
+                    'slot': 'medium',
+                    'type': 'dailyDistance',
+                    'target': 900,
+                    'progress': 250,
+                    'done': false,
+                    'reward': 900,
+                    'rewardUnit': 'points',
+                    'text': 'Lauf heute insgesamt 900 m',
+                    'unit': 'm',
+                    'scope': 'day',
+                  },
+                  {
+                    'slot': 'hard',
+                    'type': 'points',
+                    'target': 500,
+                    'progress': 0,
+                    'done': false,
+                    'reward': 1500,
+                    'rewardUnit': 'points',
+                    'text': 'Hol 500 Punkte in einem Lauf',
+                    'unit': 'Punkte',
+                    'scope': 'run',
+                  },
+                ],
+              }),
+            );
+          }
+          if (p.endsWith('/games/runner/missions/reroll')) {
+            rerolls++;
+            return Future.value(
+              jsonResponse({
+                'day': '2026-10-24',
+                'rerollAvailable': false,
+                'allDone': false,
+                'crate': {'earned': false, 'shinyChance': 0.05},
+                'missions': [
+                  {
+                    'slot': 'easy',
+                    'type': 'ground',
+                    'target': 50,
+                    'progress': 0,
+                    'done': false,
+                    'reward': 450,
+                    'rewardUnit': 'points',
+                    'text': 'Bleib 50 m am Boden in einem Lauf',
+                    'unit': 'm',
+                    'scope': 'run',
+                    'rerolled': true,
+                  },
+                ],
+              }),
+            );
+          }
+          return null;
+        }, now: DateTime.utc(2026, 7, 10, 16, 45));
 
         await _pump(
           tester,
@@ -708,7 +710,7 @@ void main() {
         );
         await tester.pump(const Duration(milliseconds: 100));
         expect(find.byKey(const ValueKey('missions-reset')), findsOneWidget);
-        expect(find.text('Reset: noch 5 Std. 15 Min.'), findsOneWidget);
+        expect(find.text('noch 5 Std.'), findsOneWidget);
         expect(find.byKey(const ValueKey('missions-retry')), findsOneWidget);
 
         // Retry recovers cleanly.
@@ -716,6 +718,12 @@ void main() {
         await tester.tap(find.byKey(const ValueKey('missions-retry')));
         await tester.pumpAndSettle();
         expect(find.byKey(const ValueKey('missions-retry')), findsNothing);
+        // How each one counts is a tap away.
+        expect(find.byKey(const ValueKey('mission-scope-easy')), findsNothing);
+        for (final slot in ['easy', 'medium', 'hard']) {
+          await tester.tap(find.byKey(ValueKey('mission-$slot')));
+          await tester.pumpAndSettle();
+        }
         expect(find.text('In einem Lauf · Bester: 120 m'), findsOneWidget);
         expect(find.text('Heute gesamt'), findsOneWidget);
         expect(find.text('In einem Lauf'), findsOneWidget);
@@ -753,7 +761,7 @@ void main() {
   });
 
   group('RunnerWeeklyScreen QoL', () {
-    JsonMap longWeek({JsonMap? lastWeek}) => {
+    JsonMap longWeek({JsonMap? lastWeek, int players = 15, int own = 13}) => {
       'week': '2026-W37',
       'seed': 31415,
       'startsAt': '2026-09-06T22:00:00.000Z',
@@ -761,15 +769,15 @@ void main() {
       'attempts': {'used': 2, 'max': 3},
       'best': {'score': 400, 'meters': 350},
       'leaderboard': [
-        for (var i = 1; i <= 15; i++)
+        for (var i = 1; i <= players; i++)
           {
             'rank': i,
-            'personId': i == 13 ? 3 : 100 + i,
-            'name': i == 13 ? 'Testmitglied' : 'Spieler $i',
-            'score': 1000 - i * 40,
-            'meters': 950 - i * 40,
+            'personId': i == own ? 3 : 100 + i,
+            'name': i == own ? 'Testmitglied' : 'Spieler $i',
+            'score': (players + 10 - i) * 40,
+            'meters': (players + 9 - i) * 40,
             'at': '2026-09-10T18:00:00.000Z',
-            'me': i == 13,
+            'me': i == own,
             'trophies': {'gold': 0, 'silver': 0, 'bronze': 0},
           },
       ],
@@ -777,6 +785,55 @@ void main() {
       'lastWeek': lastWeek,
       'trophies': {'gold': 0, 'silver': 0, 'bronze': 0},
     };
+
+    testWidgets('all shown, only the rows in view are built; the jump still '
+        'reaches the own one', (tester) async {
+      final controller = await _signedIn(
+        (request) => _path(request).endsWith('/weekly')
+            ? Future.value(jsonResponse(longWeek(players: 300, own: 250)))
+            : null,
+      );
+      final sound = _Sound();
+      addTearDown(sound.dispose);
+      await _pump(
+        tester,
+        RunnerWeeklyScreen(controller: controller, sound: sound),
+        size: const Size(390, 844),
+      );
+      await tester.pumpAndSettle();
+      final all = find.byKey(const ValueKey('weekly-ranking-all'));
+      await tester.scrollUntilVisible(
+        all,
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(all);
+      await tester.pumpAndSettle();
+      int built() => find.byType(RunnerRankRow).evaluate().length;
+      expect(built(), inInclusiveRange(10, 60));
+      expect(find.text('Testmitglied'), findsNothing);
+
+      final jump = find.byKey(const ValueKey('weekly-jump-own'));
+      await tester.scrollUntilVisible(
+        jump,
+        -200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(jump);
+      await tester.pumpAndSettle();
+      expect(find.text('Testmitglied').hitTestable(), findsOneWidget);
+      expect(built(), lessThan(60));
+
+      // To the very end and folded again.
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -9000));
+      await tester.pumpAndSettle();
+      expect(find.text('Spieler 300'), findsOneWidget);
+      await tester.tap(all);
+      await tester.pumpAndSettle();
+      expect(find.text('Alle 300 anzeigen'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
 
     testWidgets(
       'folds ranking after 10 with pinned own row, jump button, gap and direct Wochenkiste open on tab 1',

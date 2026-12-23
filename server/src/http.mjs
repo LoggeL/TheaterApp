@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { resolve, extname, sep } from 'node:path';
 import { AppError } from './theater.mjs';
@@ -14,7 +15,10 @@ import { createPasswordResetLink } from './password-reset.mjs';
 
 // Content-addressed web files from tool/version-web.mjs never change under their name.
 // Entry points (index.html, workers, manifests) and unhashed files must stay revalidated.
-const hashedWebFile = /^\/(?:main\.[a-f0-9]{16}\.dart\.(?:js|mjs|wasm)|(?:flutter_bootstrap\.[a-f0-9]{16}|pwa\.[a-f0-9]{16})\.js|(?:icons\/)?[\w-]+\.[a-f0-9]{16}\.png|web-(?:renderer|assets)\/[a-f0-9]{16}\/.+)$/;
+const hashedWebFile = /^\/(?:main\.[a-f0-9]{16}\.(?:dart\.(?:js|mjs|wasm)|part\.js)|(?:flutter_bootstrap|pwa|shader-warmup)\.[a-f0-9]{16}\.js|shader-seed\.[a-f0-9]{16}\.json|(?:icons\/)?[\w-]+\.[a-f0-9]{16}\.png|web-(?:renderer|assets)\/[a-f0-9]{16}\/.+)$/;
+// Files the installed app loads on demand and does not keep offline. It starts from its own cache and may be one
+// version behind (web/theater-service-worker.js), so an address this build no longer has gets today's file.
+const onDemandFile = /^\/web-assets\/[a-f0-9]{16}\/(assets\/assets\/games\/[\w-]+\/[\w-]+\.\w+)$/;
 
 // `botCheck` (see bot-check.mjs) answers the public knowledge question before sign-in and
 // evaluates its proof and the form's bot trap (`botTrap`) when an account is created;
@@ -31,6 +35,8 @@ export function createHttpServer({ theater: defaultTheater, verifyToken, deleteI
   const telemetry = perf ?? new PerfTelemetry(defaultTheater.store);
   // Serialised before the head, so Server-Timing's `app` includes it.
   const json = (res, status, value) => { const body = JSON.stringify(value); res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(body); };
+  // Proxies that compress an answer mark its ETag as weak (`W/`).
+  const knows = (req, etag) => String(req.headers['if-none-match'] ?? '').split(',').map(x => x.trim().replace(/^W\//, '')).includes(etag);
   const readBody = async (req, route) => {
     let body = {}, length = 0; const chunks = [];
     for await (const chunk of req) { length += chunk.length; if (length > (route.startsWith('/auth/passkeys') || route.startsWith('/passkeys') ? 64 * 1024 : route === '/media' ? 12 * 1024 * 1024 : route === '/telemetry/perf' ? perfTelemetry.maxBytes : 2 * 1024 * 1024)) throw new AppError(413, 'Die Anfrage ist zu groß.'); chunks.push(chunk); }
@@ -43,7 +49,7 @@ export function createHttpServer({ theater: defaultTheater, verifyToken, deleteI
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'same-origin');
     const origin = req.headers.origin;
-    if (origin && origins.has(origin)) { res.setHeader('Access-Control-Allow-Origin', origin); res.setHeader('Vary', 'Origin'); res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, Idempotency-Key'); res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS'); res.setHeader('Access-Control-Expose-Headers', 'Server-Timing'); }
+    if (origin && origins.has(origin)) { res.setHeader('Access-Control-Allow-Origin', origin); res.setHeader('Vary', 'Origin'); res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, Idempotency-Key, If-None-Match'); res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS'); res.setHeader('Access-Control-Expose-Headers', 'ETag, Server-Timing'); }
     // Server-Timing on every API answer: `auth` is the token check, `app` everything else up to
     // the response head (including reading the request body and serialising JSON answers). Read
     // by the app's telemetry.
@@ -71,7 +77,7 @@ export function createHttpServer({ theater: defaultTheater, verifyToken, deleteI
         if (!feed) throw new AppError(404, 'Nicht gefunden.');
         const disposition = requestUrl.searchParams.get('download') === '1' ? 'attachment' : 'inline';
         const headers = { ETag: feed.etag, 'Cache-Control': 'private, max-age=300', 'X-Robots-Tag': 'noindex, nofollow', 'Content-Disposition': `${disposition}; filename="kolpingtheater.ics"` };
-        if (String(req.headers['if-none-match'] ?? '').split(',').map(x => x.trim().replace(/^W\//, '')).includes(feed.etag)) { res.writeHead(304, headers); res.end(); return; }
+        if (knows(req, feed.etag)) { res.writeHead(304, headers); res.end(); return; }
         const body = Buffer.from(feed.body, 'utf8');
         res.writeHead(200, { ...headers, 'Content-Type': 'text/calendar; charset=utf-8', 'Content-Length': body.length });
         res.end(req.method === 'HEAD' ? undefined : body); return;
@@ -87,6 +93,8 @@ export function createHttpServer({ theater: defaultTheater, verifyToken, deleteI
           if (!requested.startsWith(root + sep) && requested !== root) throw new AppError(404, 'Nicht gefunden.');
           let file = requested;
           const fallback = () => {
+            const current = path.match(onDemandFile)?.[1];
+            if (current && existsSync(resolve(root, current))) return resolve(root, current);
             if (extname(path) || /^\/(?:api|assets|icons|canvaskit|web-assets|web-renderer)(?:\/|$)/.test(path)) throw new AppError(404, 'Nicht gefunden.');
             return resolve(root, 'index.html');
           };
@@ -95,7 +103,7 @@ export function createHttpServer({ theater: defaultTheater, verifyToken, deleteI
           const content = await readFile(file);
           const manifest = /\/manifest(?:\.[a-f0-9]{16})?\.json$/.test(file);
           if (path === '/theater-service-worker.js') res.setHeader('Service-Worker-Allowed', '/');
-          const cache = file === requested && hashedWebFile.test(path) ? 'public, max-age=31536000, immutable' : ['.html', '.js', '.mjs', '.json'].includes(extname(file)) ? 'private, no-store, max-age=0, must-revalidate' : 'public, max-age=3600';
+          const cache = file === requested && hashedWebFile.test(path) ? 'public, max-age=31536000, immutable' : (file !== requested && extname(path)) || ['.html', '.js', '.mjs', '.json'].includes(extname(file)) ? 'private, no-store, max-age=0, must-revalidate' : 'public, max-age=3600';
           res.writeHead(200, { 'Content-Type': manifest ? 'application/manifest+json; charset=utf-8' : types[extname(file)] ?? 'application/octet-stream', 'Content-Length': content.length, 'Cache-Control': cache }); res.end(req.method === 'HEAD' ? undefined : content); return;
         }
         throw new AppError(404, 'Nicht gefunden.');
@@ -197,7 +205,16 @@ export function createHttpServer({ theater: defaultTheater, verifyToken, deleteI
           res.writeHead(200, headers); res.end(result.bytes); return;
         }
       }
-      if (route === '/snapshot' && req.method === 'GET') return json(res, 200, theater.snapshot(identity.uid));
+      if (route === '/snapshot' && req.method === 'GET') {
+        // The app asks every 45 s. The tag covers everything but the time of the answer: an app that
+        // still has exactly this state gets 304, without a body to load, decode and compare. The access
+        // was checked above and again in `snapshot`.
+        const { serverTime, ...data } = theater.snapshot(identity.uid), body = JSON.stringify(data);
+        const headers = { ETag: `"${createHash('sha256').update(body).digest('base64url')}"`, 'Cache-Control': 'no-store' };
+        if (knows(req, headers.ETag)) { res.writeHead(304, headers); res.end(); return; }
+        res.writeHead(200, { ...headers, 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(`${body.slice(0, -1)},"serverTime":${JSON.stringify(serverTime)}}`); return;
+      }
       if (route === '/actions' && req.method === 'POST') return json(res, 200, theater.action(identity.uid, body, req.headers['idempotency-key']));
       if (route === '/forms/templates' && req.method === 'GET') return json(res, 200, formTemplates(theater, identity.uid));
       const formMessage = route.match(/^\/forms\/messages\/([^/]+)(\/submissions)?$/);
@@ -267,9 +284,9 @@ export function createHttpServer({ theater: defaultTheater, verifyToken, deleteI
       if (route === '/admin/accounts' && req.method === 'GET') return json(res, 200, theater.adminData(identity.uid));
       if (route === '/admin/email' && req.method === 'GET') { theater.account(identity.uid, true); return json(res, 200, { configured: theater.emailEnabled, jobs: theater.store.all('emailJobs').slice(-50).map(({ acceptedRecipientIds, failedRecipientIds, ...job }) => job) }); }
       if (route === '/admin/push' && req.method === 'GET') { theater.account(identity.uid, true); return json(res, 200, { configured: theater.pushEnabled, devices: theater.store.all('devices').map(({ token, ...d }) => d), jobs: theater.store.all('pushJobs').slice(-50).map(({ acceptedDeviceIds, ...j }) => j) }); }
-      if (route === '/admin/script-source' && req.method === 'GET') { theater.account(identity.uid, true); if (!scriptService?.configured) throw new AppError(409, 'Keine Skriptquelle eingerichtet.'); return json(res, 200, { productions: await scriptService.getProductions() }); }
+      if (route === '/admin/script-source' && req.method === 'GET') { theater.account(identity.uid, true); if (!scriptService?.configured) throw new AppError(409, 'Keine Drehbuchquelle eingerichtet.'); return json(res, 200, { productions: await scriptService.getProductions() }); }
       if (route === '/admin/import-script' && req.method === 'POST') {
-        theater.account(identity.uid, true); if (!scriptService?.configured) throw new AppError(409, 'Keine Skriptquelle eingerichtet.');
+        theater.account(identity.uid, true); if (!scriptService?.configured) throw new AppError(409, 'Keine Drehbuchquelle eingerichtet.');
         const result = await scriptService.getProductions(); const productions = Array.isArray(result) ? result : result.productions;
         const production = productions?.find(p => p.id === body.productionId); if (!production) throw new AppError(404, 'Produktion in der Quelle nicht gefunden.');
         const document = await scriptService.getScript(production.id);

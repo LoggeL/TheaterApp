@@ -53,8 +53,20 @@ Future<void> _pump(
   );
 }
 
+/// Opens the whole price list; the card behind it shows some of the same
+/// rows.
+Future<void> _all(WidgetTester tester) async {
+  await tester.tap(find.byKey(const ValueKey('gage-all-offers')));
+  await tester.pumpAndSettle();
+}
+
+Finder _listed(String key) => find.descendant(
+  of: find.byKey(const ValueKey('gage-offers-sheet')),
+  matching: find.byKey(ValueKey(key)),
+);
+
 double _top(WidgetTester tester, String id) =>
-    tester.getTopLeft(find.byKey(ValueKey('wardrobe-offer-$id'))).dy;
+    tester.getTopLeft(find.byKey(ValueKey('wardrobe-offer-$id')).last).dy;
 
 void main() {
   test('by price; at the same price the crate first, then by rarity', () {
@@ -66,6 +78,18 @@ void main() {
       'rot',
       'gold',
     ]);
+  });
+
+  test('the card shows the crate and the offers around the balance', () {
+    List<String> ids(int gage) => [
+      for (final o in GageCard.fitting(_offers, gage)) o.id,
+    ];
+    expect(ids(0), ['crate', 'legacy', 'blau']);
+    expect(ids(75), ['crate', 'blau', 'pink']);
+    expect(ids(385), ['crate', 'rot', 'gold']);
+    expect(ids(1000), ['crate', 'rot', 'gold']);
+    // Three need no choice.
+    expect(GageCard.fitting(_offers.take(3).toList(), 1000), hasLength(3));
   });
 
   testWidgets('what the balance reaches has a button, the rest a note', (
@@ -89,29 +113,45 @@ void main() {
         shop: GageShop(from: 100, onShow: () => bought.add('shop')),
       ),
     );
-    expect(find.text('75 Gage'), findsNWidgets(2));
-    expect(find.bySemanticsLabel('Dein Guthaben: 75 Gage'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel('Dein Guthaben: 75\u00A0Gage'),
+      findsOneWidget,
+    );
+    // A chosen item last, from its cheapest price.
+    expect(_top(tester, 'buy'), greaterThan(_top(tester, 'pink')));
+    expect(find.text('ab 100\u00A0Gage'), findsOneWidget);
+    expect(find.byKey(const ValueKey('gage-no-trade')), findsNothing);
+    expect(find.byKey(const ValueKey('wardrobe-offer-gold')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('wardrobe-show-missing')));
+    tester.semantics.tap(
+      find.semantics.byLabel('crate holen für 50\u00A0Gage'),
+    );
+    expect(bought, ['shop', 'crate']);
+    bought.clear();
+
+    // The whole list from below.
+    expect(find.text('Alle 6 Angebote'), findsOneWidget);
+    await _all(tester);
     final order = ['crate', 'legacy', 'blau', 'pink', 'rot', 'gold'];
     for (var i = 1; i < order.length; i++) {
       expect(_top(tester, order[i - 1]), lessThan(_top(tester, order[i])));
     }
     // At the threshold: 75 is reached, 150 not.
-    expect(find.byKey(const ValueKey('trade-blau')), findsOneWidget);
-    expect(find.byKey(const ValueKey('trade-pink')), findsNothing);
-    expect(find.byKey(const ValueKey('trade-pink-missing')), findsOneWidget);
-    expect(find.text('noch 75 Gage'), findsOneWidget);
+    expect(_listed('trade-blau'), findsOneWidget);
+    expect(_listed('trade-pink'), findsNothing);
+    expect(_listed('trade-pink-missing'), findsOneWidget);
     expect(
-      find.bySemanticsLabel('pink, 150 Gage, dir fehlen noch 75 Gage'),
-      findsOneWidget,
+      tester.getSemantics(_listed('trade-pink-missing')),
+      isSemantics(label: 'pink, 150\u00A0Gage, dir fehlen noch 75\u00A0Gage'),
     );
     // For screen readers the button itself, with its tap: not melted into
     // the card's text.
     for (final (key, label) in [
-      ('wardrobe-buy-crate', 'crate holen für 50 Gage'),
-      ('trade-blau', 'blau holen für 75 Gage'),
+      ('wardrobe-buy-crate', 'crate holen für 50\u00A0Gage'),
+      ('trade-blau', 'blau holen für 75\u00A0Gage'),
     ]) {
       expect(
-        tester.getSemantics(find.byKey(ValueKey(key))),
+        tester.getSemantics(_listed(key)),
         isSemantics(
           label: label,
           isButton: true,
@@ -123,27 +163,26 @@ void main() {
     // The trades explained once, not in every row.
     expect(find.byKey(const ValueKey('gage-trade-note')), findsOneWidget);
     // "Noch zu teuer" once, between the last reached and the first not.
-    expect(find.text('Noch zu teuer'), findsOneWidget);
-    final dear = tester.getTopLeft(find.text('Noch zu teuer')).dy;
+    expect(_listed('gage-too-dear'), findsOneWidget);
+    final dear = tester.getTopLeft(_listed('gage-too-dear')).dy;
     expect(dear, greaterThan(_top(tester, 'blau')));
     expect(dear, lessThan(_top(tester, 'pink')));
-    // A chosen item last, from its cheapest price.
-    expect(_top(tester, 'buy'), greaterThan(_top(tester, 'gold')));
-    expect(find.text('ab 100 Gage'), findsOneWidget);
-    expect(find.byKey(const ValueKey('gage-no-trade')), findsNothing);
 
-    await tester.tap(find.byKey(const ValueKey('wardrobe-buy-crate')));
-    await tester.tap(find.byKey(const ValueKey('trade-blau')));
-    await tester.tap(find.byKey(const ValueKey('wardrobe-show-missing')));
-    tester.semantics.tap(find.semantics.byLabel('crate holen für 50 Gage'));
-    expect(bought, ['crate', 'blau', 'shop', 'crate']);
+    // Buying closes the list.
+    await tester.tap(_listed('trade-blau'));
+    await tester.pumpAndSettle();
+    expect(bought, ['blau']);
+    expect(find.byKey(const ValueKey('gage-offers-sheet')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('enough for everything: no "Noch zu teuer"', (tester) async {
     await _pump(tester, GageCard(gage: 1000, offers: _offers));
+    await _all(tester);
     expect(find.text('Noch zu teuer'), findsNothing);
-    expect(find.byKey(const ValueKey('trade-gold')), findsOneWidget);
+    expect(_listed('trade-gold'), findsOneWidget);
     expect(find.byKey(const ValueKey('wardrobe-offer-buy')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('nothing reached: the note leads the list', (tester) async {
@@ -209,9 +248,11 @@ void main() {
         textScale: scale,
       );
       expect(tester.takeException(), isNull);
+      await _all(tester);
+      expect(tester.takeException(), isNull);
       // The price goes below the text, at the right.
-      final row = find.byKey(const ValueKey('wardrobe-offer-pink'));
-      final price = find.byKey(const ValueKey('trade-pink-missing'));
+      final row = _listed('wardrobe-offer-pink');
+      final price = _listed('trade-pink-missing');
       expect(
         tester.getTopLeft(price).dy,
         greaterThan(

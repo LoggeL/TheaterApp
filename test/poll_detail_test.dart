@@ -10,6 +10,7 @@ import 'package:theater_app/core/models.dart';
 import 'package:theater_app/features/polls/polls.dart';
 
 import 'app_controller_test.dart' show TestServer, jsonResponse, signIn;
+import 'editor_requests_test.dart' show openDetail;
 
 JsonMap _poll({bool closed = false, int? eligibleVotes}) => {
   'id': 'p',
@@ -138,17 +139,19 @@ void main() {
       );
       await tester.tap(find.byTooltip('Abstimmung bearbeiten'));
       await tester.pumpAndSettle();
+      await openDetail(tester, 'Abstimmungsart');
       await tester.tap(find.text('Mehrere Antworten erlauben'));
       await tester.enterText(
-        find.widgetWithText(TextFormField, 'Antwort 1'),
+        find.widgetWithText(TextField, 'Antwort 1'),
         'Pizza Margherita',
       );
       await tester.tap(find.text('Antwort hinzufügen'));
       await tester.pumpAndSettle();
       await tester.enterText(
-        find.widgetWithText(TextFormField, 'Antwort 3'),
+        find.widgetWithText(TextField, 'Antwort 3'),
         'Suppe',
       );
+      await tester.pump();
       expect(find.byTooltip('Antwort entfernen'), findsOneWidget);
       final save = find.widgetWithText(FilledButton, 'Speichern');
       await tester.ensureVisible(save);
@@ -227,7 +230,8 @@ void main() {
           if (body['action'] == 'poll.vote') {
             final optionId = textValue(body['optionId']);
             voted.add(optionId);
-            final poll = (server.data['polls'] as List).first as Map<String, dynamic>;
+            final poll =
+                (server.data['polls'] as List).first as Map<String, dynamic>;
             final choices = jsonList(poll['choices']).map(textValue).toSet();
             if (body['selected'] == true) {
               choices.add(optionId);

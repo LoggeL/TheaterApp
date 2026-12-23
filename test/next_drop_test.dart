@@ -8,8 +8,9 @@ import 'package:theater_app/app/theme/stage_theme.dart';
 import 'package:theater_app/core/app_controller.dart';
 import 'package:theater_app/core/models.dart';
 import 'package:theater_app/features/games/data/wardrobe_api.dart';
-import 'package:theater_app/features/games/games.dart';
 import 'package:theater_app/features/games/ui/next_drop.dart';
+import 'package:theater_app/features/games/ui/stage_runner_screen.dart'
+    show StageRunnerScreen;
 import 'package:theater_app/features/games/ui/stage_runner_sound.dart';
 import 'package:theater_app/features/games/ui/wardrobe_screen.dart';
 
@@ -164,7 +165,8 @@ void main() {
       final drop = _drop();
       expect(
         dropText(drop, const Duration(minutes: 90, seconds: 5)),
-        'Neue Kostüme in 01:30:05 · Eine höllische Herausforderung',
+        'Neue Kostüme in 1 Std. 31 Min. · Eine höllische Herausforderung',
+        reason: 'seconds only count in the last hour',
       );
       expect(
         dropText(drop, Duration.zero),
@@ -538,7 +540,11 @@ void main() {
             tester.widget<Text>(line).data,
             startsWith('Neue Kostüme in 00:00:0'),
           );
-          expect(find.text('Garderobe'), findsOneWidget);
+          // On its side a phone has the tabs in the title's place.
+          expect(
+            find.text('Garderobe'),
+            size.width > size.height ? findsNothing : findsOneWidget,
+          );
           await tester.pump(const Duration(seconds: 2));
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 100));

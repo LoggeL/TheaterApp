@@ -4,9 +4,8 @@ import '../../../app/theme/stage_theme.dart';
 import '../../../core/app_controller.dart';
 import '../../../shared/layout/content_width.dart';
 import '../../../shared/navigation.dart';
-import '../../../shared/widgets/empty_state.dart';
-import '../../../shared/widgets/page_header.dart';
-import '../../../shared/widgets/state_pill.dart';
+import '../../../shared/widgets.dart';
+import '../../../shared/widgets/visible_listenable_builder.dart';
 import '../admin/slot_pool_editor_screen.dart';
 import '../domain/slot_pool.dart';
 import 'slot_format.dart';
@@ -19,35 +18,43 @@ class SlotPoolsScreen extends StatelessWidget {
   const SlotPoolsScreen({super.key, required this.controller});
   final AppController controller;
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: controller,
+  Widget build(BuildContext context) => VisibleListenableBuilder(
+    listenable: controller,
     builder: (context, _) {
       final manager = controller.user?.canManageEvents == true;
       final now = controller.now;
-      final pools = slotPoolsOf(controller);
-      bool done(SlotPool p) => p.closed || p.finishedAt(now);
+      final current = <SlotPool>[], done = <SlotPool>[];
+      for (final pool in slotPoolsOf(controller)) {
+        (pool.closed || pool.finishedAt(now) ? done : current).add(pool);
+      }
+      final create = manager && !controller.isDemo
+          ? CreateAction(
+              'Terminfinder anlegen',
+              onPressed: () => openPage(
+                context,
+                SlotPoolEditorScreen(controller: controller),
+              ),
+            )
+          : null;
+      final button = create?.button(context);
       return Scaffold(
         appBar: AppBar(
           title: const Text('Terminfinder'),
-          actions: [
-            if (manager && !controller.isDemo)
-              IconButton(
-                tooltip: 'Terminfinder anlegen',
-                icon: const Icon(Icons.add),
-                onPressed: () => openPage(
-                  context,
-                  SlotPoolEditorScreen(controller: controller),
-                ),
-              ),
-          ],
+          actions: create?.actions(context),
         ),
+        floatingActionButton: button,
         body: RefreshIndicator(
           onRefresh: controller.refresh,
           child: ListView(
-            padding: pagePadding(context),
+            padding: pagePadding(
+              context,
+              top: StageSpace.s,
+              // Room for the button that adds one.
+              bottom: button == null ? StageSpace.xxl : 96,
+            ),
             physics: const AlwaysScrollableScrollPhysics(),
             children: [
-              if (pools.isEmpty)
+              if (current.isEmpty && done.isEmpty)
                 EmptyState(
                   icon: Icons.edit_calendar_outlined,
                   title: 'Noch kein Terminfinder',
@@ -55,25 +62,18 @@ class SlotPoolsScreen extends StatelessWidget {
                       ? 'Lege Zeitfenster an, z. B. für Fototermine, und lass das Ensemble selbst buchen.'
                       : 'Wenn du Zeitfenster buchen kannst, z. B. für Fototermine, erscheinen sie hier.',
                 ),
-              for (final finished in [false, true]) ...[
-                if (pools.any((p) => done(p) == finished))
-                  SectionTitle(finished ? 'Abgeschlossen' : 'Aktuell'),
-                for (final p in pools.where((p) => done(p) == finished))
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 14),
-                    child: _PoolCard(controller: controller, pool: p),
-                  ),
+              if (current.isNotEmpty) ...[
+                const SectionHead('Aktuell', top: 0),
+                const SizedBox(height: StageSpace.s),
+                _sheet(current),
               ],
-              if (manager && !controller.isDemo) ...[
-                const SizedBox(height: 8),
-                FilledButton.icon(
-                  onPressed: () => openPage(
-                    context,
-                    SlotPoolEditorScreen(controller: controller),
-                  ),
-                  icon: const Icon(Icons.add),
-                  label: const Text('Terminfinder anlegen'),
+              if (done.isNotEmpty) ...[
+                SectionHead(
+                  'Abgeschlossen',
+                  top: current.isEmpty ? 0 : StageSpace.xl,
                 ),
+                const SizedBox(height: StageSpace.s),
+                _sheet(done),
               ],
             ],
           ),
@@ -81,85 +81,71 @@ class SlotPoolsScreen extends StatelessWidget {
       );
     },
   );
+
+  Widget _sheet(List<SlotPool> pools) => RowSheet(
+    children: [
+      for (final pool in pools)
+        _PoolRow(
+          key: ValueKey('slot-pool-${pool.id}'),
+          controller: controller,
+          pool: pool,
+        ),
+    ],
+  );
 }
 
-class _PoolCard extends StatelessWidget {
-  const _PoolCard({required this.controller, required this.pool});
+class _PoolRow extends StatelessWidget {
+  const _PoolRow({super.key, required this.controller, required this.pool});
   final AppController controller;
   final SlotPool pool;
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final now = controller.now;
-    final invited = invitedToSlotPool(controller, pool);
+    final muted = theme.colorScheme.onSurfaceVariant;
     final mine = pool.mySlot;
-    final booked = pool.slots.fold<int>(0, (n, s) => n + s.booked);
-    final capacity = pool.slots.fold<int>(0, (n, s) => n + s.capacity);
-    final pills = <Widget>[
-      if (mine != null)
-        StatePill(
-          'Dein Slot: ${slotLabel(mine)}',
-          icon: Icons.check_circle_outline,
-        )
-      else if (invited && !pool.closed && pool.hasFreeSlotAt(now))
-        const StatePill(
-          'Noch kein Slot gewählt',
-          color: StageTheme.orange,
-          icon: Icons.touch_app_outlined,
-        ),
-      if (pool.closed)
-        StatePill(
-          'Geschlossen',
-          color: theme.colorScheme.onSurfaceVariant,
-          icon: Icons.lock_outline,
-        ),
-    ];
-    return Card(
-      child: InkWell(
-        borderRadius: BorderRadius.circular(24),
-        onTap: () => openSlotPool(context, controller, pool.id),
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Row(
-            children: [
-              Icon(
-                Icons.edit_calendar_outlined,
-                color: theme.colorScheme.primary,
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(pool.title, style: theme.textTheme.titleMedium),
-                    const SizedBox(height: 6),
-                    Text(
-                      [
-                        slotPoolRange(pool),
-                        if (pool.place.isNotEmpty) pool.place,
-                      ].join(' · '),
-                      style: theme.textTheme.bodySmall,
-                    ),
-                    if (controller.user?.canManageEvents == true) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        '$booked von $capacity Plätzen gebucht',
-                        style: theme.textTheme.bodySmall,
-                      ),
-                    ],
-                    if (pills.isNotEmpty) ...[
-                      const SizedBox(height: 10),
-                      Wrap(spacing: 8, runSpacing: 6, children: pills),
-                    ],
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              const Icon(Icons.chevron_right),
-            ],
-          ),
-        ),
+    final choose =
+        mine == null &&
+        !pool.closed &&
+        invitedToSlotPool(controller, pool) &&
+        pool.hasFreeSlotAt(controller.now);
+    Widget line(String text, [Color? color]) => Text(
+      text,
+      style: StageText.note.copyWith(
+        color: color ?? muted,
+        fontWeight: color == null ? null : FontWeight.w700,
       ),
+    );
+    return SheetRow(
+      icon: Icons.edit_calendar_outlined,
+      iconColor: pool.closed ? muted : null,
+      title: pool.title,
+      titleMaxLines: null,
+      strong: choose,
+      subtitleWidget: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          line(
+            [
+              slotPoolRange(pool),
+              if (pool.place.isNotEmpty) pool.place,
+            ].join(' · '),
+          ),
+          if (controller.user?.canManageEvents == true)
+            line(
+              '${pool.slots.fold<int>(0, (n, s) => n + s.booked)} von '
+              '${pool.slots.fold<int>(0, (n, s) => n + s.capacity)} Plätzen gebucht',
+            ),
+          if (mine != null)
+            line(
+              'Dein Zeitfenster: ${slotLabel(mine)}',
+              StageTheme.greenTone.of(theme.brightness),
+            )
+          else if (choose)
+            line('Noch kein Zeitfenster gewählt', theme.colorScheme.primary),
+          if (pool.closed) line('Geschlossen'),
+        ],
+      ),
+      onTap: () => openSlotPool(context, controller, pool.id),
     );
   }
 }

@@ -48,9 +48,19 @@
     #theater-splash .spinner { width: 32px; height: 32px; box-sizing: border-box; border: 4px solid #B83E1633; border-top-color: #B83E16; border-radius: 50%; animation: theater-spin 1s linear infinite; will-change: transform; }
     @keyframes theater-spin { to { transform: rotate(360deg); } }
     @media (prefers-reduced-motion: reduce) { #theater-splash .spinner { animation-duration: 3s; } }
+    /* The notice about a lost picture (flutter_bootstrap.js). */
+    #theater-interrupted { position: fixed; inset: 0; z-index: 2147483647; display: flex; align-items: center; justify-content: center; padding: 24px; background: #F8F6F0E6; color: #202823; font: 16px/1.5 -apple-system, system-ui, Roboto, sans-serif; touch-action: auto; }
+    #theater-interrupted > div { box-sizing: border-box; width: 100%; max-width: 340px; padding: 24px; border: 1px solid #20282326; border-radius: 16px; background: #FFFFFF; text-align: center; }
+    #theater-interrupted p { margin: 0 0 20px; }
+    #theater-interrupted button { min-height: 48px; padding: 0 24px; border: 0; border-radius: 24px; background: #B83E16; color: #FFFFFF; font: inherit; font-weight: 600; cursor: pointer; }
+    #theater-interrupted button:focus-visible { outline: 3px solid #B83E16; outline-offset: 3px; }
     @media (prefers-color-scheme: dark) {
       html { background: #171C19; }
       #theater-splash .spinner { border-color: #FFA58433; border-top-color: #FFA584; }
+      #theater-interrupted { background: #171C19E6; color: #F1F0EA; }
+      #theater-interrupted > div { border-color: #F1F0EA26; background: #232A26; }
+      #theater-interrupted button { background: #FFA584; color: #4A1500; }
+      #theater-interrupted button:focus-visible { outline-color: #FFA584; }
     }
   </style>
 </head>

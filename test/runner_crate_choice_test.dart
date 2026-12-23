@@ -349,11 +349,7 @@ void main() {
       );
     });
 
-    test('texts say points: after a run, on the crate card, for a mission', () {
-      expect(
-        runProgressText(progress, showBonus: true),
-        '+1.240 Punkte · Tagesbonus +1.240 · Missionen +450 · noch 2.320 Punkte bis zur nächsten Kiste',
-      );
+    test('texts say points: on the crate card, for a mission', () {
       expect(
         crateDistanceText(progress, showBonus: true),
         '6.500 Punkte erspielt + 450 Tagesbonus + 450 Missionen · noch 2.320 Punkte bis zur nächsten Kiste',
@@ -392,10 +388,6 @@ void main() {
         'gained': 400,
       });
       expect(
-        runProgressText(old),
-        '+400 m · noch 1.200 m bis zur nächsten Kiste',
-      );
-      expect(
         crateDistanceText(old),
         '2.900 m gelaufen · noch 1.200 m bis zur nächsten Kiste',
       );
@@ -410,7 +402,7 @@ void main() {
           WardrobeScreen(controller: controller, sound: _Sound()),
         );
         await tester.pump(const Duration(milliseconds: 100));
-        await tester.tap(find.text('Statistik'));
+        await tester.tap(find.text('Fortschritt'));
         await tester.pumpAndSettle();
         expect(
           find.text(
@@ -500,12 +492,12 @@ void main() {
         expect(find.text('Welche Kiste?'), findsOneWidget);
         // The Zufallskiste shines more; a complete set says so; a locked one tells why.
         expect(find.text('mehr Glanz'), findsOneWidget);
-        expect(find.text('0/6 · Glanz 5 %'), findsOneWidget);
+        expect(find.text('0/6 · Glanz 5\u00A0%'), findsOneWidget);
         expect(
           find.byKey(const ValueKey('crate-target-complete-tech')),
           findsOneWidget,
         );
-        expect(find.text('2/2 · komplett · Glanz 3 %'), findsOneWidget);
+        expect(find.text('2/2 · komplett · Glanz 3\u00A0%'), findsOneWidget);
         expect(find.text('Bringt jetzt Glanz oder Gage.'), findsOneWidget);
         expect(
           tester
@@ -560,10 +552,12 @@ void main() {
           find.byKey(const ValueKey('crate-unboxing-random')),
           findsOneWidget,
         );
-        // A tap skips the animation to the reel.
+        // A tap skips the animation and the reel, which is not drawn any more
+        // behind the result.
         await tester.tapAt(const Offset(400, 300));
         await tester.pump();
-        expect(find.byKey(const ValueKey('crate-reel')), findsOneWidget);
+        expect(find.byKey(const ValueKey('crate-won')), findsOneWidget);
+        expect(find.byKey(const ValueKey('crate-reel')), findsNothing);
         await tester.pumpWidget(const SizedBox());
       },
     );

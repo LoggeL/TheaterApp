@@ -5,8 +5,7 @@ import '../../../app/theme/stage_theme.dart';
 import '../../../core/app_controller.dart';
 import '../../../core/device_services.dart';
 import '../../../core/identity.dart';
-import '../../../shared/widgets/privacy_links.dart';
-import '../../../shared/widgets/state_pill.dart';
+import '../../../shared/widgets.dart';
 import '../domain/app_user.dart';
 import 'auth_scaffold.dart';
 
@@ -87,53 +86,23 @@ class _ApprovalPendingScreenState extends State<ApprovalPendingScreen> {
 
   /// Offered until push is on; afterwards it confirms that the approval will
   /// arrive as a notification.
-  Widget _pushNotice(BuildContext context) {
+  Widget _pushRow() {
     final on = widget.controller.preferences['pushEnabled'] == true;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(
-                  on
-                      ? Icons.notifications_active_outlined
-                      : Icons.notifications_none,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    on
-                        ? 'Benachrichtigungen sind an'
-                        : 'Bei Freigabe benachrichtigen',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                ),
-              ],
+    return SheetRow(
+      icon: on ? Icons.notifications_active_outlined : Icons.notifications_none,
+      iconColor: on ? StageTheme.green : null,
+      title: on ? 'Benachrichtigungen sind an' : 'Bei Freigabe benachrichtigen',
+      subtitle: on
+          ? 'Du bekommst eine Nachricht, sobald dein Zugang freigegeben ist, '
+                'und danach Erinnerungen zu deinen Terminen.'
+          : 'Dann erfährst du sofort, wenn dein Zugang freigegeben ist, und '
+                'bekommst danach Erinnerungen zu deinen Terminen.',
+      below: on
+          ? null
+          : OutlinedButton(
+              onPressed: _busy ? null : _enablePush,
+              child: const Text('Benachrichtigungen aktivieren'),
             ),
-            const SizedBox(height: 8),
-            Text(
-              on
-                  ? 'Du bekommst eine Nachricht, sobald dein Zugang '
-                        'freigegeben ist, und danach Erinnerungen zu deinen '
-                        'Terminen.'
-                  : 'Aktiviere Benachrichtigungen schon jetzt. Dann erfährst '
-                        'du sofort, wenn dein Zugang freigegeben ist, und '
-                        'bekommst danach Erinnerungen zu deinen Terminen.',
-            ),
-            if (!on) ...[
-              const SizedBox(height: 14),
-              OutlinedButton.icon(
-                onPressed: _busy ? null : _enablePush,
-                icon: const Icon(Icons.notifications_outlined),
-                label: const Text('Benachrichtigungen aktivieren'),
-              ),
-            ],
-          ],
-        ),
-      ),
     );
   }
 
@@ -193,7 +162,7 @@ class _ApprovalPendingScreenState extends State<ApprovalPendingScreen> {
   List<Widget> _actions(_Step step, AppController c) => switch (step) {
     _Step.name => [
       _nameField(),
-      const SizedBox(height: 14),
+      const SizedBox(height: StageSpace.m),
       FilledButton(
         onPressed: _busy ? null : _saveName,
         child: const Text('Namen speichern'),
@@ -205,7 +174,7 @@ class _ApprovalPendingScreenState extends State<ApprovalPendingScreen> {
         icon: const Icon(Icons.mark_email_read_outlined),
         label: const Text('Ich habe bestätigt – prüfen'),
       ),
-      const SizedBox(height: 8),
+      const SizedBox(height: StageSpace.s),
       TextButton(
         onPressed: _busy
             ? null
@@ -229,17 +198,17 @@ class _ApprovalPendingScreenState extends State<ApprovalPendingScreen> {
       ),
       if (_checkedAt != null)
         Padding(
-          padding: const EdgeInsets.only(top: 8),
+          padding: const EdgeInsets.only(top: StageSpace.s),
           child: Text(
             'Noch nicht freigegeben · zuletzt geprüft ${_time(_checkedAt!)} Uhr',
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.bodySmall,
           ),
         ),
-      const SizedBox(height: 8),
+      const SizedBox(height: StageSpace.s),
       if (_editName) ...[
         _nameField(),
-        const SizedBox(height: 14),
+        const SizedBox(height: StageSpace.m),
         OutlinedButton(
           onPressed: _busy ? null : _saveName,
           child: const Text('Namen speichern'),
@@ -286,66 +255,41 @@ class _ApprovalPendingScreenState extends State<ApprovalPendingScreen> {
       _Step.waiting =>
         'Dein Konto ist erstellt. Die Theaterleitung ordnet dich einer Person zu und gibt deinen Zugang frei.',
     };
-    final blocked = step == _Step.blocked;
     return AuthScaffold(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Align(
             alignment: Alignment.centerLeft,
-            child: CircleAvatar(
-              radius: 30,
-              backgroundColor: blocked
-                  ? scheme.errorContainer
-                  : StageTheme.selectedTint(Theme.of(context).brightness),
-              child: Icon(
-                switch (step) {
-                  _Step.blocked => Icons.lock_outline,
-                  _Step.name => Icons.badge_outlined,
-                  _Step.verify => Icons.mark_email_unread_outlined,
-                  _Step.waiting => Icons.schedule,
-                },
-                color: blocked ? scheme.onErrorContainer : scheme.primary,
-                size: 28,
-              ),
+            child: IconBlock(
+              switch (step) {
+                _Step.blocked => Icons.lock_outline,
+                _Step.name => Icons.badge_outlined,
+                _Step.verify => Icons.mark_email_unread_outlined,
+                _Step.waiting => Icons.schedule,
+              },
+              color: step == _Step.blocked ? scheme.error : null,
+              size: 56,
             ),
           ),
-          const SizedBox(height: 24),
-          Text(title, style: Theme.of(context).textTheme.headlineMedium),
-          const SizedBox(height: 16),
-          Text(
-            message,
-            style: Theme.of(
-              context,
-            ).textTheme.bodyLarge?.copyWith(color: scheme.onSurfaceVariant),
-          ),
-          const SizedBox(height: 28),
-          Card(
+          const SizedBox(height: StageSpace.l),
+          AuthTitle(title, message),
+          const SizedBox(height: StageSpace.xl),
+          RowSheet(
             color: scheme.surface,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(18),
-              side: BorderSide(
-                color: scheme.outlineVariant.withValues(alpha: .5),
-              ),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    user.needsRegistrationName ? 'Dein Konto' : user.name,
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                  if (!user.needsRegistrationName &&
-                      user.status == 'pending') ...[
-                    const SizedBox(height: 4),
-                    const Text('Name zur Zuordnung'),
-                  ],
-                  const SizedBox(height: 6),
-                  Text(user.email),
-                  const SizedBox(height: 12),
-                  StatePill(
+            children: [
+              SheetRow(
+                icon: Icons.person_outline,
+                strong: true,
+                title: user.needsRegistrationName ? 'Dein Konto' : user.name,
+                subtitle: [
+                  if (!user.needsRegistrationName && user.status == 'pending')
+                    'Name zur Zuordnung',
+                  user.email,
+                ].join('\n'),
+                below: Align(
+                  alignment: Alignment.centerLeft,
+                  child: StatePill(
                     user.emailVerified
                         ? 'E-Mail bestätigt'
                         : step == _Step.verify
@@ -356,33 +300,20 @@ class _ApprovalPendingScreenState extends State<ApprovalPendingScreen> {
                         ? StageTheme.green
                         : scheme.tertiary,
                   ),
-                ],
+                ),
               ),
-            ),
+              if (widget.devices != null &&
+                  Brand.pushEnabled &&
+                  !c.isDemo &&
+                  user.status == 'pending')
+                _pushRow(),
+            ],
           ),
-          if (widget.devices != null &&
-              Brand.pushEnabled &&
-              !c.isDemo &&
-              user.status == 'pending') ...[
-            const SizedBox(height: 12),
-            _pushNotice(context),
-          ],
-          const SizedBox(height: 20),
-          if (_error != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 16),
-              child: Semantics(
-                liveRegion: true,
-                child: Text(_error!, style: TextStyle(color: scheme.error)),
-              ),
-            ),
-          if (_info != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 16),
-              child: Semantics(liveRegion: true, child: Text(_info!)),
-            ),
+          if (_error case final error?) AuthNotice(error),
+          if (_info case final info?) AuthNotice(info, error: false),
+          const SizedBox(height: StageSpace.xl),
           ..._actions(step, c),
-          const SizedBox(height: 14),
+          const SizedBox(height: StageSpace.m),
           TextButton(
             onPressed: _busy ? null : () => _run(c.logout),
             child: const Text('Abmelden'),

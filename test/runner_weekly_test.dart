@@ -15,7 +15,6 @@ import 'package:theater_app/features/games/data/runner_menu_preferences.dart';
 import 'package:theater_app/features/games/data/weekly_api.dart';
 import 'package:theater_app/features/games/domain/runner_ghost.dart';
 import 'package:theater_app/features/games/domain/stage_runner.dart';
-import 'package:theater_app/features/games/games.dart';
 import 'package:theater_app/features/games/ui/runner_menu.dart';
 import 'package:theater_app/features/games/ui/runner_news.dart';
 import 'package:theater_app/features/games/ui/runner_weekly.dart';
@@ -24,10 +23,12 @@ import 'package:theater_app/features/games/ui/stage_runner_ghosts.dart';
 import 'package:theater_app/features/games/ui/stage_runner_look.dart'
     show WardrobePictures;
 import 'package:theater_app/features/games/ui/stage_runner_screen.dart'
-    show stageLayout;
+    show StageRunnerScreen, stageLayout;
 import 'package:theater_app/features/games/ui/stage_runner_sound.dart';
 
 import 'app_controller_test.dart' show TestServer, jsonResponse, signIn;
+import 'page_quality.dart';
+import 'probentag_fixture.dart' show loadRoboto, stageApp;
 
 class _QuietSound implements RunnerSound {
   final _enabled = ValueNotifier(false);
@@ -405,7 +406,7 @@ void main() {
       expect(weeklyAttemptsText(0, 3), 'Versuch 1 von 3');
       expect(weeklyAttemptsText(2, 3), 'Versuch 3 von 3');
       expect(weeklyAttemptsText(3, 3), 'Alle 3 Versuche genutzt');
-      expect(weeklyRewardText(2, 40), 'Letzte Woche: Platz 2 · +40 Gage');
+      expect(weeklyRewardText(2, 40), 'Letzte Woche: Platz 2 · +40\u00A0Gage');
       expect(weeklyRewardText(9, 0), 'Letzte Woche: Platz 9');
     });
 
@@ -437,6 +438,42 @@ void main() {
   });
 
   group('weekly page', () {
+    for (final (size, text) in const [
+      (Size(390, 844), 1.0),
+      (Size(320, 568), 1.0),
+      (Size(320, 568), 2.0),
+      (Size(844, 390), 1.0),
+    ]) {
+      testWidgets('both runs stay in view and are readable at $size × $text', (
+        tester,
+      ) async {
+        tester.platformDispatcher.textScaleFactorTestValue = text;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        final controller = await _controller(_Weekly(used: 1));
+        await _openWeekly(tester, controller);
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        for (final key in ['weekly-ranked', 'weekly-training']) {
+          final button = find.byKey(ValueKey(key));
+          expect(button.hitTestable(), findsOneWidget);
+          expect(tester.getRect(button).bottom, lessThanOrEqualTo(size.height));
+        }
+        final style = tester
+            .widget<FilledButton>(find.byKey(const ValueKey('weekly-ranked')))
+            .style!;
+        expect(
+          StageTheme.contrast(
+            style.foregroundColor!.resolve({})!,
+            style.backgroundColor!.resolve({})!,
+          ),
+          greaterThanOrEqualTo(4.5),
+        );
+      });
+    }
+
     testWidgets('with attempts left: the week, the ranking and both runs', (
       tester,
     ) async {
@@ -667,7 +704,10 @@ void main() {
       );
       final controller = await _controller(weekly);
       await _openWeekly(tester, controller);
-      expect(find.text('Letzte Woche: Platz 2 · +40 Gage'), findsOneWidget);
+      expect(
+        find.text('Letzte Woche: Platz 2 · +40\u00A0Gage'),
+        findsOneWidget,
+      );
       // Not marked seen merely by opening the page.
       expect(weekly.bodies['PUT weekly/seen'], isNull);
       // Closed, it marks seen and stays away; the server leaves it out from now on.
@@ -746,7 +786,10 @@ void main() {
       final games = await pumpGame(tester, controller);
       final card = find.byKey(const ValueKey('runner-weekly'));
       expect(
-        find.descendant(of: card, matching: find.textContaining('Versuch 2')),
+        find.descendant(
+          of: card,
+          matching: find.textContaining('2 Versuche offen'),
+        ),
         findsOneWidget,
       );
       await tester.ensureVisible(card);
@@ -818,6 +861,9 @@ void main() {
         find.text('Neuer Wochen- und persönlicher Bestwert!'),
         findsOneWidget,
       );
+      // The list follows once the result has been left alone for a moment.
+      await tester.pump(StageRunnerScreen.quietBeforeLoads);
+      await tester.pumpAndSettle();
       expect(
         weekly.calls.where((c) => c == 'GET leaderboard?period=month').length,
         monthlyBefore + 1,
@@ -826,12 +872,17 @@ void main() {
       // A training run does not refresh the monthly leaderboard or claim a record.
       await _tapKey(tester, 'runner-weekly-train');
       await untilCurtain(tester);
+      await tester.pump(StageRunnerScreen.quietBeforeLoads * 2);
+      await tester.pumpAndSettle();
       expect(
         weekly.calls.where((c) => c == 'GET leaderboard?period=month').length,
         monthlyBefore + 1,
       );
-      expect(find.text('Neuer persönlicher Bestwert!'), findsNothing);
-      expect(find.text('Neuer Wochen- und persönlicher Bestwert!'), findsNothing);
+      expect(find.textContaining('Neuer Bestwert'), findsNothing);
+      expect(
+        find.text('Neuer Wochen- und persönlicher Bestwert!'),
+        findsNothing,
+      );
     });
 
     testWidgets('a ranked weekly run that beats only the personal best '
@@ -850,7 +901,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
       await untilCurtain(tester);
 
-      expect(find.text('Neuer persönlicher Bestwert!'), findsOneWidget);
+      expect(find.textContaining('Neuer Bestwert'), findsOneWidget);
     });
 
     testWidgets('a ranked weekly run celebrates passing the all-time best '
@@ -1135,5 +1186,21 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(hint), findsNothing);
     });
+  });
+
+  group('measured', () {
+    setUpAll(loadRoboto);
+    for (final used in [1, 3]) {
+      testPage('the week after $used attempts', (tester, brightness) async {
+        final controller = await _controller(_Weekly(used: used));
+        await tester.pumpWidget(
+          stageApp(
+            RunnerWeeklyScreen(controller: controller),
+            brightness: brightness,
+          ),
+        );
+        return () {};
+      });
+    }
   });
 }

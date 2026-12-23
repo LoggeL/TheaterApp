@@ -11,6 +11,7 @@ import 'package:theater_app/features/admin/admin.dart';
 import 'package:theater_app/features/casting/casting.dart';
 import 'package:theater_app/features/productions/domain/ensemble_membership.dart';
 import 'package:theater_app/features/productions/productions.dart';
+import 'package:theater_app/shared/widgets.dart';
 
 import 'app_controller_test.dart'
     show TestServer, fixedNow, jsonResponse, signIn;
@@ -126,12 +127,9 @@ List<JsonMap> _changes(TestServer server) => server.actionBodies
     .expand((b) => jsonList(b['changes']).map(jsonMap))
     .toList();
 
-String _subtitle(WidgetTester tester, int personId) {
-  final tile = tester.widget<ListTile>(
-    find.byKey(ValueKey('ensemble-member-$personId')),
-  );
-  return (tile.subtitle! as Text).data!;
-}
+String _subtitle(WidgetTester tester, int personId) => tester
+    .widget<SheetRow>(find.byKey(ValueKey('ensemble-member-$personId')))
+    .subtitle!;
 
 class _MemberServer extends TestServer {
   @override
@@ -175,8 +173,8 @@ void main() {
     expect(find.text('3 Personen'), findsOneWidget);
     // Only upcoming events limited to this ensemble count.
     expect(find.text('2 kommende Termine nur fürs Ensemble'), findsOneWidget);
-    expect(find.text('Weitere Mitwirkende (1)'), findsOneWidget);
-    expect(find.text('Über Rollen & Regie (2)'), findsOneWidget);
+    expect(find.text('Weitere Mitwirkende 1'), findsOneWidget);
+    expect(find.text('Über Rollen & Regie 2'), findsOneWidget);
     expect(_subtitle(tester, 3), 'Licht');
     expect(_subtitle(tester, 1), 'Rolle Lena');
     expect(_subtitle(tester, 4), 'Regie');
@@ -192,16 +190,18 @@ void main() {
     await _pumpPage(tester, server);
     await _tap(tester, find.byKey(const ValueKey('ensemble-add')));
     // People already in the ensemble are not offered.
-    for (final id in [1, 3, 4]) {
-      expect(find.byKey(ValueKey('ensemble-pick-$id')), findsNothing);
+    expect(find.text('Zum Ensemble hinzufügen'), findsOneWidget);
+    for (final name in [
+      'Alex Bühnenfreund',
+      'Toni Lichtblick',
+      'Kim Kulisse',
+    ]) {
+      expect(find.text(name), findsNothing, reason: name);
     }
-    await tester.enterText(
-      find.byKey(const ValueKey('ensemble-person-search')),
-      'robin',
-    );
+    await tester.enterText(find.byType(TextField), 'robin');
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('ensemble-pick-5')), findsNothing);
-    await _tap(tester, find.byKey(const ValueKey('ensemble-pick-2')));
+    expect(find.text('Sam Vorhang'), findsNothing);
+    await _tap(tester, find.text('Robin Spielmann'));
     expect(_changes(server), [
       {'kind': 'member', 'personId': 2, 'on': true, 'notify': true},
     ]);
@@ -213,7 +213,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.text('Weitere Mitwirkende (2)'), findsOneWidget);
+    expect(find.text('Weitere Mitwirkende 2'), findsOneWidget);
     expect(find.text('4 Personen'), findsOneWidget);
 
     // Undo takes the person out again, without any notice.
@@ -224,7 +224,7 @@ void main() {
       'personId': 2,
       'on': false,
     });
-    expect(find.text('Weitere Mitwirkende (1)'), findsOneWidget);
+    expect(find.text('Weitere Mitwirkende 1'), findsOneWidget);
   });
 
   testWidgets('without newly visible events or push nothing is promised', (
@@ -233,7 +233,7 @@ void main() {
     final server = _server(newEvents: 0);
     await _pumpPage(tester, server);
     await _tap(tester, find.byKey(const ValueKey('ensemble-add')));
-    await _tap(tester, find.byKey(const ValueKey('ensemble-pick-5')));
+    await _tap(tester, find.text('Sam Vorhang'));
     expect(find.text('Sam Vorhang gehört jetzt zum Ensemble.'), findsOneWidget);
     expect(find.textContaining('Push'), findsNothing);
   });
@@ -253,7 +253,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.text('Weitere Mitwirkende (0)'), findsOneWidget);
+    expect(find.text('Weitere Mitwirkende 0'), findsOneWidget);
     await tester.tap(find.text('Rückgängig'));
     await tester.pumpAndSettle();
     expect(_changes(server).last, {
@@ -288,7 +288,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.text('Über Rollen & Regie (2)'), findsOneWidget);
+    expect(find.text('Über Rollen & Regie 2'), findsOneWidget);
     expect(find.text('3 Personen'), findsOneWidget);
   });
 
@@ -345,7 +345,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    expect(find.text('Weitere Mitwirkende (1)'), findsOneWidget);
+    expect(find.text('Weitere Mitwirkende 1'), findsOneWidget);
   });
 
   testWidgets('members without admin rights cannot open the page', (

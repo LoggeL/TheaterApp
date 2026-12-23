@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../app/theme/stage_theme.dart';
+import '../../../app/theme/stage_tokens.dart';
 import '../../../core/models.dart';
 import '../../../shared/widgets/state_pill.dart';
 import '../domain/event_types.dart';
@@ -50,19 +51,14 @@ class EventMarker extends StatelessWidget {
     final background = onDark ? StageTheme.orangeDeep : scheme.primary;
     final foreground = onDark ? Colors.white : scheme.onPrimary;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
       decoration: BoxDecoration(
         color: background,
-        borderRadius: BorderRadius.circular(50),
+        borderRadius: StageRadius.controlAll,
       ),
       child: Text(
         label.toUpperCase(),
-        style: TextStyle(
-          color: foreground,
-          fontSize: 10,
-          letterSpacing: 1.2,
-          fontWeight: FontWeight.w800,
-        ),
+        style: StageText.small.copyWith(color: foreground, letterSpacing: .6),
       ),
     );
   }

@@ -4,6 +4,28 @@ import '../../core/app_controller.dart';
 import '../../features/me/ui/widgets/logout_button.dart';
 import '../../features/sync/ui/sync_screen.dart';
 import '../../shared/navigation.dart';
+import '../../shared/widgets/visible_listenable_builder.dart';
+import '../theme/stage_theme.dart';
+import '../theme/stage_tokens.dart';
+import 'app_navigation.dart';
+
+/// The one line above the navigation bar that concerns the whole app: the
+/// demo with its sample data, or changes that failed. Being offline is a
+/// normal state and shows as an icon in the head ([SyncStatusButton]).
+class ShellNotice extends StatelessWidget {
+  const ShellNotice({super.key, required this.controller});
+  final AppController controller;
+
+  @override
+  Widget build(BuildContext context) => VisibleListenableBuilder(
+    listenable: controller,
+    builder: (context, _) => controller.isDemo
+        ? DemoBanner(controller: controller)
+        : controller.failedCount > 0
+        ? SyncBanner(controller: controller)
+        : const SizedBox.shrink(),
+  );
+}
 
 /// Marks the local demo with its sample data and offers to leave it.
 class DemoBanner extends StatelessWidget {
@@ -12,77 +34,79 @@ class DemoBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(18, 2, 8, 2),
-      color: scheme.secondary.withValues(alpha: .12),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.science_outlined, size: 16, color: scheme.secondary),
-          const SizedBox(width: 6),
-          const Flexible(
-            child: Text(
-              'DEMO · Beispieldaten, lokal auf deinem Gerät',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-            ),
-          ),
-          const SizedBox(width: 4),
-          TextButton(
-            style: TextButton.styleFrom(
-              visualDensity: VisualDensity.compact,
-              textStyle: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
+    final (:fill, :foreground) = StageTheme.tintedLabel(
+      StageTheme.green,
+      Theme.of(context).brightness,
+    );
+    return ColoredBox(
+      color: fill,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(StageSpace.l, 0, StageSpace.xs, 0),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.science_outlined, size: 18, color: foreground),
+            const SizedBox(width: StageSpace.s),
+            Flexible(
+              child: Text(
+                'Demo · Beispieldaten, nur auf diesem Gerät',
+                style: StageText.small.copyWith(color: foreground),
               ),
             ),
-            onPressed: () => confirmLeaveDemo(context, controller),
-            child: const Text('Demo beenden'),
-          ),
-        ],
+            TextButton(
+              style: TextButton.styleFrom(
+                foregroundColor: foreground,
+                minimumSize: const Size(44, 44),
+                textStyle: StageText.chip,
+              ),
+              onPressed: () => confirmLeaveDemo(context, controller),
+              child: const Text('Demo beenden'),
+            ),
+          ],
+        ),
       ),
     );
   }
 }
 
-/// Offline or failed changes, linking to the sync page.
+/// Failed changes, linking to the sync page.
 class SyncBanner extends StatelessWidget {
   const SyncBanner({super.key, required this.controller});
   final AppController controller;
 
   @override
   Widget build(BuildContext context) {
-    final c = controller;
-    final failed = c.failedCount;
+    final failed = controller.failedCount;
+    final (:fill, :foreground) = StageTheme.tintedLabel(
+      StageTheme.redTone.of(Theme.of(context).brightness),
+      Theme.of(context).brightness,
+    );
     return Material(
-      // Offline is a normal state; only failed changes alarm.
-      color: failed > 0
-          ? Theme.of(context).colorScheme.errorContainer
-          : Theme.of(context).colorScheme.surfaceContainerHigh,
+      color: fill,
       child: InkWell(
-        onTap: () => openPage(context, SyncScreen(controller: c)),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-          child: Row(
-            children: [
-              Icon(
-                failed > 0 ? Icons.error_outline : Icons.cloud_off,
-                size: 17,
-              ),
-              const SizedBox(width: 9),
-              Expanded(
-                child: Text(
-                  failed == 1
-                      ? '1 Änderung braucht deine Prüfung'
-                      : failed > 1
-                      ? '$failed Änderungen brauchen deine Prüfung'
-                      : 'Offline · Du siehst zuletzt gespeicherte Inhalte',
-                  style: const TextStyle(fontSize: 12),
+        onTap: () => openPage(context, SyncScreen(controller: controller)),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 44),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: StageSpace.l,
+              vertical: StageSpace.s,
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.error_outline, size: 20, color: foreground),
+                const SizedBox(width: StageSpace.s),
+                Expanded(
+                  child: Text(
+                    failed == 1
+                        ? '1 Änderung braucht deine Prüfung'
+                        : '$failed Änderungen brauchen deine Prüfung',
+                    style: StageText.chip.copyWith(color: foreground),
+                  ),
                 ),
-              ),
-              const Icon(Icons.chevron_right, size: 17),
-            ],
+                Icon(Icons.chevron_right, size: 20, color: foreground),
+              ],
+            ),
           ),
         ),
       ),
@@ -102,7 +126,7 @@ String syncStatusLabel(AppController controller) {
   ].join(' · ');
 }
 
-/// App bar action with the sync state and the number of waiting changes. The
+/// The head's action with the sync state and the number of waiting changes. The
 /// shell shows it only while offline or while changes wait.
 class SyncStatusButton extends StatelessWidget {
   const SyncStatusButton({super.key, required this.controller});
@@ -116,15 +140,9 @@ class SyncStatusButton extends StatelessWidget {
       tooltip: syncStatusLabel(c),
       onPressed: () => openPage(context, SyncScreen(controller: c)),
       icon: ExcludeSemantics(
-        child: Badge(
-          isLabelVisible: waiting > 0,
-          label: Text('$waiting'),
-          child: Icon(
-            c.isOffline
-                ? Icons.cloud_off_outlined
-                : Icons.cloud_upload_outlined,
-            size: 22,
-          ),
+        child: CountedIcon(
+          c.isOffline ? Icons.cloud_off_outlined : Icons.cloud_upload_outlined,
+          waiting,
         ),
       ),
     );
