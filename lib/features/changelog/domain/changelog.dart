@@ -27,6 +27,15 @@ class ChangelogEntry {
 /// matches the app version.
 const changelog = [
   ChangelogEntry(
+    version: '0.19.1',
+    date: '23. Dezember 2026',
+    items: [
+      'Wer in der App Regie führt, steuert damit wieder die Bühnenansicht auf skript.logge.top. Jede angetippte Zeile erscheint dort sofort.',
+      'Umgekehrt folgst du in der App auch dann der Regie, wenn sie jemand auf skript.logge.top führt.',
+      'Auf iPhone und iPad sollte es jetzt seltener haken, wenn du einen Bereich zum ersten Mal öffnest. Hakt es bei dir trotzdem noch, schreib uns über „Feedback geben“.',
+    ],
+  ),
+  ChangelogEntry(
     version: '0.19.0',
     date: '23. Dezember 2026',
     items: [

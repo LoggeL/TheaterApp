@@ -51,12 +51,17 @@ bootstrap = bootstrap
   .replace(/canvasKitBaseUrl:\s*'[^']*'/, `canvasKitBaseUrl: '${assetPaths.canvasKitBaseUrl}'`);
 if (!bootstrap.includes(assetPaths.assetBase) || !bootstrap.includes(assetPaths.canvasKitBaseUrl)) throw new Error('The Flutter loader is missing versioned asset paths.');
 // The shader warm-up (docs/shader-warmup.md); without these files it would silently stay off.
-const warmup = await readFile(new URL('shader-warmup.js', root)), seed = await readFile(new URL('shader-seed.json', root));
-const warmupName = `shader-warmup.${hash(warmup)}.js`, seedName = `shader-seed.${hash(seed)}.json`;
-if (!bootstrap.includes("'shader-warmup.js'") || !bootstrap.includes("'shader-seed.json'")) throw new Error('The Flutter loader is missing the shader warm-up.');
-bootstrap = bootstrap.replaceAll("'shader-warmup.js'", `'${warmupName}'`).replaceAll("'shader-seed.json'", `'${seedName}'`);
-const { engine, programs } = JSON.parse(seed), built = bootstrap.match(/"engineRevision":"([a-f0-9]+)"/)?.[1];
-if (programs.length && built && engine !== built) console.warn(`The shader list belongs to engine ${engine}, this build has ${built}: record it again (docs/shader-warmup.md).`);
+const warmup = await readFile(new URL('shader-warmup.js', root)), warmupName = `shader-warmup.${hash(warmup)}.js`;
+// One list for Safari on a Mac, one for iPhone and iPad.
+const seeds = await Promise.all(['shader-seed', 'shader-seed-webgl1'].map(async name => { const bytes = await readFile(new URL(`${name}.json`, root)); return { name: `${name}.json`, bytes, versioned: `${name}.${hash(bytes)}.json` }; }));
+if (!['shader-warmup.js', ...seeds.map(seed => seed.name)].every(name => bootstrap.includes(`'${name}'`))) throw new Error('The Flutter loader is missing the shader warm-up.');
+bootstrap = bootstrap.replaceAll("'shader-warmup.js'", `'${warmupName}'`);
+for (const { name, versioned } of seeds) bootstrap = bootstrap.replaceAll(`'${name}'`, `'${versioned}'`);
+const built = bootstrap.match(/"engineRevision":"([a-f0-9]+)"/)?.[1];
+for (const { name, bytes } of seeds) {
+  const { engine, programs } = JSON.parse(bytes);
+  if (programs.length && built && engine !== built) console.warn(`${name} belongs to engine ${engine}, this build has ${built}: record it again (docs/shader-warmup.md).`);
+}
 const bootName = `flutter_bootstrap.${hash(bootstrap)}.js`;
 const pwa = await readFile(new URL('pwa.js', root));
 const pwaName = `pwa.${hash(pwa)}.js`;
@@ -79,14 +84,14 @@ for (const { versioned, bytes } of parts) await writeFile(new URL(versioned, roo
 await writeFile(new URL(mainName, root), main);
 if (wasm) { await writeFile(new URL(wasmName, root), wasm); await writeFile(new URL(wasmRuntimeName, root), wasmRuntime); }
 await writeFile(new URL(warmupName, root), warmup);
-await writeFile(new URL(seedName, root), seed);
+for (const { versioned, bytes } of seeds) await writeFile(new URL(versioned, root), bytes);
 await writeFile(new URL(bootName, root), bootstrap);
 await writeFile(new URL(pwaName, root), pwa);
 // Keep the original manifest current for already installed web apps as well.
 await writeFile(new URL('manifest.json', root), manifestJson);
 await writeFile(new URL(manifestName, root), manifestJson);
 await writeFile(new URL('index.html', root), index);
-const entrypoints = { main: mainName, parts: parts.map(part => part.versioned), ...(wasm ? { wasm: wasmName, wasmRuntime: wasmRuntimeName } : {}), bootstrap: bootName, favicon, touchIcon, manifest: manifestName, pwa: pwaName, shaderWarmup: warmupName, shaderSeed: seedName };
+const entrypoints = { main: mainName, parts: parts.map(part => part.versioned), ...(wasm ? { wasm: wasmName, wasmRuntime: wasmRuntimeName } : {}), bootstrap: bootName, favicon, touchIcon, manifest: manifestName, pwa: pwaName, shaderWarmup: warmupName, shaderSeed: seeds[0].versioned, shaderSeedWebgl1: seeds[1].versioned };
 const pwaBuild = await writePwaWorker(root, entrypoints, assetPaths);
 await writeFile(new URL('release-assets.json', root), JSON.stringify({ ...entrypoints, ...assetPaths, serviceWorker: pwaBuild.worker, pwaVersion: pwaBuild.version }) + '\n');
 console.log(`Versioned web entrypoint: ${mainName}${parts.length ? ` with ${parts.length} parts` : ''}${wasm ? ` + ${wasmName}` : ''}; favicon: ${favicon}`);

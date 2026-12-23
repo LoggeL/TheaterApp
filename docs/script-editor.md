@@ -154,7 +154,7 @@ Das veröffentlichte Dokument (`GET /productions/:id/script`) behält sein bishe
 - Die Übernahme liest die Rohzeilen (`api/script/:id`) und setzt als Block-ID die bisherige Cue-ID. Unveränderter Text ergibt nach der Übernahme dieselbe `revision`, dieselben Cue-IDs samt automatischen Mikrofon-Cues und dieselben Rollen. Besonderheiten der Tabelle (Zeilen ohne Kategorie, anders geschriebene Kategorien wie „schauspieler“, Szenenbeginn nicht am Anfang, getrennte Szenenteile, unbekannte Sprecher) meldet sie, statt etwas wegzulassen.
 - Antwort: `{ edition: 1, revision, scenes, blocks, notes: [{ code, text, count, rows, blocks }] }`. `text` ist fertig formuliert, `rows` sind Zeilennummern der Tabelle, `blocks` die Zeilen-IDs dazu (höchstens die ersten 100). Die Rohzeilen bleiben gesichert.
 - Vor dem Speichern vergleicht der Server das Ergebnis mit dem bisherigen Import; weicht etwas ab, bricht er mit `409 takeover_differs` ab, nennt Szene und Tabellenzeile der ersten Abweichung und ändert nichts. Ebenso, wenn der alte Dienst nicht oder unbrauchbar antwortet (`503 script_unavailable`), nicht eingerichtet ist (`409 script_not_configured`) oder die Tabelle leer ist (`409 empty_script`). Hat sich die Tabelle seit dem letzten Import geändert, kommt `409 changed_since_import`: Erst neu importieren und ansehen, denn die Übernahme ist endgültig, und geänderte Zeilen verlieren ihre Notizen. Ein zweiter Versuch nach geglückter Übernahme meldet `409 already_taken_over`. Ein nicht eingerichteter Dienst betrifft nur Übernahme und Import.
-- Übernommene und neue Stücke führen die Regie allein in der App. Die Brücke zum alten Skriptdienst gilt nur noch für Stücke, die nicht übernommen sind.
+- Regie führen übernommene und neue Stücke in der App. Bei übernommenen zieht die alte Seite nach, solange `SCRIPT_FOCUS_BRIDGE` eingeschaltet ist: Jede Markierung geht an die Bühnenansicht auf skript.logge.top, und wer dort Regie führt, dem folgt die App. Eine in der App neu geschriebene Zeile kennt die alte Seite nicht, sie zeigt dann die letzte davor. Einzelheiten und Verhalten bei Ausfall stehen in [operations.md](operations.md#gemeinsame-skript-regie-mit-dem-alten-skriptdienst).
 
 ### Umleitung von skript.logge.top
 
@@ -162,7 +162,7 @@ skript.logge.top leitet nach der Umstellung auf die Theater-App um. Reihenfolge:
 
 1. Editor veröffentlichen.
 2. Alle Stücke übernehmen. Die Übernahme liest aus dem alten Dienst, er muss bis dahin antworten.
-3. `SCRIPT_SERVICE_URL` und `SCRIPT_FOCUS_BRIDGE` am Server abschalten.
+3. Wenn niemand mehr die alte Bühnenansicht braucht: `SCRIPT_SERVICE_URL` und `SCRIPT_FOCUS_BRIDGE` am Server abschalten.
 4. Umleitung scharf schalten.
 
 Vorbereitet ist das im Skript-Projekt hinter der Umgebungsvariable `REDIRECT_TARGET` (`https://app.kolpingtheater-ramsen.de/`), ohne sie bleibt dort alles wie bisher. Alle Seiten leiten auf `/umzug`, eine kleine Seite der alten Adresse, die sofort weitergeht. Sie ist nötig, weil nur sie die installierte Offline-Kopie entfernen und die Notizen im Browser lesen kann. `/sw.js` antwortet direkt (ohne Weiterleitung) mit einem Service Worker, der seine Caches löscht, sich abmeldet und offene Seiten neu lädt.

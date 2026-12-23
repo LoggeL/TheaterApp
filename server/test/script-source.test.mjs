@@ -875,14 +875,15 @@ test('the mark of the live session stays on its line or goes to the next', async
   assert.equal(mark().sequence, first.sequence + 4);
 });
 
-test('plays in the app are directed in the app, never over the old service', async t => {
+test('plays in the app are directed in the app, whatever the old service does', async t => {
+  t.mock.method(console, 'error', () => {});
   const { sam, theater, store } = await takenOver(t);
   const bridge = new ScriptFocusBridge(theater, { url: 'https://skript.example', password: 'x', socketFactory: () => { throw new Error('no connection'); } });
   t.after(() => bridge.close());
   const line = sam.block('Schon wieder?');
   assert.equal((await bridge.focus('admin', 'garten', null)).canDirect, true);
   assert.equal((await bridge.focus('admin', 'garten', { cueId: line.id, revision: 'x' })).cueId, line.id);
-  // A room left open from before the takeover cannot move the mark either.
+  // A room left open from before the takeover does not count until it was joined again.
   bridge.accept('garten', { lastSequence: null }, { playId: 'garten', cueId: null }, true);
   bridge.accept('garten', { lastSequence: null }, { playId: 'garten', scriptRevision: shown(store, 'garten').revision, cueId: store.get('scripts', 'garten').cues[0].id });
   assert.equal(theater.focus('admin', 'garten').cueId, line.id);

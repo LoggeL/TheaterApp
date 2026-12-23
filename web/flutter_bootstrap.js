@@ -151,9 +151,14 @@
   // A worker compiles the known ones ahead of that, and programs it did not know are kept for the next
   // start (web/shader-warmup.js, docs/shader-warmup.md). Only for WebKit, which runs the CanvasKit build.
   // `window.theaterShaders` holds this session's numbers for the performance telemetry.
-  const gl2 = window.WebGL2RenderingContext && window.WebGL2RenderingContext.prototype;
-  if (nav.vendor === 'Apple Computer, Inc.' && gl2 && window.OffscreenCanvas && window.Worker) {
-    const FLAG = 'theaterShaderWarmup', FAILS = 'theaterShaderFails', LIST = 'shader-seed.json', WORKER = 'shader-warmup.js';
+  if (nav.vendor === 'Apple Computer, Inc.' && window.WebGL2RenderingContext && window.OffscreenCanvas && window.Worker) {
+    // Skia writes other programs for WebGL 1, so each version has its own list. Flutter draws with version 1 on every
+    // iPhone and iPad and recognizes them like this (browser_detection.dart). It is only a first guess, because the
+    // worker starts before Flutter does: the first program the page links decides (`drawsWith`).
+    const apple = nav.platform || '';
+    let webgl = /iphone|ipad|ipod/i.test(apple) || (apple.startsWith('Mac') && nav.maxTouchPoints > 2) ? 1 : 2;
+    const LISTS = {1: 'shader-seed-webgl1.json', 2: 'shader-seed.json'};
+    const FLAG = 'theaterShaderWarmup', FAILS = 'theaterShaderFails', WORKER = 'shader-warmup.js';
     const now = () => performance.now();
     const store = (key, value) => { try { value === null ? localStorage.removeItem(key) : localStorage.setItem(key, value); } catch (_) {} };
     // 'off': switched off on this device; 'skip': the last session lost its graphics context;
@@ -163,7 +168,7 @@
     const engine = (_flutter.buildConfig || {}).engineRevision || '';
     // Crashes and lost contexts while warming. After the second one without a complete run in between, the device
     // stays without the warm-up until the engine, the list or the worker changes (their names carry a hash).
-    const edition = [engine, LIST, WORKER].join(' ');
+    const edition = [engine, LISTS[webgl], WORKER].join(' ');
     let fails = 0;
     try {
       const saved = JSON.parse(localStorage.getItem(FAILS));
@@ -174,14 +179,13 @@
     const off = flag === 'off' || fails >= 2, allowed = !off && flag === null;
     if (flag !== null && flag !== 'off') store(FLAG, flag = null);
     const stats = window.theaterShaders = {
-      state: allowed ? 'start' : off ? 'off' : 'skipped',
+      state: allowed ? 'start' : off ? 'off' : 'skipped', webgl,
       programs: 0, waitMs: 0, maxWaitMs: 0, lastAt: 0,
       seed: 0, seedMs: 0, learned: 0, learnedMs: 0, unknown: 0, unknownMs: 0,
       warmed: 0, startMs: 0, restMs: 0, contextsLost: 0,
     };
-    let worker = null, known = null, active = null, fresh = null, timer = 0, firstFrameAt = 0, collect = true, listed = false;
-    const contexts = new WeakSet(), waiting = [], unsaved = [], used = [];
-    const {linkProgram, getProgramParameter} = gl2;
+    let worker = null, known = null, active = null, fresh = null, timer = 0, firstFrameAt = 0, collect = true, listed = false, sure = false;
+    const contexts = new WeakSet(), waiting = [], unsaved = [], used = [], unhooks = [];
     const hidden = () => document.visibilityState === 'hidden';
     const stop = state => {
       if (worker) worker.terminate();
@@ -227,7 +231,7 @@
       }
       if (unsaved.length && engine) {
         // Not one of the first programs is in the list: it was recorded for other devices.
-        const foreign = listed && stats.programs >= 8 && stats.seed === 0 ? LIST : null;
+        const foreign = listed && stats.programs >= 8 && stats.seed === 0 ? LISTS[webgl] : null;
         const saver = spawn({type: 'save', engine, used, foreign,
           programs: unsaved.splice(0).map(({v, f, early}) => ({v, f, early}))});
         saver.onmessage = () => saver.terminate();
@@ -236,38 +240,44 @@
     };
     const later = () => { if (!timer) timer = setTimeout(classify, 4000); };
     // Asking for the link status is where the page waits for the compiler; Skia does it right after linking.
-    gl2.linkProgram = function (program) {
-      if (!contexts.has(this)) {
-        contexts.add(this);
-        this.canvas.addEventListener('webglcontextlost', lost);
-      }
-      fresh = program;
-      active = {v: '', f: '', ms: 0, early: !firstFrameAt || now() - firstFrameAt < 1500};
-      for (const shader of this.getAttachedShaders(program) || []) {
-        const source = this.getShaderSource(shader) || '';
-        active[source.includes('gl_Position') ? 'v' : 'f'] = source;
-      }
-      return linkProgram.call(this, program);
+    const hook = (version, gl) => {
+      const {linkProgram, getProgramParameter} = gl;
+      gl.linkProgram = function (program) {
+        if (!sure) drawsWith(version);
+        if (!contexts.has(this)) {
+          contexts.add(this);
+          this.canvas.addEventListener('webglcontextlost', lost);
+        }
+        fresh = program;
+        active = {v: '', f: '', ms: 0, early: !firstFrameAt || now() - firstFrameAt < 1500};
+        for (const shader of this.getAttachedShaders(program) || []) {
+          const source = this.getShaderSource(shader) || '';
+          active[source.includes('gl_Position') ? 'v' : 'f'] = source;
+        }
+        return linkProgram.call(this, program);
+      };
+      gl.getProgramParameter = function (program, name) {
+        if (program !== fresh) return getProgramParameter.call(this, program, name);
+        fresh = null;
+        const from = now(), result = getProgramParameter.call(this, program, name), ms = now() - from;
+        active.ms = ms;
+        stats.programs++; stats.waitMs += ms; stats.lastAt = from + ms;
+        if (ms > stats.maxWaitMs) stats.maxWaitMs = ms;
+        if (collect) waiting.push(active);
+        active = null;
+        later();
+        return result;
+      };
+      unhooks.push(() => { gl.linkProgram = linkProgram; gl.getProgramParameter = getProgramParameter; });
     };
-    gl2.getProgramParameter = function (program, name) {
-      if (program !== fresh) return getProgramParameter.call(this, program, name);
-      fresh = null;
-      const from = now(), result = getProgramParameter.call(this, program, name), ms = now() - from;
-      active.ms = ms;
-      stats.programs++; stats.waitMs += ms; stats.lastAt = from + ms;
-      if (ms > stats.maxWaitMs) stats.maxWaitMs = ms;
-      if (collect) waiting.push(active);
-      active = null;
-      later();
-      return result;
-    };
+    hook(2, window.WebGL2RenderingContext.prototype);
+    if (window.WebGLRenderingContext) hook(1, window.WebGLRenderingContext.prototype);
     const unhook = state => {
-      gl2.linkProgram = linkProgram;
-      gl2.getProgramParameter = getProgramParameter;
+      for (const undo of unhooks) undo();
       stop(state);
     };
     const begin = warm => {
-      worker = spawn({type: 'start', seed: LIST, engine, warm});
+      worker = spawn({type: 'start', seed: LISTS[webgl], engine, warm});
       worker.onmessage = ({data}) => {
         switch (data.type) {
           case 'known':
@@ -287,6 +297,17 @@
       if (!warm) return;
       mark(!hidden());
       if (hidden()) worker.postMessage({type: 'pause'});
+    };
+    // The page's first program: should Flutter draw with the other version after all, start again with that list.
+    const drawsWith = version => {
+      sure = true;
+      if (version === webgl) return;
+      stats.webgl = webgl = version;
+      if (!worker) return;
+      worker.onmessage = null;
+      worker.terminate();
+      known = null;
+      begin(allowed);
     };
     try {
       if (allowed) begin(true);

@@ -1,0 +1,1 @@
+Wer in der App Regie führt, steuert damit wieder die Bühnenansicht auf skript.logge.top: Jede angetippte Zeile erscheint dort sofort. Umgekehrt folgt die App auch einer Regie auf skript.logge.top.

@@ -422,6 +422,8 @@ export function createScriptService(options = {}) {
     const rows = validateRows(
       await fetchJson(`api/script/${encodeURIComponent(id)}`),
     );
+    // The document kept for the reader is only told apart by its time, to the millisecond.
+    compiled.delete(id);
     await save(`script:${id}`, { at: now(), value: rows });
     return rows;
   }

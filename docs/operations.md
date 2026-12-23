@@ -279,11 +279,20 @@ Unter "Termine → Drei-Punkte-Menü → Kalender abonnieren" und "Ich → Einst
 
 ## Gemeinsame Skript-Regie mit dem alten Skriptdienst
 
-Stücke, deren Drehbuch in der App liegt, führen die Regie allein über den Theater-Server; für sie öffnet er nie eine Verbindung zum alten Skriptdienst. Das Folgende gilt nur für Stücke, die noch nicht übernommen sind. Sind alle übernommen, entfallen `SCRIPT_FOCUS_BRIDGE` und das Regiepasswort (siehe [Drehbücher auf dem Server](#drehbücher-auf-dem-server)).
+Wer in der App Regie führt, steuert damit auch die Bühnenansicht (`viewer.html`, `viewer2.html`) und die Leseseite auf skript.logge.top, und umgekehrt folgt die App einer Regie auf der alten Seite. Code: `server/src/script-focus.mjs`.
 
 Auf Dokploy ist `SCRIPT_FOCUS_BRIDGE=true` gesetzt. Das bestehende Regiepasswort liegt als eigene private Datei unter `secrets/script-director-password` auf HomeBox und wird ausschließlich im Server gelesen. Der Client erhält dieses Passwort nicht. App-Berechtigungen bleiben erforderlich, bevor der Server eine Regieübernahme weiterleitet.
 
-Beim Öffnen der Regiesitzung verbindet sich die App mit dem gleichnamigen Stückraum im bestehenden Skriptdienst. Nur passende Textstellen-IDs und Fassungen werden übernommen. „Regie übernehmen“ und das Antippen einer Textstelle können eine andere Regie ablösen, entsprechend dem bestehenden Skript-Verhalten. Folgen bleibt eine persönliche Entscheidung. Eine unbenutzte Serververbindung wird nach zehn Minuten geschlossen. Technisch ist der bestehende Skriptdienst für diese Stücke weiterhin die maßgebliche Quelle für gemeinsame Marker; dessen vorhandene Zugangsregeln werden durch die neue App nicht ersetzt.
+Beim Öffnen der Regiesitzung verbindet sich der Server mit dem gleichnamigen Stückraum im bestehenden Skriptdienst. „Regie übernehmen“ und das Antippen einer Textstelle können eine andere Regie ablösen, entsprechend dem bestehenden Skript-Verhalten. Folgen bleibt eine persönliche Entscheidung. Eine unbenutzte Serververbindung wird nach zehn Minuten geschlossen; solange jemand mit geöffneter App folgt oder Regie führt, bleibt sie offen. Danach behält die Bühnenansicht ihre Stelle, und der nächste Klick verbindet neu.
+
+**Übernommene Stücke** führt die App, der alte Dienst zieht nach:
+
+- **App → alte Seite:** Die App bekommt ihre Antwort sofort, der Server gibt die Markierung im Hintergrund weiter, immer nur die jeweils neueste. Ist der alte Dienst langsam, aus oder lehnt er das Passwort ab, merkt die Regie in der App nichts davon; der Grund steht einmal im Serverprotokoll (`Skript service: …`). Nach einem Abbruch verbindet sich der Server selbst wieder, meist innerhalb von fünf Sekunden, nachdem der Dienst zurück ist, und schickt die aktuelle Stelle. Hat dort inzwischen jemand anderes die Regie übernommen, geschieht das erst mit dem nächsten Klick in der App.
+- **Welche Zeile:** Die alte Seite zeigt weiter die Tabelle vom Zeitpunkt der Übernahme. Der Server kennt deren Zeilen aus den gesicherten Rohzeilen (`script_backups`, Art `takeover`). Eine Zeile, die es dort nicht gibt, erscheint an der letzten davor. Wird die alte Tabelle danach noch geändert, passen die IDs der geänderten Zeilen nicht mehr.
+- **Alte Seite → App:** Markierungen einer Regie auf der alten Seite kommen an, solange die Verbindung steht. Es zählt allein die Textstellen-ID, die Fassung nicht; unbekannte Zeilen ändern nichts. Was dort schon vor dem Verbinden markiert war, übernimmt die App nicht, erst die nächste Markierung. So überschreibt nach einem Neustart keine alte Stelle die der App.
+- **Neue Stücke**, die in der App entstanden sind, haben dort keinen Raum; für sie öffnet der Server nie eine Verbindung.
+
+**Nicht übernommene Stücke** führt weiter der alte Skriptdienst: Die App wartet auf seine Bestätigung, und nur passende Textstellen-IDs und Fassungen werden übernommen. Seine vorhandenen Zugangsregeln werden durch die neue App nicht ersetzt.
 
 
 ## Drehbücher auf dem Server
@@ -300,7 +309,7 @@ Der Vertrag zwischen App und Server steht in [script-editor.md](script-editor.md
 
 Das Dokument, das alle lesen, steht wie bisher unter `entities`, Art `scripts`. Alles liegt in derselben SQLite-Datei und ist damit im Backup enthalten. Laufendes Speichern schreibt weder `requests` noch `audit`; Anlegen, Beginnen, Veröffentlichen, Wiederherstellen, Löschen und Übernehmen stehen als `script.create`, `script.start`, `script.publish`, `script.restore`, `script.delete` und `script.takeover` im Änderungsprotokoll. Ein gelöschter Entwurf ist nur noch im Backup zu finden. Beim Entfernen einer Person verschwindet ihr Name aus Verlauf und Notizen, der Text bleibt.
 
-**Alten Skriptdienst ablösen:** erst alle Stücke übernehmen, dafür müssen `SCRIPT_SERVICE_URL` gesetzt und der Dienst erreichbar sein. Danach `SCRIPT_SERVICE_URL`, `SCRIPT_FOCUS_BRIDGE` und `SCRIPT_DIRECTOR_PASSWORD_FILE` entfernen (`compose.yaml`, `tool/deploy.py`) und erst dann skript.logge.top umleiten. Ob noch etwas fehlt, zeigt der Snapshot: `scriptSource` darf bei keinem Stück mehr `legacy` sein. Ohne den Dienst fallen nur Import und Übernahme aus.
+**Alten Skriptdienst ablösen:** erst alle Stücke übernehmen, dafür müssen `SCRIPT_SERVICE_URL` gesetzt und der Dienst erreichbar sein. Solange auf der Bühne noch die Bühnenansicht von skript.logge.top läuft, bleibt alles eingeschaltet, denn ohne `SCRIPT_FOCUS_BRIDGE` folgt sie der Regie in der App nicht mehr. Danach `SCRIPT_SERVICE_URL`, `SCRIPT_FOCUS_BRIDGE` und `SCRIPT_DIRECTOR_PASSWORD_FILE` entfernen (`compose.yaml`, `tool/deploy.py`) und erst dann skript.logge.top umleiten. Ob noch etwas fehlt, zeigt der Snapshot: `scriptSource` darf bei keinem Stück mehr `legacy` sein. Ohne den Dienst fallen nur Import, Übernahme und die alte Bühnenansicht aus.
 
 ### Rückfall auf 0.18.1 oder älter
 
