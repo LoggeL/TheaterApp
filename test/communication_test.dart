@@ -291,7 +291,8 @@ void main() {
     );
     await tester.tap(find.text('Öffnen'));
     await tester.pumpAndSettle();
-    expect(find.text('Noch fehlt: Betreff, Nachricht'), findsOneWidget);
+    // One thing at a time, a tap on it leads there.
+    expect(find.text('Noch fehlt: Betreff'), findsOneWidget);
     await tester.enterText(find.widgetWithText(TextField, 'Betreff'), 'Fest');
     await tester.pump();
     expect(find.text('Noch fehlt: Nachricht'), findsOneWidget);

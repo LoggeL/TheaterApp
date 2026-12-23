@@ -11,6 +11,7 @@ import 'package:theater_app/features/forms/ui/form_editor_screen.dart';
 import 'package:theater_app/features/messages/ui/message_composer_screen.dart';
 
 import 'app_controller_test.dart' show TestServer, jsonResponse, signIn;
+import 'editor_requests_test.dart' show openDetail;
 
 JsonMap _template() => {
   'id': 'form-rehearsal',
@@ -63,6 +64,7 @@ Future<void> _show(WidgetTester tester, Widget screen) async {
 }
 
 Future<void> _selectForm(WidgetTester tester) async {
+  await openDetail(tester, 'Formular');
   final picker = find.text('Formular auswählen');
   await tester.ensureVisible(picker);
   await tester.tap(picker);
@@ -304,7 +306,7 @@ void main() {
       'Bitte meldet euch an.',
     );
     await _selectForm(tester);
-    final publish = find.text('Mitteilung veröffentlichen');
+    final publish = find.text('An 5 Personen senden');
     await tester.ensureVisible(publish);
     await tester.tap(publish);
     await tester.pumpAndSettle();
@@ -389,7 +391,7 @@ void main() {
     );
     await _selectForm(tester);
     server.offline = true;
-    final publish = find.text('Mitteilung veröffentlichen');
+    final publish = find.text('An 5 Personen senden');
     await tester.ensureVisible(publish);
     await tester.tap(publish);
     await tester.pumpAndSettle();

@@ -356,9 +356,7 @@ void main() {
         await enterField(tester, 'Betreff', 'Fest');
         await enterField(tester, 'Nachricht', 'Bitte eintragen.');
         if (!everyone) {
-          await tester.tap(find.text('Auswahl'));
-          await tester.pumpAndSettle();
-          await chooseRole(tester, 'Technik');
+          await chooseAudience(tester, ['Technik']);
         }
         await expectSent(tester, c, s, find.byType(FilledButton).last, {
           'action': 'message.send',
@@ -454,12 +452,6 @@ bool canSave(WidgetTester tester, String label) =>
         .widget<FilledButton>(find.widgetWithText(FilledButton, label))
         .onPressed !=
     null;
-
-/// Chooses a role once „Auswahl“ is on.
-Future<void> chooseRole(WidgetTester tester, String role) async {
-  await tester.tap(find.widgetWithText(FilterChip, role));
-  await tester.pumpAndSettle();
-}
 
 /// Opens a collapsed row of „Weitere Angaben“; one that is open stays so.
 Future<void> openDetail(WidgetTester tester, String title) async {
