@@ -65,6 +65,9 @@
   // The static start screen in index.html stays until Flutter shows its first picture.
   window.addEventListener('flutter-first-frame', () => {
     window.document?.getElementById('theater-splash')?.remove();
+    // This version works here: the service worker may start it from the cache again (START there).
+    const version = window.document?.querySelector('meta[name="theater-pwa-version"]')?.content;
+    window.caches?.delete('theater-app-shell-start-' + version).catch(() => {});
   }, {once: true});
   if ('serviceWorker' in navigator && window.isSecureContext) {
     let registered = false;
