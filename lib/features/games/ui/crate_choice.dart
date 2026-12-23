@@ -358,6 +358,9 @@ class CrateTargetCard extends StatelessWidget {
       ),
       child: InkWell(
         borderRadius: StageRadius.sheetAll,
+        // The ripple would be a circle under a round clip, two shaders of
+        // their own right before the opening; the card still lights up.
+        splashFactory: NoSplash.splashFactory,
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.all(StageSpace.m),
