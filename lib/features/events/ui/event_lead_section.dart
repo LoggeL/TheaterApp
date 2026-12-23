@@ -8,6 +8,7 @@ import '../../rehearsal/domain/implicit_attendance.dart';
 import '../../rehearsal/ui/attendance_screen.dart';
 import '../../rehearsal/ui/responses_screen.dart';
 import '../../rehearsal/ui/scene_planner_screen.dart';
+import '../../scripts/domain/scene_numbers.dart';
 import '../admin/event_cancel.dart';
 import 'build_on_change.dart';
 
@@ -86,6 +87,10 @@ class EventLeadSection extends StatelessWidget {
     final attendance = eventAttendanceTally(controller, event);
     final canCancel = canCancelEvent(controller, event);
     final canUncancel = canUncancelEvent(controller, event);
+    final scenes = scenesLabel(
+      controller.scripts[event.productionId],
+      event.sceneIds,
+    );
     final editor = event.lastEditedBy == null
         ? null
         : controller.memberById(event.lastEditedBy!)?.name;
@@ -97,7 +102,7 @@ class EventLeadSection extends StatelessWidget {
         canUncancel,
         editor,
         event.cancelled,
-        event.sceneIds.length,
+        scenes,
       ),
       builder: (context) {
         final scheme = Theme.of(context).colorScheme;
@@ -136,9 +141,7 @@ class EventLeadSection extends StatelessWidget {
                 SheetRow(
                   icon: Icons.link,
                   title: 'Szenen planen',
-                  subtitle: event.sceneIds.isEmpty
-                      ? 'Noch keine Szenen'
-                      : Fmt.count(event.sceneIds.length, 'Szene', 'Szenen'),
+                  subtitle: scenes ?? 'Noch keine Szenen',
                   onTap: () => openPage(
                     context,
                     ScenePlannerScreen(controller: controller, event: _current),

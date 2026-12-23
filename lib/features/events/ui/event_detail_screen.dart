@@ -9,6 +9,7 @@ import '../../../shared/layout/breakpoints.dart';
 import '../../../shared/navigation.dart';
 import '../../../shared/widgets.dart';
 import '../../../shared/widgets/visible_listenable_builder.dart';
+import '../../scripts/domain/scene_numbers.dart';
 import '../../scripts/ui/script_reader_screen.dart';
 import '../../slots/ui/slot_event_notice.dart';
 import '../admin/event_editor_screen.dart';
@@ -412,10 +413,14 @@ class EventDetailContent extends StatelessWidget {
 
   Widget _script() {
     final subtitle = _scriptLine();
+    final first = scenesInOrder(
+      controller.scripts[event.productionId!],
+      event.sceneIds,
+    ).firstOrNull;
     return Padding(
       padding: const EdgeInsets.only(top: StageSpace.xl),
       child: BuildOnChange(
-        on: (event.productionId, event.sceneIds.firstOrNull, subtitle),
+        on: (event.productionId, first, subtitle),
         builder: (context) => RowSheet(
           children: [
             SheetRow(
@@ -427,7 +432,7 @@ class EventDetailContent extends StatelessWidget {
                 ScriptReaderScreen(
                   controller: controller,
                   productionId: event.productionId!,
-                  initialSceneId: event.sceneIds.firstOrNull,
+                  initialSceneId: first,
                 ),
               ),
             ),
@@ -437,24 +442,23 @@ class EventDetailContent extends StatelessWidget {
     );
   }
 
-  /// The piece and the planned scenes, by name once the script is there.
+  /// The planned scenes, a single one with its title once the script is
+  /// there, and the play.
   String _scriptLine() {
-    final id = event.productionId!, scenes = event.sceneIds;
-    final title = controller.productionById(id)?.title;
-    String? first;
-    if (scenes.isNotEmpty) {
-      for (final scene in controller.scripts[id]?.scenes ?? const []) {
-        if (scene.id == scenes.first) first = scene.title;
-      }
-    }
-    final part = scenes.isEmpty
+    final id = event.productionId!, ids = event.sceneIds.toSet();
+    final script = controller.scripts[id];
+    final name = ids.length != 1
         ? null
-        : [
-            Fmt.count(scenes.length, 'Szene', 'Szenen'),
-            if (first != null && first.isNotEmpty)
-              scenes.length == 1 ? '„$first“' : 'ab „$first“',
-          ].join(' ');
-    return [title ?? 'Die verknüpfte Produktion öffnen', ?part].join(' · ');
+        : script?.scenes.where((s) => s.id == ids.single).firstOrNull?.title;
+    final scenes = [
+      ?scenesLabel(script, ids),
+      if (name != null && name.isNotEmpty) '„$name“',
+    ].join(' ');
+    return [
+      if (scenes.isNotEmpty) scenes,
+      controller.productionById(id)?.title ??
+          'Die verknüpfte Produktion öffnen',
+    ].join(' · ');
   }
 }
 

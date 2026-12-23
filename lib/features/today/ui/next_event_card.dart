@@ -62,7 +62,7 @@ class NextEventCard extends StatefulWidget {
   /// The given answer could not be sent yet.
   final bool waiting;
 
-  /// The last row, e.g. 'Drehbuch ab Szene 1'; none without a script.
+  /// The last row, e.g. 'Drehbuch · Szenen 1, 3, 4'; none without a script.
   final String? scriptLabel;
   final VoidCallback? onScript;
 

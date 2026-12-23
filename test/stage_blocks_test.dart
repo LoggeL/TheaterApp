@@ -80,7 +80,7 @@ void main() {
       onTap: () {},
       ticket: true,
       footer: SpotlightLink(
-        'Drehbuch ab Szene 1',
+        'Drehbuch · Szenen 1, 3, 4',
         icon: Icons.menu_book_outlined,
         onTap: () {},
       ),

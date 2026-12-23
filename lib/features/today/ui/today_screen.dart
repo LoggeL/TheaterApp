@@ -13,6 +13,7 @@ import '../../../shared/widgets.dart';
 import '../../events/events.dart';
 import '../../messages/ui/messages_screen.dart';
 import '../../polls/ui/polls_screen.dart';
+import '../../scripts/domain/scene_numbers.dart';
 import '../../scripts/ui/production_card.dart';
 import '../../slots/ui/slot_format.dart';
 import '../domain/today_digest.dart';
@@ -261,14 +262,14 @@ class _TodayScreenState extends State<TodayScreen> {
     );
   }
 
-  /// What the way into the script says: the scene to rehearse, else where
+  /// What the way into the script says: the scenes to rehearse, else where
   /// the person stopped reading.
   String _scriptLabel(TodayDigest digest, Production production) {
-    final sceneId = digest.scriptSceneId;
-    if (sceneId != null) {
-      final scene = sceneName(_controller.scripts[production.id], sceneId);
-      return scene == null ? 'Drehbuch öffnen' : 'Drehbuch ab $scene';
-    }
+    final scenes = scenesLabel(
+      _controller.scripts[production.id],
+      digest.scriptEvent?.sceneIds ?? const [],
+    );
+    if (scenes != null) return 'Drehbuch · $scenes';
     final label = readLabel(
       _controller,
       production.id,
