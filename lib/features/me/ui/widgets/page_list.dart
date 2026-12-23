@@ -1,0 +1,48 @@
+import 'package:flutter/material.dart';
+
+import '../../../../app/theme/stage_tokens.dart';
+import '../../../../shared/layout/breakpoints.dart';
+
+/// Side margin that centers a column of at most [maxWidth] on a page that is
+/// [width] wide. Unlike `pagePadding` it goes by the page, not by the window:
+/// beside the section rail the column keeps its full width.
+double pageSide(double width, {double maxWidth = Breakpoints.readableWidth}) {
+  final margin = StageSpace.pageForWidth(width);
+  return width > maxWidth + 2 * margin ? (width - maxWidth) / 2 : margin;
+}
+
+/// The body of a page below an app bar: a list of blocks in readable width
+/// that scrolls across the whole page, with pull to refresh on request.
+class PageList extends StatelessWidget {
+  const PageList({
+    super.key,
+    required this.children,
+    this.onRefresh,
+    this.maxWidth = Breakpoints.readableWidth,
+  });
+  final List<Widget> children;
+  final Future<void> Function()? onRefresh;
+  final double maxWidth;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final side = pageSide(constraints.maxWidth, maxWidth: maxWidth);
+      final list = ListView(
+        physics: onRefresh == null
+            ? null
+            : const AlwaysScrollableScrollPhysics(),
+        padding: EdgeInsets.fromLTRB(
+          side,
+          StageSpace.s,
+          side,
+          StageSpace.xxl + MediaQuery.paddingOf(context).bottom,
+        ),
+        children: children,
+      );
+      return onRefresh == null
+          ? list
+          : RefreshIndicator(onRefresh: onRefresh!, child: list);
+    },
+  );
+}

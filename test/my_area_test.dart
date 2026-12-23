@@ -92,21 +92,19 @@ void main() {
     expect(controller.user!.isAdmin, true);
     await _pump(tester, controller);
 
-    expect(find.text('Mein Bereich.'), findsOneWidget);
+    expect(find.text('Ich.'), findsOneWidget);
     for (final title in [
       'Für mich',
       'Ensemble',
-      'Einstellungen',
-      'Hilfe & Info',
+      'App',
       'Abwesenheiten',
       'Meine Teilnahme',
       'Unser Ensemble',
       'Galerien',
-      'Benachrichtigungen & Darstellung',
+      'Einstellungen',
       'Passwort ändern',
       'Synchronisierung',
-      'Datenschutz',
-      'Changelog',
+      'Konto und Daten löschen',
       'Über die App',
       'Abmelden',
     ]) {
@@ -120,10 +118,9 @@ void main() {
     expect(find.text('Anmeldearten'), findsNothing);
     // No web installation on test hosts.
     expect(find.text('App installieren'), findsNothing);
-    // Account entries join the settings; the old single-entry groups and the
-    // long "App" group are gone.
-    expect(find.text('Konto'), findsNothing);
-    expect(find.text('App'), findsNothing);
+    // News, version and privacy share one entry.
+    expect(find.text('Changelog'), findsNothing);
+    expect(find.text('Datenschutz'), findsNothing);
     double top(String text) => tester.getTopLeft(find.text(text)).dy;
     final order = [
       'Für mich',
@@ -132,14 +129,12 @@ void main() {
       'Ensemble',
       'Unser Ensemble',
       'Galerien',
+      'App',
       'Einstellungen',
-      'Benachrichtigungen & Darstellung',
       'Synchronisierung',
       'Passwort ändern',
-      'Hilfe & Info',
-      'Changelog',
+      'Konto und Daten löschen',
       'Über die App',
-      'Datenschutz',
       'Abmelden',
     ];
     for (final (i, title) in order.indexed.skip(1)) {

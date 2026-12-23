@@ -36,9 +36,7 @@ void main() {
     }
   });
 
-  testWidgets('the Changelog entry in the App section shows every version', (
-    tester,
-  ) async {
+  testWidgets('„Über die App“ leads to every version', (tester) async {
     tester.view.physicalSize = const Size(600, 2400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -64,21 +62,20 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final tile = find.text('Changelog');
+    final tile = find.text('Über die App');
     await tester.scrollUntilVisible(tile, 200);
-    // Listed under "Hilfe & Info", right before "Über die App".
-    expect(
-      tester.getTopLeft(tile).dy,
-      greaterThan(tester.getTopLeft(find.text('Hilfe & Info')).dy),
-    );
-    expect(
-      tester.getTopLeft(tile).dy,
-      lessThan(tester.getTopLeft(find.text('Über die App')).dy),
-    );
     expect(find.byKey(const ValueKey('changelog-new-badge')), findsOneWidget);
     await tester.tap(tile);
     await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AboutDialog),
+        matching: find.text('Was ist neu?'),
+      ),
+    );
+    await tester.pumpAndSettle();
 
+    expect(find.byType(AboutDialog), findsNothing);
     expect(find.byType(ChangelogScreen), findsOneWidget);
     expect(controller.preferences[seenChangelogVersionKey], appVersion);
     // The newest 5 versions are shown at once; older versions expand on tap.
@@ -183,7 +180,6 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('$appVersionLabel · Lizenzen'), findsOneWidget);
     final link = find.byKey(const ValueKey('version-link'));
     await tester.scrollUntilVisible(link, 200);
     expect(find.text('Was ist neu?'), findsOneWidget);

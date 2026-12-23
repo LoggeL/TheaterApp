@@ -25,7 +25,10 @@ void main() {
     );
     await tester.pumpWidget(
       MaterialApp(
-        home: SettingsScreen(controller: controller, devices: devices),
+        home: NotificationSettingsScreen(
+          controller: controller,
+          devices: devices,
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -43,7 +46,7 @@ void main() {
   });
 
   testWidgets(
-    'push switch explains its state, theme is a segmented choice and the test mail needs a connection',
+    'push switch explains its state and the test mail needs a connection',
     (tester) async {
       tester.view.physicalSize = const Size(1000, 2000);
       tester.view.devicePixelRatio = 1;
@@ -59,7 +62,10 @@ void main() {
       );
       await tester.pumpWidget(
         MaterialApp(
-          home: SettingsScreen(controller: controller, devices: devices),
+          home: NotificationSettingsScreen(
+            controller: controller,
+            devices: devices,
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -77,10 +83,6 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Offline'), findsNothing);
-
-      await tester.tap(find.text('Dunkel'));
-      await tester.pumpAndSettle();
-      expect(controller.preferences['themeMode'], 'dark');
 
       await tester.tap(find.widgetWithText(SwitchListTile, 'Termin-E-Mails'));
       await tester.pumpAndSettle();
@@ -107,6 +109,49 @@ void main() {
     },
   );
 
+  testWidgets('the settings sum up notifications and choose the colours', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final server = TestServer();
+    server.data['capabilities'] = {'emailConfigured': true};
+    server.data['reminders'] = {
+      'dayBefore': true,
+      'twoHours': true,
+      'customMinutes': 45,
+    };
+    final controller = server.controller();
+    await signIn(controller);
+    final devices = DeviceServices(
+      controller,
+      onTarget: (_) {},
+      onForegroundMessage: (_) {},
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SettingsScreen(controller: controller, devices: devices),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Push aus · E-Mail aus · Vortag, 2 Stunden, 45 Minuten'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Dunkel'));
+    await tester.pumpAndSettle();
+    expect(controller.preferences['themeMode'], 'dark');
+
+    await tester.tap(find.text('Benachrichtigungen'));
+    await tester.pumpAndSettle();
+    expect(find.byType(NotificationSettingsScreen), findsOneWidget);
+    expect(find.text('Erinnere mich'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    controller.dispose();
+  });
+
   for (final (role, flagged, shown) in [
     ('admin', true, true),
     ('admin', false, false),
@@ -130,7 +175,10 @@ void main() {
       );
       await tester.pumpWidget(
         MaterialApp(
-          home: SettingsScreen(controller: controller, devices: devices),
+          home: NotificationSettingsScreen(
+            controller: controller,
+            devices: devices,
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -192,7 +240,10 @@ void main() {
       );
       await tester.pumpWidget(
         MaterialApp(
-          home: SettingsScreen(controller: controller, devices: devices),
+          home: NotificationSettingsScreen(
+            controller: controller,
+            devices: devices,
+          ),
         ),
       );
       await tester.pumpAndSettle();

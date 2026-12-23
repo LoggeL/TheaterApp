@@ -1599,7 +1599,12 @@ void main() {
       await tester.pumpAndSettle();
       final semantics = tester.ensureSemantics();
       expect(
-        tester.getSemantics(find.bySemanticsLabel('Kolpingtheater Ramsen')),
+        tester.getSemantics(
+          find.descendant(
+            of: find.byType(AboutDialog),
+            matching: find.bySemanticsLabel('Kolpingtheater Ramsen'),
+          ),
+        ),
         isNot(matchesSemantics(isButton: true, hasTapAction: true)),
       );
       semantics.dispose();
@@ -3994,51 +3999,61 @@ void main() {
       },
     );
 
-    testWidgets('batched trail styles render confetti, stars, smoke and glints', (
-      tester,
-    ) async {
-      await tester.runAsync(() async {
-        for (final style in const [
-          RunnerEffectStyle('confetti', [Color(0xFFE5486B), Color(0xFFFFC94A)]),
-          RunnerEffectStyle('stars', [Color(0xFFFFF4C2)], shine: true),
-          RunnerEffectStyle('smoke', [Color(0xFFCCCCCC)]),
-          RunnerEffectStyle('sparkle', [Color(0xFFFFD86B)]),
-        ]) {
-          final game = StageRunner(random: Random(5))..invincible = true;
-          final trail = RunnerTrail(random: Random(9));
-          for (var i = 0; i < 30; i++) {
-            game.holding = i.isEven;
-            game.update(1 / 60);
-            trail.update(1 / 60, game, style);
+    testWidgets(
+      'batched trail styles render confetti, stars, smoke and glints',
+      (tester) async {
+        await tester.runAsync(() async {
+          for (final style in const [
+            RunnerEffectStyle('confetti', [
+              Color(0xFFE5486B),
+              Color(0xFFFFC94A),
+            ]),
+            RunnerEffectStyle('stars', [Color(0xFFFFF4C2)], shine: true),
+            RunnerEffectStyle('smoke', [Color(0xFFCCCCCC)]),
+            RunnerEffectStyle('sparkle', [Color(0xFFFFD86B)]),
+          ]) {
+            final game = StageRunner(random: Random(5))..invincible = true;
+            final trail = RunnerTrail(random: Random(9));
+            for (var i = 0; i < 30; i++) {
+              game.holding = i.isEven;
+              game.update(1 / 60);
+              trail.update(1 / 60, game, style);
+            }
+            final rec = ui.PictureRecorder();
+            final canvas = Canvas(rec);
+            trail.paint(canvas, 400, style);
+            if (style.shine) {
+              trail.paintGlints(
+                canvas,
+                const Rect.fromLTWH(140, 200, 60, 80),
+                400,
+              );
+            }
+            final pic = rec.endRecording();
+            final img = await pic.toImage(400, 400);
+            final data = (await img.toByteData(
+              format: ui.ImageByteFormat.rawRgba,
+            ))!.buffer.asUint8List();
+            img.dispose();
+            pic.dispose();
+            var drawn = 0;
+            for (var i = 3; i < data.length; i += 4) {
+              if (data[i] > 0) drawn++;
+            }
+            expect(drawn, greaterThan(20), reason: style.trail);
           }
-          final rec = ui.PictureRecorder();
-          final canvas = Canvas(rec);
-          trail.paint(canvas, 400, style);
-          if (style.shine) {
-            trail.paintGlints(canvas, const Rect.fromLTWH(140, 200, 60, 80), 400);
-          }
-          final pic = rec.endRecording();
-          final img = await pic.toImage(400, 400);
-          final data = (await img.toByteData(
-            format: ui.ImageByteFormat.rawRgba,
-          ))!.buffer.asUint8List();
-          img.dispose();
-          pic.dispose();
-          var drawn = 0;
-          for (var i = 3; i < data.length; i += 4) {
-            if (data[i] > 0) drawn++;
-          }
-          expect(drawn, greaterThan(20), reason: style.trail);
-        }
-      });
-    });
+        });
+      },
+    );
 
     testWidgets(
       'web batched stage, prewarm slices and disc batch match vector rendering across all obstacles and bursts',
       (tester) async {
         await tester.runAsync(() async {
           Future<ui.Image> decode(String name) async {
-            final data = await rootBundle.load('assets/games/stage_runner/$name');
+            final data = await rootBundle.load(
+              'assets/games/stage_runner/$name',
+            );
             final codec = await ui.instantiateImageCodec(
               data.buffer.asUint8List(),
             );

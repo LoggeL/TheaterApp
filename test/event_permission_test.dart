@@ -383,7 +383,10 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: StageTheme.build(Brightness.light),
-        home: SettingsScreen(controller: controller, devices: devices),
+        home: NotificationSettingsScreen(
+          controller: controller,
+          devices: devices,
+        ),
       ),
     );
     await tester.pumpAndSettle();
