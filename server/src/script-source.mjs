@@ -549,6 +549,12 @@ export async function takeOverScript(theater, uid, productionId, scriptService) 
   });
 }
 
+/** The table a play was taken over from, or null for one that began in the app. */
+export function takeoverRows(s, productionId) {
+  const row = s.db.prepare("SELECT data FROM script_backups WHERE production_id=? AND kind='takeover'").get(productionId);
+  return row ? JSON.parse(row.data) : null;
+}
+
 // --- cleaning up ---
 
 /** Forgets who wrote what; the script itself stays (forgetMember). */
