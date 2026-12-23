@@ -86,7 +86,7 @@ void main() {
     expect(
       find.text(
         DateFormat(
-          'EEEE, d. MMMM yyyy · HH:mm',
+          'EEEE, d. MMMM yyyy',
           'de',
         ).format(DateTime(2026, 9, 20, 19)),
       ),

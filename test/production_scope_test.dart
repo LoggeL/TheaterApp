@@ -185,20 +185,16 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(
-      find.text(
-        'Dieser Termin gilt für alle Mitglieder. Nur fürs Ensemble? Dann '
-        'Ensemble des Stücks wählen.',
-      ),
+      find.text('Dieser Termin gilt für alle Mitglieder. Nur fürs Ensemble?'),
       findsOneWidget,
     );
-    final chip = find.ancestor(
-      of: find.textContaining('Wenn das Licht angeht'),
-      matching: find.byType(FilterChip),
-    );
-    await tester.ensureVisible(chip);
-    await tester.tap(chip);
+    await tester.tap(find.text('Ensemble wählen'));
     await tester.pumpAndSettle();
     expect(find.byKey(hint), findsNothing);
+    expect(
+      find.widgetWithText(InputChip, 'Wenn das Licht angeht'),
+      findsOneWidget,
+    );
     expect(server.actionBodies, isEmpty);
   });
 }

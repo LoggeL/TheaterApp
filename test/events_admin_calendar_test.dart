@@ -7,6 +7,7 @@ import 'package:theater_app/core/models.dart';
 import 'package:theater_app/features/events/events.dart';
 
 import 'app_controller_test.dart' show TestServer, fixedNow, signIn;
+import 'editor_requests_test.dart' show chooseAudience;
 
 void main() {
   setUpAll(() => initializeDateFormatting('de'));
@@ -44,7 +45,7 @@ void main() {
     expect(
       find.text(
         DateFormat(
-          'EEEE, d. MMMM yyyy · HH:mm',
+          'EEEE, d. MMMM yyyy',
           'de',
         ).format(today.add(const Duration(hours: 19))),
       ),
@@ -81,22 +82,11 @@ void main() {
       ),
     );
     await tester.enterText(find.widgetWithText(TextField, 'Titel'), 'Fotos');
-    expect(find.text('Eingeladen: Alle'), findsOneWidget);
-    await tester.tap(find.text('Person hinzufügen'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(CheckboxListTile, person.name));
-    await tester.pump();
-    await tester.tap(find.text('1 übernehmen'));
-    await tester.pumpAndSettle();
-    expect(find.text('Eingeladen: ${person.name}'), findsOneWidget);
-    expect(find.widgetWithText(FilterChip, 'Alle'), findsNothing);
+    expect(find.textContaining('Erreicht 5 Personen'), findsOneWidget);
+    await chooseAudience(tester, [person.name]);
+    expect(find.widgetWithText(InputChip, person.name), findsOneWidget);
+    expect(find.textContaining('Erreicht 1 Person'), findsOneWidget);
     final save = find.text('Termin speichern');
-    await tester.dragUntilVisible(
-      save,
-      find.byType(ListView).first,
-      const Offset(0, -300),
-    );
-    await tester.pumpAndSettle();
     await tester.tap(save);
     await tester.pumpAndSettle();
     final body = server.actionBodies.lastWhere(
@@ -255,17 +245,10 @@ void main() {
       ),
     );
     await tester.enterText(find.widgetWithText(TextField, 'Titel'), 'Lesung');
-    await tester.tap(find.widgetWithText(FilterChip, 'Winterstück · 2'));
-    await tester.pumpAndSettle();
-    expect(find.text('Eingeladen: Ensemble Winterstück'), findsOneWidget);
-    expect(find.widgetWithText(FilterChip, 'Alle'), findsNothing);
+    await chooseAudience(tester, ['Winterstück']);
+    expect(find.widgetWithText(InputChip, 'Winterstück'), findsOneWidget);
+    expect(find.textContaining('Erreicht 2 Personen'), findsOneWidget);
     final save = find.text('Termin speichern');
-    await tester.dragUntilVisible(
-      save,
-      find.byType(ListView).first,
-      const Offset(0, -300),
-    );
-    await tester.pumpAndSettle();
     await tester.tap(save);
     await tester.pumpAndSettle();
     final body = server.actionBodies.lastWhere(

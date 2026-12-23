@@ -11,6 +11,8 @@ import 'package:theater_app/features/messages/ui/message_composer_screen.dart';
 import 'package:theater_app/features/messages/ui/push_admin_screen.dart';
 import 'package:theater_app/features/polls/polls.dart';
 import 'package:theater_app/features/slots/slots.dart';
+import 'package:theater_app/shared/audience/audience_picker_screen.dart';
+import 'package:theater_app/shared/widgets.dart';
 
 import 'app_controller_test.dart' show TestServer, jsonResponse, signIn;
 
@@ -429,5 +431,49 @@ void main() {
 /// Chooses a role once „Auswahl“ is on.
 Future<void> chooseRole(WidgetTester tester, String role) async {
   await tester.tap(find.widgetWithText(FilterChip, role));
+  await tester.pumpAndSettle();
+}
+
+/// Opens a collapsed row of „Weitere Angaben“; one that is open stays so.
+Future<void> openDetail(WidgetTester tester, String title) async {
+  final row = find.descendant(
+    of: find.widgetWithText(EditorDetail, title),
+    matching: find.byType(SheetRow),
+  );
+  if (tester.widget<SheetRow>(row).expanded == true) return;
+  await tester.ensureVisible(row);
+  await tester.pumpAndSettle();
+  await tester.tap(row);
+  await tester.pumpAndSettle();
+}
+
+/// What a row of „Weitere Angaben“ says while it is closed.
+String detailValue(WidgetTester tester, String title) => tester
+    .widget<SheetRow>(
+      find.descendant(
+        of: find.widgetWithText(EditorDetail, title),
+        matching: find.byType(SheetRow),
+      ),
+    )
+    .subtitle!;
+
+/// Switches an [AudienceField] to „Auswahl“ and picks the plays, roles or
+/// people with these [names].
+Future<void> chooseAudience(WidgetTester tester, List<String> names) async {
+  final field = find.byType(AudienceField);
+  await tester.ensureVisible(field);
+  await tester.pumpAndSettle();
+  await tester.tap(find.descendant(of: field, matching: find.text('Auswahl')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Hinzufügen'));
+  await tester.pumpAndSettle();
+  final picker = find.byType(AudiencePickerScreen);
+  for (final name in names) {
+    await tester.tap(
+      find.descendant(of: picker, matching: find.textContaining(name)).first,
+    );
+    await tester.pumpAndSettle();
+  }
+  await tester.tap(find.text('Übernehmen'));
   await tester.pumpAndSettle();
 }
