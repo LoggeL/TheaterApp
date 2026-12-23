@@ -40,7 +40,7 @@ class _ProductionsAdminScreenState extends State<ProductionsAdminScreen> {
             if (entries.isEmpty)
               const Padding(
                 padding: EdgeInsets.fromLTRB(24, 8, 24, 16),
-                child: Text('In der Skriptquelle ist noch kein Drehbuch.'),
+                child: Text('In der Drehbuchquelle ist noch kein Drehbuch.'),
               ),
             for (final p in entries)
               SimpleDialogOption(
@@ -70,7 +70,7 @@ class _ProductionsAdminScreenState extends State<ProductionsAdminScreen> {
           title: 'Drehbuch erneut importieren?',
           message:
               'Die Fassung von „${textValue(selected['title'])}“ wird durch '
-              'den Stand aus der Skriptquelle ersetzt. Besetzungen bleiben für '
+              'den Stand aus der Drehbuchquelle ersetzt. Besetzungen bleiben für '
               'Rollen erhalten, die es weiterhin gibt; Regie und Team bleiben '
               'unverändert. Ein gesetzter gemeinsamer Fokus wird zurückgesetzt.',
           confirmLabel: 'Ersetzen',
@@ -212,7 +212,7 @@ class _ProductionsAdminScreenState extends State<ProductionsAdminScreen> {
             : 'Keine aktuelle Produktion',
         emptyMessage: records.isEmpty
             ? 'Lege eine Produktion an oder importiere ein Drehbuch aus der '
-                  'Skriptquelle.'
+                  'Drehbuchquelle.'
             : 'Frühere Stücke stehen unter „Archiv“.',
         emptyIcon: Icons.auto_stories_outlined,
         footer: [
@@ -223,7 +223,7 @@ class _ProductionsAdminScreenState extends State<ProductionsAdminScreen> {
               SheetRow(
                 icon: Icons.cloud_download_outlined,
                 title: 'Drehbuch importieren',
-                subtitle: 'Neue Fassung aus der Skriptquelle holen',
+                subtitle: 'Neue Fassung aus der Drehbuchquelle holen',
                 trailing: _busy
                     ? const SizedBox.square(
                         dimension: 20,

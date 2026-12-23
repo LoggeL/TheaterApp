@@ -200,7 +200,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                       ),
                       const SizedBox(height: StageSpace.s),
                       Text(
-                        'Dein Konto legt die Theaterverwaltung an. Wende dich bei einem vergessenen Passwort an eure Administration.',
+                        'Dein Konto legt die Theaterleitung an. Wende dich auch bei einem vergessenen Passwort an sie.',
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                     ],

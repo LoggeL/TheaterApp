@@ -52,7 +52,7 @@ class _LineLearningScreenState extends State<LineLearningScreen> {
           .where((p) => p.id == widget.productionId)
           .firstOrNull
           ?.title ??
-      'Skript';
+      'Drehbuch';
 
   @override
   void initState() {
@@ -103,7 +103,7 @@ class _LineLearningScreenState extends State<LineLearningScreen> {
       _document = _controller.scripts[widget.productionId];
       if (_document == null) {
         _loadError =
-            _controller.error ?? 'Das Skript konnte nicht geladen werden.';
+            _controller.error ?? 'Das Drehbuch konnte nicht geladen werden.';
       } else {
         _readPreferences();
       }
@@ -376,7 +376,7 @@ class _LineLearningScreenState extends State<LineLearningScreen> {
         child: SingleChildScrollView(
           child: EmptyState(
             icon: Icons.cloud_off_rounded,
-            title: 'Noch kein Skript auf dem Gerät.',
+            title: 'Noch kein Drehbuch auf dem Gerät.',
             message:
                 _loadError ??
                 'Öffne dieses Stück einmal mit Internetverbindung, um offline zu lernen.',

@@ -315,7 +315,7 @@ void main() {
     await signIn(controller);
     await _pump(tester, controller);
     expect(find.text('Zu erledigen 4', findRichText: true), findsOneWidget);
-    expect(find.text('2 neue Mitteilungen'), findsOneWidget);
+    expect(find.text('2 ungelesene Mitteilungen'), findsOneWidget);
     expect(find.text('Titel a · Titel b'), findsOneWidget);
     expect(find.text('2 offene Formulare'), findsOneWidget);
     await _close(tester, controller);

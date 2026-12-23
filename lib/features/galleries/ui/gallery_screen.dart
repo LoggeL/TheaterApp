@@ -263,7 +263,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
         context,
         title: 'Freigabe beenden?',
         message:
-            'Das Ensemble sieht das Album danach nicht mehr. Nur die Administration kann es weiter öffnen.',
+            'Das Ensemble sieht das Album danach nicht mehr. Nur Admins können es weiter öffnen.',
         confirmLabel: 'Freigabe beenden',
       );
       if (!confirmed || !mounted) return;
@@ -279,7 +279,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
         context,
         publish
             ? 'Album für das Ensemble freigegeben.'
-            : 'Freigabe beendet. Nur die Administration sieht das Album.',
+            : 'Freigabe beendet. Nur Admins sehen das Album.',
       );
       await _load(refresh: true);
     } catch (e) {
@@ -430,7 +430,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
       children: [
         if (_gallery['published'] == false) ...[
           NoticeBar(
-            'Nur für Administration sichtbar',
+            'Nicht freigegeben',
             icon: Icons.visibility_off_outlined,
             actionLabel: _admin ? 'Freigeben' : null,
             onAction: _admin ? _togglePublication : null,

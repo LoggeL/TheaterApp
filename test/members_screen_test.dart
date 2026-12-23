@@ -30,11 +30,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Niemand gefunden'), findsOneWidget);
       expect(find.textContaining('„Zoe“'), findsOneWidget);
-      expect(find.text('Nicht aktiv (1)'), findsNothing);
+      expect(find.textContaining('Inaktiv'), findsNothing);
       await tester.enterText(find.byType(TextField), 'ki');
       await tester.pumpAndSettle();
       expect(find.text('Niemand gefunden'), findsOneWidget);
-      expect(find.text('Nicht aktiv (1)'), findsNothing);
+      expect(find.textContaining('Inaktiv'), findsNothing);
       expect(find.text('Kim'), findsNothing);
 
       await tester.tap(find.byTooltip('Personen & Zugänge'));

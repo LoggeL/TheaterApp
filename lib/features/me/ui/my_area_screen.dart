@@ -298,14 +298,7 @@ class _ProfileHead extends StatelessWidget {
                     if (user?.isAdmin == true)
                       const Padding(
                         padding: EdgeInsets.only(top: StageSpace.s),
-                        child: WholeWords(
-                          texts: [('Administration', StageText.small)],
-                          inset: 20,
-                          child: StatePill(
-                            'Administration',
-                            color: StageTheme.violet,
-                          ),
-                        ),
+                        child: StatePill('Admin', color: StageTheme.violet),
                       )
                     else if (user?.canManageEvents == true)
                       const Padding(

@@ -371,7 +371,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Termine verwalten'), findsOneWidget);
-    expect(find.text('Administration'), findsNothing);
+    expect(find.text('Admin'), findsNothing);
 
     await tester.pumpWidget(
       MaterialApp(

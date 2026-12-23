@@ -155,7 +155,7 @@ class _TodayTasksState extends State<TodayTasks> {
         SheetRow(
           key: const ValueKey('today-unread'),
           icon: Icons.chat_bubble_outline,
-          title: '${messages.length} neue Mitteilungen',
+          title: '${messages.length} ungelesene Mitteilungen',
           strong: true,
           subtitleWidget: _Preview(
             messages.take(3).map((m) => textValue(m['title'])).join(' · '),

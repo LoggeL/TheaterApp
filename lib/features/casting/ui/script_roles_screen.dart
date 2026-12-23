@@ -73,7 +73,7 @@ class _ScriptRolesScreenState extends State<ScriptRolesScreen> {
               x.person ??
               (x.role.actor.isEmpty
                   ? 'Ohne Einzelbesetzung'
-                  : 'Besetzung offen · Skript: ${x.role.actor}'),
+                  : 'Besetzung offen · Drehbuch: ${x.role.actor}'),
           subtitleColor: x.person == null ? amber : null,
           onTap: () => openPage(
             context,

@@ -60,7 +60,7 @@ class _CommunicationScreenState extends State<CommunicationScreen> {
             ListTile(
               leading: const Icon(Icons.edit_outlined),
               title: const Text('Mitteilung'),
-              subtitle: const Text('Bleibt im Reiter zum Nachlesen'),
+              subtitle: const Text('Bleibt im Reiter „Post“ zum Nachlesen'),
               onTap: () =>
                   Navigator.pop(context, MessageComposerScreen(controller: c)),
             ),
@@ -168,7 +168,11 @@ class _PostFilters extends StatelessWidget {
             FilterChips(
               options: [
                 const FilterOption(PostFilter.all, 'Alle'),
-                FilterOption(PostFilter.unread, 'Neu', count: messages.unread),
+                FilterOption(
+                  PostFilter.unread,
+                  'Ungelesen',
+                  count: messages.unread,
+                ),
                 FilterOption(
                   PostFilter.polls,
                   'Abstimmungen',
