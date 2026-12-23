@@ -7,10 +7,12 @@ import 'package:flutter/scheduler.dart';
 import 'package:intl/intl.dart' show NumberFormat;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../app/theme/stage_theme.dart';
 import '../../../app/theme/stage_tokens.dart';
 import '../../../core/app_controller.dart';
 import '../../../core/telemetry/perf_telemetry.dart';
 import '../../../shared/feedback.dart';
+import '../../../shared/widgets/bottom_action_bar.dart';
 import '../data/missions_api.dart' show missionsAvailable;
 import '../data/wardrobe_api.dart';
 import '../domain/crate_reel.dart';
@@ -504,8 +506,7 @@ class _CrateOpeningPageState extends State<CrateOpeningPage>
   }
 
   /// Next waiting crate from another category once the current one is empty.
-  ({String label, IconData icon, Future<void> Function() open})?
-  _nextCategory() {
+  ({String label, Future<void> Function() open})? _nextCategory() {
     final w = _wardrobe;
     final p = w.progress;
     final c = widget.controller;
@@ -514,7 +515,6 @@ class _CrateOpeningPageState extends State<CrateOpeningPage>
     if (!_own && p.crates > 0 && (p.dupes || !p.complete)) {
       return (
         label: withCount('Kostümkiste', p.crates),
-        icon: Icons.inventory_2_outlined,
         open: () async {
           CrateTarget? chosen;
           var usedChoice = false;
@@ -534,7 +534,6 @@ class _CrateOpeningPageState extends State<CrateOpeningPage>
     if (!_mission && missionsAvailable(c) && p.missionCrates > 0) {
       return (
         label: withCount('Missionskiste', p.missionCrates),
-        icon: Icons.flag_outlined,
         open: () async {
           _resetSource();
           _mission = true;
@@ -547,7 +546,6 @@ class _CrateOpeningPageState extends State<CrateOpeningPage>
     if (!_ensemble && ensembleAvailable(c) && ensembleLeft > 0) {
       return (
         label: withCount('Ensemble-Kiste', ensembleLeft),
-        icon: Icons.groups_outlined,
         open: () async {
           _resetSource();
           _ensemble = true;
@@ -560,7 +558,6 @@ class _CrateOpeningPageState extends State<CrateOpeningPage>
       final first = w.eventCrates.first;
       return (
         label: withCount('Termin-Kiste', w.eventCrates.length),
-        icon: Icons.event_available,
         open: () async {
           _resetSource();
           _event = true;
@@ -573,7 +570,6 @@ class _CrateOpeningPageState extends State<CrateOpeningPage>
     if (!_gala && monthlyGalaAvailable(c) && w.gala.crates > 0) {
       return (
         label: withCount('Gala-Kiste', w.gala.crates),
-        icon: Icons.theater_comedy_outlined,
         open: () async {
           _resetSource();
           _gala = true;
@@ -585,7 +581,6 @@ class _CrateOpeningPageState extends State<CrateOpeningPage>
     if (!_weekly && weeklyRewardsAvailable(c) && w.weekly.crates > 0) {
       return (
         label: withCount('Wochenkiste', w.weekly.crates),
-        icon: Icons.emoji_events_outlined,
         open: () async {
           _resetSource();
           _weekly = true;
@@ -601,7 +596,6 @@ class _CrateOpeningPageState extends State<CrateOpeningPage>
       if (other != null) {
         return (
           label: withCount('Set-Kiste · ${other.name}', other.crates),
-          icon: Icons.collections_outlined,
           open: () async {
             _resetSource();
             _packGoal = other;
@@ -801,20 +795,30 @@ class _CrateOpeningPageState extends State<CrateOpeningPage>
     onPopInvokedWithResult: (didPop, _) {
       if (!didPop) _skip();
     },
-    child: Scaffold(
-      backgroundColor: widget.paintsStage ? crateStage : Colors.transparent,
-      body: SafeArea(
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: _skip,
-          child: switch (_phase) {
-            _Phase.opening when _look != null => _unboxing(context, false),
-            _Phase.unboxing => _unboxing(context, true),
-            _Phase.opening => _opening(context),
-            _Phase.failed => _failed(context),
-            _Phase.revealed => _revealView(context, _result!),
-            _ => _stage(context),
-          },
+    // The stage is dark whatever the app's theme is.
+    child: Theme(
+      data: StageTheme.build(Brightness.dark),
+      child: Builder(
+        builder: (context) => Scaffold(
+          backgroundColor: widget.paintsStage ? crateStage : Colors.transparent,
+          body: _phase == _Phase.revealed
+              ? _revealView(context, _result!)
+              : SafeArea(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _skip,
+                    child: switch (_phase) {
+                      _Phase.opening when _look != null => _unboxing(
+                        context,
+                        false,
+                      ),
+                      _Phase.unboxing => _unboxing(context, true),
+                      _Phase.opening => _opening(context),
+                      _Phase.failed => _failed(context),
+                      _ => _stage(context),
+                    },
+                  ),
+                ),
         ),
       ),
     ),
@@ -950,6 +954,7 @@ class _CrateOpeningPageState extends State<CrateOpeningPage>
             alignment: WrapAlignment.center,
             children: [
               FilledButton(
+                style: _mainButton,
                 onPressed: _start,
                 child: const Text('Erneut versuchen'),
               ),
@@ -1089,285 +1094,425 @@ class _CrateOpeningPageState extends State<CrateOpeningPage>
     final playing = role != null
         ? role.role ?? outcome.variantRole
         : _wardrobe.roleOf(item);
-    return Stack(
-      alignment: Alignment.center,
-      children: [
-        Positioned.fill(
-          child: IgnorePointer(
-            child: RepaintBoundary(
-              child: CustomPaint(
-                painter: CrateGlowPainter(
-                  colors,
-                  _glow,
-                  _pop,
-                  jackpot: jackpot,
+    final media = MediaQuery.sizeOf(context);
+    final large = StageText.isLarge(context);
+    // Lying down, the card stands beside its text.
+    final beside = media.width > media.height && media.height < 560;
+    final roomy = media.height >= 700;
+    // The buttons that lead nowhere new, above the bar; where there is little
+    // room they scroll along with the text.
+    final again = [
+      if (canRepeatTarget)
+        TextButton.icon(
+          key: const ValueKey('crate-next-same'),
+          onPressed: () => _next(sameTarget: true),
+          style: _quietButton,
+          icon: const Icon(Icons.replay),
+          label: const Text('Gleiche Kiste nochmal'),
+        ),
+      if (more || nextCategory != null)
+        TextButton(
+          onPressed: _close,
+          style: _quietButton,
+          child: const Text('Fertig'),
+        ),
+    ];
+    final againRow = again.isEmpty
+        ? null
+        : Wrap(
+            alignment: WrapAlignment.center,
+            spacing: StageSpace.s,
+            children: again,
+          );
+    final againFixed = !large;
+    final title = shine
+        ? const Text.rich(
+            // A colour per letter: a gradient through the text would be a
+            // shader of its own.
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: 'G',
+                  style: TextStyle(color: Color(0xFFFFD86B)),
                 ),
+                TextSpan(
+                  text: 'L',
+                  style: TextStyle(color: Color(0xFFFFECB5)),
+                ),
+                TextSpan(
+                  text: 'A',
+                  style: TextStyle(color: Color(0xFFFFFFFF)),
+                ),
+                TextSpan(
+                  text: 'N',
+                  style: TextStyle(color: Color(0xFFB8F1FF)),
+                ),
+                TextSpan(
+                  text: 'Z',
+                  style: TextStyle(color: Color(0xFFFFC2F0)),
+                ),
+                TextSpan(
+                  text: '!',
+                  style: TextStyle(color: Color(0xFFFFD86B)),
+                ),
+              ],
+            ),
+            key: ValueKey('crate-shine'),
+            style: _wonTitle,
+          )
+        : jackpot
+        ? Text(
+            '${rarity.name.toUpperCase()}!',
+            style: _wonTitle.copyWith(color: rarity.color),
+          )
+        : null;
+    final card = ScaleTransition(
+      scale: jackpot ? _elasticPop : _easeOutBackPop,
+      child: AspectRatio(
+        aspectRatio: 4 / 5,
+        child: WardrobeCard(
+          key: const ValueKey('crate-won'),
+          item: item,
+          wardrobe: _wardrobe,
+          controller: widget.controller,
+          art: widget.art,
+          worn: worn,
+          animateShine: true,
+          role: role,
+        ),
+      ),
+    );
+    final prize = [
+      if (title != null)
+        ScaleTransition(
+          scale: _elasticPop,
+          child: FittedBox(fit: BoxFit.scaleDown, child: title),
+        ),
+      const SizedBox(height: StageSpace.s),
+    ];
+    final words = [
+      // Read out once the card has been turned over, not before: this only
+      // exists after the reel has come to rest.
+      Semantics(
+        container: true,
+        liveRegion: true,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              item.name,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 26,
+                height: 1.2,
+                fontWeight: FontWeight.w800,
               ),
             ),
-          ),
-        ),
-        SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (shine)
-                ScaleTransition(
-                  scale: _elasticPop,
-                  child: const Text.rich(
-                    // A colour per letter: a gradient through the text would be a
-                    // shader of its own.
-                    TextSpan(
-                      children: [
-                        TextSpan(
-                          text: 'G',
-                          style: TextStyle(color: Color(0xFFFFD86B)),
-                        ),
-                        TextSpan(
-                          text: 'L',
-                          style: TextStyle(color: Color(0xFFFFECB5)),
-                        ),
-                        TextSpan(
-                          text: 'A',
-                          style: TextStyle(color: Color(0xFFFFFFFF)),
-                        ),
-                        TextSpan(
-                          text: 'N',
-                          style: TextStyle(color: Color(0xFFB8F1FF)),
-                        ),
-                        TextSpan(
-                          text: 'Z',
-                          style: TextStyle(color: Color(0xFFFFC2F0)),
-                        ),
-                        TextSpan(
-                          text: '!',
-                          style: TextStyle(color: Color(0xFFFFD86B)),
-                        ),
-                      ],
-                    ),
-                    key: ValueKey('crate-shine'),
-                    style: _wonTitle,
-                  ),
-                )
-              else if (jackpot)
-                ScaleTransition(
-                  scale: _elasticPop,
-                  child: RepaintBoundary(
-                    child: Text(
-                      '${rarity.name.toUpperCase()}!',
-                      style: TextStyle(
-                        color: rarity.color,
-                        fontSize: 40,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 4,
-                      ),
-                    ),
-                  ),
-                ),
-              const SizedBox(height: 12),
-              ScaleTransition(
-                scale: jackpot ? _elasticPop : _easeOutBackPop,
-                child: SizedBox(
-                  width: 200,
-                  height: 250,
-                  child: WardrobeCard(
-                    key: const ValueKey('crate-won'),
-                    item: item,
-                    wardrobe: _wardrobe,
-                    controller: widget.controller,
-                    art: widget.art,
-                    worn: worn,
-                    animateShine: true,
-                    role: role,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
+            if (playing != null && !item.reward)
               Text(
-                item.name,
+                playing.line,
+                key: const ValueKey('crate-role'),
                 textAlign: TextAlign.center,
                 style: const TextStyle(
                   color: Colors.white,
-                  fontSize: 26,
-                  fontWeight: FontWeight.w800,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
-              if (playing != null && !item.reward)
-                Text(
-                  playing.line,
-                  key: const ValueKey('crate-role'),
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 17,
-                    fontWeight: FontWeight.w600,
+            const SizedBox(height: StageSpace.xs),
+            Text(
+              [
+                item.kind.singular,
+                ...catalog.raritiesOf(item).map((r) => r.name),
+                ?label,
+              ].join(' · '),
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: legibleColor(colors.first, crateStage),
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            if (line != null) ...[
+              const SizedBox(height: StageSpace.m),
+              DecoratedBox(
+                key: const ValueKey('crate-outcome'),
+                decoration: BoxDecoration(
+                  color: Color.alphaBlend(
+                    colors.first.withValues(alpha: .28),
+                    crateStage,
                   ),
+                  borderRadius: StageRadius.controlAll,
                 ),
-              const SizedBox(height: 4),
-              Text(
-                [
-                  item.kind.singular,
-                  ...catalog.raritiesOf(item).map((r) => r.name),
-                  ?label,
-                ].join(' · '),
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: colors.first,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              if (line != null) ...[
-                const SizedBox(height: 10),
-                Container(
-                  key: const ValueKey('crate-outcome'),
+                child: Padding(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 6,
+                    horizontal: StageSpace.l,
+                    vertical: StageSpace.s,
                   ),
-                  decoration: BoxDecoration(
-                    color: colors.first.withValues(alpha: .18),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color: colors.first.withValues(alpha: .6),
-                    ),
-                  ),
-                  child: Text(
-                    line,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
+                  child: _outcomeLine(line),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+      if (contextChips.isNotEmpty) ...[
+        const SizedBox(height: StageSpace.m),
+        Column(
+          key: const ValueKey('crate-context'),
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final (i, chip) in contextChips.indexed)
+              Padding(
+                padding: EdgeInsets.only(top: i == 0 ? 0 : StageSpace.xs),
+                child: _contextLine(chip),
+              ),
+          ],
+        ),
+      ],
+      if (item.rarityReason case final reason?) ...[
+        const SizedBox(height: StageSpace.s),
+        Text(
+          reason,
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: Colors.white70, fontSize: 13),
+        ),
+      ],
+      if (!againFixed && againRow != null) ...[
+        const SizedBox(height: StageSpace.s),
+        againRow,
+      ],
+      const SizedBox(height: StageSpace.xs),
+      _fastOpenToggle(),
+    ];
+
+    final wear = worn
+        ? OutlinedButton.icon(
+            onPressed: null,
+            icon: const Icon(Icons.check),
+            label: const Text('Angelegt'),
+          )
+        : OutlinedButton.icon(
+            onPressed: _wearing ? null : () => _wear(item, role),
+            icon: const Icon(Icons.checkroom),
+            label: Text(role == null ? 'Anlegen' : 'Rolle anlegen'),
+          );
+    // The main button: the next crate, else wearing what was won, else done.
+    final (Widget secondary, Widget action) = more
+        ? (
+            wear,
+            Tooltip(
+              message: canRepeatTarget
+                  ? 'Anderes Ziel wählen'
+                  : 'Nächste Kiste öffnen',
+              child: FilledButton(
+                key: const ValueKey('crate-next-choose'),
+                style: _mainButton,
+                onPressed: _next,
+                child: Text(
+                  'Nächste Kiste ($left)',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ),
+          )
+        : nextCategory != null
+        ? (
+            wear,
+            FilledButton(
+              key: const ValueKey('crate-next-category'),
+              style: _mainButton,
+              onPressed: nextCategory.open,
+              child: Text(
+                nextCategory.label,
+                textAlign: TextAlign.center,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          )
+        : worn
+        ? (
+            wear,
+            FilledButton(
+              style: _mainButton,
+              onPressed: _close,
+              child: const Text('Fertig'),
+            ),
+          )
+        : (
+            OutlinedButton(onPressed: _close, child: const Text('Fertig')),
+            FilledButton.icon(
+              style: _mainButton,
+              onPressed: _wearing ? null : () => _wear(item, role),
+              icon: const Icon(Icons.checkroom),
+              label: Text(role == null ? 'Anlegen' : 'Rolle anlegen'),
+            ),
+          );
+
+    Widget scroll(List<Widget> children) => Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(
+          horizontal: StageSpace.xl,
+          vertical: StageSpace.s,
+        ),
+        child: Column(mainAxisSize: MainAxisSize.min, children: children),
+      ),
+    );
+    final fixed = againFixed && againRow != null ? againRow : null;
+    return Column(
+      children: [
+        Expanded(
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: RepaintBoundary(
+                    child: CustomPaint(
+                      painter: CrateGlowPainter(
+                        colors,
+                        _glow,
+                        _pop,
+                        jackpot: jackpot,
+                        center: beside
+                            ? const Alignment(-.5, 0)
+                            : const Alignment(0, -.35),
+                      ),
                     ),
                   ),
                 ),
-              ],
-              if (contextChips.isNotEmpty) ...[
-                const SizedBox(height: 10),
-                Wrap(
-                  key: const ValueKey('crate-context'),
-                  spacing: 8,
-                  runSpacing: 6,
-                  alignment: WrapAlignment.center,
-                  children: [
-                    for (final chip in contextChips)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: chip.highlight
-                              ? const Color(0x33FFD86B)
-                              : Colors.white.withValues(alpha: .1),
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: chip.highlight
-                                ? const Color(0x99FFD86B)
-                                : Colors.white24,
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
+              ),
+              Positioned.fill(
+                child: SafeArea(
+                  bottom: false,
+                  child: beside
+                      ? Row(
                           children: [
-                            Icon(
-                              chip.icon,
-                              size: 14,
-                              color: chip.highlight
-                                  ? const Color(0xFFFFD86B)
-                                  : Colors.white70,
+                            Expanded(
+                              flex: 2,
+                              child: Padding(
+                                padding: const EdgeInsets.all(StageSpace.m),
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    ...prize,
+                                    Flexible(
+                                      child: ConstrainedBox(
+                                        constraints: const BoxConstraints(
+                                          maxHeight: 250,
+                                        ),
+                                        child: card,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
                             ),
-                            const SizedBox(width: 5),
-                            Text(
-                              chip.text,
-                              style: TextStyle(
-                                color: chip.highlight
-                                    ? const Color(0xFFFFE7A3)
-                                    : Colors.white70,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
+                            Expanded(
+                              flex: 3,
+                              child: Column(
+                                children: [
+                                  Expanded(child: scroll(words)),
+                                  ?fixed,
+                                ],
                               ),
                             ),
                           ],
+                        )
+                      : Column(
+                          children: [
+                            Expanded(
+                              child: scroll([
+                                if (roomy) ...[
+                                  _stageTitle('Aus der Kiste:'),
+                                  const SizedBox(height: StageSpace.s),
+                                ],
+                                ...prize,
+                                SizedBox(
+                                  height: roomy || large ? 250 : 190,
+                                  child: card,
+                                ),
+                                const SizedBox(height: StageSpace.l),
+                                ...words,
+                              ]),
+                            ),
+                            ?fixed,
+                          ],
                         ),
-                      ),
-                  ],
                 ),
-              ],
-              if (item.rarityReason case final reason?) ...[
-                const SizedBox(height: 6),
-                Text(
-                  reason,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(color: Colors.white60, fontSize: 12),
-                ),
-              ],
-              const SizedBox(height: 24),
-              Wrap(
-                spacing: 12,
-                runSpacing: 12,
-                alignment: WrapAlignment.center,
-                children: [
-                  if (!worn)
-                    FilledButton.icon(
-                      onPressed: _wearing ? null : () => _wear(item, role),
-                      icon: const Icon(Icons.checkroom),
-                      label: Text(role == null ? 'Anlegen' : 'Rolle anlegen'),
-                    ),
-                  if (canRepeatTarget)
-                    FilledButton.tonalIcon(
-                      key: const ValueKey('crate-next-same'),
-                      onPressed: () => _next(sameTarget: true),
-                      icon: const Icon(Icons.replay),
-                      label: const Text('Gleiche Kiste nochmal'),
-                    ),
-                  if (more)
-                    Tooltip(
-                      message: canRepeatTarget
-                          ? 'Anderes Ziel wählen'
-                          : 'Nächste Kiste öffnen',
-                      child: FilledButton.tonalIcon(
-                        key: const ValueKey('crate-next-choose'),
-                        onPressed: _next,
-                        icon: Icon(
-                          canRepeatTarget
-                              ? Icons.tune
-                              : Icons.inventory_2_outlined,
-                        ),
-                        label: Text('Nächste Kiste ($left)'),
-                      ),
-                    )
-                  else if (nextCategory != null)
-                    FilledButton.tonalIcon(
-                      key: const ValueKey('crate-next-category'),
-                      onPressed: nextCategory.open,
-                      icon: Icon(nextCategory.icon),
-                      label: Text(nextCategory.label),
-                    ),
-                  OutlinedButton(
-                    onPressed: _close,
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: Colors.white,
-                    ),
-                    child: const Text('Fertig'),
-                  ),
-                ],
               ),
-              const SizedBox(height: 12),
-              _fastOpenToggle(),
             ],
           ),
         ),
+        BottomActionBar(secondary: secondary, action: action),
       ],
     );
   }
 
+  static final _mainButton = FilledButton.styleFrom(
+    backgroundColor: StageTheme.orangeDeep,
+    foregroundColor: Colors.white,
+    padding: const EdgeInsets.symmetric(horizontal: StageSpace.m, vertical: 10),
+  );
+  static final _quietButton = TextButton.styleFrom(
+    foregroundColor: Colors.white,
+    minimumSize: const Size(48, 48),
+  );
   static const _wonTitle = TextStyle(
     fontSize: 42,
     height: 1.15,
     fontWeight: FontWeight.w900,
     letterSpacing: 5,
   );
+
+  /// "Duplikat → +40 Gage": the arrow is an icon, Roboto has no such
+  /// character and WebKit would show an empty box.
+  Widget _outcomeLine(String line) {
+    const style = TextStyle(
+      color: Colors.white,
+      fontSize: 16,
+      fontWeight: FontWeight.w800,
+    );
+    final parts = line.split(' → ');
+    return Wrap(
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 6,
+      children: [
+        for (final (i, part) in parts.indexed) ...[
+          if (i > 0)
+            const Icon(
+              Icons.arrow_forward_rounded,
+              size: 18,
+              color: Colors.white,
+            ),
+          Text(part, textAlign: TextAlign.center, style: style),
+        ],
+      ],
+    );
+  }
+
+  /// One line of progress below the outcome, e.g. the set it belongs to.
+  Widget _contextLine(({IconData icon, String text, bool highlight}) chip) {
+    final color = chip.highlight ? const Color(0xFFFFE7A3) : Colors.white70;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(chip.icon, size: 16, color: color),
+        const SizedBox(width: 6),
+        Flexible(
+          child: Text(
+            chip.text,
+            style: TextStyle(
+              color: color,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 /// The closed crate wobbling while the server draws.

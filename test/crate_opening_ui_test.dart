@@ -18,7 +18,7 @@ import 'package:theater_app/features/games/ui/stage_runner_sound.dart';
 import 'app_controller_test.dart' show TestServer, signIn;
 
 // How a crate opens: nothing about the content before the reel has stopped,
-// and a light that comes to rest.
+// a light that comes to rest, and the ways on in a bar that is always there.
 
 class _Sound implements RunnerSound {
   final _enabled = ValueNotifier(true);
@@ -235,9 +235,17 @@ void main() {
     }
     expect(unboxing, greaterThan(5));
     expect(spinning, greaterThan(50));
-    // Now it is told.
+    // Now it is told, and read out without a touch.
     expect(find.text('Elena Beispielname'), findsWidgets);
     expect(_spoken(tester), contains('Lucy'));
+    expect(
+      tester.getSemantics(find.text('Elena Beispielname').last),
+      matchesSemantics(
+        label: tester.getSemantics(find.text('Elena Beispielname').last).label,
+        isLiveRegion: true,
+        textDirection: TextDirection.ltr,
+      ),
+    );
     await tester.pumpWidget(const SizedBox());
     semantics.dispose();
   });
@@ -311,6 +319,79 @@ void main() {
     expect(light.pop.value, 1);
     await tester.pumpWidget(const SizedBox());
   });
+
+  for (final (name, size, scale) in [
+    ('on a phone', const Size(390, 844), 1.0),
+    ('on a small phone with text twice as large', const Size(320, 568), 2.0),
+    ('lying down', const Size(844, 390), 1.0),
+    ('lying down with text twice as large', const Size(844, 390), 2.0),
+    ('on a desktop', const Size(1280, 800), 1.0),
+  ]) {
+    testWidgets('the ways on stand in a bar $name', (tester) async {
+      final controller = await _signedIn();
+      for (final (crates, shiny) in [(2, false), (2, true), (0, false)]) {
+        await _pump(
+          tester,
+          CrateOpeningPage(
+            key: UniqueKey(),
+            controller: controller,
+            wardrobe: _wardrobe(),
+            sound: _Sound(),
+            target: _wardrobe().crateTargets.first,
+            chooseTarget: (_) async => null,
+            open: () async => _opening(crates: crates, shiny: shiny),
+            random: Random(4),
+          ),
+          size: size,
+          textScale: scale,
+        );
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(tester.takeException(), isNull, reason: 'unboxing');
+        expect(
+          tester
+              .getCenter(find.byKey(const ValueKey('crate-unboxing-random')))
+              .dx,
+          closeTo(size.width / 2, 1),
+        );
+        await tester.pump(const Duration(milliseconds: 1600));
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(find.byKey(const ValueKey('crate-reel')), findsOneWidget);
+        expect(tester.takeException(), isNull, reason: 'the reel');
+        await tester.tapAt(Offset(size.width / 2, 30));
+        await tester.pump(const Duration(milliseconds: 50));
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pump();
+        expect(tester.takeException(), isNull, reason: 'the result');
+        final screen = Offset.zero & size;
+        void reachable(Finder button) {
+          expect(button, findsOneWidget);
+          final rect = tester.getRect(button);
+          expect(screen.contains(rect.topLeft), isTrue, reason: '$rect');
+          expect(screen.contains(rect.bottomRight), isTrue, reason: '$rect');
+          expect(rect.height, greaterThanOrEqualTo(44));
+        }
+
+        // Without scrolling: wearing it, and the next crate or the way out.
+        reachable(
+          find.ancestor(
+            of: find.text('Rolle anlegen').evaluate().isEmpty
+                ? find.text('Anlegen')
+                : find.text('Rolle anlegen'),
+            matching: find.bySubtype<ButtonStyleButton>(),
+          ),
+        );
+        if (crates > 0) {
+          reachable(find.byKey(const ValueKey('crate-next-choose')));
+          expect(find.byKey(const ValueKey('crate-next-same')), findsOneWidget);
+        } else {
+          expect(find.byKey(const ValueKey('crate-next-same')), findsNothing);
+          reachable(find.widgetWithText(OutlinedButton, 'Fertig'));
+        }
+        expect(find.text('Fertig'), findsOneWidget);
+      }
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
 
   testWidgets('the choice builds only the crates near the screen', (
     tester,
