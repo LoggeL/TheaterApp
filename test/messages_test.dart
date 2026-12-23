@@ -378,9 +378,8 @@ void main() {
     await tester.pump();
     // Field and lock-screen preview.
     expect(find.text('Probe beginnt 30 Minuten später.'), findsNWidgets(2));
-    final send = find.widgetWithText(FilledButton, 'Push senden');
-    await tester.ensureVisible(send);
-    await tester.tap(send);
+    // The button names the reach before anything is asked.
+    await tester.tap(find.widgetWithText(FilledButton, 'An 5 Personen senden'));
     await tester.pumpAndSettle();
     expect(find.text('Push an 5 Personen senden?'), findsOneWidget);
     await tester.tap(find.text('Senden'));
@@ -389,16 +388,134 @@ void main() {
     expect(sent['action'], 'push.send');
     expect(sent['title'], 'Später');
     expect(sent['audience'], 'all');
-    await tester.scrollUntilVisible(
-      find.text('Probe fällt aus'),
-      200,
-      scrollable: find.byType(Scrollable).first,
+    expect(
+      tester
+          .widget<TextField>(find.widgetWithText(TextField, 'Titel'))
+          .controller!
+          .text,
+      isEmpty,
     );
+    expect(detailValue(tester, 'Geräte'), '2 registrierte Geräte');
+    expect(detailValue(tester, 'Letzte Sendungen'), 'Zuletzt: Probe fällt aus');
+    await openDetail(tester, 'Letzte Sendungen');
     expect(
       find.textContaining(
         'Eigener Push · Zugestellt an Versanddienst · an 2 Personen · 3 Geräte',
       ),
       findsOneWidget,
     );
+  });
+
+  testWidgets('a push to nobody is blocked; its history comes in pages', (
+    tester,
+  ) async {
+    final server = TestServer();
+    server.data['capabilities'] = {'pushConfigured': true};
+    server.data['personRoles'] = [
+      ...server.data['personRoles'] as List,
+      {'id': 'role-9', 'name': 'Souffleuse'},
+    ];
+    server.override = (request) => request.url.path.contains('/admin/push')
+        ? Future.value(
+            jsonResponse({
+              'configured': true,
+              'devices': [{}],
+              'jobs': [
+                for (var i = 10; i < 25; i++)
+                  {'title': 'Push $i', 'createdAt': '2026-08-${i}T09:00:00Z'},
+              ],
+            }),
+          )
+        : null;
+    final controller = await openEditor(
+      tester,
+      server,
+      (c) => PushAdminScreen(controller: c),
+    );
+    expect(find.text('Noch fehlt: Titel'), findsOneWidget);
+    await enterField(tester, 'Titel', 'Später');
+    await enterField(tester, 'Text', 'Probe beginnt um 20 Uhr.');
+    await tester.tap(find.text('Auswahl'));
+    await tester.pumpAndSettle();
+    expect(find.text('Noch fehlt: Empfänger'), findsOneWidget);
+    expect(canSave(tester, 'Push senden'), isFalse);
+    await chooseAudience(tester, ['Souffleuse']);
+    expect(find.text('Erreicht zurzeit niemanden.'), findsNWidgets(2));
+    expect(canSave(tester, 'Push senden'), isFalse);
+    await openDetail(tester, 'Letzte Sendungen');
+    expect(find.text('Push 24'), findsOneWidget);
+    expect(find.text('Push 14'), findsNothing);
+    await tester.ensureVisible(find.text('Mehr anzeigen'));
+    await tester.tap(find.text('Mehr anzeigen'));
+    await tester.pumpAndSettle();
+    expect(find.text('Push 10'), findsOneWidget);
+    expect(find.text('Mehr anzeigen'), findsNothing);
+    expect(server.actionBodies, isEmpty);
+    await tester.pumpWidget(const SizedBox());
+    controller.dispose();
+  });
+
+  for (final (size, scale) in [
+    (const Size(320, 700), 2.0),
+    (const Size(1280, 800), 1.0),
+  ]) {
+    testWidgets(
+      'the push page fits ${size.width.toInt()}px at text size $scale',
+      (tester) async {
+        final server = TestServer();
+        server.data['capabilities'] = {'pushConfigured': true};
+        server.override = (request) => request.url.path.contains('/admin/push')
+            ? Future.value(
+                jsonResponse({
+                  'configured': true,
+                  'devices': [{}],
+                  'jobs': [
+                    {
+                      'title': 'Probe fällt aus wegen der Heizung im Saal',
+                      'status': 'failed',
+                      'manual': true,
+                      'createdAt': '2026-09-12T09:00:00Z',
+                      'recipientPersonIds': [1, 2],
+                    },
+                  ],
+                }),
+              )
+            : null;
+        final controller = await openEditor(
+          tester,
+          server,
+          (c) => PushAdminScreen(controller: c),
+          size: size,
+          scale: scale,
+        );
+        await openDetail(tester, 'Geräte');
+        await openDetail(tester, 'Letzte Sendungen');
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+        controller.dispose();
+      },
+    );
+  }
+
+  testWidgets('without a push setup the page says so', (tester) async {
+    final server = TestServer();
+    server.data['capabilities'] = {'pushConfigured': false};
+    server.override = (request) => request.url.path.contains('/admin/push')
+        ? Future.value(
+            jsonResponse({'configured': false, 'devices': [], 'jobs': []}),
+          )
+        : null;
+    final controller = await openEditor(
+      tester,
+      server,
+      (c) => PushAdminScreen(controller: c),
+    );
+    expect(find.text('Push ist noch nicht eingerichtet'), findsOneWidget);
+    expect(find.byType(FilledButton), findsNothing);
+    await openDetail(tester, 'Geräte');
+    expect(find.text('Einrichtung ausstehend'), findsOneWidget);
+    expect(detailValue(tester, 'Letzte Sendungen'), 'Noch nichts gesendet');
+    await tester.pumpWidget(const SizedBox());
+    controller.dispose();
   });
 }
