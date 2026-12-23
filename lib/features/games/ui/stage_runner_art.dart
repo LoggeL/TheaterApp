@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/telemetry/perf_telemetry.dart';
 import '../domain/stage_runner.dart';
@@ -333,8 +334,9 @@ class RunnerArt {
   /// Whether [image] draws anything in the optional cell of [sprite]. Reading
   /// the pixels back is slow (on the web it stalls the frame), so all optional
   /// cells are looked at in one read, kept per [path] (the link carries the
-  /// file's hash) or, without one, per picture: a costume decoded anew does
-  /// not read again, and those asking at the same time share the read.
+  /// file's hash), on this device too, or, without one, per picture: a costume
+  /// decoded anew does not read again, and those asking at the same time share
+  /// the read.
   static Future<bool> draws(
     ui.Image image,
     RunnerSprite sprite, {
@@ -343,7 +345,7 @@ class RunnerArt {
     assert(_optionalCells.contains(sprite));
     final cells = path == null
         ? _cells[image] ??= _readCells(image)
-        : _cellsByPath[path] ??= _readCells(image);
+        : _cellsByPath[path] ??= _keptCells(path, image);
     final found = await cells;
     if (found != null) return found[sprite] ?? false;
     // Not readable just now: the next one tries again.
@@ -354,6 +356,52 @@ class RunnerArt {
     }
     return false;
   }
+
+  /// What an earlier start of the app found in the file at [path], else what
+  /// its [image] shows now, kept for the next one. Without storage it is read
+  /// once per start.
+  static Future<Map<RunnerSprite, bool>?> _keptCells(
+    String path,
+    ui.Image image,
+  ) async {
+    SharedPreferences? preferences;
+    // An entry is one digit for each optional cell and the path.
+    List<String> kept() => preferences?.getStringList(cellsKey) ?? const [];
+    final suffix = ' $path';
+    try {
+      preferences = await SharedPreferences.getInstance();
+      for (final entry in kept()) {
+        if (entry.length == _optionalCells.length + suffix.length &&
+            entry.endsWith(suffix)) {
+          return {
+            for (final (i, sprite) in _optionalCells.indexed)
+              sprite: entry[i] == '1',
+          };
+        }
+      }
+    } catch (_) {
+      preferences = null;
+    }
+    final cells = await _readCells(image);
+    if (cells != null) {
+      final digits = [for (final s in _optionalCells) cells[s]! ? 1 : 0].join();
+      try {
+        await preferences?.setStringList(cellsKey, [
+          '$digits$suffix',
+          ...kept().where((e) => !e.endsWith(suffix)).take(_mostKept - 1),
+        ]);
+      } catch (_) {
+        // Read again after the next start.
+      }
+    }
+    return cells;
+  }
+
+  /// Where [_keptCells] are kept; another order or number of cells needs
+  /// another name.
+  @visibleForTesting
+  static const cellsKey = 'stageRunner.atlasCells';
+  static const _mostKept = 60;
 
   /// The optional cells of [image]; null if its pixels could not be read,
   /// which the web engine reports with an error.
@@ -410,7 +458,8 @@ class RunnerArt {
   @visibleForTesting
   static int pixelReads = 0;
 
-  /// Forgets what the cells were found to hold, with the pictures.
+  /// Forgets what the cells were found to hold, with the pictures; the device
+  /// keeps it.
   static void forgetCells() {
     _cellsByPath.clear();
     pixelReads = 0;
