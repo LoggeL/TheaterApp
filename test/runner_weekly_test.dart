@@ -437,6 +437,42 @@ void main() {
   });
 
   group('weekly page', () {
+    for (final (size, text) in const [
+      (Size(390, 844), 1.0),
+      (Size(320, 568), 1.0),
+      (Size(320, 568), 2.0),
+      (Size(844, 390), 1.0),
+    ]) {
+      testWidgets('both runs stay in view and are readable at $size × $text', (
+        tester,
+      ) async {
+        tester.platformDispatcher.textScaleFactorTestValue = text;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        final controller = await _controller(_Weekly(used: 1));
+        await _openWeekly(tester, controller);
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        for (final key in ['weekly-ranked', 'weekly-training']) {
+          final button = find.byKey(ValueKey(key));
+          expect(button.hitTestable(), findsOneWidget);
+          expect(tester.getRect(button).bottom, lessThanOrEqualTo(size.height));
+        }
+        final style = tester
+            .widget<FilledButton>(find.byKey(const ValueKey('weekly-ranked')))
+            .style!;
+        expect(
+          StageTheme.contrast(
+            style.foregroundColor!.resolve({})!,
+            style.backgroundColor!.resolve({})!,
+          ),
+          greaterThanOrEqualTo(4.5),
+        );
+      });
+    }
+
     testWidgets('with attempts left: the week, the ranking and both runs', (
       tester,
     ) async {

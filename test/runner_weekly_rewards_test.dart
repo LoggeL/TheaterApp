@@ -392,6 +392,10 @@ void main() {
         find.text('Deine Pokale: 2× Wochensieger, 1× Silber'),
         findsOneWidget,
       );
+      // The rules and prizes are a tap away.
+      expect(find.byKey(const ValueKey('weekly-rewards-note')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('weekly-rules')));
+      await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('weekly-rewards-note')), findsOneWidget);
       final ranking = find.byKey(const ValueKey('weekly-ranking'));
       final badges = find.descendant(
@@ -509,6 +513,9 @@ void main() {
       );
       expect(find.byType(WeeklyTrophyBadges), findsNothing);
       expect(find.byKey(const ValueKey('weekly-trophies')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('weekly-rules')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Drei Wertungsläufe'), findsOneWidget);
       expect(find.byKey(const ValueKey('weekly-rewards-note')), findsNothing);
     });
   });

@@ -406,13 +406,41 @@ class FitWord extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final label = Text(text, style: style, textAlign: textAlign);
-    return !StageText.isLarge(context) || (!line && text.contains(' '))
-        ? label
-        : FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: AlignmentDirectional.centerStart,
-            child: label,
-          );
+    if (!StageText.isLarge(context)) return label;
+    if (line || !text.contains(' ')) {
+      return FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: AlignmentDirectional.centerStart,
+        child: label,
+      );
+    }
+    // Several words may wrap, but only between them.
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final scaler = MediaQuery.textScalerOf(context);
+        final full = DefaultTextStyle.of(context).style.merge(style);
+        var widest = 0.0;
+        for (final word in text.split(' ')) {
+          final painter = TextPainter(
+            text: TextSpan(text: word, style: full),
+            textDirection: Directionality.of(context),
+            textScaler: scaler,
+          )..layout();
+          widest = max(widest, painter.width);
+          painter.dispose();
+        }
+        if (widest <= constraints.maxWidth) return label;
+        final size = full.fontSize ?? 14;
+        return Text(
+          text,
+          style: style,
+          textAlign: textAlign,
+          textScaler: TextScaler.linear(
+            scaler.scale(size) / size * constraints.maxWidth / widest * .98,
+          ),
+        );
+      },
+    );
   }
 }
 
