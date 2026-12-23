@@ -1,3 +1,5 @@
+import 'dart:ui' show SemanticsRole;
+
 import 'package:flutter/material.dart';
 
 import '../../../../app/theme/stage_theme.dart';
@@ -18,8 +20,8 @@ Future<LateArrival?> _pickArrival(BuildContext context, TheaterEvent event) =>
     pickLateArrival(context, event, initial: event.expectedArrivalAt);
 
 /// The three answers to an event side by side, 48 high; below each other
-/// from a text scale of 1.3 on. Draws only: see [RsvpBar] for the one that
-/// also sends the answer.
+/// from a text scale of 1.3 on. All three look the same until one is given.
+/// Draws only: see [RsvpBar] for the one that also sends the answer.
 class RsvpChoices extends StatelessWidget {
   const RsvpChoices({
     super.key,
@@ -44,172 +46,186 @@ class RsvpChoices extends StatelessWidget {
   final VoidCallback? onYes, onLate, onNo;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      final stacked = StageText.isLarge(context) || constraints.maxWidth < 230;
-      // Beside a label there is room for an icon from about 100 a button.
-      final icons = stacked || constraints.maxWidth >= 310;
-      final choices = [
-        _choice('yes', 'Bin dabei', Icons.thumb_up_alt_outlined, onYes, icons),
-        _choice('late', 'Komme später', Icons.schedule, onLate, icons),
-        _choice('no', 'Kann nicht', Icons.thumb_down_alt_outlined, onNo, icons),
-      ];
-      if (stacked) {
-        return Column(
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    explicitChildNodes: true,
+    role: SemanticsRole.radioGroup,
+    label: 'Bist du dabei?',
+    child: LayoutBuilder(builder: _layout),
+  );
+
+  Widget _layout(BuildContext context, BoxConstraints constraints) {
+    // The longest word of a label, „später“ or „automatisch“: it is never
+    // broken. Without room for it beside the icon, the icon goes above.
+    final word = MediaQuery.textScalerOf(context).scale(implicit ? 66 : 46);
+    final button = (constraints.maxWidth - 2 * StageSpace.s) / 3;
+    final stacked =
+        StageText.isLarge(context) || button < word + 2 * RsvpChoice._side;
+    final iconAbove = !stacked && button < word + RsvpChoice._beside;
+    RsvpChoice choice(
+      String status,
+      String label,
+      IconData icon,
+      VoidCallback? onTap,
+    ) => RsvpChoice(
+      status: status,
+      label: label,
+      icon: icon,
+      iconAbove: iconAbove,
+      selected: selected == status,
+      note: implicit && status == 'yes' && selected == 'yes'
+          ? 'automatisch'
+          : null,
+      onDark: onDark,
+      onTap: onTap,
+    );
+    final choices = [
+      choice('yes', 'Bin dabei', Icons.thumb_up_alt, onYes),
+      choice('late', 'Komme später', Icons.schedule, onLate),
+      choice('no', 'Kann nicht', Icons.thumb_down_alt, onNo),
+    ];
+    if (stacked) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (i, choice) in choices.indexed) ...[
+            if (i > 0) const SizedBox(height: StageSpace.s),
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: choice,
+            ),
+          ],
+        ],
+      );
+    }
+    // A label that wraps makes all three taller.
+    return IntrinsicHeight(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             for (final (i, choice) in choices.indexed) ...[
-              if (i > 0) const SizedBox(height: StageSpace.s),
-              ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 48),
-                child: choice,
-              ),
+              if (i > 0) const SizedBox(width: StageSpace.s),
+              Expanded(child: choice),
             ],
           ],
-        );
-      }
-      // A label that wraps makes all three taller.
-      return IntrinsicHeight(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final (i, choice) in choices.indexed) ...[
-                if (i > 0) const SizedBox(width: StageSpace.s),
-                Expanded(child: choice),
-              ],
-            ],
-          ),
         ),
-      );
-    },
-  );
-
-  RsvpChoice _choice(
-    String status,
-    String label,
-    IconData icon,
-    VoidCallback? onTap,
-    bool icons,
-  ) => RsvpChoice(
-    status: status,
-    label: label,
-    icon: icon,
-    showIcon: icons,
-    selected: selected == status,
-    note: implicit && status == 'yes' && selected == 'yes'
-        ? 'automatisch'
-        : null,
-    // Until there is an answer the yes is the obvious one on the dark card.
-    primary: onDark && status == 'yes' && selected == null,
-    onDark: onDark,
-    onTap: onTap,
-  );
+      ),
+    );
+  }
 }
 
-/// One of the three exclusive answers, announced like a radio button.
+/// One of the three exclusive answers, announced as a radio button. Only the
+/// given answer is filled in a colour and carries an icon.
 class RsvpChoice extends StatelessWidget {
   const RsvpChoice({
     super.key,
     required this.status,
     required this.label,
     required this.icon,
-    this.showIcon = true,
+    this.iconAbove = false,
     this.selected = false,
-    this.primary = false,
     this.onDark = false,
     this.note,
     required this.onTap,
   });
   final String status, label;
+
+  /// Shown on the given answer, so that it is not told by colour alone.
   final IconData icon;
-  final bool showIcon, selected, primary, onDark;
+
+  /// Above the label instead of beside it.
+  final bool iconAbove;
+  final bool selected, onDark;
   final String? note;
   final VoidCallback? onTap;
+
+  static const double _side = 5, _iconSize = 18, _iconGap = 6;
+  static const double _beside = 2 * _side + _iconSize + _iconGap;
+
+  /// The calm plane of an answer that is not given. Flat instead of outlined:
+  /// a thin rounded outline needs shader programs of its own.
+  static Color plane({required bool dark, bool enabled = true}) =>
+      (dark ? Colors.white : StageTheme.ink).withValues(
+        alpha: enabled ? .14 : .07,
+      );
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final brightness = onDark ? Brightness.dark : theme.brightness;
+    final dark = onDark || theme.brightness == Brightness.dark;
     final enabled = onTap != null;
-    final solid = onDark && (selected || primary);
-    final (:fill, foreground: accent) = StageTheme.tintedLabel(
-      responseColor(status, dark: brightness == Brightness.dark),
-      brightness,
-    );
-    final foreground = !enabled && !selected
-        ? (onDark ? StageTheme.neutralTone.dark : scheme.onSurfaceVariant)
-        : solid
-        ? StageTheme.ink
-        : selected
-        ? accent
-        : onDark
-        ? Colors.white
-        : scheme.onSurface;
-    final background = solid && (enabled || selected)
-        ? Colors.white
-        : selected
-        ? fill
-        : Colors.transparent;
-    final border = selected
-        ? BorderSide(color: solid ? Colors.white : accent, width: 1.5)
-        : primary && enabled
-        ? BorderSide.none
-        : BorderSide(
-            color: onDark ? SpotlightCard.outline : scheme.outlineVariant,
+    final (background, foreground) = selected
+        ? onDark
+              ? (Colors.white, StageTheme.ink)
+              : (
+                  responseColor(status, dark: dark),
+                  dark ? StageTheme.ink : Colors.white,
+                )
+        : (
+            plane(dark: dark, enabled: enabled),
+            enabled
+                ? (onDark ? Colors.white : scheme.onSurface)
+                : (onDark
+                      ? StageTheme.neutralTone.dark
+                      : scheme.onSurfaceVariant),
           );
-    final text = Text(
+    Widget content = Text(
       label,
       textAlign: TextAlign.center,
+      // A wrapped label stays next to its icon.
+      textWidthBasis: TextWidthBasis.longestLine,
       style: StageText.chip.copyWith(color: foreground),
     );
+    if (note != null) {
+      content = Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          content,
+          Text(
+            note!,
+            textAlign: TextAlign.center,
+            style: StageText.small.copyWith(
+              color: foreground,
+              fontWeight: FontWeight.w400,
+            ),
+          ),
+        ],
+      );
+    }
+    if (selected) {
+      final mark = Icon(icon, size: _iconSize, color: foreground);
+      content = iconAbove
+          ? Column(mainAxisSize: MainAxisSize.min, children: [mark, content])
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                mark,
+                const SizedBox(width: _iconGap),
+                Flexible(child: content),
+              ],
+            );
+    }
     return Semantics(
       container: true,
-      button: true,
       enabled: enabled,
-      selected: selected,
+      // The web app reads a checked radio out as chosen, but a selected
+      // button only as the current one.
+      checked: selected,
       inMutuallyExclusiveGroup: true,
       child: Material(
         color: background,
-        shape: RoundedRectangleBorder(
+        shape: const RoundedRectangleBorder(
           borderRadius: StageRadius.controlAll,
-          side: border,
         ),
         child: InkWell(
           borderRadius: StageRadius.controlAll,
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                // An icon marks the given answer and the obvious one.
-                if (showIcon && (selected || primary)) ...[
-                  Icon(icon, size: 18, color: foreground),
-                  const SizedBox(width: 6),
-                ],
-                Flexible(
-                  child: note == null
-                      ? text
-                      : Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            text,
-                            Text(
-                              note!,
-                              textAlign: TextAlign.center,
-                              style: StageText.small.copyWith(
-                                color: foreground,
-                                fontWeight: FontWeight.w400,
-                              ),
-                            ),
-                          ],
-                        ),
-                ),
-              ],
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: _side, vertical: 2),
+            child: Center(widthFactor: 1, heightFactor: 1, child: content),
           ),
         ),
       ),

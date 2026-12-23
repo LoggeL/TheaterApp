@@ -76,7 +76,6 @@ class RolesAdminScreen extends StatelessWidget {
       searchText: (role) => textValue(role['name']),
       searchHint: 'Rolle suchen',
       leadingRows: false,
-      footer: [SizedBox(height: MediaQuery.paddingOf(context).bottom)],
       createLabel: 'Rolle anlegen',
       onCreate: () => _edit(context),
       emptyTitle: 'Noch keine Rollen',

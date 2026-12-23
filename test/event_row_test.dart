@@ -1,3 +1,5 @@
+import 'dart:ui' show SemanticsRole;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -266,17 +268,136 @@ void main() {
       tester.getSemantics(find.text('Komme später')),
       isSemantics(
         label: 'Komme später',
-        isButton: true,
-        isSelected: true,
+        hasCheckedState: true,
+        isChecked: true,
         isInMutuallyExclusiveGroup: true,
         isEnabled: true,
+        hasTapAction: true,
       ),
     );
+    final group = tester.getSemantics(find.byType(RsvpChoices));
+    expect(group.label, 'Bist du dabei?');
+    expect(group.role, SemanticsRole.radioGroup);
+    expect(group.childrenCount, 3);
     expect(
       tester.getSemantics(find.text('Kann nicht')),
-      isSemantics(isSelected: false, isEnabled: false, hasEnabledState: true),
+      isSemantics(
+        hasCheckedState: true,
+        isChecked: false,
+        isEnabled: false,
+        hasEnabledState: true,
+      ),
     );
     semantics.dispose();
+  });
+
+  Finder part<T extends Widget>(RsvpChoice choice) =>
+      find.descendant(of: find.byWidget(choice), matching: find.byType(T));
+
+  for (final brightness in Brightness.values) {
+    testWidgets('only a given answer stands out in ${brightness.name} mode', (
+      tester,
+    ) async {
+      final theme = StageTheme.build(brightness);
+      for (final (onDark, base) in [
+        (false, theme.cardTheme.color!),
+        (false, theme.colorScheme.surface),
+        (true, SpotlightCard.background(SpotlightTone.ink, brightness)),
+        (true, SpotlightCard.background(SpotlightTone.brown, brightness)),
+      ]) {
+        for (final selected in [null, 'yes', 'late', 'no']) {
+          await pumpBlock(
+            tester,
+            RsvpChoices(
+              selected: selected,
+              onDark: onDark,
+              onYes: () {},
+              onLate: () {},
+              onNo: () {},
+            ),
+            brightness: brightness,
+          );
+          Color fill(RsvpChoice choice) => Color.alphaBlend(
+            tester.widget<Material>(part<Material>(choice)).color!,
+            base,
+          );
+          final choices = tester
+              .widgetList<RsvpChoice>(find.byType(RsvpChoice))
+              .toList();
+          final open = choices.where((c) => c.status != selected);
+          final reason = 'onDark:$onDark $selected';
+          // The others share one look: same plane, same text, no icon.
+          expect(open.map(fill).toSet(), hasLength(1), reason: reason);
+          expect(
+            open
+                .map((c) => tester.widget<Text>(part<Text>(c)).style!.color)
+                .toSet(),
+            hasLength(1),
+            reason: reason,
+          );
+          for (final choice in open) {
+            expect(part<Icon>(choice), findsNothing, reason: reason);
+            // Without an outline the plane alone shows the button.
+            expect(
+              StageTheme.contrast(fill(choice), base),
+              greaterThanOrEqualTo(1.3),
+              reason: reason,
+            );
+          }
+          for (final choice in choices.where((c) => c.status == selected)) {
+            expect(part<Icon>(choice), findsOneWidget, reason: reason);
+            expect(
+              StageTheme.contrast(fill(choice), fill(open.first)),
+              greaterThanOrEqualTo(3),
+              reason: reason,
+            );
+          }
+        }
+      }
+    });
+  }
+
+  testWidgets('the icon of the given answer never costs the label a word', (
+    tester,
+  ) async {
+    Future<bool> above(double width, double scale, {bool auto = false}) async {
+      await pumpBlock(
+        tester,
+        Align(
+          alignment: Alignment.topCenter,
+          child: SizedBox(
+            width: width,
+            child: RsvpChoices(
+              selected: 'yes',
+              implicit: auto,
+              onYes: () {},
+              onLate: () {},
+              onNo: () {},
+            ),
+          ),
+        ),
+        width: 420,
+        scale: scale,
+      );
+      return tester
+          .widget<RsvpChoice>(find.widgetWithText(RsvpChoice, 'Bin dabei'))
+          .iconAbove;
+    }
+
+    expect(await above(326, 1), isFalse);
+    expect(await above(326, 1.29), isFalse);
+    expect(await above(326, 1, auto: true), isFalse);
+    expect(await above(326, 1.2, auto: true), isTrue);
+    expect(await above(264, 1), isFalse);
+    expect(await above(264, 1.29), isTrue);
+    // Below each other there is always room beside it.
+    double top(String label) =>
+        tester.getTopLeft(find.widgetWithText(RsvpChoice, label)).dy;
+    expect(top('Bin dabei'), top('Kann nicht'));
+    expect(await above(264, 1.29, auto: true), isFalse);
+    expect(top('Bin dabei'), lessThan(top('Kann nicht')));
+    expect(await above(264, 1.3), isFalse);
+    expect(top('Bin dabei'), lessThan(top('Kann nicht')));
   });
 
   for (final brightness in Brightness.values) {

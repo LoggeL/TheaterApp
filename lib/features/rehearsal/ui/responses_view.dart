@@ -19,7 +19,6 @@ import '../domain/implicit_attendance.dart';
 import 'event_line.dart';
 import 'person_row.dart';
 import 'remind_open.dart';
-import 'whole_words.dart';
 
 String memberResponseLabel(AppController c, TheaterEvent event, int memberId) {
   final eventId = event.id;

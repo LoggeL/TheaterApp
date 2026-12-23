@@ -31,8 +31,8 @@ class RsvpStatusBadge extends StatelessWidget {
   /// Shows an open, still answerable response as „Antworten“.
   final bool emphasizeOpen;
 
-  /// Spells out a response that is otherwise an icon only: 'Offen',
-  /// 'Geschlossen' once responses are closed, 'Eingeplant'.
+  /// Spells out a response that is otherwise an icon only: 'Zugesagt',
+  /// 'Offen', 'Geschlossen' once responses are closed, 'Eingeplant'.
   final bool showLabel;
 
   /// Makes „Antworten“ a button; otherwise a tap goes to what is below.
@@ -53,6 +53,7 @@ class RsvpStatusBadge extends StatelessWidget {
       'late' => arrival ?? 'Später',
       'auto' when showLabel => 'Eingeplant',
       'open' when showLabel => locked ? 'Geschlossen' : 'Offen',
+      'yes' || 'no' when showLabel => statusText(status),
       _ => null,
     };
     final label = [

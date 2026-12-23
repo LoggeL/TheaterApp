@@ -234,7 +234,6 @@ class _ProductionsAdminScreenState extends State<ProductionsAdminScreen> {
               ),
             ],
           ),
-          SizedBox(height: MediaQuery.paddingOf(context).bottom),
         ],
       );
     },

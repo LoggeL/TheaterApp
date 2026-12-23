@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../app/theme/stage_theme.dart';
 import '../../app/theme/stage_tokens.dart';
+import 'whole_words.dart';
 
 /// Which corners of a sheet a row touches, so that its ink and selection
 /// follow them. The sheet itself is painted as one shape: nothing is clipped.
@@ -47,6 +48,9 @@ class _Hairline extends StatelessWidget {
 Color _sheetColor(BuildContext context) =>
     Theme.of(context).cardTheme.color ?? Theme.of(context).colorScheme.surface;
 
+double _indent(BuildContext context, bool leading) =>
+    SheetRow.textEdge(leading: leading && !rowsWithoutIcons(context));
+
 /// Rows on one shared sheet with hairlines from the text edge on: the look of
 /// every list. Builds all [children]; for lists that can grow use
 /// [SliverRowSheet]. Rows are [SheetRow]s or anything else that brings its
@@ -68,7 +72,7 @@ class RowSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (children.isEmpty) return const SizedBox.shrink();
-    final indent = SheetRow.textEdge(leading: leading);
+    final indent = _indent(context, leading);
     return Material(
       color: color ?? _sheetColor(context),
       borderRadius: StageRadius.sheetAll,
@@ -115,7 +119,7 @@ class SliverRowSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (itemCount == 0) return const SliverToBoxAdapter();
-    final indent = SheetRow.textEdge(leading: leading);
+    final indent = _indent(context, leading);
     return SliverPadding(
       padding: padding,
       sliver: DecoratedSliver(
@@ -163,6 +167,9 @@ class _SlotKey extends ValueKey<Key> {
 ///
 /// Give either [icon] (a tinted block) or [leading]; without both the text
 /// starts at the edge (then pass `leading: false` to the sheet).
+///
+/// Large text on a phone needs the width: the row then leaves out its [icon]
+/// and chevron, and words too long for the rest are not enlarged as far.
 class SheetRow extends StatelessWidget {
   const SheetRow({
     super.key,
@@ -185,6 +192,8 @@ class SheetRow extends StatelessWidget {
     this.expanded,
     this.checked,
   });
+
+  /// Decorates the row; what it means has to be in the text as well.
   final IconData? icon;
 
   /// Colour of [icon]; the accent when not set.
@@ -201,7 +210,8 @@ class SheetRow extends StatelessWidget {
   final String? subtitle;
   final Color? subtitleColor;
 
-  /// In place of [subtitle], e.g. a line with an icon.
+  /// Shown in place of [subtitle], e.g. a line with an icon. [subtitle] then
+  /// only names its text, so that the words stay whole.
   final Widget? subtitleWidget;
 
   /// The right side; a chevron when the row opens something and this is not
@@ -235,18 +245,25 @@ class SheetRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final bare = rowsWithoutIcons(context);
     final end =
         trailing ??
-        (onTap == null
+        (onTap == null || bare
             ? null
             : Icon(
                 Icons.chevron_right,
                 size: 22,
                 color: scheme.onSurfaceVariant,
               ));
-    final stacked = stackTrailing && end != null && StageText.isLarge(context);
+    final large = StageText.isLarge(context);
+    final stacked = stackTrailing && end != null && large;
+    final clip = titleMaxLines != null && !large;
     final start =
-        leading ?? (icon == null ? null : IconBlock(icon!, color: iconColor));
+        leading ??
+        (icon == null || bare ? null : IconBlock(icon!, color: iconColor));
+    final style = (strong ? StageText.rowStrong : StageText.row)
+        .copyWith(color: scheme.onSurface)
+        .merge(titleStyle);
     final second =
         subtitleWidget ??
         (subtitle == null
@@ -273,19 +290,24 @@ class SheetRow extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                title,
-                maxLines: titleMaxLines == null || StageText.isLarge(context)
-                    ? null
-                    : titleMaxLines,
-                overflow: titleMaxLines == null || StageText.isLarge(context)
-                    ? null
-                    : TextOverflow.ellipsis,
-                style: (strong ? StageText.rowStrong : StageText.row)
-                    .copyWith(color: scheme.onSurface)
-                    .merge(titleStyle),
+              WholeWords(
+                texts: [
+                  (title, style),
+                  if (subtitle != null) (subtitle!, StageText.note),
+                ],
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: clip ? titleMaxLines : null,
+                      overflow: clip ? TextOverflow.ellipsis : null,
+                      style: style,
+                    ),
+                    if (second != null) ...[const SizedBox(height: 2), second],
+                  ],
+                ),
               ),
-              if (second != null) ...[const SizedBox(height: 2), second],
               if (stacked)
                 Padding(
                   padding: const EdgeInsets.only(top: StageSpace.s),

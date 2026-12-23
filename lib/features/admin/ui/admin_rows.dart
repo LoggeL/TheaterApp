@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../../shared/widgets.dart';
-import '../../rehearsal/ui/whole_words.dart';
 
 /// One entry of [AdminRows].
 class AdminRow {

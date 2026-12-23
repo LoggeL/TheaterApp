@@ -7,6 +7,7 @@ import '../../../core/models.dart';
 import '../../../shared/format.dart';
 import '../../../shared/navigation.dart';
 import '../../../shared/widgets/row_sheet.dart';
+import '../../../shared/widgets/whole_words.dart';
 import '../domain/event_dates.dart';
 import '../domain/event_format.dart';
 import '../domain/event_types.dart';
@@ -73,6 +74,12 @@ class EventRow extends StatelessWidget {
         event.response == 'open' &&
         !event.implicitYes &&
         controller.canRespondTo(event);
+    // The date stays, so the state has to make room for the title.
+    final bare = rowsWithoutIcons(context);
+    final line = [
+      eventTimeShort(event),
+      if (place.isNotEmpty) place,
+    ].join(' · ');
     return SheetRow(
       leading: EventDateBlock(event, quiet: quiet),
       title: event.title,
@@ -80,6 +87,7 @@ class EventRow extends StatelessWidget {
       titleStyle: quiet
           ? cancelledTitle(event, TextStyle(color: scheme.onSurfaceVariant))
           : null,
+      subtitle: line,
       subtitleWidget: Text.rich(
         TextSpan(
           children: [
@@ -105,12 +113,7 @@ class EventRow extends StatelessWidget {
                   fontWeight: FontWeight.w700,
                 ),
               ),
-            TextSpan(
-              text: [
-                eventTimeShort(event),
-                if (place.isNotEmpty) place,
-              ].join(' · '),
-            ),
+            TextSpan(text: line),
           ],
         ),
         maxLines: StageText.isLarge(context) ? null : 1,
@@ -124,7 +127,7 @@ class EventRow extends StatelessWidget {
               controller: controller,
               onAnswer: open ? onAnswer : null,
             ),
-      stackTrailing: EventStatus.isLabel(event, controller),
+      stackTrailing: EventStatus.isLabel(event, controller) || bare,
       below: open && answering
           ? RsvpBar(event: event, controller: controller, onAnswer: onAnswered)
           : null,
@@ -165,7 +168,8 @@ class EventStatus extends StatelessWidget {
       // Everything past is closed: the lock would tell nothing there.
       locked: responsesClosed(controller, event) && (!past || status == 'open'),
       emphasizeOpen: !past && !event.fromSlotPool,
-      showLabel: status == 'open',
+      // On a line of its own the icon alone would say too little.
+      showLabel: status == 'open' || rowsWithoutIcons(context),
       onAnswer: onAnswer,
     );
   }

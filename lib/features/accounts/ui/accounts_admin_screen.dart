@@ -519,10 +519,6 @@ class _AccountsAdminScreenState extends State<AccountsAdminScreen> {
                 ),
               if (_waiting.isNotEmpty) _waitingBlock(focus),
             ],
-            footer: [
-              // The create button floats above the gesture bar.
-              SizedBox(height: MediaQuery.paddingOf(context).bottom),
-            ],
             createLabel: 'Person anlegen',
             createIcon: Icons.person_add_outlined,
             onCreate: () => _editPerson(null),

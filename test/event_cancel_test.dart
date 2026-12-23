@@ -377,10 +377,9 @@ void main() {
     await tester.pumpWidget(
       app(
         Scaffold(
-          body: QuickRsvp(
+          body: RsvpBar(
             event: controller.events.single,
             controller: controller,
-            dense: true,
           ),
         ),
       ),

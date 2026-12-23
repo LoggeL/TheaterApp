@@ -4,6 +4,7 @@ import '../../app/theme/stage_tokens.dart';
 import '../../core/app_controller.dart';
 import '../../core/models.dart';
 import '../format.dart';
+import '../widgets/filter_chips.dart';
 import '../widgets/one_line_segmented_button.dart';
 import '../widgets/row_sheet.dart';
 import 'audience_picker_screen.dart';
@@ -72,6 +73,7 @@ class AudienceField extends StatelessWidget {
                 const SizedBox(height: StageSpace.s),
                 Wrap(
                   spacing: StageSpace.s,
+                  runSpacing: FilterChips.runSpacing(context),
                   children: [
                     for (final (label, without) in _chosen())
                       InputChip(
