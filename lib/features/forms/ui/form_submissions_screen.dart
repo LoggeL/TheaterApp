@@ -86,7 +86,7 @@ class _FormSubmissionsScreenState extends State<FormSubmissionsScreen> {
   Future<void> _open(JsonMap submission) async {
     final deleted = await openPage<bool>(
       context,
-      _SubmissionReceiptScreen(
+      SubmissionReceiptScreen(
         controller: widget.controller,
         submission: submission,
       ),
@@ -147,8 +147,9 @@ String _submittedAt(JsonMap submission) {
       : Fmt.numericDateTime.format(date.toLocal());
 }
 
-class _SubmissionReceiptScreen extends StatefulWidget {
-  const _SubmissionReceiptScreen({
+class SubmissionReceiptScreen extends StatefulWidget {
+  const SubmissionReceiptScreen({
+    super.key,
     required this.controller,
     required this.submission,
   });
@@ -156,11 +157,11 @@ class _SubmissionReceiptScreen extends StatefulWidget {
   final JsonMap submission;
 
   @override
-  State<_SubmissionReceiptScreen> createState() =>
+  State<SubmissionReceiptScreen> createState() =>
       _SubmissionReceiptScreenState();
 }
 
-class _SubmissionReceiptScreenState extends State<_SubmissionReceiptScreen> {
+class _SubmissionReceiptScreenState extends State<SubmissionReceiptScreen> {
   late final String? _account;
   JsonMap? _submission;
   bool _busy = false;
