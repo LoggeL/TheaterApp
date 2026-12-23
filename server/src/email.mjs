@@ -46,7 +46,7 @@ export function eventEmail(job, event, appOrigin) {
         : job.series && !job.cancelled ? `${job.body} ${job.extended ? 'Erster neuer Termin' : 'Erster Termin'}: ${eventNotificationBody(event)}`
           : job.planned ? `${eventNotificationBody(event)}. Kannst du nicht? Bitte in der App absagen.`
             : job.cancelled && job.reason ? `${eventNotificationBody(event)} · Grund: ${job.reason}` : eventNotificationBody(event);
-  const footer = 'Termin-E-Mails kannst du in der App unter Darstellung & Erinnerungen ausschalten.';
+  const footer = 'Termin-E-Mails kannst du in der App unter Ich → Einstellungen → Benachrichtigungen ausschalten.';
   const kind = job.test ? 'E-Mail eingerichtet' : subject.slice(0, subject.indexOf(':'));
   const series = job.series || job.seriesCount;
   const message = job.test ? 'Deine Test-E-Mail ist da. So erreichen dich die Termin-E-Mails aus deiner Theater-App.'

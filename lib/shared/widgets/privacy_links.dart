@@ -6,7 +6,7 @@ import '../../core/app_version.dart';
 class PrivacyLinks extends StatelessWidget {
   const PrivacyLinks({super.key, this.showVersion = true});
 
-  /// The sign-in footers show the version; Mein Bereich has its own footer.
+  /// The sign-in footers show the version; „Ich“ has its own footer.
   final bool showVersion;
 
   Future<void> _open(BuildContext context, String fragment) async {
