@@ -257,11 +257,13 @@ void main() {
     final step = rehearsal.step;
     expect(rehearsal.done, isFalse);
 
-    final finger = await tester.startGesture(const Offset(200, 220));
+    // Inside the menu that scrolls, clear of the start button below it.
+    final onMenu = tester.getCenter(find.byType(Scrollable).first);
+    final finger = await tester.startGesture(onMenu);
     await _pass(tester, 1000);
     expect(rehearsal.step, step);
     await finger.up();
-    await tester.flingFrom(const Offset(200, 220), const Offset(0, -60), 900);
+    await tester.flingFrom(onMenu, const Offset(0, -60), 900);
     // The menu coasts on for a while.
     await tester.pump(const Duration(milliseconds: 16));
     final position = tester
