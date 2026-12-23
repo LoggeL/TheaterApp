@@ -737,15 +737,21 @@ void main() {
       find.bySemanticsLabel(RegExp('Lina K. als Portrait am Flugseil')),
       findsOneWidget,
     );
+    // It stands still until asked.
+    expect(find.byTooltip('Animation abspielen'), findsOneWidget);
+    expect(tester.binding.transientCallbackCount, 0);
+    await tester.tap(find.byKey(const ValueKey('figure-play')));
+    await tester.pump();
+    expect(find.byTooltip('Animation anhalten'), findsOneWidget);
     expect(tester.binding.transientCallbackCount, greaterThan(0));
     await tester.tap(find.byKey(const ValueKey('figure-play')));
     await tester.pump();
     expect(find.byTooltip('Animation abspielen'), findsOneWidget);
-    // Played on, it rests by itself after two rounds.
+    // Played on, it rests by itself after one round.
     await tester.tap(find.byKey(const ValueKey('figure-play')));
     await tester.pump();
     expect(find.byTooltip('Animation anhalten'), findsOneWidget);
-    for (var i = 0; i < 2 * showcasePeriod + 1; i++) {
+    for (var i = 0; i < showcasePeriod + 1; i++) {
       await tester.pump(const Duration(seconds: 1));
     }
     await tester.pump();

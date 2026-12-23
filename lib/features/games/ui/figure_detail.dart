@@ -437,10 +437,10 @@ class _FigureDetailPageState extends State<FigureDetailPage> {
   late WardrobeItem _item = widget.item;
   late RunnerArt? _base = widget.art;
   RunnerArt? _dressed;
-  bool _dressing = true, _playing = true;
+  bool _dressing = true;
 
-  /// The rounds a figure plays before it rests.
-  static const _rounds = 2;
+  /// The figure stands in its cheer until a tap lets it play one round.
+  bool _playing = false;
 
   void _togglePlay() => setState(() => _playing = !_playing);
 
@@ -489,7 +489,8 @@ class _FigureDetailPageState extends State<FigureDetailPage> {
     setState(() {
       _item = other;
       _dressed = null;
-      _dressing = _playing = true;
+      _dressing = true;
+      _playing = false;
     });
     _dress();
   }
@@ -748,7 +749,7 @@ class _FigureDetailPageState extends State<FigureDetailPage> {
       container: true,
       image: true,
       label: animated
-          ? '$who am Flugseil: läuft, fliegt und jubelt${shiny ? ', mit Glanz' : ''}'
+          ? '$who am Flugseil${_playing ? ': läuft, fliegt und jubelt' : ''}${shiny ? ', mit Glanz' : ''}'
           : who,
       // Square like the opening of a stage: no round shape cuts through the
       // moving picture.
@@ -765,7 +766,7 @@ class _FigureDetailPageState extends State<FigureDetailPage> {
                         art: dressed,
                         glow: glow,
                         playing: _playing,
-                        rounds: _rounds,
+                        rounds: 1,
                         onRest: () => setState(() => _playing = false),
                       )
                     : Padding(
