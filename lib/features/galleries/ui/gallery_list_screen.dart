@@ -22,7 +22,6 @@ class GalleryListScreen extends StatefulWidget {
 class _GalleryListScreenState extends State<GalleryListScreen> {
   // Null in the demo: galleries live on the theatre's server only.
   Future<JsonMap>? _data;
-  late final _covers = PictureQueue(widget.controller);
 
   bool get _admin =>
       widget.controller.user?.isAdmin == true && !widget.controller.isDemo;
@@ -167,7 +166,6 @@ class _GalleryListScreenState extends State<GalleryListScreen> {
 
   Widget _album(JsonMap gallery, double width) => _Album(
     controller: widget.controller,
-    covers: _covers,
     gallery: gallery,
     width: width,
     onTap: () async {
@@ -184,13 +182,11 @@ class _GalleryListScreenState extends State<GalleryListScreen> {
 class _Album extends StatelessWidget {
   const _Album({
     required this.controller,
-    required this.covers,
     required this.gallery,
     required this.width,
     required this.onTap,
   });
   final AppController controller;
-  final PictureQueue covers;
   final JsonMap gallery;
   final double width;
   final VoidCallback onTap;
@@ -237,7 +233,6 @@ class _Album extends StatelessWidget {
                       )
                     : GalleryPicture(
                         controller: controller,
-                        queue: covers,
                         path: cover,
                         decodeWidth:
                             (width * MediaQuery.devicePixelRatioOf(context))

@@ -35,7 +35,6 @@ class GalleryScreen extends StatefulWidget {
 
 class _GalleryScreenState extends State<GalleryScreen> {
   final _scroll = ScrollController();
-  late final _pictures = PictureQueue(widget.controller);
   final _assets = <JsonMap>[];
 
   /// Images of earlier uploads that did not reach the server yet.
@@ -524,7 +523,6 @@ class _GalleryScreenState extends State<GalleryScreen> {
           children: [
             GalleryPicture(
               controller: widget.controller,
-              queue: _pictures,
               path: textValue(asset['path']),
               decodeWidth: decodeWidth,
             ),
