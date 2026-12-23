@@ -18,7 +18,6 @@ import '../../shared/layout/content_width.dart';
 import '../../shared/navigation.dart';
 import '../../shared/widgets/page_header.dart';
 import '../../shared/widgets/visible_listenable_builder.dart';
-import '../brand.dart';
 import '../platform/push_prompt.dart';
 import '../theme/stage_tokens.dart';
 import 'app_navigation.dart';
@@ -330,46 +329,11 @@ class _ShellSectionsState extends State<_ShellSections> {
             SectionSlot(
               active: i == shown,
               revision: _revision,
-              builder: _ownHead.contains(i)
-                  ? widget.sections[i]
-                  : (context) =>
-                        _StandInHead(child: widget.sections[i](context)),
+              builder: widget.sections[i],
             ),
         ],
       );
     },
-  );
-}
-
-/// Sections that bring their own [StageHeader].
-final _ownHead = {
-  AppSection.today.index,
-  AppSection.scripts.index,
-  AppSection.messages.index,
-  AppSection.me.index,
-  AppSection.admin.index,
-};
-
-/// The head above a section that does not bring its own [StageHeader] yet.
-class _StandInHead extends StatelessWidget {
-  const _StandInHead({required this.child});
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      Padding(
-        padding: EdgeInsets.symmetric(horizontal: StageSpace.page(context)),
-        child: const StageHeader(Brand.name),
-      ),
-      Expanded(
-        child: MediaQuery.removePadding(
-          context: context,
-          removeTop: true,
-          child: child,
-        ),
-      ),
-    ],
   );
 }
 

@@ -26,11 +26,12 @@ class _Server extends TestServer {
   AppController controller({
     MemoryLocalStore? store,
     MemoryCredentialStore? credentials,
+    DateTime Function()? clock,
   }) => AppController(
     apiClient: ApiClient(client: MockClient(handle)),
     localStore: store ?? MemoryLocalStore(),
     credentialStore: credentials ?? MemoryCredentialStore(),
-    clock: () => now,
+    clock: clock ?? () => now,
   );
 }
 
