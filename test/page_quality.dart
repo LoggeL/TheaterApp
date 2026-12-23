@@ -3,6 +3,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'probentag_fixture.dart';
+import 'text_contrast.dart';
 
 /// The largest text size on the smallest phone.
 const smallest = (size: Size(320, 6000), scale: 2.0);
@@ -28,7 +29,7 @@ Future<List<String>> pageProblems(
   await tester.pump();
   final problems = [
     for (final guideline in [
-      if (contrast) textContrastGuideline,
+      if (contrast) const SharpTextContrastGuideline(),
       labeledTapTargetGuideline,
     ])
       if (await guideline.evaluate(tester) case final result

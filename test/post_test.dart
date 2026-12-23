@@ -101,7 +101,12 @@ void main() {
       ],
       polls: [
         poll('open', 'Welche Farbe?'),
-        poll('soon', 'Welches Essen?', closesAt: '2026-09-13T16:00:00Z'),
+        // Six in the evening wherever the test runs.
+        poll(
+          'soon',
+          'Welches Essen?',
+          closesAt: DateTime(2026, 9, 13, 18).toUtc().toIso8601String(),
+        ),
         poll('done', 'Schon beantwortet', choice: 'a'),
         poll('over', 'Längst vorbei', closed: true),
       ],
