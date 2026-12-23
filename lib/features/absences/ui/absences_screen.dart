@@ -218,7 +218,8 @@ class _AbsenceRow extends StatelessWidget {
     // Created offline; the server has not confirmed it yet.
     final waiting = absence.id.startsWith('local:');
     return SheetRow(
-      icon: Icons.date_range_outlined,
+      // Large dates need the room and would break within the year.
+      icon: StageText.isLarge(context) ? null : Icons.date_range_outlined,
       title: _period(absence.from, absence.to),
       titleMaxLines: null,
       strong: true,
