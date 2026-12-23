@@ -13,6 +13,7 @@ import 'package:theater_app/core/models.dart';
 import 'package:theater_app/data/api_client.dart';
 import 'package:theater_app/data/local_store.dart';
 import 'package:theater_app/features/games/data/wardrobe_api.dart';
+import 'package:theater_app/features/games/ui/runner/runner_ranking.dart';
 import 'package:theater_app/features/games/ui/crate_choice.dart';
 import 'package:theater_app/features/games/ui/crate_opening.dart';
 import 'package:theater_app/features/games/ui/gala.dart';
@@ -759,7 +760,7 @@ void main() {
   });
 
   group('RunnerWeeklyScreen QoL', () {
-    JsonMap longWeek({JsonMap? lastWeek}) => {
+    JsonMap longWeek({JsonMap? lastWeek, int players = 15, int own = 13}) => {
       'week': '2026-W37',
       'seed': 31415,
       'startsAt': '2026-09-06T22:00:00.000Z',
@@ -767,15 +768,15 @@ void main() {
       'attempts': {'used': 2, 'max': 3},
       'best': {'score': 400, 'meters': 350},
       'leaderboard': [
-        for (var i = 1; i <= 15; i++)
+        for (var i = 1; i <= players; i++)
           {
             'rank': i,
-            'personId': i == 13 ? 3 : 100 + i,
-            'name': i == 13 ? 'Testmitglied' : 'Spieler $i',
-            'score': 1000 - i * 40,
-            'meters': 950 - i * 40,
+            'personId': i == own ? 3 : 100 + i,
+            'name': i == own ? 'Testmitglied' : 'Spieler $i',
+            'score': (players + 10 - i) * 40,
+            'meters': (players + 9 - i) * 40,
             'at': '2026-09-10T18:00:00.000Z',
-            'me': i == 13,
+            'me': i == own,
             'trophies': {'gold': 0, 'silver': 0, 'bronze': 0},
           },
       ],
@@ -783,6 +784,55 @@ void main() {
       'lastWeek': lastWeek,
       'trophies': {'gold': 0, 'silver': 0, 'bronze': 0},
     };
+
+    testWidgets('all shown, only the rows in view are built; the jump still '
+        'reaches the own one', (tester) async {
+      final controller = await _signedIn(
+        (request) => _path(request).endsWith('/weekly')
+            ? Future.value(jsonResponse(longWeek(players: 300, own: 250)))
+            : null,
+      );
+      final sound = _Sound();
+      addTearDown(sound.dispose);
+      await _pump(
+        tester,
+        RunnerWeeklyScreen(controller: controller, sound: sound),
+        size: const Size(390, 844),
+      );
+      await tester.pumpAndSettle();
+      final all = find.byKey(const ValueKey('weekly-ranking-all'));
+      await tester.scrollUntilVisible(
+        all,
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(all);
+      await tester.pumpAndSettle();
+      int built() => find.byType(RunnerRankRow).evaluate().length;
+      expect(built(), inInclusiveRange(10, 60));
+      expect(find.text('Testmitglied'), findsNothing);
+
+      final jump = find.byKey(const ValueKey('weekly-jump-own'));
+      await tester.scrollUntilVisible(
+        jump,
+        -200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(jump);
+      await tester.pumpAndSettle();
+      expect(find.text('Testmitglied').hitTestable(), findsOneWidget);
+      expect(built(), lessThan(60));
+
+      // To the very end and folded again.
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -9000));
+      await tester.pumpAndSettle();
+      expect(find.text('Spieler 300'), findsOneWidget);
+      await tester.tap(all);
+      await tester.pumpAndSettle();
+      expect(find.text('Alle 300 anzeigen'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
 
     testWidgets(
       'folds ranking after 10 with pinned own row, jump button, gap and direct Wochenkiste open on tab 1',

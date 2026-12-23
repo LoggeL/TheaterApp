@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:intl/intl.dart';
 
 import '../../../app/theme/stage_theme.dart';
@@ -186,7 +188,7 @@ class _RunnerWeeklyScreenState extends State<RunnerWeeklyScreen> {
   bool _loading = false, _starting = false;
   bool _allRanking = false, _rules = false;
   final _scroll = ScrollController();
-  final _ownRankKey = GlobalKey();
+  final _ownRankKey = GlobalKey(), _firstRankKey = GlobalKey();
   final _seenWeeks = <String>{};
 
   /// Last week's reward, kept for this visit once the server shows it.
@@ -402,35 +404,18 @@ class _RunnerWeeklyScreenState extends State<RunnerWeeklyScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Expanded(
-                  child: ListView(
+                  child: CustomScrollView(
                     controller: _scroll,
-                    padding: pad.copyWith(bottom: StageSpace.l),
-                    children: [
-                      if (_startError case final error?) ...[
-                        _Notice(
-                          error,
-                          textKey: const ValueKey('weekly-start-error'),
-                          tone: NoticeTone.error,
-                          icon: Icons.error_outline,
+                    slivers: [
+                      SliverPadding(
+                        padding: pad.copyWith(bottom: StageSpace.l),
+                        sliver: SliverMainAxisGroup(
+                          slivers: [
+                            SliverList.list(children: _head(context, week)),
+                            _ranking(context, week),
+                          ],
                         ),
-                        const SizedBox(height: StageSpace.m),
-                      ],
-                      if (week.cached) ...[
-                        const _Notice(
-                          weeklyOfflineText,
-                          textKey: ValueKey('weekly-ranked-note'),
-                          tone: NoticeTone.neutral,
-                          icon: Icons.cloud_off_outlined,
-                        ),
-                        const SizedBox(height: StageSpace.m),
-                      ],
-                      if (_reward case final r? when !_rewardClosed) ...[
-                        _rewardBanner(context, r),
-                        const SizedBox(height: StageSpace.m),
-                      ],
-                      _course(context, week),
-                      const SizedBox(height: StageSpace.m),
-                      _ranking(context, week),
+                      ),
                     ],
                   ),
                 ),
@@ -439,6 +424,34 @@ class _RunnerWeeklyScreenState extends State<RunnerWeeklyScreen> {
             ),
     );
   }
+
+  /// What there is to know, above the week itself.
+  List<Widget> _head(BuildContext context, WeeklyChallenge week) => [
+    if (_startError case final error?) ...[
+      _Notice(
+        error,
+        textKey: const ValueKey('weekly-start-error'),
+        tone: NoticeTone.error,
+        icon: Icons.error_outline,
+      ),
+      const SizedBox(height: StageSpace.m),
+    ],
+    if (week.cached) ...[
+      const _Notice(
+        weeklyOfflineText,
+        textKey: ValueKey('weekly-ranked-note'),
+        tone: NoticeTone.neutral,
+        icon: Icons.cloud_off_outlined,
+      ),
+      const SizedBox(height: StageSpace.m),
+    ],
+    if (_reward case final r? when !_rewardClosed) ...[
+      _rewardBanner(context, r),
+      const SizedBox(height: StageSpace.m),
+    ],
+    _course(context, week),
+    const SizedBox(height: StageSpace.m),
+  ];
 
   /// The two ways to run, always in reach.
   Widget _actions(BuildContext context, WeeklyChallenge week) {
@@ -505,19 +518,37 @@ class _RunnerWeeklyScreenState extends State<RunnerWeeklyScreen> {
     }
   }
 
-  void _jumpToOwnRank(bool currentlyInShown) {
-    void scroll() {
-      final ctx = _ownRankKey.currentContext;
-      if (ctx == null) return;
+  /// Scrolls to the own row, the [index]th of all.
+  void _jumpToOwnRank(int index, {required bool shown}) {
+    void reveal() {
+      final own = _ownRankKey.currentContext;
+      if (own == null) return;
       Scrollable.ensureVisible(
-        ctx,
+        own,
         duration: const Duration(milliseconds: 280),
         curve: Curves.easeOut,
         alignment: 0.5,
       );
     }
 
-    if (!currentlyInShown && !_allRanking) {
+    void scroll() {
+      if (_ownRankKey.currentContext != null) return reveal();
+      // Further down than rows are built: there at once, as far as so many
+      // rows like the first one reach.
+      final first = _firstRankKey.currentContext?.findRenderObject();
+      if (first is! RenderBox || !_scroll.hasClients) return;
+      final top = RenderAbstractViewport.of(
+        first,
+      ).getOffsetToReveal(first, .5).offset;
+      _scroll.jumpTo(
+        min(top + index * first.size.height, _scroll.position.maxScrollExtent),
+      );
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) reveal();
+      });
+    }
+
+    if (!shown && !_allRanking) {
       setState(() => _allRanking = true);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) scroll();
@@ -753,6 +784,8 @@ class _RunnerWeeklyScreenState extends State<RunnerWeeklyScreen> {
     );
   }
 
+  /// The week's list as a sliver: opened in full it may be long, and only
+  /// the rows in view are built.
   Widget _ranking(BuildContext context, WeeklyChallenge week) {
     final theme = Theme.of(context);
     final rows = week.leaderboard;
@@ -814,64 +847,93 @@ class _RunnerWeeklyScreenState extends State<RunnerWeeklyScreen> {
         child: TextButton(key: key, onPressed: onPressed, child: Text(label)),
       ),
     );
-    return KeyedSubtree(
+    final listed = !week.cached && rows.isNotEmpty;
+    return DecoratedSliver(
       key: const ValueKey('weekly-ranking'),
-      child: MenuBlock(
-        icon: Icons.emoji_events_outlined,
-        title: 'Wochenwertung',
-        value:
-            !week.cached &&
-                mine != null &&
-                rows.length > RunnerWeeklyScreen.shortList
-            ? IconButton(
-                key: const ValueKey('weekly-jump-own'),
-                tooltip: 'Zu meinem Rang',
-                onPressed: () => _jumpToOwnRank(mineInShown),
-                icon: const Icon(Icons.my_location, size: 20),
-              )
-            : null,
-        children: [
-          if (week.cached) ...[
-            note(
-              _error == null
-                  ? 'Die Wochenwertung lädt, sobald der Server erreichbar ist.'
-                  : 'Gerade keine Verbindung: Die Wochenwertung lädt, '
-                        'sobald der Server erreichbar ist.',
-              key: const ValueKey('weekly-offline'),
+      decoration: BoxDecoration(
+        color: theme.cardTheme.color ?? theme.colorScheme.surface,
+        borderRadius: StageRadius.sheetAll,
+      ),
+      sliver: SliverMainAxisGroup(
+        slivers: [
+          SliverToBoxAdapter(
+            child: MenuBlock(
+              icon: Icons.emoji_events_outlined,
+              title: 'Wochenwertung',
+              value:
+                  !week.cached &&
+                      mine != null &&
+                      rows.length > RunnerWeeklyScreen.shortList
+                  ? IconButton(
+                      key: const ValueKey('weekly-jump-own'),
+                      tooltip: 'Zu meinem Rang',
+                      onPressed: () =>
+                          _jumpToOwnRank(mineIndex, shown: mineInShown),
+                      icon: const Icon(Icons.my_location, size: 20),
+                    )
+                  : null,
             ),
-            link('Erneut laden', _loading ? null : _load),
-          ] else if (rows.isEmpty)
-            note(
-              'Diese Woche hat noch niemand gewertet. Lauf als Erste oder '
-              'Erster!',
-            )
-          else ...[
-            for (var i = 0; i < limit; i++)
-              rankRow(rows[i], attachKey: rows[i].me),
-            if (mine != null && !mineInShown) ...[
-              const Divider(
-                height: StageSpace.m,
-                indent: StageSpace.l,
-                endIndent: StageSpace.l,
+          ),
+          if (listed)
+            SliverList.builder(
+              itemCount: limit,
+              itemBuilder: (context, i) {
+                final row = rankRow(rows[i], attachKey: rows[i].me);
+                return i == 0
+                    ? KeyedSubtree(key: _firstRankKey, child: row)
+                    : row;
+              },
+            ),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: StageSpace.xs),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (week.cached) ...[
+                    note(
+                      _error == null
+                          ? 'Die Wochenwertung lädt, sobald der Server erreichbar ist.'
+                          : 'Gerade keine Verbindung: Die Wochenwertung lädt, '
+                                'sobald der Server erreichbar ist.',
+                      key: const ValueKey('weekly-offline'),
+                    ),
+                    link('Erneut laden', _loading ? null : _load),
+                  ] else if (rows.isEmpty)
+                    note(
+                      'Diese Woche hat noch niemand gewertet. Lauf als Erste oder '
+                      'Erster!',
+                    )
+                  else ...[
+                    if (mine != null && !mineInShown) ...[
+                      const Divider(
+                        height: StageSpace.m,
+                        indent: StageSpace.l,
+                        endIndent: StageSpace.l,
+                      ),
+                      rankRow(mine, attachKey: !more),
+                    ],
+                    if (above case final target?)
+                      note(switch (target.score - mine!.score + 1) {
+                        1 => 'Noch 1 Punkt bis Platz ${target.rank}',
+                        final gap =>
+                          'Noch ${_number.format(gap)} Punkte bis Platz ${target.rank}',
+                      }, key: const ValueKey('weekly-rank-gap')),
+                    if (more ||
+                        (_allRanking &&
+                            rows.length > RunnerWeeklyScreen.shortList))
+                      link(
+                        _allRanking
+                            ? 'Weniger anzeigen'
+                            : 'Alle ${rows.length} anzeigen',
+                        () => setState(() => _allRanking = !_allRanking),
+                        key: const ValueKey('weekly-ranking-all'),
+                      ),
+                  ],
+                ],
               ),
-              rankRow(mine, attachKey: !more),
-            ],
-            if (above case final target?)
-              note(switch (target.score - mine!.score + 1) {
-                1 => 'Noch 1 Punkt bis Platz ${target.rank}',
-                final gap =>
-                  'Noch ${_number.format(gap)} Punkte bis Platz ${target.rank}',
-              }, key: const ValueKey('weekly-rank-gap')),
-            if (more ||
-                (_allRanking && rows.length > RunnerWeeklyScreen.shortList))
-              link(
-                _allRanking
-                    ? 'Weniger anzeigen'
-                    : 'Alle ${rows.length} anzeigen',
-                () => setState(() => _allRanking = !_allRanking),
-                key: const ValueKey('weekly-ranking-all'),
-              ),
-          ],
+            ),
+          ),
         ],
       ),
     );
