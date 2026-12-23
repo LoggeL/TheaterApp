@@ -6,6 +6,7 @@ import 'package:theater_app/core/app_version.dart';
 import 'package:theater_app/core/device_services.dart';
 import 'package:theater_app/features/changelog/changelog.dart';
 import 'package:theater_app/features/me/me.dart';
+import 'package:theater_app/shared/widgets.dart' show RowSheet;
 
 import 'app_controller_test.dart' show TestServer, signIn;
 
@@ -152,9 +153,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('tapping the version in Mein Bereich opens Was ist neu', (
-    tester,
-  ) async {
+  testWidgets('tapping the version in „Ich“ opens Was ist neu', (tester) async {
     tester.view.physicalSize = const Size(600, 2400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -187,7 +186,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(ChangelogScreen), findsOneWidget);
-    expect(find.text('Neuigkeiten'.toUpperCase()), findsOneWidget);
+    expect(find.text('Was ist neu'), findsOneWidget);
     final current = find.text('Version $appVersion');
     expect(current, findsOneWidget);
     expect(find.text('Deine Version'), findsOneWidget);
@@ -199,7 +198,7 @@ void main() {
     );
     expect(
       find.descendant(
-        of: find.ancestor(of: current, matching: find.byType(Card)),
+        of: find.ancestor(of: current, matching: find.byType(RowSheet)),
         matching: find.text(changelog.first.items.first),
       ),
       findsOneWidget,
