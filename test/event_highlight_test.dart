@@ -65,7 +65,7 @@ void main() {
                       .widget<Container>(
                         find.descendant(
                           of: find.descendant(
-                            of: find.widgetWithText(EventCard, title),
+                            of: find.widgetWithText(EventRow, title),
                             matching: find.byType(EventDateBlock),
                           ),
                           matching: find.byType(Container),
@@ -78,7 +78,7 @@ void main() {
       expect(dateFill('Laufende Probe').a, lessThan(1));
       expect(
         find.descendant(
-          of: find.widgetWithText(EventCard, 'Premiere'),
+          of: find.widgetWithText(EventRow, 'Premiere'),
           matching: find.bySemanticsLabel(RegExp('Aufführung')),
         ),
         findsOneWidget,
@@ -90,7 +90,7 @@ void main() {
       expect(badges.map((badge) => badge.status), containsAll(['yes', 'open']));
       expect(
         find.descendant(
-          of: find.byType(EventCard),
+          of: find.byType(EventRow),
           matching: find.byType(Opacity),
         ),
         findsNothing,
@@ -107,7 +107,7 @@ void main() {
       );
       expect(
         find.descendant(
-          of: find.byType(EventCard),
+          of: find.byType(EventRow),
           matching: find.byType(Opacity),
         ),
         findsNothing,
@@ -149,7 +149,7 @@ void main() {
     await tester.pumpAndSettle();
     final tile = find.byKey(const ValueKey('schedule-event-premiere'));
     expect(
-      find.descendant(of: tile, matching: find.text('ALS NÄCHSTES')),
+      find.descendant(of: tile, matching: find.textContaining('Als Nächstes · ')),
       findsOneWidget,
     );
     expect(

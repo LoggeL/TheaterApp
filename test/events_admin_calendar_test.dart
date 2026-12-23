@@ -121,6 +121,10 @@ void main() {
         ),
       ),
     );
+    // The legend waits behind its button.
+    expect(find.text('Zugesagt'), findsNothing);
+    await tester.tap(find.text('Zeichen erklären'));
+    await tester.pump();
     final marks = tester
         .widgetList<Container>(find.byType(Container))
         .map((c) => c.decoration)

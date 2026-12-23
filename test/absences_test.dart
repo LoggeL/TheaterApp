@@ -8,6 +8,7 @@ import 'package:theater_app/core/app_controller.dart';
 import 'package:theater_app/core/models.dart';
 import 'package:theater_app/data/api_client.dart';
 import 'package:theater_app/features/absences/absences.dart';
+import 'package:theater_app/shared/widgets/row_sheet.dart';
 
 import 'app_controller_test.dart'
     show TestServer, signIn, fixedNow, jsonResponse;
@@ -136,7 +137,10 @@ void main() {
     expect(find.text('Kur'), findsOneWidget);
 
     final delete = find.descendant(
-      of: find.ancestor(of: find.text('Arbeit'), matching: find.byType(Card)),
+      of: find.ancestor(
+        of: find.text('Arbeit'),
+        matching: find.byType(SheetRow),
+      ),
       matching: find.byTooltip('Abwesenheit löschen'),
     );
     await tester.tap(delete);

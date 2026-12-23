@@ -35,7 +35,7 @@ void main() {
       expect(controller.user!.isAdmin, isTrue);
       await tester.tap(find.text('Termine'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byType(EventCard).first);
+      await tester.tap(find.byType(EventRow).first);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Komme später'));
       await tester.pumpAndSettle();

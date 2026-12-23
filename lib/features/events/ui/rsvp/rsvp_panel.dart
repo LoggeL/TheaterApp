@@ -6,6 +6,8 @@ import '../../../../core/app_controller.dart';
 import '../../../../core/models.dart';
 import '../../../../shared/feedback.dart';
 import '../../../../shared/format.dart';
+import '../../../../shared/widgets/row_sheet.dart';
+import '../../domain/event_format.dart';
 import '../event_style.dart';
 import 'rsvp_actions.dart';
 import 'rsvp_bar.dart';
@@ -119,13 +121,25 @@ class _RsvpPanelState extends State<RsvpPanel> {
                 : () => declineEvent(context, widget.controller, e),
           )
         else
-          Align(
-            alignment: Alignment.centerLeft,
-            child: RsvpStatusBadge(
-              status: displayResponse(e),
-              expectedArrivalAt: e.expectedArrivalAt,
-              locked: true,
-            ),
+          Row(
+            children: [
+              RsvpStatusBadge(
+                status: displayResponse(e),
+                expectedArrivalAt: e.expectedArrivalAt,
+                locked: true,
+              ),
+              const SizedBox(width: StageSpace.s),
+              // In words as well; the badge announces it already.
+              Expanded(
+                child: ExcludeSemantics(
+                  child: Text(switch (displayResponse(e)) {
+                    'open' => 'Keine Rückmeldung',
+                    'auto' => 'Eingeplant',
+                    final status => statusText(status),
+                  }, style: StageText.row),
+                ),
+              ),
+            ],
           ),
         if (!canRespond)
           Padding(
@@ -159,23 +173,23 @@ class _RsvpPanelState extends State<RsvpPanel> {
               style: Theme.of(context).textTheme.bodySmall,
             )
           else
-            Card(
-              child: ListTile(
-                leading: const Icon(Icons.schedule),
-                title: Text(
-                  _arrival == null
+            RowSheet(
+              children: [
+                SheetRow(
+                  icon: Icons.schedule,
+                  title: _arrival == null
                       ? 'Uhrzeit optional'
                       : '${Fmt.time(_arrival!)} Uhr',
+                  onTap: _pickTime,
+                  trailing: _arrival == null
+                      ? const Icon(Icons.edit_outlined)
+                      : IconButton(
+                          tooltip: 'Uhrzeit entfernen',
+                          onPressed: () => setState(() => _arrival = null),
+                          icon: const Icon(Icons.close),
+                        ),
                 ),
-                onTap: _pickTime,
-                trailing: _arrival == null
-                    ? const Icon(Icons.edit_outlined)
-                    : IconButton(
-                        tooltip: 'Uhrzeit entfernen',
-                        onPressed: () => setState(() => _arrival = null),
-                        icon: const Icon(Icons.close),
-                      ),
-              ),
+              ],
             ),
           const SizedBox(height: 16),
           FilledButton(
@@ -196,7 +210,7 @@ class _RsvpPanelState extends State<RsvpPanel> {
               color: Theme.of(context).brightness == Brightness.dark
                   ? StageTheme.amberTone.dark.withValues(alpha: .12)
                   : const Color(0xFFFFE9BF).withValues(alpha: .35),
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: StageRadius.sheetAll,
             ),
             child: Row(
               children: [
@@ -243,7 +257,7 @@ class _RsvpPanelState extends State<RsvpPanel> {
               style: Theme.of(context).textTheme.bodySmall,
             ),
           )
-        else if (e.response != 'open')
+        else if (e.response != 'open' && (canRespond || pending))
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 10),
             child: Text(

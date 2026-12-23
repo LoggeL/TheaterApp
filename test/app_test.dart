@@ -61,7 +61,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Termine.'), findsOneWidget);
     expect(tester.takeException(), isNull);
-    final card = find.byType(EventCard).first;
+    final card = find.byType(EventRow).first;
     await tester.tap(card);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Bin dabei'));

@@ -373,8 +373,7 @@ void main() {
       of: find.widgetWithText(ChoiceChip, chip),
       matching: find.text(n),
     );
-    expect(count('Offen', '1'), findsOneWidget);
-    expect(count('Zugesagt', '1'), findsOneWidget);
+    expect(count('Offen', ' 1'), findsOneWidget);
     await tester.tap(find.widgetWithText(ChoiceChip, 'Zugesagt'));
     await tester.pumpAndSettle();
     expect(find.text('Probe auto'), findsOneWidget);

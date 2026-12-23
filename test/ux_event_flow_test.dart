@@ -63,6 +63,8 @@ void main() {
       tester.widget<RsvpStatusBadge>(find.byType(RsvpStatusBadge)).status,
       'yes',
     );
+    expect(find.text('Zugesagt'), findsOneWidget);
+    expect(find.text('Rückmeldung gespeichert'), findsNothing);
     expect(controller.outbox, isEmpty);
     await tester.pumpWidget(const SizedBox());
     controller.dispose();
@@ -88,7 +90,7 @@ void main() {
       expect(rect.right, lessThanOrEqualTo(320));
       expect(rect.bottom, lessThanOrEqualTo(1000));
     }
-    expect(find.text('Hier ist alles ruhig.'), findsOneWidget);
+    expect(find.text('Noch keine Termine.'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.tap(find.byTooltip('Kalender'));
     await tester.pumpAndSettle();

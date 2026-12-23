@@ -4,26 +4,26 @@ import 'package:intl/intl.dart';
 import '../../../core/app_controller.dart';
 import '../../../core/models.dart';
 import '../../../shared/feedback.dart';
+import '../../../shared/layout/breakpoints.dart';
 import '../../../shared/navigation.dart';
-import '../../../shared/widgets/empty_state.dart';
-import '../../../shared/widgets/page_header.dart';
+import '../../../shared/widgets.dart';
 import '../../../shared/widgets/visible_listenable_builder.dart';
 import '../../absences/ui/absences_screen.dart';
 import '../../settings/settings.dart'
     show CalendarFeedScreen, calendarFeedAvailable;
-import '../../slots/domain/slot_pool.dart';
 import '../../slots/ui/slot_pools_screen.dart';
 import '../admin/event_editor_screen.dart';
 import '../admin/events_admin_screen.dart';
 import '../domain/event_dates.dart';
 import '../domain/event_format.dart';
-import '../domain/event_types.dart';
-import 'event_card.dart';
+import 'build_on_change.dart';
 import 'event_detail_screen.dart';
-import 'event_style.dart';
 import 'rehearsal_calendar.dart';
-import 'rsvp/rsvp_status_badge.dart';
+import 'schedule_list.dart';
+import 'schedule_plan.dart';
 
+/// All events: a list by weeks and months with four filters, or a calendar.
+/// On wide screens the chosen event stands beside it.
 class ScheduleScreen extends StatefulWidget {
   const ScheduleScreen({super.key, required this.controller});
   final AppController controller;
@@ -32,141 +32,111 @@ class ScheduleScreen extends StatefulWidget {
 }
 
 class _ScheduleScreenState extends State<ScheduleScreen> {
-  int _filter = 0;
+  ScheduleFilter _filter = ScheduleFilter.upcoming;
   bool _calendar = false;
-  late DateTime _day = DateUtils.dateOnly(widget.controller.now);
 
-  /// The month the calendar shows; paging it changes nothing else.
-  late DateTime _month = DateTime(_day.year, _day.month);
-  String? _selectedEventId;
+  /// The day tapped in the calendar; without one the list below shows the
+  /// whole month.
+  DateTime? _day;
+  late DateTime _month = _monthOf(controller.now);
+
+  /// The event beside the list on wide screens.
+  String? _selectedId;
+
+  /// The event whose answers were last opened or given in the list.
+  TheaterEvent? _answering;
+
+  /// Counts the changes made here; together with the plan it decides
+  /// whether anything has to be built again.
+  int _revision = 0;
+  SchedulePlan? _plan;
+
+  static final _monthName = DateFormat('MMMM', 'de');
+  static const double _listWidth = 392;
+
+  AppController get controller => widget.controller;
+
+  static DateTime _monthOf(DateTime day) => DateTime(day.year, day.month);
+
+  void _update(VoidCallback change) => setState(() {
+    change();
+    _revision++;
+  });
+
+  SchedulePlan _currentPlan() {
+    final plan = _plan;
+    return plan != null && plan.matches(controller, _filter)
+        ? plan
+        : _plan = SchedulePlan.of(controller, _filter);
+  }
 
   @override
   Widget build(BuildContext context) => VisibleListenableBuilder(
-    listenable: widget.controller,
-    builder: (context, _) => Scaffold(
-      backgroundColor: Colors.transparent,
-      floatingActionButton: widget.controller.user?.canManageEvents == true
-          ? FloatingActionButton.extended(
-              // Other tabs of the shell have buttons of their own.
-              heroTag: 'schedule-create-event',
-              onPressed: () => openPage(
-                context,
-                EventEditorScreen(
-                  controller: widget.controller,
-                  initialDay: _calendar ? _day : null,
-                ),
-              ),
-              icon: const Icon(Icons.add),
-              label: const Text('Termin anlegen'),
-            )
-          : null,
-      body: LayoutBuilder(
-        builder: (context, constraints) =>
-            _buildSchedule(context, constraints.maxWidth),
-      ),
+    listenable: controller,
+    builder: (context, _) {
+      final plan = _currentPlan();
+      return BuildOnChange(
+        on: (plan, _revision),
+        // The chips need a material; the page itself paints nothing.
+        builder: (context) => Material(
+          type: MaterialType.transparency,
+          child: LayoutBuilder(
+            builder: (context, constraints) =>
+                constraints.maxWidth >= Breakpoints.scheduleMasterDetail &&
+                    MediaQuery.textScalerOf(context).scale(14) <= 21
+                ? _wide(context, plan)
+                : _narrow(context, plan),
+          ),
+        ),
+      );
+    },
+  );
+
+  bool get _canManage => controller.user?.canManageEvents == true;
+
+  void _create() => openPage(
+    context,
+    EventEditorScreen(
+      controller: controller,
+      initialDay: _calendar ? _day : null,
     ),
   );
 
-  static const _filters = ['Kommend', 'Offen', 'Zugesagt', 'Vergangen'];
+  void _toggleCalendar() => _update(() {
+    _calendar = !_calendar;
+    _day = null;
+    _answering = null;
+    // Beside the list the calendar opens where the chosen event is.
+    final shown = _selectedId == null
+        ? null
+        : controller.eventById(_selectedId!)?.startsAt;
+    if (_calendar) _month = _monthOf(shown ?? controller.now);
+    _selectedId = null;
+  });
 
-  /// Shared by the month headings and calendar day headers.
-  static final _monthFormat = DateFormat.yMMMM('de');
-  static final _selectedDayFormat = DateFormat.yMMMMEEEEd('de');
-
-  /// Why a filter is empty, in the words of that filter.
-  static const _emptyMessages = [
-    'Gerade stehen keine Termine an.',
-    'Du hast auf alle kommenden Termine geantwortet.',
-    'Du hast noch keinem kommenden Termin zugesagt.',
-    'Es gibt noch keine vergangenen Termine.',
-  ];
-
-  String get _emptyMessage =>
-      _calendar ? nothingPlannedOn(_day) : _emptyMessages[_filter];
-
-  /// Shows [day] and brings its month into the calendar.
-  void _showDay(DateTime day) {
-    _day = day;
-    _month = DateTime(day.year, day.month);
-  }
-
-  /// Filter chips with precomputed counts: one swipeable line on phones,
-  /// wrapping with large text so every option stays reachable.
-  Widget _filterChips(
-    BuildContext context,
-    List<int> counts, {
-    bool wrap = false,
-  }) {
-    final theme = Theme.of(context);
-    final chips = [
-      for (var i = 0; i < _filters.length; i++)
-        ChoiceChip(
-          label: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Flexible(
-                child: Text(_filters[i], overflow: TextOverflow.ellipsis),
-              ),
-              if (i < 3 && counts[i] > 0) ...[
-                const SizedBox(width: 6),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 1,
-                  ),
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.primary.withValues(alpha: .14),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Text(
-                    '${counts[i]}',
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: theme.colorScheme.primary,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-              ],
-            ],
+  Widget _header() => BuildOnChange(
+    on: (_calendar, _canManage),
+    builder: (_) => StageHeader(
+      'Termine.',
+      actions: [
+        IconButton(
+          tooltip: _calendar ? 'Liste' : 'Kalender',
+          onPressed: _toggleCalendar,
+          icon: Icon(
+            _calendar
+                ? Icons.view_agenda_outlined
+                : Icons.calendar_month_outlined,
           ),
-          selected: !_calendar && _filter == i,
-          onSelected: (_) => setState(() {
-            _filter = i;
-            _calendar = false;
-          }),
         ),
-    ];
-    if (wrap) return Wrap(spacing: 8, runSpacing: 8, children: chips);
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      clipBehavior: Clip.none,
-      child: Row(
-        children: [
-          for (final (i, c) in chips.indexed) ...[
-            if (i > 0) const SizedBox(width: 8),
-            c,
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _viewToggle() => SegmentedButton<bool>(
-    showSelectedIcon: false,
-    segments: const [
-      ButtonSegment(
-        value: false,
-        tooltip: 'Agenda',
-        icon: Icon(Icons.view_agenda_outlined),
-      ),
-      ButtonSegment(
-        value: true,
-        tooltip: 'Kalender',
-        icon: Icon(Icons.calendar_month_outlined),
-      ),
-    ],
-    selected: {_calendar},
-    onSelectionChanged: (value) => setState(() => _calendar = value.first),
+        if (_canManage)
+          IconButton(
+            tooltip: 'Termin anlegen',
+            onPressed: _create,
+            icon: const Icon(Icons.add),
+          ),
+        _moreMenu(),
+      ],
+    ),
   );
 
   /// Scheduling tasks beside the plan itself; managing all events is the
@@ -175,13 +145,13 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     tooltip: 'Weitere Optionen',
     icon: const Icon(Icons.more_vert),
     onSelected: (choice) => openPage(context, switch (choice) {
-      'manage' => EventsAdminScreen(controller: widget.controller),
-      'slots' => SlotPoolsScreen(controller: widget.controller),
-      'subscribe' => CalendarFeedScreen(controller: widget.controller),
-      _ => AddAbsenceScreen(controller: widget.controller),
+      'manage' => EventsAdminScreen(controller: controller),
+      'slots' => SlotPoolsScreen(controller: controller),
+      'subscribe' => CalendarFeedScreen(controller: controller),
+      _ => AddAbsenceScreen(controller: controller),
     }),
     itemBuilder: (context) => [
-      if (calendarFeedAvailable(widget.controller))
+      if (calendarFeedAvailable(controller))
         const PopupMenuItem(
           value: 'subscribe',
           child: ListTile(
@@ -189,7 +159,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
             title: Text('Kalender abonnieren'),
           ),
         ),
-      if (widget.controller.user?.canManageEvents == true)
+      if (_canManage)
         const PopupMenuItem(
           value: 'manage',
           child: ListTile(
@@ -214,444 +184,306 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     ],
   );
 
-  /// 'Termine.' with the menu and the view toggle; on narrow screens and
-  /// with large text the toggle moves below the title so nothing gets
-  /// squeezed.
-  Widget _header(BuildContext context, {bool toggle = true}) => LayoutBuilder(
-    builder: (context, constraints) {
-      final stacked =
-          toggle &&
-          (constraints.maxWidth < 360 ||
-              MediaQuery.textScalerOf(context).scale(14) > 20);
-      if (!stacked) {
-        return PageHeader(
-          'Termine.',
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [if (toggle) _viewToggle(), _moreMenu()],
-          ),
-        );
-      }
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          PageHeader('Termine.', trailing: _moreMenu()),
-          Padding(
-            padding: const EdgeInsets.only(bottom: 16),
-            child: _viewToggle(),
-          ),
-        ],
-      );
-    },
+  Widget _filters(SchedulePlan plan) => FilterChips<ScheduleFilter>(
+    options: [
+      for (final filter in ScheduleFilter.values)
+        FilterOption(
+          filter,
+          filter.label,
+          count: filter == ScheduleFilter.open ? plan.open.length : null,
+        ),
+    ],
+    selected: _filter,
+    onSelected: (filter) => _update(() {
+      _filter = filter;
+      _selectedId = null;
+      _answering = null;
+    }),
   );
 
   /// Shown while a slot pool still waits for the member's choice.
-  Widget? _slotBanner(BuildContext context) {
-    final pools = slotPoolsToChoose(widget.controller);
+  Widget? _slotNotice(SchedulePlan plan) {
+    final pools = plan.pools;
     if (pools.isEmpty) return null;
-    final scheme = Theme.of(context).colorScheme;
-    return Card(
-      color: scheme.primaryContainer,
-      margin: const EdgeInsets.only(bottom: 16),
-      child: ListTile(
-        leading: Icon(
-          Icons.event_available_outlined,
-          color: scheme.onPrimaryContainer,
-        ),
-        title: Text(
-          'Terminfinder: Wähle noch ein Zeitfenster',
-          style: TextStyle(
-            color: scheme.onPrimaryContainer,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        subtitle: Text(
-          pools.map((p) => p.title).join(' · '),
-          style: TextStyle(color: scheme.onPrimaryContainer),
-        ),
-        trailing: Icon(Icons.chevron_right, color: scheme.onPrimaryContainer),
-        onTap: () =>
-            openPage(context, SlotPoolsScreen(controller: widget.controller)),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: StageSpace.m),
+      child: NoticeBar(
+        pools.length == 1
+            ? '${pools.single.title}: Zeit wählen'
+            : 'Terminfinder: ${pools.length} Zeiten wählen',
+        icon: Icons.event_available_outlined,
+        onTap: () => pools.length == 1
+            ? openSlotPool(context, controller, pools.single.id)
+            : openPage(context, SlotPoolsScreen(controller: controller)),
       ),
     );
   }
 
-  int _byStart(TheaterEvent a, TheaterEvent b) =>
-      (a.startsAt ?? DateTime(9999)).compareTo(b.startsAt ?? DateTime(9999));
+  Widget _calendarPart() => RehearsalCalendar(
+    selected: _day,
+    displayedMonth: _month,
+    // The list below follows the month on screen.
+    onMonthChanged: (month) => _update(() {
+      _month = _monthOf(month);
+      _day = null;
+      _selectedId = null;
+    }),
+    onSelected: (day) => _update(() {
+      _day = DateUtils.dateOnly(day);
+      _month = _monthOf(day);
+      _selectedId = null;
+    }),
+    events: controller.events,
+    today: controller.now,
+  );
 
-  Widget _buildSchedule(BuildContext context, double maxWidth) {
-    final desktop =
-        maxWidth >= 1000 && MediaQuery.textScalerOf(context).scale(14) <= 21;
-    final now = widget.controller.now;
-    final allEvents = widget.controller.events;
-    final pastFirst = !_calendar && _filter == 3;
-    // Compute chip counts, filtered events and nextId in a single pass over
-    // the already-sorted event list.
-    final counts = [0, 0, 0];
-    final events = <TheaterEvent>[];
-    TheaterEvent? nextEvent;
-    for (final e in allEvents) {
-      final start = e.startsAt;
-      final future = start == null || (e.endsAt ?? start).isAfter(now);
-      if (future) {
-        counts[0]++;
-        final isOpen =
-            e.response == 'open' &&
-            e.addressedToMe &&
-            !e.autoAccept &&
-            e.acceptsResponsesAt(now);
-        if (isOpen) counts[1]++;
-        if (e.attending) counts[2]++;
-        if (start != null && e.addressedToMe && !eventIsPast(e, now)) {
-          if (nextEvent == null || start.isBefore(nextEvent.startsAt!)) {
-            nextEvent = e;
-          }
-        }
+  /// The events of the calendar's day or month.
+  ScheduleSection _calendarSection() {
+    final day = _day;
+    final section = ScheduleSection(
+      day == null
+          ? 'Termine im ${_monthName.format(_month)}'
+          : Fmt.weekdayDateYear.format(day),
+    );
+    final next = DateTime(_month.year, _month.month + 1);
+    for (final e in controller.events) {
+      if (day != null
+          ? eventOnDay(e, day)
+          : e.startsAt != null &&
+                e.startsAt!.isBefore(next) &&
+                (eventOnDay(e, _month) || !e.startsAt!.isBefore(_month))) {
+        section.entries.add(ScheduleEntry.event(e));
       }
-      final match = _calendar
-          ? eventOnDay(e, _day)
-          : switch (_filter) {
-              1 =>
-                future &&
-                    e.response == 'open' &&
-                    e.addressedToMe &&
-                    !e.autoAccept &&
-                    e.acceptsResponsesAt(now),
-              2 => future && e.attending,
-              3 => !future,
-              _ => future,
-            };
-      if (match) events.add(e);
     }
-    if (pastFirst) {
-      // The most recent past events come first.
-      events.sort((a, b) => _byStart(b, a));
+    return section;
+  }
+
+  /// Which row of the list shows its answers: the one opened by a tap, and
+  /// with the filter „Offen“ always one, after an answer the next.
+  ({String? id, bool settle}) _answeringNow(SchedulePlan plan) {
+    final last = _answering;
+    for (final e in plan.open) {
+      if (e.id == last?.id) return (id: e.id, settle: false);
     }
-    final nextId = nextEvent?.id;
-    if (desktop) return _desktop(context, events, nextId, counts);
-    final banner = _slotBanner(context);
-    final manager = widget.controller.user?.canManageEvents == true;
+    if (_calendar || _filter != ScheduleFilter.open) {
+      return (id: null, settle: false);
+    }
+    final after = last?.startsAt;
+    final next =
+        plan.open
+            .where(
+              (e) =>
+                  after != null &&
+                  (e.startsAt == null || !e.startsAt!.isBefore(after)),
+            )
+            .firstOrNull ??
+        plan.open.firstOrNull;
+    return (id: next?.id, settle: last != null);
+  }
+
+  /// The list itself, the same on narrow and wide screens.
+  List<Widget> _sections(
+    BuildContext context,
+    SchedulePlan plan, {
+    required EdgeInsets padding,
+    required ScheduleSection? calendar,
+    ScheduleAnswering? answering,
+    String? selectedId,
+    ValueChanged<TheaterEvent>? onSelect,
+  }) {
+    ScheduleSectionSliver sliver(
+      ScheduleSection section, {
+      Widget? heading,
+      bool first = false,
+    }) => ScheduleSectionSliver(
+      key: ValueKey(section.title),
+      section: section,
+      plan: plan,
+      controller: controller,
+      padding: padding,
+      heading: heading,
+      first: first,
+      answering: answering,
+      selectedId: selectedId,
+      onSelect: onSelect,
+    );
+    Widget box(Widget child) => SliverPadding(
+      padding: padding,
+      sliver: SliverToBoxAdapter(child: child),
+    );
+
+    if (calendar != null) {
+      final heading = SectionHead(
+        calendar.title,
+        top: StageSpace.l,
+        action: _day == null ? null : 'Ganzer Monat',
+        onAction: () => _update(() {
+          _day = null;
+          _selectedId = null;
+        }),
+      );
+      if (calendar.entries.isNotEmpty) {
+        return [sliver(calendar, heading: heading)];
+      }
+      return [
+        box(heading),
+        box(
+          EmptyRow(
+            _day == null
+                ? 'In diesem Monat ist nichts geplant.'
+                : nothingPlannedOn(_day!),
+          ),
+        ),
+      ];
+    }
+    if (plan.sections.isEmpty) {
+      return [
+        box(
+          FirstSyncPlaceholder(
+            controller: controller,
+            child: EmptyState(
+              icon: Icons.event_available_outlined,
+              title: _filter.emptyText,
+            ),
+          ),
+        ),
+      ];
+    }
+    return [
+      for (final (i, section) in plan.sections.indexed)
+        sliver(section, first: i == 0),
+    ];
+  }
+
+  Widget _narrow(BuildContext context, SchedulePlan plan) {
+    final side = StageSpace.page(context);
+    final (:id, :settle) = _answeringNow(plan);
     return RefreshIndicator(
-      onRefresh: () => refreshWithFeedback(context, widget.controller),
+      onRefresh: () => refreshWithFeedback(context, controller),
       child: CustomScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(22, 20, 22, 18),
+            padding: EdgeInsets.symmetric(horizontal: side),
             sliver: SliverToBoxAdapter(
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _header(context),
-                  ?banner,
-                  if (_calendar) ...[
-                    RehearsalCalendar(
-                      selected: _day,
-                      displayedMonth: _month,
-                      onMonthChanged: (month) => setState(() => _month = month),
-                      onSelected: (day) => setState(() => _showDay(day)),
-                      events: allEvents,
-                      today: now,
-                    ),
-                    Text(
-                      _selectedDayFormat.format(_day),
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                  ] else
-                    _filterChips(
-                      context,
-                      counts,
-                      wrap: MediaQuery.textScalerOf(context).scale(14) > 20,
-                    ),
+                  _header(),
+                  ?_slotNotice(plan),
+                  if (_calendar) _calendarPart() else _filters(plan),
                 ],
               ),
             ),
           ),
-          if (events.isEmpty)
-            SliverToBoxAdapter(
-              child: EmptyState(
-                icon: Icons.event_available_outlined,
-                title: 'Hier ist alles ruhig.',
-                message: _emptyMessage,
-              ),
-            )
-          else
-            SliverPadding(
-              padding: const EdgeInsets.symmetric(horizontal: 22),
-              sliver: SliverList.builder(
-                itemCount: events.length,
-                itemBuilder: (context, index) {
-                  final event = events[index];
-                  final start = event.startsAt;
-                  final prevStart = index == 0
-                      ? null
-                      : events[index - 1].startsAt;
-                  final sameMonth =
-                      index > 0 &&
-                      ((start == null && prevStart == null) ||
-                          (start != null &&
-                              prevStart != null &&
-                              start.year == prevStart.year &&
-                              start.month == prevStart.month));
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (!sameMonth)
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(3, 12, 0, 14),
-                          child: Eyebrow(
-                            start == null
-                                ? 'Datum offen'
-                                : _monthFormat.format(start),
-                          ),
-                        ),
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 13),
-                        child: EventCard(
-                          event: event,
-                          controller: widget.controller,
-                          isNext: event.id == nextId,
-                        ),
-                      ),
-                    ],
-                  );
-                },
-              ),
+          ..._sections(
+            context,
+            plan,
+            padding: EdgeInsets.symmetric(horizontal: side),
+            calendar: _calendar ? _calendarSection() : null,
+            answering: ScheduleAnswering(
+              id: id,
+              settle: settle,
+              onAnswer: (event) => _update(() => _answering = event),
+              // Shows once the answer has changed the event.
+              onAnswered: (event) => _answering = event,
             ),
-          // Room for the create button below the last card.
-          SliverToBoxAdapter(child: SizedBox(height: manager ? 88 : 26)),
+          ),
+          const SliverToBoxAdapter(child: SizedBox(height: StageSpace.xl)),
         ],
       ),
     );
   }
 
-  Widget _desktop(
-    BuildContext context,
-    List<TheaterEvent> events,
-    String? nextId,
-    List<int> counts,
-  ) {
+  Widget _wide(BuildContext context, SchedulePlan plan) {
+    final calendar = _calendar ? _calendarSection() : null;
+    final events = calendar == null
+        ? plan.events
+        : [for (final entry in calendar.entries) entry.event!];
+    // Stays with an event that has just left the filter, e.g. by an answer.
     final selected =
-        events.where((event) => event.id == _selectedEventId).firstOrNull ??
+        (_selectedId == null ? null : controller.eventById(_selectedId!)) ??
+        // A month begins with what is over.
+        (_calendar
+            ? events.where((e) => !eventIsPast(e, controller.now)).firstOrNull
+            : null) ??
         events.firstOrNull;
-    if (_selectedEventId == null && !_calendar && selected?.startsAt != null) {
-      _showDay(selected!.startsAt!.toLocal());
-    }
-    // Keep identity across controller refreshes, including replacement objects.
-    _selectedEventId = selected?.id;
-    final banner = _slotBanner(context);
+    _selectedId = selected?.id;
+    final side = StageSpace.page(context);
+    final padding = EdgeInsets.fromLTRB(side, 0, StageSpace.l, 0);
+    final scheme = Theme.of(context).colorScheme;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(22, 20, 22, 0),
-          child: _header(context, toggle: false),
+          padding: EdgeInsets.symmetric(horizontal: side),
+          child: _header(),
         ),
-        if (banner != null)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 22),
-            child: banner,
-          ),
         Expanded(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(22, 0, 22, 22),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SizedBox(
-                  width: 350,
-                  child: Card(
-                    child: RefreshIndicator(
-                      onRefresh: () =>
-                          refreshWithFeedback(context, widget.controller),
-                      child: CustomScrollView(
-                        key: const PageStorageKey('schedule-agenda'),
-                        primary: false,
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        slivers: [
-                          SliverPadding(
-                            padding: const EdgeInsets.fromLTRB(14, 14, 14, 0),
-                            sliver: SliverToBoxAdapter(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  RehearsalCalendar(
-                                    selected: _day,
-                                    displayedMonth: _month,
-                                    onMonthChanged: (month) =>
-                                        setState(() => _month = month),
-                                    onSelected: (day) => setState(() {
-                                      _showDay(day);
-                                      _calendar = true;
-                                      _selectedEventId = null;
-                                    }),
-                                    events: widget.controller.events,
-                                    today: widget.controller.now,
-                                  ),
-                                  const Divider(height: 24),
-                                  _filterChips(context, counts, wrap: true),
-                                  const SizedBox(height: 18),
-                                  Text(
-                                    _calendar
-                                        ? _selectedDayFormat.format(_day)
-                                        : 'Termine · ${events.length}',
-                                    style: Theme.of(
-                                      context,
-                                    ).textTheme.titleSmall,
-                                  ),
-                                  const SizedBox(height: 12),
-                                  if (events.isEmpty)
-                                    EmptyState(
-                                      icon: Icons.event_available_outlined,
-                                      title: 'Hier ist alles ruhig.',
-                                      message: _emptyMessage,
-                                    ),
-                                ],
-                              ),
-                            ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                width: _listWidth,
+                child: RefreshIndicator(
+                  onRefresh: () => refreshWithFeedback(context, controller),
+                  child: CustomScrollView(
+                    key: const PageStorageKey('schedule-agenda'),
+                    primary: false,
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    slivers: [
+                      SliverPadding(
+                        padding: padding,
+                        sliver: SliverToBoxAdapter(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              ?_slotNotice(plan),
+                              if (_calendar)
+                                _calendarPart()
+                              else
+                                _filters(plan),
+                            ],
                           ),
-                          if (events.isNotEmpty)
-                            SliverPadding(
-                              padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
-                              sliver: SliverList.builder(
-                                itemCount: events.length,
-                                itemBuilder: (context, index) {
-                                  final event = events[index];
-                                  return Padding(
-                                    padding: const EdgeInsets.only(bottom: 8),
-                                    child: _AgendaTile(
-                                      key: ValueKey(
-                                        'schedule-event-${event.id}',
-                                      ),
-                                      event: event,
-                                      controller: widget.controller,
-                                      selected: selected?.id == event.id,
-                                      isNext: event.id == nextId,
-                                      onTap: () => setState(() {
-                                        _selectedEventId = event.id;
-                                        if (event.startsAt != null) {
-                                          _showDay(event.startsAt!.toLocal());
-                                        }
-                                      }),
-                                    ),
-                                  );
-                                },
-                              ),
-                            ),
-                        ],
+                        ),
                       ),
-                    ),
+                      ..._sections(
+                        context,
+                        plan,
+                        padding: padding,
+                        calendar: calendar,
+                        selectedId: selected?.id,
+                        onSelect: (event) =>
+                            _update(() => _selectedId = event.id),
+                      ),
+                      const SliverToBoxAdapter(
+                        child: SizedBox(height: StageSpace.xl),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Card(
-                    clipBehavior: Clip.antiAlias,
-                    child: selected == null
-                        ? EmptyState(
-                            icon: Icons.event_available_outlined,
-                            title: 'Kein Termin ausgewählt',
-                            message: _calendar
-                                ? nothingPlannedOn(_day)
-                                : 'Wähle einen anderen Tag oder Filter.',
-                          )
-                        : EventDetailContent(
-                            key: ValueKey(selected.id),
-                            controller: widget.controller,
-                            event: selected,
-                            embedded: true,
-                          ),
-                  ),
-                ),
-              ],
-            ),
+              ),
+              VerticalDivider(width: 1, color: scheme.outlineVariant),
+              Expanded(
+                child: selected == null
+                    ? EmptyState(
+                        icon: Icons.event_available_outlined,
+                        title: 'Kein Termin ausgewählt',
+                        message: _calendar && _day != null
+                            ? nothingPlannedOn(_day!)
+                            : '',
+                      )
+                    : EventDetailContent(
+                        key: ValueKey(selected.id),
+                        controller: controller,
+                        event: selected,
+                        embedded: true,
+                      ),
+              ),
+            ],
           ),
         ),
       ],
     );
-  }
-}
-
-/// Compact desktop agenda entry next to the inline event details.
-class _AgendaTile extends StatelessWidget {
-  const _AgendaTile({
-    super.key,
-    required this.event,
-    required this.controller,
-    required this.selected,
-    required this.isNext,
-    required this.onTap,
-  });
-  final TheaterEvent event;
-  final AppController controller;
-  final bool selected, isNext;
-  final VoidCallback onTap;
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final now = controller.now;
-    final past = eventIsPast(event, now);
-    final marker = eventMarker(event, now, isNext: isNext);
-    final prominent = !past && isProminentKind(event.kind);
-    final accent = past ? scheme.onSurfaceVariant : eventAccent(context, event);
-    final pending =
-        !past &&
-        !event.cancelled &&
-        event.response == 'open' &&
-        event.addressedToMe &&
-        !event.autoAccept &&
-        controller.canRespondTo(event);
-    final tile = Material(
-      color: selected
-          ? scheme.primaryContainer
-          : prominent
-          ? Color.alphaBlend(accent.withValues(alpha: .08), scheme.surface)
-          : scheme.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: marker != null && !selected
-            ? BorderSide(color: scheme.primary, width: 1.5)
-            : BorderSide.none,
-      ),
-      child: ListTile(
-        selected: selected,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        contentPadding: const EdgeInsets.only(left: 12, right: 12),
-        leading: Container(
-          width: 38,
-          height: 38,
-          decoration: BoxDecoration(
-            color: accent.withValues(alpha: .12),
-            borderRadius: BorderRadius.circular(11),
-          ),
-          child: Tooltip(
-            message: eventTypeLabel(event.kind),
-            child: Icon(eventKindIcon(event.kind), size: 20, color: accent),
-          ),
-        ),
-        title: Text(event.title, style: cancelledTitle(event, null)),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('${eventDate(event)}\n${eventTime(event)} · ${event.place}'),
-            if (marker != null) ...[
-              const SizedBox(height: 6),
-              EventMarker(marker),
-            ],
-            if (pending) ...[
-              const SizedBox(height: 6),
-              RsvpStatusBadge(status: event.response, emphasizeOpen: true),
-            ],
-          ],
-        ),
-        trailing: event.cancelled && !past
-            ? const CancelledPill()
-            : !past && !event.addressedToMe
-            ? const NotInvitedPill()
-            : const Icon(Icons.chevron_right),
-        onTap: onTap,
-      ),
-    );
-    return past || event.cancelled ? Opacity(opacity: .62, child: tile) : tile;
   }
 }
