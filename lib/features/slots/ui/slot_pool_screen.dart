@@ -469,6 +469,22 @@ class _SlotPoolScreenState extends State<SlotPoolScreen> {
                                   : slot.id,
                             ),
               ),
+              // Those who manage it see at a glance who comes when.
+              if (admin && day.value.any((slot) => slot.people.isNotEmpty))
+                Padding(
+                  padding: const EdgeInsets.only(top: StageSpace.s),
+                  child: Text(
+                    [
+                      for (final slot in day.value)
+                        if (slot.people.isNotEmpty)
+                          '${Fmt.time(slot.startsAt)} · '
+                              '${slot.people.map((p) => p.name).join(', ')}',
+                    ].join('\n'),
+                    style: StageText.note.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
             ],
           ],
         ),

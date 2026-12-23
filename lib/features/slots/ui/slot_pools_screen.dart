@@ -62,7 +62,10 @@ class SlotPoolsScreen extends StatelessWidget {
                 _sheet(current),
               ],
               if (done.isNotEmpty) ...[
-                SectionHead('Abgeschlossen', top: current.isEmpty ? 0 : StageSpace.xl),
+                SectionHead(
+                  'Abgeschlossen',
+                  top: current.isEmpty ? 0 : StageSpace.xl,
+                ),
                 const SizedBox(height: StageSpace.s),
                 _sheet(done),
               ],

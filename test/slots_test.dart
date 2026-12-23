@@ -207,6 +207,14 @@ void main() {
     expect(find.text('Du bist nicht eingeladen'), findsOneWidget);
     expect(find.byType(BottomActionBar), findsNothing);
     expect(find.text('1 von 1 Eingeladenen haben gebucht'), findsNothing);
+    // Who comes when, without opening each time.
+    expect(
+      find.text(
+        '${hm('2026-09-19T08:00:00Z')} · Toni Lichtblick\n'
+        '${hm('2026-09-19T08:15:00Z')} · Sam Vorhang',
+      ),
+      findsOneWidget,
+    );
     // Admins assign people to slots with room and may remove bookings, both
     // in the sheet of a time.
     await tester.tap(find.text('1 frei'));
