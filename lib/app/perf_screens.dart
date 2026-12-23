@@ -45,6 +45,8 @@ import '../features/galleries/ui/gallery_lightbox.dart' show GalleryLightbox;
 import '../features/galleries/ui/gallery_list_screen.dart'
     show GalleryListScreen;
 import '../features/galleries/ui/gallery_screen.dart' show GalleryScreen;
+import '../features/games/ui/runner/runner_ranking.dart'
+    show RunnerRankingScreen;
 import '../features/games/ui/runner_weekly.dart' show RunnerWeeklyScreen;
 import '../features/games/ui/stage_runner_screen.dart' show StageRunnerScreen;
 import '../features/games/ui/wardrobe_screen.dart' show WardrobeScreen;
@@ -144,6 +146,7 @@ const Map<Type, String> perfScreenNames = {
   PushAdminScreen: 'PushAdminScreen',
   ResponsesAdminScreen: 'ResponsesAdminScreen',
   RolesAdminScreen: 'RolesAdminScreen',
+  RunnerRankingScreen: 'RunnerRankingScreen',
   RunnerWeeklyScreen: 'RunnerWeeklyScreen',
   ScenePlannerScreen: 'ScenePlannerScreen',
   ScriptReaderScreen: 'ScriptReaderScreen',
