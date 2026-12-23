@@ -144,9 +144,6 @@ class _ScriptReaderScreenState extends State<ScriptReaderScreen>
   /// Everything a cue card watches (see [_CueMarks]).
   late final Listenable _cardChanges;
 
-  /// Comments per cue, counted once per state of [_comments].
-  final Map<String, int> _commentCounts = {};
-
   /// The current text list with everything it was built from.
   ({_ListLayout layout, String query, Widget list})? _list;
   Set<String> _categories = {'direction'};
@@ -232,7 +229,7 @@ class _ScriptReaderScreenState extends State<ScriptReaderScreen>
     _comments = CommentsRepository(
       controller: widget.controller,
       productionId: widget.productionId,
-    )..addListener(_commentCounts.clear);
+    );
     _cardChanges = Listenable.merge([_marks, _live, _comments]);
     _listControl.moved.addListener(_onPositionsChanged);
     _readerId = widget.controller.user?.id;

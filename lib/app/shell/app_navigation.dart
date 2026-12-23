@@ -423,13 +423,15 @@ class DesktopRouteFrame extends StatefulWidget {
   const DesktopRouteFrame({
     super.key,
     required this.controller,
-    required this.selectedIndex,
+    this.selectedIndex,
     required this.child,
     this.enabled = true,
     this.pageType,
   });
   final AppController controller;
-  final int selectedIndex;
+
+  /// The section the rail marks; the selected one when not set.
+  final int? selectedIndex;
   final Widget child;
   final bool enabled;
   final Type? pageType;
@@ -528,7 +530,7 @@ class _DesktopRouteFrameState extends State<DesktopRouteFrame> {
             AppNavigationRail(
               key: const ValueKey('desktop-route-frame'),
               controller: widget.controller,
-              selectedIndex: widget.selectedIndex,
+              selectedIndex: widget.selectedIndex ?? selection.value,
               gameOpen: inGame,
               onSelected: (index) async {
                 // Unsaved input asks first; staying keeps the section.
