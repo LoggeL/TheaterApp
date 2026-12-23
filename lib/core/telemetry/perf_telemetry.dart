@@ -10,7 +10,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../data/api_client.dart';
 import '../app_version.dart';
-import '../frame_pacing.dart';
 import 'perf_platform.dart' as platform;
 import 'perf_stats.dart';
 
@@ -100,6 +99,9 @@ class PerfRunRecorder {
   final _worst = WorstFrames();
   final _build = TimingStats(), _raster = TimingStats();
   int _timings = 0, _events = 0;
+
+  /// The frame of the last step, -1 when unknown.
+  int _lastFrame = -1;
   bool _done = false;
 
   /// Notes [event] (a [PerfRunEvent] bit) for the next measured frame:
@@ -120,6 +122,7 @@ class PerfRunRecorder {
     if (owner != null && (owner._suspended || owner._epoch != _epoch)) {
       _epoch = owner._epoch;
       _events = 0;
+      _lastFrame = -1;
       return;
     }
     if (ms >= 5000) return;
@@ -132,9 +135,16 @@ class PerfRunRecorder {
         events: PerfRunEvent.describe(_events),
       );
       _worst.offer(worst);
-      owner?._awaitTimings(worst, ms);
+      if (owner != null) {
+        // The loop steps before its frame is built: build and raster of the
+        // previous step's frame lie in between, this frame's do not.
+        final last = owner._frameNumberNow() - 1;
+        final first = _lastFrame < 0 ? last : _lastFrame;
+        owner._awaitTimings(worst, build: (first, last), raster: (first, last));
+      }
     }
     _events = 0;
+    _lastFrame = owner?._frameNumberNow() ?? -1;
   }
 
   void _timing(double build, double raster) {
@@ -210,12 +220,34 @@ class _HeldFrame {
   final WorstFrame? worst;
 }
 
-/// A worst frame waiting for the engine's FrameTimings of the frames whose
-/// vsync stamp ([PerfTelemetry._vsyncNow]) lies between [fromUs] and [toUs].
+/// The build and raster time (ms) the engine reported for one frame.
+class _FrameTimes {
+  int frame = -1;
+  double build = 0, raster = 0;
+}
+
+/// A worst frame waiting for the engine's times. It took the build of the
+/// frames [build] and the raster of the frames [raster] (first and last
+/// frame number, both included).
 class _AwaitedTiming {
-  _AwaitedTiming(this.frame, this.fromUs, this.toUs);
-  final WorstFrame frame;
-  final int fromUs, toUs;
+  _AwaitedTiming(this.worst, this.build, this.raster);
+  final WorstFrame worst;
+  final (int, int) build, raster;
+
+  /// The last frame this one waits for.
+  int get last => max(build.$2, raster.$2);
+
+  static bool _within((int, int) range, int frame) =>
+      frame >= range.$1 && frame <= range.$2;
+
+  void take(_FrameTimes t) {
+    if (_within(build, t.frame)) {
+      worst.build = max(worst.build ?? 0, t.build);
+    }
+    if (_within(raster, t.frame)) {
+      worst.raster = max(worst.raster ?? 0, t.raster);
+    }
+  }
 }
 
 class _RouteStats {
@@ -261,19 +293,6 @@ class PerfTelemetry {
   @visibleForTesting
   int Function()? clock;
   int _now() => clock?.call() ?? _clock.elapsedMicroseconds;
-
-  /// The current frame's vsync time stamp in the engine's clock (the one
-  /// of FrameTiming), -1 when unknown; tests can replace it.
-  @visibleForTesting
-  int Function()? vsyncClock;
-  int _vsyncNow() =>
-      vsyncClock?.call() ??
-      (_testing
-          ? -1
-          // Where the frames begin with paced stamps, the engine's own one.
-          : (FramePacing.rawTimeStamp ??
-                    SchedulerBinding.instance.currentSystemFrameTimeStamp)
-                .inMicroseconds);
 
   /// The current frame's number (the one of FrameTiming), -1 when unknown;
   /// tests can replace it.
@@ -337,20 +356,19 @@ class PerfTelemetry {
   static const _holdMs = 250.0, _holdUs = 300000;
   _HeldFrame? _held;
 
-  /// Worst frames waiting for their FrameTimings, which the engine reports
-  /// in batches and late (on Android about once a second).
+  /// Worst frames waiting for their times, which the engine reports in
+  /// batches: on Android about once a second, on the web at most every
+  /// 100 ms and right after a long frame.
   final _awaited = List<_AwaitedTiming?>.filled(32, null);
   int _awaitedNext = 0, _awaitedCount = 0;
 
-  /// The vsync stamps of the last frames by frame number. The framework's
-  /// stamp is not FrameTiming's vsyncStart: on Android and iOS it is the
-  /// frame's target time a refresh later, on the web the browser's frame
-  /// time, which can lie well before the engine reads its clock. A timing
-  /// is matched by its frame's own stamp, otherwise shifted by the last
-  /// known difference.
-  final _stampFrames = List<int>.filled(256, -1);
-  final _stampsUs = List<int>.filled(256, 0);
-  int _stampOffsetUs = 0;
+  /// The last reported times. A long raster on the web is reported before
+  /// the next frame, the one that turns out late because of it.
+  final _times = List.generate(32, (_) => _FrameTimes());
+  int _timesNext = 0;
+
+  /// The last sampled frame's number, -1 when unknown.
+  int _lastFrame = -1;
 
   /// Counts trips to the background, so a run skips the step across one.
   int _epoch = 0;
@@ -851,7 +869,6 @@ class PerfTelemetry {
   /// the input. Other frames (after idle pauses) are not sampled.
   @visibleForTesting
   void frameEnded(int nowUs, {required bool nextScheduled}) {
-    _noteStamp();
     _watchDrag(nowUs);
     final gap = _probe.take();
     double? sample;
@@ -874,6 +891,7 @@ class PerfTelemetry {
     if (sample != null && sample >= 0 && sample < 5000) {
       _record(sample, nowUs, input, thread);
     }
+    _lastFrame = _frameNumberNow();
     _watchThread(nowUs, nextScheduled: nextScheduled);
   }
 
@@ -890,7 +908,16 @@ class PerfTelemetry {
         events: _eventsBefore(nowUs),
         thread: thread,
       );
-      _awaitTimings(worst, ms);
+      // Measured at the end of each frame's build: this frame's raster only
+      // follows, the previous frame's lies in between. After an input the
+      // time runs from the input, so no raster belongs to it.
+      final frame = _frameNumberNow();
+      final last = _lastFrame < 0 ? frame - 1 : _lastFrame;
+      _awaitTimings(
+        worst,
+        build: (input == null ? last + 1 : frame, frame),
+        raster: input == null ? (last, frame - 1) : _noFrames,
+      );
     }
     if (ms > _holdMs) {
       _held = _HeldFrame(ms, nowUs, route, worst);
@@ -913,57 +940,42 @@ class PerfTelemetry {
     _add(held.ms, held.route, held.worst);
   }
 
-  /// Notes [worst] (of [ms], ending in the current frame) for the build and
-  /// raster times of the frames that began meanwhile.
-  void _awaitTimings(WorstFrame worst, double ms) {
-    final vsync = _vsyncNow();
-    if (vsync < 0) return;
-    // Timings are matched by their frames' stamps (see [_stampOf]): the
-    // window is generous by 2 ms on both sides only for rounding.
+  static const _noFrames = (0, -1);
+
+  /// Gives [worst] the longest build time of the frames [build] and raster
+  /// time of the frames [raster]: what the engine already reported, and the
+  /// rest when it comes.
+  void _awaitTimings(
+    WorstFrame worst, {
+    required (int, int) build,
+    required (int, int) raster,
+  }) {
+    if (_frameNumberNow() < 0) return;
+    final awaited = _AwaitedTiming(worst, build, raster);
+    _times.forEach(awaited.take);
     if (_awaited[_awaitedNext] == null) _awaitedCount++;
-    _awaited[_awaitedNext] = _AwaitedTiming(
-      worst,
-      vsync - (ms * 1000).round() - 2000,
-      vsync + 2000,
-    );
+    _awaited[_awaitedNext] = awaited;
     _awaitedNext = (_awaitedNext + 1) % _awaited.length;
   }
 
-  /// Notes the current frame's vsync stamp under its number.
-  void _noteStamp() {
-    final frame = _frameNumberNow();
+  /// Notes the [build] and [raster] time of [frame] and gives them to the
+  /// worst frames waiting for it.
+  void _matchTiming(int frame, double build, double raster) {
     if (frame < 0) return;
-    final stamp = _vsyncNow();
-    if (stamp < 0) return;
-    _stampFrames[frame % _stampFrames.length] = frame;
-    _stampsUs[frame % _stampsUs.length] = stamp;
-  }
-
-  /// The vsync stamp of [frame], whose FrameTiming began at [vsyncStartUs].
-  int _stampOf(int frame, int vsyncStartUs) {
-    if (frame >= 0 && _stampFrames[frame % _stampFrames.length] == frame) {
-      final stamp = _stampsUs[frame % _stampsUs.length];
-      _stampOffsetUs = stamp - vsyncStartUs;
-      return stamp;
-    }
-    return vsyncStartUs + _stampOffsetUs;
-  }
-
-  /// Gives the worst frames around [vsyncUs] (a frame's vsync stamp) the
-  /// longest [build] and [raster] time.
-  void _matchTiming(int vsyncUs, double build, double raster) {
+    final times = _times[_timesNext]
+      ..frame = frame
+      ..build = build
+      ..raster = raster;
+    _timesNext = (_timesNext + 1) % _times.length;
     if (_awaitedCount == 0) return;
     for (var i = 0; i < _awaited.length; i++) {
-      final a = _awaited[i];
-      if (a == null) continue;
-      if (vsyncUs > a.toUs + 1000000) {
-        // Timings arrive in order: nothing for this one will come.
+      final awaited = _awaited[i];
+      if (awaited == null) continue;
+      awaited.take(times);
+      // Times arrive in order: nothing more will come for this one.
+      if (frame >= awaited.last) {
         _awaited[i] = null;
         _awaitedCount--;
-      } else if (vsyncUs >= a.fromUs && vsyncUs <= a.toUs) {
-        final f = a.frame;
-        f.build = max(f.build ?? 0, build);
-        f.raster = max(f.raster ?? 0, raster);
       }
     }
   }
@@ -988,14 +1000,7 @@ class PerfTelemetry {
         ui.FramePhase.vsyncStart,
       );
       _timing(build, raster, total, route, run);
-      _matchTiming(
-        _stampOf(
-          t.frameNumber,
-          t.timestampInMicroseconds(ui.FramePhase.vsyncStart),
-        ),
-        build,
-        raster,
-      );
+      _matchTiming(t.frameNumber, build, raster);
     }
   }
 
@@ -1007,18 +1012,16 @@ class PerfTelemetry {
       (t.timestampInMicroseconds(end) - t.timestampInMicroseconds(start)) /
       1000;
 
-  /// One FrameTiming: build, raster and total span in ms, for the frame
-  /// [frame] that began (vsyncStart) at [vsyncUs].
+  /// One FrameTiming: build, raster and total span in ms of [frame].
   @visibleForTesting
   void recordTiming(
     double build,
     double raster,
     double total, {
-    int vsyncUs = -1,
     int frame = -1,
   }) {
     _timing(build, raster, total, _currentRoute(), _run);
-    if (vsyncUs >= 0) _matchTiming(_stampOf(frame, vsyncUs), build, raster);
+    _matchTiming(frame, build, raster);
   }
 
   void _timing(

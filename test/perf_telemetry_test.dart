@@ -534,54 +534,97 @@ void main() {
       expect(kept['max'], 400);
     });
 
-    test('slow frames get the build and raster time of their frames', () {
-      var vsync = 0;
-      t.vsyncClock = () => vsync;
-      vsync = 5000000;
-      t.frameEnded(1000000, nextScheduled: true);
-      vsync = 5016700;
-      t.frameEnded(1016700, nextScheduled: true);
-      vsync = 5106700;
-      t.frameEnded(1106700, nextScheduled: true);
-      // FrameTimings come later and in a batch: the previous frame, the
-      // slow one, and one after it.
-      t
-        ..recordTiming(2, 3, 6, vsyncUs: 5000000)
-        ..recordTiming(4, 70, 80, vsyncUs: 5016700)
-        ..recordTiming(30, 5, 40, vsyncUs: 5106700)
-        ..recordTiming(9, 9, 20, vsyncUs: 5200000);
-      final worst = (t.buildReport()['worst']! as List).single as Map;
-      expect(worst['ms'], 90);
-      expect(worst['b'], 30);
-      expect(worst['ra'], 70);
-    });
+    // One frame after another; each frame's build ends at its time.
+    void draw(int frame, int at) {
+      t.frameNumberClock = () => frame;
+      t.frameEnded(at, nextScheduled: true);
+    }
 
-    test('FrameTimings are matched by frame where the stamp is the target', () {
-      // Android and iOS: the framework's stamp is the vsync target time, a
-      // refresh after FrameTiming's vsyncStart.
-      var vsync = 0, frame = 0;
+    Map<Object?, Object?> onlyWorst() =>
+        (t.buildReport()['worst']! as List).single as Map;
+
+    test('slow frames get the build and raster time of their frames', () {
+      draw(10, 1000000);
+      draw(11, 1016700);
+      draw(12, 1106700);
+      draw(13, 1123400);
+      // Android reports late and in a batch: the frame before, the one
+      // whose raster held up the slow one, the slow one, one after it.
       t
-        ..vsyncClock = (() => vsync + 16700)
-        ..frameNumberClock = (() => frame);
-      for (final (n, at, start) in [
-        (10, 1000000, 5000000),
-        (11, 1016700, 5016700),
-        (12, 1106700, 5106700),
-        (13, 1123400, 5123400),
-      ]) {
-        frame = n;
-        vsync = start;
-        t.frameEnded(at, nextScheduled: true);
-      }
-      t
-        ..recordTiming(2, 3, 6, vsyncUs: 5000000, frame: 10)
-        ..recordTiming(4, 70, 80, vsyncUs: 5016700, frame: 11)
-        ..recordTiming(30, 5, 40, vsyncUs: 5106700, frame: 12)
-        ..recordTiming(9, 90, 99, vsyncUs: 5123400, frame: 13);
-      final worst = (t.buildReport()['worst']! as List).single as Map;
+        ..recordTiming(2, 3, 6, frame: 10)
+        ..recordTiming(4, 70, 80, frame: 11)
+        ..recordTiming(30, 5, 40, frame: 12)
+        ..recordTiming(9, 90, 99, frame: 13);
+      final worst = onlyWorst();
       expect(worst['ms'], 90);
       expect(worst['b'], 30);
       expect(worst['ra'], 70, reason: 'the next frame is not this one');
+    });
+
+    test('a long raster reported before the late frame belongs to it', () {
+      // The browser rasters right after the build and reports at once when
+      // the last report is over 100 ms old: before the next frame begins.
+      draw(10, 1000000);
+      t.recordTiming(2, 1, 4, frame: 10);
+      draw(11, 1016700);
+      t.recordTiming(8, 1200, 1210, frame: 11);
+      draw(12, 2226700);
+      draw(13, 2243400);
+      t
+        ..recordTiming(3, 1, 5, frame: 12)
+        ..recordTiming(3, 2, 6, frame: 13);
+      final worst = onlyWorst();
+      expect(worst['ms'], 1210);
+      expect(worst['b'], 3);
+      expect(worst['ra'], 1200);
+    });
+
+    test('a long build is not blamed on the raster after it', () {
+      draw(10, 1000000);
+      t.recordTiming(2, 1, 4, frame: 10);
+      // 300 ms of build, then 200 ms of raster: two late frames.
+      draw(11, 1300000);
+      t.recordTiming(295, 200, 500, frame: 11);
+      draw(12, 1505000);
+      t.recordTiming(3, 1, 5, frame: 12);
+      draw(13, 1521700);
+      final worst = t.buildReport()['worst']! as List;
+      expect([for (final w in worst) (w as Map)['ms']], [300, 205]);
+      expect([for (final w in worst) (w as Map)['b']], [295, 3]);
+      expect([for (final w in worst) (w as Map)['ra']], [1, 200]);
+    });
+
+    test('a slow answer to an input lists its build and no raster', () {
+      t.frameNumberClock = () => 10;
+      t.frameEnded(1000000, nextScheduled: false);
+      t.recordTiming(2, 400, 410, frame: 10);
+      t.inputArrived(3000000, 'tap', requestedFrame: true);
+      draw(11, 3080000);
+      t.recordTiming(75, 50, 130, frame: 11);
+      final worst = onlyWorst();
+      expect(worst['ms'], 80);
+      expect(worst['b'], 75);
+      expect(worst, isNot(contains('ra')));
+    });
+
+    test('a run lists the build and raster between two of its steps', () {
+      final run = t.beginRun();
+      void step(int frame, double ms) {
+        t.frameNumberClock = () => frame;
+        run.frame(ms, seconds: frame / 60, meters: frame);
+      }
+
+      step(20, 16.7);
+      t.recordTiming(12, 900, 915, frame: 20);
+      step(21, 920);
+      t.recordTiming(4, 60, 66, frame: 21);
+      step(22, 16.7);
+      run.finish(duration: const Duration(seconds: 1), meters: 22);
+      final report = t.queue.lastWhere((r) => r.containsKey('run'));
+      final worst = (report['worst']! as List).single as Map;
+      expect(worst['ms'], 920);
+      expect(worst['b'], 12);
+      expect(worst['ra'], 900);
     });
 
     test('a busy window stays below 4 KB', () {
