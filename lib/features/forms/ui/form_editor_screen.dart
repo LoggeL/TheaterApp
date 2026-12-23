@@ -7,7 +7,6 @@ import '../../../core/app_controller.dart';
 import '../../../core/models.dart';
 import '../../../shared/feedback.dart';
 import '../../../shared/widgets.dart';
-import '../../events/admin/editor_parts.dart';
 import '../data/forms_api.dart';
 import 'widgets/form_field_editor.dart';
 import 'widgets/form_field_list.dart';

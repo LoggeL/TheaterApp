@@ -6,7 +6,6 @@ import '../../../core/app_controller.dart';
 import '../../../core/models.dart';
 import '../../../shared/feedback.dart';
 import '../../../shared/widgets.dart';
-import '../../events/admin/editor_parts.dart';
 import '../../events/domain/event_types.dart';
 import '../domain/slot_pool.dart';
 import 'draft_slots.dart';

@@ -7,7 +7,6 @@ import '../../../core/models.dart';
 import '../../../shared/feedback.dart';
 import '../../../shared/navigation.dart';
 import '../../../shared/widgets.dart';
-import '../../events/admin/editor_parts.dart';
 import 'message_composer_screen.dart';
 import 'messages_screen.dart';
 

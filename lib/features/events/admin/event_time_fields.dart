@@ -1,10 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../app/theme/stage_theme.dart';
-import '../../../app/theme/stage_tokens.dart';
-import '../../../shared/format.dart';
-import '../../../shared/widgets/row_sheet.dart';
-import 'editor_parts.dart';
+import '../../../shared/widgets.dart';
 
 /// When an event takes place, on one sheet: its day, begin and end, and
 /// below them how it repeats ([repetition]).
