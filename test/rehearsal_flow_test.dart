@@ -7,6 +7,7 @@ import 'package:theater_app/app/theme/stage_theme.dart';
 import 'package:theater_app/core/models.dart';
 import 'package:theater_app/data/demo_data.dart';
 import 'package:theater_app/features/rehearsal/rehearsal.dart';
+import 'package:theater_app/features/rehearsal/ui/attendance_view.dart';
 import 'package:theater_app/shared/widgets.dart';
 
 import 'app_controller_test.dart' show TestServer, signIn, jsonResponse;
@@ -159,7 +160,7 @@ void main() {
     // Unrecorded people come first: Alex (1) before Robin (2).
     await tester.tap(
       find.descendant(
-        of: find.byType(SegmentedButton<bool>).first,
+        of: find.byType(AttendanceRow).first,
         matching: find.text('Da'),
       ),
     );

@@ -2,18 +2,20 @@ import 'package:flutter/material.dart';
 
 import '../../../core/app_controller.dart';
 import '../../../shared/navigation.dart';
-import '../../../shared/widgets/one_line_segmented_button.dart';
-import '../../../shared/widgets/visible_listenable_builder.dart';
-import '../../polls/domain/poll_selectors.dart';
+import '../../../shared/widgets.dart';
 import '../../polls/ui/poll_editor_screen.dart';
 import '../../polls/ui/polls_screen.dart';
-import '../domain/message_selectors.dart';
+import '../../polls/ui/widgets/list_page.dart';
+import '../../polls/ui/widgets/poll_updates.dart';
 import 'message_composer_screen.dart';
 import 'messages_screen.dart';
+import 'post_filter.dart';
 import 'push_admin_screen.dart';
+import 'widgets/post_digest.dart';
 
-/// The Mitteilungen tab of the app shell: messages and polls, switched by a
-/// segment below the header.
+/// The Post tab of the app shell: messages, polls, forms and Terminfinder in
+/// one place. What still waits for an answer comes first, then the messages;
+/// a filter shows one kind with everything that is done.
 class CommunicationScreen extends StatefulWidget {
   const CommunicationScreen({
     super.key,
@@ -22,43 +24,57 @@ class CommunicationScreen extends StatefulWidget {
   });
   final AppController controller;
 
-  /// The selected segment (true: polls). The shell owns it, so links from
-  /// other tabs can open a segment; without it the screen keeps its own.
+  /// The shell's switch for links from elsewhere: true opens the polls, false
+  /// leaves them. Follows the filter chosen here.
   final ValueNotifier<bool>? showPolls;
   @override
   State<CommunicationScreen> createState() => _CommunicationScreenState();
 }
 
 class _CommunicationScreenState extends State<CommunicationScreen> {
-  ValueNotifier<bool>? _own;
-  ValueNotifier<bool> get _segment =>
-      widget.showPolls ?? (_own ??= ValueNotifier(false));
-  bool get _polls => _segment.value;
+  late ValueNotifier<PostFilter> _filter = postFilterOf(widget.controller);
 
   @override
   void initState() {
     super.initState();
-    _segment.addListener(_changed);
+    _listen();
   }
 
   @override
   void didUpdateWidget(CommunicationScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.showPolls != widget.showPolls) {
-      (oldWidget.showPolls ?? _own)?.removeListener(_changed);
-      _segment.addListener(_changed);
+    if (oldWidget.showPolls == widget.showPolls &&
+        oldWidget.controller == widget.controller) {
+      return;
     }
+    oldWidget.showPolls?.removeListener(_followShell);
+    _filter.removeListener(_changed);
+    _filter = postFilterOf(widget.controller);
+    _listen();
   }
 
   @override
   void dispose() {
-    _segment.removeListener(_changed);
-    _own?.dispose();
+    widget.showPolls?.removeListener(_followShell);
+    _filter.removeListener(_changed);
     super.dispose();
   }
 
+  void _listen() {
+    _followShell();
+    widget.showPolls?.addListener(_followShell);
+    _filter.addListener(_changed);
+  }
+
+  void _followShell() {
+    final polls = widget.showPolls?.value;
+    if (polls == null || polls == (_filter.value == PostFilter.polls)) return;
+    _filter.value = polls ? PostFilter.polls : PostFilter.all;
+  }
+
   void _changed() {
-    if (mounted) setState(() {});
+    widget.showPolls?.value = _filter.value == PostFilter.polls;
+    setState(() {});
   }
 
   /// One entry point for everything admins can send to the ensemble.
@@ -100,57 +116,93 @@ class _CommunicationScreenState extends State<CommunicationScreen> {
     if (screen != null && mounted) await openPage(context, screen);
   }
 
+  // The shell rebuilds its tabs with every change of the controller; the
+  // parts below listen for themselves.
   @override
-  Widget build(BuildContext context) => VisibleListenableBuilder(
-    listenable: widget.controller,
+  Widget build(BuildContext context) {
+    final c = widget.controller, filter = _filter.value;
+    return Kept(
+      value: (c, filter),
+      builder: (_) {
+        final head = _PostHead(
+          controller: c,
+          filter: filter,
+          onFilter: (value) => _filter.value = value,
+          onCreate: _create,
+        );
+        return filter == PostFilter.polls
+            ? PollsScreen(controller: c, head: head)
+            : MessagesScreen(controller: c, filter: filter, head: head);
+      },
+    );
+  }
+}
+
+/// Title, summary, what admins can create, and the one row of filters.
+class _PostHead extends StatelessWidget {
+  const _PostHead({
+    required this.controller,
+    required this.filter,
+    required this.onFilter,
+    required this.onCreate,
+  });
+  final AppController controller;
+  final PostFilter filter;
+  final ValueChanged<PostFilter> onFilter;
+  final VoidCallback onCreate;
+
+  @override
+  Widget build(BuildContext context) => PollUpdates(
+    controller: controller,
     builder: (context, _) {
-      final c = widget.controller;
-      final unread = unreadMessageCount(c), open = pollsToVote(c).length;
-      final switcher = Align(
-        alignment: Alignment.centerLeft,
-        child: OneLineSegmentedButton<bool>(
-          segments: [
-            ButtonSegment(
-              value: false,
-              icon: const Icon(Icons.chat_bubble_outline),
-              label: Text(
-                unread == 0 ? 'Mitteilungen' : 'Mitteilungen · $unread',
-              ),
+      final digest = PostDigest.of(controller);
+      final messages = digest.messages;
+      return Kept(
+        value: (digest, filter),
+        builder: (context) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            StageHeader(
+              'Post.',
+              subtitle: digest.summary,
+              actions: [
+                if (messages.unread > 0) ReadAllButton(controller: controller),
+                if (messages.admin)
+                  IconButton(
+                    tooltip: 'Neu erstellen',
+                    onPressed: onCreate,
+                    icon: const Icon(Icons.add),
+                  ),
+              ],
             ),
-            ButtonSegment(
-              value: true,
-              icon: const Icon(Icons.poll_outlined),
-              label: Text(
-                open == 0 ? 'Abstimmungen' : 'Abstimmungen · $open offen',
-              ),
+            const SizedBox(height: StageSpace.s),
+            FilterChips(
+              options: [
+                const FilterOption(PostFilter.all, 'Alle'),
+                FilterOption(PostFilter.unread, 'Neu', count: messages.unread),
+                FilterOption(
+                  PostFilter.polls,
+                  'Abstimmungen',
+                  count: digest.polls.waiting.length,
+                ),
+                FilterOption(
+                  PostFilter.forms,
+                  'Formulare',
+                  count: messages.formsOpen.length,
+                ),
+                if (digest.hasSlots || filter == PostFilter.slots)
+                  FilterOption(
+                    PostFilter.slots,
+                    'Terminfinder',
+                    count: digest.slotsWaiting.length,
+                  ),
+              ],
+              selected: filter,
+              onSelected: onFilter,
             ),
           ],
-          selected: {_polls},
-          showSelectedIcon: false,
-          onSelectionChanged: (s) => _segment.value = s.single,
         ),
       );
-      final create = c.user?.isAdmin == true
-          ? FloatingActionButton.extended(
-              tooltip: 'Neu erstellen',
-              onPressed: _create,
-              icon: const Icon(Icons.add),
-              label: const Text('Neu'),
-            )
-          : null;
-      return _polls
-          ? PollsScreen(
-              controller: c,
-              embedded: true,
-              switcher: switcher,
-              floatingActionButton: create,
-            )
-          : MessagesScreen(
-              controller: c,
-              embedded: true,
-              switcher: switcher,
-              floatingActionButton: create,
-            );
     },
   );
 }

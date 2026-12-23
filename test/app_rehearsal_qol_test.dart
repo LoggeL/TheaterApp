@@ -11,6 +11,8 @@ import 'package:theater_app/core/device_services.dart';
 import 'package:theater_app/core/models.dart';
 import 'package:theater_app/features/forms/ui/form_response_screen.dart';
 import 'package:theater_app/features/messages/domain/message_selectors.dart';
+import 'package:theater_app/features/messages/ui/communication_screen.dart';
+import 'package:theater_app/features/messages/ui/message_detail_screen.dart';
 import 'package:theater_app/features/messages/ui/messages_screen.dart';
 import 'package:theater_app/features/polls/ui/poll_detail_screen.dart';
 import 'package:theater_app/features/polls/ui/polls_screen.dart';
@@ -162,6 +164,12 @@ void main() {
         router.handle(const AppTarget('messages', 'msg-dl'));
         await tester.pumpAndSettle();
         expect(communicationPollsSegment(controller).value, isFalse);
+        expect(find.byType(MessageDetailScreen), findsOneWidget);
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        expect(find.byType(MessagesScreen), findsOneWidget);
+        expect(find.byType(PollsScreen), findsNothing);
+        expect(find.text('Wichtige Info'), findsOneWidget);
 
         await tester.pumpWidget(const SizedBox());
         controller.dispose();
@@ -488,7 +496,7 @@ void main() {
       controller.dispose();
     });
 
-    testWidgets('MessagesScreen filters open forms cleanly at 320px width', (
+    testWidgets('the Post tab filters open forms cleanly at 320px width', (
       tester,
     ) async {
       tester.view.devicePixelRatio = 1;
@@ -512,7 +520,7 @@ void main() {
         MaterialApp(
           theme: StageTheme.build(Brightness.light),
           home: Scaffold(
-            body: MessagesScreen(controller: controller, embedded: true),
+            body: CommunicationScreen(controller: controller),
           ),
         ),
       );
@@ -521,7 +529,7 @@ void main() {
       expect(find.text('Kostümabfrage'), findsOneWidget);
       expect(find.text('Probenstart'), findsOneWidget);
 
-      await tester.tap(find.text('Formulare · 1'));
+      await tester.tap(find.text('Formulare'));
       await tester.pumpAndSettle();
       expect(find.text('Kostümabfrage'), findsOneWidget);
       expect(find.text('Probenstart'), findsNothing);
@@ -588,7 +596,7 @@ void main() {
         expect(
           find.descendant(
             of: saveBar,
-            matching: find.widgetWithText(FilledButton, 'Änderungen speichern'),
+            matching: find.widgetWithText(FilledButton, 'Speichern'),
           ),
           findsOneWidget,
         );
@@ -597,25 +605,32 @@ void main() {
         await tester.binding.setSurfaceSize(const Size(390, 1400));
         await tester.pumpAndSettle();
 
-        // Status filter chips.
-        await tester.tap(find.text('Nicht erfasst (3)'));
-        await tester.pumpAndSettle();
+        // Status filter chips, each with its number.
+        Finder chip(String label, String count) => find.ancestor(
+          of: find.text(' $count'),
+          matching: find.widgetWithText(ChoiceChip, label),
+        );
+        // The row of chips swipes sideways.
+        Future<void> show(Finder chip) async {
+          await tester.ensureVisible(chip);
+          await tester.tap(chip);
+          await tester.pumpAndSettle();
+        }
+
+        await show(chip('Nicht erfasst', '3'));
         expect(find.text('Alex Bühnenfreund'), findsOneWidget);
         expect(find.text('Robin Spielmann'), findsNothing);
         expect(find.text('Toni Lichtblick'), findsNothing);
 
-        await tester.tap(find.text('Da (1)'));
-        await tester.pumpAndSettle();
+        await show(chip('Da', '1'));
         expect(find.text('Robin Spielmann'), findsOneWidget);
         expect(find.text('Alex Bühnenfreund'), findsNothing);
 
-        await tester.tap(find.text('Fehlt (1)'));
-        await tester.pumpAndSettle();
+        await show(chip('Fehlt', '1'));
         expect(find.text('Toni Lichtblick'), findsOneWidget);
         expect(find.text('Robin Spielmann'), findsNothing);
 
-        await tester.tap(find.text('Alle (5)'));
-        await tester.pumpAndSettle();
+        await show(chip('Alle', '5'));
 
         // Search by person role (not part of the member's display name).
         final roleMember = controller.members.firstWhere(
@@ -629,7 +644,7 @@ void main() {
         expect(find.text(roleMember.name), findsOneWidget);
 
         // Clear search button resets the query.
-        await tester.tap(find.byTooltip('Suche leeren'));
+        await tester.tap(find.byTooltip('Suche löschen'));
         await tester.pumpAndSettle();
         expect(find.text('Alex Bühnenfreund'), findsOneWidget);
         expect(tester.takeException(), isNull);
