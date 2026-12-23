@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
 import '../../../app/theme/stage_theme.dart';
 import '../../../core/app_controller.dart';
@@ -7,10 +6,8 @@ import '../../../core/models.dart';
 import '../../../shared/feedback.dart';
 import '../../../shared/layout/content_width.dart';
 import '../../../shared/navigation.dart';
-import '../../../shared/widgets/empty_state.dart';
-import '../../../shared/widgets/member_avatar.dart';
-import '../../../shared/widgets/page_header.dart';
-import '../../../shared/widgets/state_pill.dart';
+import '../../../shared/widgets.dart';
+import '../../../shared/widgets/visible_listenable_builder.dart';
 import '../../ensemble/ui/member_profile_screen.dart';
 import '../../galleries/ui/gallery_screen.dart';
 import '../../scripts/ui/line_learning_screen.dart';
@@ -60,8 +57,35 @@ class _ProductionOverviewScreenState extends State<ProductionOverviewScreen> {
       .where((p) => p['id'] == widget.productionId)
       .firstOrNull;
 
-  TheaterMember? _member(int? id) =>
-      _controller.members.where((m) => m.id == id).firstOrNull;
+  TheaterMember? _member(int id) => _controller.memberById(id);
+
+  // Cast and role order, read once per change of the data or the script.
+  _View? _view;
+  (int, ScriptDocument?)? _viewFor;
+
+  _View? _currentView() {
+    final key = (
+      _controller.dataVersion,
+      _controller.scripts[widget.productionId],
+    );
+    if (_viewFor == key) return _view;
+    _viewFor = key;
+    final record = _record;
+    if (record == null) return _view = null;
+    final cast = ProductionCast.fromRecord(record);
+    final activeIds = {
+      for (final m in _controller.members)
+        if (m.active) m.id,
+    };
+    cast.casting.removeWhere((_, id) => !activeIds.contains(id));
+    cast.directors.removeWhere((id) => !activeIds.contains(id));
+    cast.team.removeWhere((id) => !activeIds.contains(id));
+    return _view = (
+      cast: cast,
+      production: Production.fromJson(record),
+      roles: rolesByImportance(cast.roles, roleLineCounts(key.$2)),
+    );
+  }
 
   String _name(int id) => _member(id)?.name ?? 'Unbekannte Person';
 
@@ -73,7 +97,6 @@ class _ProductionOverviewScreenState extends State<ProductionOverviewScreen> {
       initials: member?.initials.isNotEmpty == true
           ? member!.initials
           : (member?.name.isNotEmpty == true ? member!.name[0] : '?'),
-      radius: 20,
     );
   }
 
@@ -99,16 +122,16 @@ class _ProductionOverviewScreenState extends State<ProductionOverviewScreen> {
   );
 
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: _controller,
+  Widget build(BuildContext context) => VisibleListenableBuilder(
+    listenable: _controller,
     builder: (context, _) {
-      final record = _record;
+      final view = _currentView();
       final admin = _controller.user?.isAdmin == true;
       return Scaffold(
         appBar: AppBar(
           title: const Text('Produktion'),
           actions: [
-            if (admin && record != null)
+            if (admin && view != null)
               IconButton(
                 key: const ValueKey('production-overview-edit'),
                 tooltip: 'Besetzung bearbeiten',
@@ -123,7 +146,7 @@ class _ProductionOverviewScreenState extends State<ProductionOverviewScreen> {
               ),
           ],
         ),
-        body: record == null
+        body: view == null
             ? const Center(
                 child: SingleChildScrollView(
                   child: EmptyState(
@@ -133,26 +156,14 @@ class _ProductionOverviewScreenState extends State<ProductionOverviewScreen> {
                   ),
                 ),
               )
-            : _content(context, record),
+            : _content(context, view),
       );
     },
   );
 
-  Widget _content(BuildContext context, JsonMap record) {
-    final cast = ProductionCast.fromRecord(record);
-    final activeIds = _controller.members
-        .where((m) => m.active)
-        .map((m) => m.id)
-        .toSet();
-    cast.casting.removeWhere((_, id) => !activeIds.contains(id));
-    cast.directors.removeWhere((id) => !activeIds.contains(id));
-    cast.team.removeWhere((id) => !activeIds.contains(id));
-    final production = Production.fromJson(record);
+  Widget _content(BuildContext context, _View view) {
+    final cast = view.cast, production = view.production, roles = view.roles;
     final me = _controller.user?.personId;
-    final roles = rolesByImportance(
-      cast.roles,
-      roleLineCounts(_controller.scripts[cast.id]),
-    );
     final hasScript =
         production.revision.isNotEmpty ||
         production.roles.isNotEmpty ||
@@ -161,117 +172,137 @@ class _ProductionOverviewScreenState extends State<ProductionOverviewScreen> {
         cast.roles.isEmpty && cast.directors.isEmpty && cast.team.isEmpty;
     return RefreshIndicator(
       onRefresh: () => refreshWithFeedback(context, _controller),
-      child: ListView(
+      child: CustomScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: pagePadding(context, top: 8),
-        children: [
-          _header(context, production, cast),
-          if (me != null && cast.dutiesOf(me).isNotEmpty)
-            _mine(context, cast, me, hasScript),
-          if (nobody)
-            Padding(
-              padding: const EdgeInsets.only(top: 24),
-              child: Text(
-                'Für diese Produktion ist noch niemand eingetragen.',
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
+        slivers: [
+          SliverPadding(
+            padding: pagePadding(
+              context,
+              top: StageSpace.s,
+              bottom: StageSpace.xxl + MediaQuery.paddingOf(context).bottom,
             ),
-          if (roles.isNotEmpty) ...[
-            const SectionTitle('Besetzung'),
-            _group([for (final role in roles) _roleTile(context, cast, role)]),
-          ],
-          if (cast.directors.isNotEmpty) ...[
-            const SectionTitle('Regie'),
-            _group([
-              for (final id in cast.directors)
-                _personTile(
-                  context,
-                  key: ValueKey('production-overview-director-$id'),
-                  personId: id,
-                  subtitle: 'Regie',
-                ),
-            ]),
-          ],
-          if (cast.team.isNotEmpty) ...[
-            const SectionTitle('Team'),
-            _group([
-              for (final id in cast.team)
-                _personTile(
-                  context,
-                  key: ValueKey('production-overview-team-$id'),
-                  personId: id,
-                  subtitle: cast.functions[id] ?? 'Team',
-                ),
-            ]),
-          ],
-          ..._links(context, hasScript),
+            sliver: SliverMainAxisGroup(
+              slivers: [
+                _box(_header(context, production, cast)),
+                if (me != null && cast.dutiesOf(me).isNotEmpty)
+                  _box(_mine(context, cast, me, hasScript)),
+                if (nobody)
+                  _box(
+                    const Padding(
+                      padding: EdgeInsets.only(top: StageSpace.l),
+                      child: EmptyRow(
+                        'Für diese Produktion ist noch niemand eingetragen.',
+                      ),
+                    ),
+                  ),
+                if (roles.isNotEmpty) ...[
+                  _box(const SectionHead('Besetzung')),
+                  SliverRowSheet.builder(
+                    itemCount: roles.length,
+                    itemBuilder: (context, i) =>
+                        _roleRow(context, cast, roles[i]),
+                  ),
+                ],
+                if (cast.directors.isNotEmpty) ...[
+                  _box(const SectionHead('Regie')),
+                  SliverRowSheet.builder(
+                    itemCount: cast.directors.length,
+                    itemBuilder: (_, i) => _personRow(
+                      key: ValueKey(
+                        'production-overview-director-${cast.directors[i]}',
+                      ),
+                      personId: cast.directors[i],
+                      subtitle: 'Regie',
+                    ),
+                  ),
+                ],
+                if (cast.team.isNotEmpty) ...[
+                  _box(const SectionHead('Team')),
+                  SliverRowSheet.builder(
+                    itemCount: cast.team.length,
+                    itemBuilder: (_, i) => _personRow(
+                      key: ValueKey('production-overview-team-${cast.team[i]}'),
+                      personId: cast.team[i],
+                      subtitle: cast.functions[cast.team[i]] ?? 'Team',
+                    ),
+                  ),
+                ],
+                _box(_links(hasScript)),
+              ],
+            ),
+          ),
         ],
       ),
     );
   }
+
+  static Widget _box(Widget child) => SliverToBoxAdapter(child: child);
 
   Widget _header(
     BuildContext context,
     Production production,
     ProductionCast cast,
   ) {
-    final theme = Theme.of(context), scheme = theme.colorScheme;
+    final scheme = Theme.of(context).colorScheme;
     final premiere = production.premiereAt;
     final open = cast.roles.length - cast.castCount;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Eyebrow(production.archived ? 'Archiv' : 'Produktion'),
-            const SizedBox(height: 8),
-            Text(
-              production.title,
-              key: const ValueKey('production-overview-title'),
-              style: theme.textTheme.headlineSmall,
-            ),
-            if (production.subtitle.isNotEmpty) ...[
-              const SizedBox(height: 6),
-              Text(production.subtitle, style: theme.textTheme.bodyLarge),
-            ],
-            const SizedBox(height: 14),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                if (premiere != null)
-                  StatePill(
-                    'Premiere: ${DateFormat('d. MMMM y', 'de').format(premiere.toLocal())}',
-                    key: const ValueKey('production-overview-premiere'),
-                    color: scheme.primary,
-                    icon: Icons.celebration_outlined,
-                  ),
-                if (cast.roles.isNotEmpty)
-                  StatePill(
-                    cast.roles.length == 1
-                        ? '1 Rolle'
-                        : '${cast.roles.length} Rollen',
-                    color: scheme.secondary,
-                    icon: Icons.theater_comedy_outlined,
-                  ),
-                if (open > 0)
-                  StatePill(
-                    open == 1 ? '1 noch offen' : '$open noch offen',
-                    color: scheme.onSurfaceVariant,
-                    icon: Icons.person_search_outlined,
-                  ),
-                if (production.archived)
-                  StatePill(
-                    'Archiviert',
-                    color: scheme.onSurfaceVariant,
-                    icon: Icons.inventory_2_outlined,
-                  ),
+    return RowSheet(
+      leading: false,
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(StageSpace.l),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                production.title,
+                key: const ValueKey('production-overview-title'),
+                style: Theme.of(context).textTheme.headlineSmall,
+              ),
+              if (production.subtitle.isNotEmpty) ...[
+                const SizedBox(height: StageSpace.xs),
+                Text(production.subtitle),
               ],
-            ),
-          ],
+              if (premiere != null ||
+                  cast.roles.isNotEmpty ||
+                  production.archived) ...[
+                const SizedBox(height: StageSpace.m),
+                Wrap(
+                  spacing: StageSpace.s,
+                  runSpacing: StageSpace.s,
+                  children: [
+                    if (premiere != null)
+                      StatePill(
+                        'Premiere: ${Fmt.dayMonthYear.format(premiere.toLocal())}',
+                        key: const ValueKey('production-overview-premiere'),
+                        color: scheme.primary,
+                        icon: Icons.celebration_outlined,
+                      ),
+                    if (cast.roles.isNotEmpty)
+                      StatePill(
+                        Fmt.count(cast.roles.length, 'Rolle', 'Rollen'),
+                        color: scheme.secondary,
+                        icon: Icons.theater_comedy_outlined,
+                      ),
+                    if (open > 0)
+                      StatePill(
+                        '$open noch offen',
+                        color: scheme.onSurfaceVariant,
+                        icon: Icons.person_search_outlined,
+                      ),
+                    if (production.archived)
+                      StatePill(
+                        'Archiviert',
+                        color: scheme.onSurfaceVariant,
+                        icon: Icons.inventory_2_outlined,
+                      ),
+                  ],
+                ),
+              ],
+            ],
+          ),
         ),
-      ),
+      ],
     );
   }
 
@@ -282,193 +313,158 @@ class _ProductionOverviewScreenState extends State<ProductionOverviewScreen> {
     int me,
     bool hasScript,
   ) {
-    final theme = Theme.of(context);
     final roles = cast.rolesOf(me).map((r) => r.name).toList();
     final other = cast.dutiesOf(me).skip(roles.length).toList();
     return Padding(
-      padding: const EdgeInsets.only(top: 16),
-      child: Card(
+      padding: const EdgeInsets.only(top: StageSpace.m),
+      child: RowSheet(
         key: const ValueKey('production-overview-mine'),
-        color: StageTheme.selectedTint(theme.brightness),
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Eyebrow('Du bist dabei'),
-              const SizedBox(height: 8),
-              Text(switch (roles.length) {
-                0 => 'Deine Aufgabe: ${other.join(' · ')}',
-                1 => 'Deine Rolle: ${roles.single}',
-                _ => 'Deine Rollen: ${roles.join(', ')}',
-              }, style: theme.textTheme.titleMedium),
-              if (roles.isNotEmpty && other.isNotEmpty) ...[
-                const SizedBox(height: 4),
-                Text(other.join(' · '), style: theme.textTheme.bodyMedium),
+        leading: false,
+        color: StageTheme.selectedTint(Theme.of(context).brightness),
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(StageSpace.l),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(switch (roles.length) {
+                  0 => 'Deine Aufgabe: ${other.join(' · ')}',
+                  1 => 'Deine Rolle: ${roles.single}',
+                  _ => 'Deine Rollen: ${roles.join(', ')}',
+                }, style: StageText.section),
+                if (roles.isNotEmpty && other.isNotEmpty) ...[
+                  const SizedBox(height: StageSpace.xs),
+                  Text(other.join(' · ')),
+                ],
+                if (roles.isNotEmpty && hasScript) ...[
+                  const SizedBox(height: StageSpace.m),
+                  Wrap(
+                    spacing: StageSpace.s,
+                    runSpacing: StageSpace.s,
+                    children: [
+                      FilledButton.icon(
+                        key: const ValueKey('production-overview-learn'),
+                        onPressed: _openLearning,
+                        icon: const Icon(Icons.record_voice_over_outlined),
+                        label: const Text('Text lernen'),
+                      ),
+                      OutlinedButton.icon(
+                        key: const ValueKey('production-overview-open-script'),
+                        onPressed: _openScript,
+                        icon: const Icon(Icons.menu_book_outlined),
+                        label: const Text('Drehbuch öffnen'),
+                      ),
+                    ],
+                  ),
+                ],
               ],
-              if (roles.isNotEmpty && hasScript) ...[
-                const SizedBox(height: 6),
-                Text(
-                  'Lerne deinen Text mit Karteikarten oder lies im Drehbuch.',
-                  style: theme.textTheme.bodySmall,
-                ),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    FilledButton.icon(
-                      key: const ValueKey('production-overview-learn'),
-                      onPressed: _openLearning,
-                      icon: const Icon(Icons.record_voice_over_outlined),
-                      label: const Text('Text lernen'),
-                    ),
-                    OutlinedButton.icon(
-                      key: const ValueKey('production-overview-open-script'),
-                      onPressed: _openScript,
-                      icon: const Icon(Icons.menu_book_outlined),
-                      label: const Text('Drehbuch öffnen'),
-                    ),
-                  ],
-                ),
-              ],
-            ],
+            ),
           ),
-        ),
+        ],
       ),
     );
   }
 
-  Widget _roleTile(BuildContext context, ProductionCast cast, ScriptRole role) {
-    final theme = Theme.of(context), scheme = theme.colorScheme;
+  /// The name as others see it, marked for the signed-in person.
+  String _shownName(int id) =>
+      id == _controller.user?.personId ? '${_name(id)} (du)' : _name(id);
+
+  Widget _roleRow(BuildContext context, ProductionCast cast, ScriptRole role) {
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     final personId = cast.personFor(role.id);
-    final known = personId != null && _member(personId) != null;
-    final mine = personId != null && personId == _controller.user?.personId;
     // A person with several roles (e.g. a double role) names the others.
-    final also = personId == null
-        ? const <String>[]
-        : cast
-              .rolesOf(personId)
-              .where((r) => r.id != role.id)
-              .map((r) => r.name)
-              .toList();
-    return ListTile(
+    final also = [
+      if (personId != null)
+        for (final r in cast.rolesOf(personId))
+          if (r.id != role.id) r.name,
+    ];
+    return SheetRow(
       key: ValueKey('production-overview-role-${role.id}'),
       leading: personId == null
-          ? CircleAvatar(
-              backgroundColor: scheme.surfaceContainerHighest,
-              child: Icon(Icons.person_outline, color: scheme.onSurfaceVariant),
-            )
+          ? IconBlock(Icons.person_outline, color: muted)
           : _avatar(personId),
-      title: Text(
-        role.name.isEmpty ? role.id : role.name,
-        style: theme.textTheme.bodyLarge?.copyWith(
-          fontWeight: FontWeight.w700,
-          height: 1.25,
-        ),
-      ),
-      subtitle: Column(
+      title: role.name.isEmpty ? role.id : role.name,
+      strong: true,
+      subtitleWidget: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            personId == null
-                ? 'Noch nicht besetzt'
-                : mine
-                ? '${_name(personId)} (du)'
-                : _name(personId),
-            style: personId == null
-                ? TextStyle(color: scheme.onSurfaceVariant)
-                : null,
+            personId == null ? 'Noch nicht besetzt' : _shownName(personId),
+            style: personId == null ? TextStyle(color: muted) : null,
           ),
           if (also.isNotEmpty)
             Text(
               'Spielt auch: ${also.join(', ')}',
-              style: theme.textTheme.bodySmall,
+              style: StageText.note.copyWith(color: muted),
             ),
         ],
       ),
-      trailing: known ? const Icon(Icons.chevron_right) : null,
-      onTap: known ? () => _openProfile(personId) : null,
+      onTap: personId == null || _member(personId) == null
+          ? null
+          : () => _openProfile(personId),
     );
   }
 
-  Widget _personTile(
-    BuildContext context, {
+  Widget _personRow({
     required Key key,
     required int personId,
     required String subtitle,
-  }) {
-    final known = _member(personId) != null;
-    final mine = personId == _controller.user?.personId;
-    return ListTile(
-      key: key,
-      leading: _avatar(personId),
-      title: Text(mine ? '${_name(personId)} (du)' : _name(personId)),
-      subtitle: Text(subtitle),
-      trailing: known ? const Icon(Icons.chevron_right) : null,
-      onTap: known ? () => _openProfile(personId) : null,
-    );
-  }
-
-  Widget _group(List<Widget> tiles) => Card(
-    clipBehavior: Clip.antiAlias,
-    child: Column(
-      children: [
-        for (final (i, tile) in tiles.indexed) ...[
-          if (i > 0) const Divider(height: 1, indent: 72),
-          tile,
-        ],
-      ],
-    ),
+  }) => SheetRow(
+    key: key,
+    leading: _avatar(personId),
+    title: _shownName(personId),
+    subtitle: subtitle,
+    onTap: _member(personId) == null ? null : () => _openProfile(personId),
   );
 
   /// The script and photo albums, when there are any.
-  List<Widget> _links(BuildContext context, bool hasScript) {
-    final script = hasScript
-        ? ListTile(
-            key: const ValueKey('production-overview-script'),
-            leading: const Icon(Icons.menu_book_outlined),
-            title: const Text('Drehbuch'),
-            subtitle: Text(
-              _controller.scripts.containsKey(widget.productionId)
-                  ? 'Lesen und Text lernen · offline verfügbar'
-                  : 'Lesen und Text lernen',
-            ),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: _openScript,
-          )
-        : null;
-    return [
-      FutureBuilder<List<JsonMap>>(
-        future: _galleries,
-        builder: (context, state) {
-          // Albums are optional here: a failed request just leaves them out.
-          final galleries = state.data ?? const <JsonMap>[];
-          final tiles = [
-            ?script,
-            for (final gallery in galleries)
-              ListTile(
-                key: ValueKey('production-overview-gallery-${gallery['id']}'),
-                leading: const Icon(Icons.photo_library_outlined),
-                title: Text(textValue(gallery['title'])),
-                subtitle: Text(switch (intValue(gallery['count'])) {
-                  1 => 'Galerie · 1 Aufnahme',
-                  final count => 'Galerie · $count Aufnahmen',
-                }),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => openPage(
-                  context,
-                  GalleryScreen(controller: _controller, gallery: gallery),
+  Widget _links(bool hasScript) => FutureBuilder<List<JsonMap>>(
+    future: _galleries,
+    builder: (context, state) {
+      // Albums are optional here: a failed request just leaves them out.
+      final galleries = state.data ?? const <JsonMap>[];
+      if (!hasScript && galleries.isEmpty) return const SizedBox.shrink();
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SectionHead('Mehr dazu'),
+          RowSheet(
+            children: [
+              if (hasScript)
+                SheetRow(
+                  key: const ValueKey('production-overview-script'),
+                  icon: Icons.menu_book_outlined,
+                  title: 'Drehbuch',
+                  subtitle: _controller.scripts.containsKey(widget.productionId)
+                      ? 'Lesen und Text lernen · offline verfügbar'
+                      : 'Lesen und Text lernen',
+                  onTap: _openScript,
                 ),
-              ),
-          ];
-          if (tiles.isEmpty) return const SizedBox.shrink();
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [const SectionTitle('Mehr dazu'), _group(tiles)],
-          );
-        },
-      ),
-    ];
-  }
+              for (final gallery in galleries)
+                SheetRow(
+                  key: ValueKey('production-overview-gallery-${gallery['id']}'),
+                  icon: Icons.photo_library_outlined,
+                  title: textValue(gallery['title']),
+                  subtitle:
+                      'Galerie · '
+                      '${Fmt.count(intValue(gallery['count']), 'Aufnahme', 'Aufnahmen')}',
+                  onTap: () => openPage(
+                    context,
+                    GalleryScreen(controller: _controller, gallery: gallery),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      );
+    },
+  );
 }
+
+typedef _View = ({
+  ProductionCast cast,
+  Production production,
+
+  /// The roles, those with the most lines first.
+  List<ScriptRole> roles,
+});

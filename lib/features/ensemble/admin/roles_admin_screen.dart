@@ -3,9 +3,11 @@ import 'package:flutter/material.dart';
 import '../../../core/app_controller.dart';
 import '../../../core/models.dart';
 import '../../../shared/feedback.dart';
-import '../../../shared/widgets/admin_page.dart';
-import '../../../shared/widgets/empty_state.dart';
+import '../../../shared/widgets.dart';
+import '../../../shared/widgets/visible_listenable_builder.dart';
 
+/// "Rollen verwalten": the roles of people in the theater, with how many
+/// hold each. A tap renames one.
 class RolesAdminScreen extends StatelessWidget {
   const RolesAdminScreen({super.key, required this.controller});
   final AppController controller;
@@ -64,69 +66,54 @@ class RolesAdminScreen extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    floatingActionButton: controller.user?.isAdmin == true
-        ? FloatingActionButton.extended(
-            onPressed: () => _edit(context),
-            icon: const Icon(Icons.add),
-            label: const Text('Rolle anlegen'),
-          )
-        : null,
-    body: AdminPage(
+  Widget build(BuildContext context) => VisibleListenableBuilder(
+    listenable: controller,
+    builder: (context, _) => AdminListPage<JsonMap>(
       controller: controller,
       title: 'Rollen verwalten',
-      children: (context) => [
-        if (controller.personRoles.isEmpty)
-          const EmptyState(
-            icon: Icons.badge_outlined,
-            title: 'Noch keine Rollen',
-            message:
-                'Rollen wie Technik oder Maske fassen Personen zusammen, '
-                'z. B. für Einladungen und Mitteilungen.',
-          ),
-        for (final role in controller.personRoles)
-          Card(
-            child: ListTile(
-              title: Text(textValue(role['name'])),
-              subtitle: Text(switch (_holders(role)) {
-                1 => '1 Person',
-                final n => '$n Personen',
-              }),
-              onTap: () => _edit(context, role),
-              trailing: PopupMenuButton<String>(
-                tooltip: 'Rolle verwalten',
-                onSelected: (value) => value == 'edit'
-                    ? _edit(context, role)
-                    : _delete(context, role),
-                itemBuilder: (_) {
-                  final holders = _holders(role);
-                  return [
-                    const PopupMenuItem(
-                      value: 'edit',
-                      child: Text('Umbenennen'),
-                    ),
-                    // The server only deletes roles nobody holds any more.
-                    PopupMenuItem(
-                      value: 'delete',
-                      enabled: holders == 0,
-                      child: Text(
-                        holders == 0
-                            ? 'Entfernen'
-                            : holders == 1
-                            ? 'Entfernen (noch 1 Person)'
-                            : 'Entfernen (noch $holders Personen)',
-                      ),
-                    ),
-                  ];
-                },
-              ),
-            ),
-          ),
-        // Keeps the last card clear of the floating button.
-        const SizedBox(height: 72),
-      ],
+      items: controller.personRoles,
+      row: _row,
+      searchText: (role) => textValue(role['name']),
+      searchHint: 'Rolle suchen',
+      leadingRows: false,
+      footer: [SizedBox(height: MediaQuery.paddingOf(context).bottom)],
+      createLabel: 'Rolle anlegen',
+      onCreate: () => _edit(context),
+      emptyTitle: 'Noch keine Rollen',
+      emptyMessage:
+          'Rollen wie Technik oder Maske fassen Personen zusammen, '
+          'z. B. für Einladungen und Mitteilungen.',
+      emptyIcon: Icons.badge_outlined,
     ),
   );
+
+  Widget _row(BuildContext context, JsonMap role) {
+    final holders = _holders(role);
+    return SheetRow(
+      key: ValueKey('person-role-${role['id']}'),
+      title: textValue(role['name']),
+      subtitle: Fmt.count(holders, 'Person', 'Personen'),
+      onTap: () => _edit(context, role),
+      trailing: PopupMenuButton<String>(
+        tooltip: 'Rolle verwalten',
+        onSelected: (value) =>
+            value == 'edit' ? _edit(context, role) : _delete(context, role),
+        itemBuilder: (_) => [
+          const PopupMenuItem(value: 'edit', child: Text('Umbenennen')),
+          // The server only deletes roles nobody holds any more.
+          PopupMenuItem(
+            value: 'delete',
+            enabled: holders == 0,
+            child: Text(
+              holders == 0
+                  ? 'Entfernen'
+                  : 'Entfernen (noch ${Fmt.count(holders, 'Person', 'Personen')})',
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// Asks for a role name; owns its text field controller so the closing

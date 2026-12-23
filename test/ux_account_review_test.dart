@@ -10,6 +10,7 @@ import 'package:theater_app/app/theme/stage_theme.dart';
 import 'package:theater_app/core/device_services.dart';
 import 'package:theater_app/core/models.dart';
 import 'package:theater_app/features/accounts/accounts.dart';
+import 'package:theater_app/features/accounts/ui/access_row.dart';
 import 'package:theater_app/features/admin/admin.dart';
 import 'package:theater_app/shared/navigation.dart';
 
@@ -101,7 +102,10 @@ void main() {
     );
     expect(find.text('Prüfen & verknüpfen'), findsNWidgets(2));
     // The unconfirmed registration is counted apart.
-    expect(find.text('Unbestätigt (1)'), findsOneWidget);
+    await tester.ensureVisible(find.widgetWithText(ActionChip, 'Filter'));
+    await tester.tap(find.widgetWithText(ActionChip, 'Filter'));
+    await tester.pumpAndSettle();
+    expect(find.text('Unbestätigt 1'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     controller.dispose();
@@ -148,10 +152,12 @@ void main() {
     );
     expect((screen.initialStatus, screen.initialUid), (null, 'new'));
     expect(selection.value, AppSection.admin.index);
-    final card = tester.widget<Card>(
-      find.byKey(const ValueKey('access-entry-new')),
+    expect(
+      tester
+          .widget<AccessRow>(find.byKey(const ValueKey('access-entry-new')))
+          .focused,
+      isTrue,
     );
-    expect((card.shape! as RoundedRectangleBorder).side.width, 2);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
@@ -262,8 +268,7 @@ void main() {
           }
           return null;
         };
-        // Tall enough that the create button covers no row.
-        tester.view.physicalSize = const Size(800, 900);
+        tester.view.physicalSize = const Size(390, 844);
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.reset);
         await signIn(controller);
@@ -279,9 +284,13 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        final rejected = find.byKey(const ValueKey('status-rejected'));
-        await tester.ensureVisible(rejected);
-        await tester.tap(rejected);
+        await tester.ensureVisible(find.byType(ActionChip));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byType(ActionChip));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('status-rejected')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Fertig'));
         await tester.pumpAndSettle();
         await tester.ensureVisible(find.text('Erneut prüfen'));
         await tester.tap(find.text('Erneut prüfen'));

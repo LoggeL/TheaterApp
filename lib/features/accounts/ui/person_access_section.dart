@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/app_controller.dart';
 import '../../../core/models.dart';
-import '../../../shared/widgets/page_header.dart';
+import '../../../shared/widgets.dart';
 import '../data/accounts_api.dart';
 import '../domain/account_roster.dart';
 import 'access_actions.dart';
@@ -11,7 +11,8 @@ import 'password_reset_dialog.dart';
 
 /// "App-Zugang" of the person editor: status, rights and login of the
 /// person's account with every access action, or "Konto verknüpfen" when
-/// the person has none. Loads the account list itself; admins only.
+/// the person has none. Everything here takes effect at once, apart from
+/// what the editor saves. Loads the account list itself; admins only.
 class PersonAccessSection extends StatefulWidget {
   const PersonAccessSection({
     super.key,
@@ -54,8 +55,9 @@ class _PersonAccessSectionState extends State<PersonAccessSection> {
     if (await action() && mounted) await _load();
   }
 
-  Widget _body(BuildContext context, AccountRoster roster) {
-    final theme = Theme.of(context);
+  /// The account itself on top, its actions as rows below.
+  List<Widget> _rows(BuildContext context, AccountRoster roster) {
+    final scheme = Theme.of(context).colorScheme;
     final c = widget.controller;
     final entry = AccessEntry(
       member: roster.memberFor(_personId) ?? widget.member,
@@ -64,28 +66,84 @@ class _PersonAccessSectionState extends State<PersonAccessSection> {
     final a = entry.account, status = accessStatus(entry);
     final own = isOwnAccess(c, entry);
     final login = a == null ? '' : accountLoginLine(a);
-    final actions = <Widget>[
+    final note = StageText.note.copyWith(color: scheme.onSurfaceVariant);
+    Widget action(
+      String key,
+      IconData icon,
+      String title,
+      VoidCallback onTap, {
+      bool dangerous = false,
+    }) => SheetRow(
+      key: ValueKey(key),
+      icon: icon,
+      iconColor: dangerous ? scheme.error : null,
+      title: title,
+      titleStyle: dangerous ? TextStyle(color: scheme.error) : null,
+      trailing: const SizedBox.shrink(),
+      onTap: onTap,
+    );
+    return [
+      Padding(
+        padding: const EdgeInsets.all(StageSpace.l),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                AccessStatusPill(status),
+                // The server denies an inactive person any access, whatever
+                // the account says.
+                if (entry.inactive) const AccessStatusPill('inactive'),
+                ...RightsPills.of(context, roster.rights(entry)),
+              ],
+            ),
+            const SizedBox(height: StageSpace.s),
+            if (a == null)
+              Text(
+                entry.inactive
+                    ? 'Kein App-Konto verknüpft. Aktiviere die Person, um ein '
+                          'Konto zu verknüpfen.'
+                    : 'Kein App-Konto verknüpft. Sobald sich die Person '
+                          'registriert, verknüpfst du ihr Konto hier.',
+                style: note,
+              )
+            else ...[
+              SelectableText(textValue(a['email'], 'Keine E-Mail hinterlegt')),
+              if (login.isNotEmpty) Text(login, style: note),
+            ],
+            if (own)
+              Text(
+                'Deinen eigenen Zugang kann nur ein anderer Admin ändern.',
+                style: note,
+              ),
+          ],
+        ),
+      ),
       if (status == 'noAccount' && !entry.inactive)
-        FilledButton.tonalIcon(
-          key: const ValueKey('access-link'),
-          onPressed: () =>
-              _run(() => linkAccountTo(context, c, entry.member!, roster)),
-          icon: const Icon(Icons.link),
-          label: const Text('Konto verknüpfen'),
+        action(
+          'access-link',
+          Icons.link,
+          'Konto verknüpfen',
+          () => _run(() => linkAccountTo(context, c, entry.member!, roster)),
         ),
       if (status == 'waiting')
-        FilledButton.tonal(
-          key: const ValueKey('access-approve'),
-          onPressed: () => _run(() async {
+        action(
+          'access-approve',
+          Icons.how_to_reg_outlined,
+          'Prüfen & verknüpfen',
+          () => _run(() async {
             await openAccountApproval(context, c, a!, roster);
             return true;
           }),
-          child: const Text('Prüfen & verknüpfen'),
         ),
       if (!own && a != null && accountRightsEditable(c, a))
-        OutlinedButton.icon(
-          key: const ValueKey('access-rights'),
-          onPressed: () => _run(
+        action(
+          'access-rights',
+          Icons.admin_panel_settings_outlined,
+          'Rechte bearbeiten…',
+          () => _run(
             () => showAccountRightsSheet(
               context,
               controller: c,
@@ -93,20 +151,20 @@ class _PersonAccessSectionState extends State<PersonAccessSection> {
               name: entry.name,
             ),
           ),
-          icon: const Icon(Icons.admin_panel_settings_outlined),
-          label: const Text('Rechte bearbeiten…'),
         ),
       if (!own && a != null && accountPasswordResetAvailable(c, a))
-        OutlinedButton.icon(
-          key: const ValueKey('access-password-reset'),
-          onPressed: () => showPasswordResetLink(context, c, a),
-          icon: const Icon(Icons.key_outlined),
-          label: const Text('Passwort-Link erzeugen…'),
+        action(
+          'access-password-reset',
+          Icons.key_outlined,
+          'Passwort-Link erzeugen…',
+          () => showPasswordResetLink(context, c, a),
         ),
       if (!own && a?['status'] == 'approved')
-        OutlinedButton.icon(
-          key: const ValueKey('access-suspend'),
-          onPressed: () => _run(
+        action(
+          'access-suspend',
+          Icons.block,
+          'Zugang sperren',
+          () => _run(
             () => suspendAccount(
               context,
               c,
@@ -116,78 +174,23 @@ class _PersonAccessSectionState extends State<PersonAccessSection> {
               },
             ),
           ),
-          icon: const Icon(Icons.block),
-          label: const Text('Zugang sperren'),
         ),
       if (!own && a != null && accountReleasable(a))
-        OutlinedButton.icon(
-          key: const ValueKey('access-release'),
-          onPressed: () => _run(() => releaseAccount(context, c, a)),
-          icon: const Icon(Icons.check_circle_outline),
-          label: const Text('Wieder freigeben'),
+        action(
+          'access-release',
+          Icons.check_circle_outline,
+          'Wieder freigeben',
+          () => _run(() => releaseAccount(context, c, a)),
         ),
       if (!own && a != null)
-        TextButton.icon(
-          key: const ValueKey('access-delete'),
-          style: TextButton.styleFrom(foregroundColor: theme.colorScheme.error),
-          onPressed: () => _run(() => deleteAccount(context, c, a)),
-          icon: const Icon(Icons.delete_outline),
-          label: const Text('Konto löschen'),
+        action(
+          'access-delete',
+          Icons.delete_outline,
+          'Konto löschen',
+          () => _run(() => deleteAccount(context, c, a)),
+          dangerous: true,
         ),
     ];
-    final muted = theme.textTheme.bodySmall?.copyWith(
-      color: theme.colorScheme.onSurfaceVariant,
-    );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: [
-            AccessStatusPill(status),
-            // The server denies an inactive person any access, whatever the
-            // account says.
-            if (entry.inactive) const AccessStatusPill('inactive'),
-          ],
-        ),
-        Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: RightsPills(roster.rights(entry)),
-        ),
-        const SizedBox(height: 10),
-        if (a == null)
-          Text(
-            entry.inactive
-                ? 'Kein App-Konto verknüpft. Aktiviere die Person, um ein '
-                      'Konto zu verknüpfen.'
-                : 'Kein App-Konto verknüpft. Sobald sich die Person '
-                      'registriert, verknüpfst du ihr Konto hier.',
-            style: muted,
-          )
-        else ...[
-          SelectableText(textValue(a['email'], 'Keine E-Mail hinterlegt')),
-          if (login.isNotEmpty) Text(login, style: muted),
-          if (status == 'unverified')
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text('Wartet auf E-Mail-Bestätigung', style: muted),
-            ),
-        ],
-        if (own)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text(
-              'Deinen eigenen Zugang kann nur ein anderer Admin ändern.',
-              style: muted,
-            ),
-          ),
-        if (actions.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          Wrap(spacing: 8, runSpacing: 8, children: actions),
-        ],
-      ],
-    );
   }
 
   @override
@@ -195,9 +198,9 @@ class _PersonAccessSectionState extends State<PersonAccessSection> {
     final roster = _roster;
     return Column(
       key: const ValueKey('member-editor-account'),
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SectionTitle(
+        SectionHead(
           'App-Zugang',
           trailing: _loading && roster != null
               ? const SizedBox.square(
@@ -206,26 +209,31 @@ class _PersonAccessSectionState extends State<PersonAccessSection> {
                 )
               : null,
         ),
-        if (roster != null)
-          _body(context, roster)
-        else if (_loading)
-          const LinearProgressIndicator()
+        if (roster != null) ...[
+          RowSheet(children: _rows(context, roster)),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              StageSpace.xs,
+              StageSpace.s,
+              StageSpace.xs,
+              0,
+            ),
+            child: Text(
+              'Änderungen am Zugang gelten sofort, auch ohne „Speichern“.',
+              style: StageText.note.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ] else if (_loading)
+          const LoadingRows(count: 2)
         else
-          Wrap(
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 8,
-            children: [
-              Text(
-                'Der App-Zugang lässt sich gerade nicht laden.',
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
-              TextButton(
-                onPressed: _load,
-                child: const Text('Erneut versuchen'),
-              ),
-            ],
+          NoticeBar(
+            'Der App-Zugang lässt sich gerade nicht laden.',
+            icon: Icons.cloud_off_outlined,
+            tone: NoticeTone.neutral,
+            actionLabel: 'Erneut versuchen',
+            onAction: _load,
           ),
       ],
     );
