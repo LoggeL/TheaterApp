@@ -141,6 +141,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
   );
 
   Future<void> _uploadUnsent() async {
+    if (_uploading) return;
     final files = List.of(_unsent);
     setState(_unsent.clear);
     await _uploadFiles(files);

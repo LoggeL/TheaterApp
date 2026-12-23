@@ -14,7 +14,7 @@ import 'package:theater_app/features/galleries/ui/widgets/gallery_picture.dart';
 import 'package:theater_app/features/profile/profile.dart';
 
 import 'app_controller_test.dart'
-    show TestServer, fixedNow, signIn, jsonResponse;
+    show fixedNow, jsonResponse, signIn, tapTwice, TestServer;
 
 final _png = base64Decode(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==',
@@ -186,8 +186,9 @@ void main() {
       avatar = 'other-device';
       await controller.refresh();
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilledButton, 'Speichern'));
+      await tapTwice(tester, find.widgetWithText(FilledButton, 'Speichern'));
       await tester.pumpAndSettle();
+      expect(uploads, 1);
       expect(saves.single['profileVersion'], 0);
       expect(saves.single['avatarId'], 'draft-upload');
       expect(avatar, 'other-device');

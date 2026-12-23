@@ -274,7 +274,7 @@ class _AddAbsenceScreenState extends State<AddAbsenceScreen> {
 
   Future<void> _save() async {
     final range = _range;
-    if (range == null) return;
+    if (range == null || _saving) return;
     final controller = widget.controller;
     final declined = affectedEventsForAbsence(
       controller,

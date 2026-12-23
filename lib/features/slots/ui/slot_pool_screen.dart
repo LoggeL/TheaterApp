@@ -47,6 +47,7 @@ class _SlotPoolScreenState extends State<SlotPoolScreen> {
     String? done,
     String? Function(JsonMap? data)? doneWith,
   }) async {
+    if (_busy) return false;
     setState(() => _busy = true);
     try {
       final result = await _controller.performActionWithResult(action);

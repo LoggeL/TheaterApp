@@ -176,6 +176,11 @@ class EditorPage extends StatelessWidget {
     );
   }
 
+  /// The status of now: a second tap can come before the bar is drawn again.
+  void _save() {
+    if (status().canSave) onSave();
+  }
+
   Widget _bar(EditorStatus status) => BottomActionBar(
     message: status._text,
     detail: status._detail,
@@ -184,7 +189,7 @@ class EditorPage extends StatelessWidget {
     maxWidth: aside == null ? Breakpoints.readableWidth : Breakpoints.wideWidth,
     action: FilledButton(
       key: saveKey,
-      onPressed: status.canSave ? onSave : null,
+      onPressed: status.canSave ? _save : null,
       child: Text(
         status.error != null && !status.saving ? 'Erneut versuchen' : saveLabel,
       ),

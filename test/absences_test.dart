@@ -11,7 +11,7 @@ import 'package:theater_app/features/absences/absences.dart';
 import 'package:theater_app/shared/widgets/row_sheet.dart';
 
 import 'app_controller_test.dart'
-    show TestServer, signIn, fixedNow, jsonResponse;
+    show fixedNow, jsonResponse, signIn, tapTwice, TestServer;
 
 /// An event at a local wall-clock time, so dates hold in any time zone.
 JsonMap event(String id, DateTime start, {JsonMap extra = const {}}) => {
@@ -205,9 +205,9 @@ void main() {
     final controller = server.controller();
     await signIn(controller);
     await report(tester, controller);
-    await tester.tap(save());
+    await tapTwice(tester, save());
     await tester.pumpAndSettle();
-    expect(server.actionBodies.last['action'], 'absence.create');
+    expect(server.actionBodies.single['action'], 'absence.create');
     expect(find.text('öffnen'), findsOneWidget);
     expect(
       find.text('Abwesenheit gespeichert · 2 Termine abgesagt'),

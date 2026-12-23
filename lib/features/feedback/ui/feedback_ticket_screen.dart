@@ -106,7 +106,7 @@ class _FeedbackTicketScreenState extends State<FeedbackTicketScreen> {
 
   Future<void> _send() async {
     final ticket = _ticket;
-    if (ticket == null) return;
+    if (ticket == null || !_canSend) return;
     setState(() => _sending = true);
     try {
       final updated = widget.admin
@@ -134,7 +134,7 @@ class _FeedbackTicketScreenState extends State<FeedbackTicketScreen> {
 
   Future<void> _setClosed(bool closed) async {
     final ticket = _ticket;
-    if (ticket == null) return;
+    if (ticket == null || _updating) return;
     setState(() => _updating = true);
     try {
       final updated = widget.admin

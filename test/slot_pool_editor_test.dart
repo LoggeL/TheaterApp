@@ -4,7 +4,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:theater_app/features/slots/slots.dart';
 import 'package:theater_app/shared/widgets.dart';
 
-import 'app_controller_test.dart' show TestServer;
+import 'app_controller_test.dart' show tapTwice, TestServer;
 import 'editor_requests_test.dart'
     show
         canSave,
@@ -55,7 +55,7 @@ void main() {
     expect(s.actionBodies, isEmpty);
 
     await chooseAudience(tester, ['Technik']);
-    await tester.tap(find.text('Speichern'));
+    await tapTwice(tester, find.text('Speichern'));
     await tester.pumpAndSettle();
     expect(s.actionBodies.single['roleIds'], ['role-3']);
     await close(tester, c);

@@ -90,6 +90,7 @@ class _ScenePlannerScreenState extends State<ScenePlannerScreen> {
   }
 
   Future<void> _save() async {
+    if (_saving) return;
     final previous = widget.controller.outbox.map((a) => a.id).toSet();
     setState(() => _saving = true);
     try {

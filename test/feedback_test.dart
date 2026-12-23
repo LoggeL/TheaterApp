@@ -21,7 +21,7 @@ import 'package:theater_app/features/me/me.dart';
 import 'package:theater_app/shared/widgets.dart' show FilterChips;
 
 import 'app_controller_test.dart'
-    show TestServer, fixedNow, jsonResponse, signIn;
+    show fixedNow, jsonResponse, signIn, tapTwice, TestServer;
 
 String _path(http.Request request) =>
     request.url.path.replaceFirst(RegExp(r'/$'), '');
@@ -206,7 +206,7 @@ void main() {
       '  Der Kalender springt beim Wischen zurück.  ',
     );
     await tester.pump();
-    await tester.tap(find.text('Feedback senden'));
+    await tapTwice(tester, find.text('Feedback senden'));
     await tester.pump();
     expect(find.text('Wird gesendet …'), findsOneWidget);
     expect(sent.single, {
@@ -424,8 +424,9 @@ void main() {
       '  Ist behoben, bitte neu laden.  ',
     );
     await tester.pump();
-    await tester.tap(find.text('Antworten'));
+    await tapTwice(tester, find.text('Antworten'));
     await tester.pumpAndSettle();
+    expect(requests.where((r) => r.$1 == 'POST'), hasLength(1));
     expect(requests.last.$1, 'POST');
     expect(requests.last.$2, '/admin/feedback/7/messages');
     expect(requests.last.$3, {'text': 'Ist behoben, bitte neu laden.'});
@@ -434,10 +435,13 @@ void main() {
     expect(find.textContaining('Robin · '), findsOneWidget);
     expect(find.text('Wartet auf Rückmeldung'), findsOneWidget);
 
-    await tester.tap(find.text('Feedback schließen'));
+    await tapTwice(tester, find.text('Feedback schließen'));
     await tester.pumpAndSettle();
     expect(requests.last.$1, 'PUT');
     expect(requests.last.$3, {'status': 'closed', 'version': 2});
+    expect(requests.where((r) => '${r.$3}' == '${requests.last.$3}'), [
+      requests.last,
+    ]);
     expect(find.text('Geschlossen'), findsOneWidget);
     expect(find.textContaining('Geschlossen von Robin'), findsOneWidget);
     expect(find.text('Wieder öffnen'), findsOneWidget);

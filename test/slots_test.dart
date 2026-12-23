@@ -10,7 +10,7 @@ import 'package:theater_app/features/events/events.dart';
 import 'package:theater_app/features/slots/slots.dart';
 import 'package:theater_app/shared/widgets/bottom_action_bar.dart';
 
-import 'app_controller_test.dart' show TestServer, signIn;
+import 'app_controller_test.dart' show signIn, tapTwice, TestServer;
 
 /// Local wall-clock time of a UTC instant, so expectations hold in any time
 /// zone (CI runs in UTC, the theatre in Europe/Berlin).
@@ -141,9 +141,12 @@ void main() {
     expect(find.text(firstSlot), findsOneWidget);
     expect(find.text('1 frei · mit Toni Lichtblick'), findsOneWidget);
     expect(find.text('Person zuweisen'), findsNothing);
-    await tester.tap(find.text('${hm('2026-09-19T08:00:00Z')} Uhr buchen'));
+    await tapTwice(
+      tester,
+      find.text('${hm('2026-09-19T08:00:00Z')} Uhr buchen'),
+    );
     await tester.pumpAndSettle();
-    expect(server.actionBodies.last, {
+    expect(server.actionBodies.single, {
       'action': 'slot.book',
       'poolId': 'pool-1',
       'slotId': 's1',

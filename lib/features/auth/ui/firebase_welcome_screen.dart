@@ -90,7 +90,7 @@ class _FirebaseWelcomeScreenState extends State<FirebaseWelcomeScreen>
   }
 
   Future<void> _submit() async {
-    if (!_form.currentState!.validate()) return;
+    if (_busy || !_form.currentState!.validate()) return;
     final trap = _trap.report();
     await _run(
       () => _register
@@ -338,9 +338,7 @@ class _FirebaseWelcomeScreenState extends State<FirebaseWelcomeScreen>
                     ),
                   ),
                 ),
-                onFieldSubmitted: (_) {
-                  if (!_busy) _submit();
-                },
+                onFieldSubmitted: (_) => _submit(),
                 validator: (s) => s == null || s.isEmpty
                     ? 'Bitte dein Passwort eingeben.'
                     : _register && s.length < 12
