@@ -95,7 +95,7 @@ class _ChangelogScreenState extends State<ChangelogScreen> {
         : _initialChangelogCount;
     final hiddenOlder = visible.length - shown;
     return Scaffold(
-      appBar: AppBar(title: const Text('Was ist neu')),
+      appBar: AppBar(title: const Text('Was ist neu?')),
       body: PageSlivers(
         slivers: (margin) => [
           if (!_isAdmin && _hasAdminItems)

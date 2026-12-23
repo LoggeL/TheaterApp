@@ -186,7 +186,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(ChangelogScreen), findsOneWidget);
-    expect(find.text('Was ist neu'), findsOneWidget);
+    expect(find.widgetWithText(AppBar, 'Was ist neu?'), findsOneWidget);
     final current = find.text('Version $appVersion');
     expect(current, findsOneWidget);
     expect(find.text('Deine Version'), findsOneWidget);
