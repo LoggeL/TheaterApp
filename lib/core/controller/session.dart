@@ -875,6 +875,9 @@ extension SessionController on AppController {
     _mediaCache.clear();
     _mediaCacheBytes = 0;
     _mediaLoading.clear();
+    // The old account's requests do not hold up those of the next one.
+    _mediaActive.clear();
+    _startMedia();
     _token = null;
     _account = null;
     _user = null;
