@@ -74,6 +74,47 @@ void main() {
     }
   }
 
+  testWidgets('the segments are 44 high to the finger', (tester) async {
+    _screen(tester, 390, 1);
+    var chosen = 'a';
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: StageTheme.build(Brightness.light),
+        home: Scaffold(
+          body: Center(
+            child: StatefulBuilder(
+              builder: (context, setState) => OneLineSegmentedButton<String>(
+                segments: const [
+                  ButtonSegment(value: 'a', label: Text('Alle')),
+                  ButtonSegment(value: 'b', label: Text('Auswahl')),
+                ],
+                selected: {chosen},
+                onSelectionChanged: (v) => setState(() => chosen = v.single),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final box = tester.getRect(find.byType(SegmentedButton<String>));
+    expect(box.height, greaterThanOrEqualTo(44));
+    // Right at the upper and the lower edge as well.
+    await tester.tapAt(Offset(box.right - 40, box.center.dy - 21));
+    await tester.pump();
+    expect(chosen, 'b');
+    await tester.tapAt(Offset(box.left + 40, box.center.dy + 21));
+    await tester.pump();
+    expect(chosen, 'a');
+    final semantics = tester.ensureSemantics();
+    await expectLater(
+      tester,
+      meetsGuideline(
+        const MinimumTapTargetGuideline(size: Size(44, 44), link: ''),
+      ),
+    );
+    semantics.dispose();
+  });
+
   // Further choices in the app, measured at the content width of a 320 dp
   // and a 390 dp phone and inside the settings card.
   const choices = <String, List<(String, IconData?)>>{
