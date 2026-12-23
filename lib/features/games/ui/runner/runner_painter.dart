@@ -225,10 +225,17 @@ class StageRunnerPainter extends CustomPainter {
     // ends at its edges, as on a picture of its own shape.
     if (top > 0) _drapes(canvas, s, w, top, sceneryScroll, shaking);
     if (below > 0) _stalls(canvas, s, w, below, sceneryScroll, shaking);
-    final exactStageClip = (s * pixelRatio) == (s * pixelRatio).roundToDouble();
+    // In browsers the cut is on a whole device pixel: a soft edge, for a part
+    // of a pixel, needs a shader program of its own for most of the stage. The
+    // stage itself keeps its height.
+    final cut = (s * pixelRatio).roundToDouble() / pixelRatio;
+    final sharp = _decoration.rasterize || cut == s;
     canvas
       ..save()
-      ..clipRect(Rect.fromLTRB(-s, 0, w + s, s), doAntiAlias: !exactStageClip);
+      ..clipRect(
+        Rect.fromLTRB(-s, 0, w + s, sharp ? cut : s),
+        doAntiAlias: !sharp,
+      );
     _backdrop(canvas, a, s, w, floorY, sceneryScroll, shaking);
     _spotlights(canvas, s, w, floorY, sceneryScroll);
     _wings(canvas, s, w, sceneryScroll);
