@@ -20,7 +20,7 @@ class ShellNotice extends StatelessWidget {
     listenable: controller,
     builder: (context, _) => controller.isDemo
         ? DemoBanner(controller: controller)
-        : controller.isOffline || controller.failedCount > 0
+        : controller.failedCount > 0
         ? SyncBanner(controller: controller)
         : const SizedBox.shrink(),
   );
@@ -97,9 +97,7 @@ class SyncBanner extends StatelessWidget {
                 const SizedBox(width: StageSpace.s),
                 Expanded(
                   child: Text(
-                    failed == 0
-                        ? 'Offline · Du siehst zuletzt gespeicherte Inhalte'
-                        : failed == 1
+                    failed == 1
                         ? '1 Änderung braucht deine Prüfung'
                         : '$failed Änderungen brauchen deine Prüfung',
                     style: StageText.chip.copyWith(color: foreground),
