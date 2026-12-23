@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../app/theme/stage_theme.dart';
 import '../../../core/app_controller.dart';
 import '../../../core/models.dart';
-import '../../../shared/audience/audience_pickers.dart';
+import '../../../shared/audience/audience_badge.dart';
 import '../../../shared/feedback.dart';
 import '../../../shared/layout/content_width.dart';
 import '../../../shared/navigation.dart';
@@ -13,9 +13,7 @@ import '../../../shared/nudges.dart';
 import '../../../shared/widgets.dart';
 import '../domain/poll_selectors.dart';
 import 'poll_editor_screen.dart';
-import 'widgets/linked_text.dart';
 import 'widgets/poll_updates.dart';
-import 'widgets/share_bar.dart';
 
 class PollDetailScreen extends StatefulWidget {
   const PollDetailScreen({

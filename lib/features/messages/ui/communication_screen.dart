@@ -5,7 +5,6 @@ import '../../../shared/navigation.dart';
 import '../../../shared/widgets.dart';
 import '../../polls/ui/poll_editor_screen.dart';
 import '../../polls/ui/polls_screen.dart';
-import '../../polls/ui/widgets/list_page.dart';
 import '../../polls/ui/widgets/poll_updates.dart';
 import 'message_composer_screen.dart';
 import 'messages_screen.dart';

@@ -7,7 +7,6 @@ import '../../../shared/feedback.dart';
 import '../../../shared/layout/breakpoints.dart';
 import '../../../shared/navigation.dart';
 import '../../../shared/widgets.dart';
-import '../../me/ui/widgets/page_list.dart';
 import 'gallery_editor_screen.dart';
 import 'gallery_screen.dart';
 import 'widgets/gallery_picture.dart';

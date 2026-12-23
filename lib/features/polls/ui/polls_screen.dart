@@ -4,7 +4,6 @@ import '../../../core/app_controller.dart';
 import '../../../shared/navigation.dart';
 import '../../../shared/widgets.dart';
 import 'poll_editor_screen.dart';
-import 'widgets/list_page.dart';
 import 'widgets/poll_list.dart';
 import 'widgets/poll_updates.dart';
 

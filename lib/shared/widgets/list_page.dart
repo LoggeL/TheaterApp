@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
-import '../../../../core/app_controller.dart';
-import '../../../../shared/feedback.dart';
-import '../../../../shared/layout/content_width.dart';
-import '../../../../shared/widgets.dart';
+import '../../app/theme/stage_tokens.dart';
+import '../../core/app_controller.dart';
+import '../feedback.dart';
+import '../layout/content_width.dart';
+import 'page_header.dart';
+import 'row_sheet.dart';
 
 /// Side margin that keeps a list readable on wide screens while the whole
 /// width scrolls.
@@ -87,41 +89,4 @@ class ListSection<T> extends StatelessWidget {
             ),
           ],
         );
-}
-
-/// Keeps what [builder] made until [value], the theme or the screen size
-/// changes: a list does not rebuild because the controller reports something
-/// that leaves its data alone, e.g. a lost connection.
-class Kept extends StatefulWidget {
-  const Kept({super.key, required this.value, required this.builder});
-  final Object value;
-  final WidgetBuilder builder;
-
-  @override
-  State<Kept> createState() => _KeptState();
-}
-
-class _KeptState extends State<Kept> {
-  Widget? _child;
-
-  @override
-  void didUpdateWidget(Kept oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.value != widget.value) _child = null;
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _child = null;
-  }
-
-  @override
-  void reassemble() {
-    super.reassemble();
-    _child = null;
-  }
-
-  @override
-  Widget build(BuildContext context) => _child ??= widget.builder(context);
 }

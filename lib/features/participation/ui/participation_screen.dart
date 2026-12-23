@@ -4,7 +4,6 @@ import '../../../core/app_controller.dart';
 import '../../../core/models.dart';
 import '../../../shared/feedback.dart';
 import '../../../shared/widgets.dart';
-import '../../me/ui/widgets/page_list.dart';
 
 /// Response and attendance counts of the last six months. Members see their
 /// own numbers, admins see everyone alphabetically. Deliberately no ranking,

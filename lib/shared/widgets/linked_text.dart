@@ -2,7 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../../../shared/feedback.dart';
+import '../feedback.dart';
 
 /// Opens a web address outside the app and says so when that fails.
 Future<void> openWebLink(BuildContext context, Uri uri) async {

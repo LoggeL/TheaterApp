@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../../../../shared/widgets.dart';
+import '../../app/theme/stage_tokens.dart';
+import 'row_sheet.dart';
 
 /// A switch as a row of a [RowSheet], in the type and spacing of a
 /// [SheetRow]. The whole row toggles.

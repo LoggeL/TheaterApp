@@ -5,7 +5,6 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/app_controller.dart';
 import '../../../shared/feedback.dart';
 import '../../../shared/widgets.dart';
-import '../../me/ui/widgets/page_list.dart';
 import '../data/calendar_feed.dart';
 
 Future<bool> _openExternally(Uri uri) => launchUrl(

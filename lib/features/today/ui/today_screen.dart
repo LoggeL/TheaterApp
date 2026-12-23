@@ -16,7 +16,7 @@ import '../../polls/ui/polls_screen.dart';
 import '../../scripts/ui/production_card.dart';
 import '../../slots/ui/slot_format.dart';
 import '../domain/today_digest.dart';
-import 'kept.dart';
+import 'event_shown.dart';
 import 'next_event_card.dart';
 import 'today_tasks.dart';
 
@@ -49,8 +49,11 @@ class TodayScreen extends StatefulWidget {
 }
 
 class _TodayScreenState extends State<TodayScreen> {
-  final _header = Kept(), _top = Kept(), _tasks = Kept(), _later = Kept();
-  final _page = Kept();
+  final _header = KeptPart(),
+      _top = KeptPart(),
+      _tasks = KeptPart(),
+      _later = KeptPart();
+  final _page = KeptPart();
   Widget? _shown;
 
   /// A multiple-choice poll voted in from here. It stays for further ticks

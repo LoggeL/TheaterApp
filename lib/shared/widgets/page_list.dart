@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../../../../app/theme/stage_tokens.dart';
-import '../../../../shared/layout/breakpoints.dart';
+import '../../app/theme/stage_tokens.dart';
+import '../layout/breakpoints.dart';
 
 /// Side margin that centers a column of at most [maxWidth] on a page that is
 /// [width] wide. Unlike `pagePadding` it goes by the page, not by the window:

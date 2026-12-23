@@ -9,7 +9,6 @@ import 'background_sync.dart';
 import 'brand.dart';
 import 'deep_links.dart';
 import 'german_localizations.dart';
-import 'page_transitions.dart';
 import 'platform/app_update.dart';
 import 'session_gate.dart';
 import 'shell/app_navigation.dart';
@@ -245,10 +244,8 @@ class _TheaterAppState extends State<TheaterApp> with WidgetsBindingObserver {
           locale: const Locale('de'),
           supportedLocales: const [Locale('de')],
           localizationsDelegates: germanLocalizations,
-          theme: withStagePageTransitions(StageTheme.build(Brightness.light)),
-          darkTheme: withStagePageTransitions(
-            StageTheme.build(Brightness.dark),
-          ),
+          theme: StageTheme.build(Brightness.light),
+          darkTheme: StageTheme.build(Brightness.dark),
           themeMode: switch (controller.preferences['themeMode']) {
             'dark' => ThemeMode.dark,
             'light' => ThemeMode.light,

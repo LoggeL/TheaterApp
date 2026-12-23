@@ -19,13 +19,10 @@ import '../../games/games.dart'
         openAdminReleaseSchedule,
         openAdminSkinViewer;
 import '../../me/ui/widgets/logout_button.dart';
-import '../../me/ui/widgets/page_list.dart';
 import '../../sync/ui/sync_screen.dart';
 import '../data/calendar_feed.dart';
 import 'calendar_feed_screen.dart';
 import 'notification_settings_screen.dart';
-import 'privacy_page.dart';
-import 'widgets/switch_row.dart';
 
 /// The settings: what concerns notifications has its own page, everything
 /// else is one row or switch here.

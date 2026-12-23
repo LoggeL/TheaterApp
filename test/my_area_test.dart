@@ -10,6 +10,7 @@ import 'package:theater_app/features/me/domain/absence_summary.dart';
 import 'package:theater_app/features/me/me.dart';
 import 'package:theater_app/features/profile/profile.dart';
 import 'package:theater_app/features/settings/settings.dart';
+import 'package:theater_app/shared/privacy_page.dart';
 
 import 'app_controller_test.dart' show TestServer, fixedNow, signIn;
 

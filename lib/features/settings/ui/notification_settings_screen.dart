@@ -7,9 +7,7 @@ import '../../../core/device_services.dart';
 import '../../../shared/feedback.dart';
 import '../../../shared/widgets.dart';
 import '../../../shared/widgets/visible_listenable_builder.dart';
-import '../../me/ui/widgets/page_list.dart';
 import '../domain/reminder_lead_times.dart';
-import 'widgets/switch_row.dart';
 
 /// Answer of [DeviceServices.enablePush] when the operating system or browser
 /// blocks notifications for the app.

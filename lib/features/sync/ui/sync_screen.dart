@@ -6,7 +6,6 @@ import '../../../core/controller/pending_action.dart';
 import '../../../shared/feedback.dart';
 import '../../../shared/widgets.dart';
 import '../../../shared/widgets/visible_listenable_builder.dart';
-import '../../me/ui/widgets/page_list.dart';
 
 /// What is still waiting after a manual sync, or null when nothing is left.
 String? remainingChanges(int pending, int failed) {

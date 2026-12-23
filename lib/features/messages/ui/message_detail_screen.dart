@@ -11,8 +11,6 @@ import '../../../shared/widgets.dart';
 import '../../../shared/widgets/visible_listenable_builder.dart';
 import '../../forms/ui/form_response_screen.dart';
 import '../../forms/ui/form_submissions_screen.dart';
-import '../../polls/ui/widgets/linked_text.dart';
-import '../../polls/ui/widgets/share_bar.dart';
 import '../domain/message_selectors.dart';
 import 'widgets/message_audience.dart';
 import 'widgets/message_author.dart';

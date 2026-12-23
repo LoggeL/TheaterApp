@@ -11,7 +11,6 @@ import '../../../core/models.dart';
 import '../../../shared/feedback.dart';
 import '../../../shared/layout/content_width.dart';
 import '../../../shared/widgets.dart';
-import '../../polls/ui/widgets/linked_text.dart';
 import '../data/form_pdf_exporter.dart' deferred as pdf;
 import '../data/forms_api.dart';
 import 'widgets/signature_pad.dart';

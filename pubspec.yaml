@@ -26,7 +26,8 @@ dependencies:
   cross_file: ^0.3.5
   pdf: ^3.11.3
   printing: ^5.14.2
-  scrollable_positioned_list: ^0.3.8
+  # Exact: the reader builds on files within the package (reader_list.dart).
+  scrollable_positioned_list: 0.3.8
   firebase_auth: ^6.6.1
   google_sign_in: ^7.2.0
   image_picker: ^1.2.3
