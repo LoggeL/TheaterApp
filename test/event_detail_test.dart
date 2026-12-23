@@ -173,6 +173,24 @@ void main() {
     await finish(tester, controller);
   });
 
+  testWidgets('the own reason for declining stays readable', (tester) async {
+    const declined = {'response': 'no', 'declineReason': 'Bin im Urlaub'};
+    final server = _MemberServer()
+      ..data['events'] = [
+        _event('a', extra: declined),
+        // Also once the event was called off.
+        _event(
+          'b',
+          extra: {...declined, 'cancelledAt': _at(const Duration(hours: -1))},
+        ),
+      ];
+    for (final id in ['a', 'b']) {
+      final controller = await open(tester, server, id);
+      expect(find.text('Dein Absagegrund: Bin im Urlaub'), findsOneWidget);
+      await finish(tester, controller);
+    }
+  });
+
   testWidgets('a missing event keeps the page title', (tester) async {
     final server = TestServer()..data['events'] = [_event('a')];
     final controller = await open(tester, server, 'weg');

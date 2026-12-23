@@ -217,6 +217,16 @@ class EventDetailContent extends StatelessWidget {
           const SizedBox(height: StageSpace.l),
           _facts(),
           ..._response(),
+          if (event.declineReason.isNotEmpty && !event.fromSlotPool)
+            Padding(
+              padding: const EdgeInsets.only(top: StageSpace.s),
+              child: Text(
+                'Dein Absagegrund: ${event.declineReason}',
+                style: StageText.note.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
           if (event.description.isNotEmpty) ...[
             const SectionHead('Beschreibung'),
             _Description(event.description),
