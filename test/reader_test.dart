@@ -176,18 +176,18 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Wenn das Licht angeht'));
       await tester.pumpAndSettle();
-      expect(find.text('Szenen'), findsOneWidget);
-      await tester.tap(find.text('Meine Rollen').first);
+      expect(find.byTooltip('Szenen'), findsOneWidget);
+      await tester.tap(find.byTooltip('Rolle und Ansicht'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Rolle wählen').last);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Lena'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Übernehmen'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Lesemodus'));
+      await tester.tap(find.byTooltip('Rolle und Ansicht'));
       await tester.pumpAndSettle();
-      await tester.tap(
-        find.widgetWithText(CheckedPopupMenuItem<String>, 'Meine Texte'),
-      );
+      await tester.tap(find.text('Meine Texte'));
       await tester.pumpAndSettle();
       expect(controller.preferences['reader.demo-midnight.role'], 'LENA');
       expect(controller.preferences['reader.demo-midnight.mode'], 'actor');
@@ -236,7 +236,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Das ist unser Zeichen'), findsWidgets);
-      await tester.tap(find.text('Szenen'));
+      await tester.tap(find.byTooltip('Szenen'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Hinter dem Vorhang').last);
       await tester.pumpAndSettle();

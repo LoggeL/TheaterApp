@@ -1,6 +1,7 @@
 part of '../script_reader_screen.dart';
 
-/// The title with the current scene, the search and the menu.
+/// The upper of the reader's two bars: the title with the current scene, the
+/// search, the bookmarks and notes, and the menu.
 extension _ReaderAppBar on _ScriptReaderScreenState {
   PreferredSizeWidget _buildAppBar(
     BuildContext context,
@@ -70,12 +71,19 @@ extension _ReaderAppBar on _ScriptReaderScreenState {
           _searching ? Icons.search_off_rounded : Icons.search_rounded,
         ),
       ),
+      IconButton(
+        tooltip: 'Merkzettel',
+        onPressed: _document == null ? null : _showMemo,
+        icon: Icon(
+          _bookmarks.isEmpty && _notes.isEmpty
+              ? Icons.bookmark_border_rounded
+              : Icons.bookmark_rounded,
+        ),
+      ),
       PopupMenuButton<String>(
         tooltip: 'Weitere Aktionen',
         onSelected: (value) {
           switch (value) {
-            case 'settings':
-              _showSettings();
             case 'learn':
               openPage(
                 context,
@@ -84,10 +92,6 @@ extension _ReaderAppBar on _ScriptReaderScreenState {
                   productionId: widget.productionId,
                 ),
               );
-            case 'notes':
-              _showNotes();
-            case 'bookmarks':
-              _showBookmarks();
             case 'export':
               _exportPdf();
             case 'refresh':
@@ -105,22 +109,16 @@ extension _ReaderAppBar on _ScriptReaderScreenState {
           }
         },
         itemBuilder: (_) => [
-          const PopupMenuItem(
-            value: 'settings',
-            child: Text('Leseeinstellungen'),
-          ),
           PopupMenuItem(
             value: 'learn',
             enabled: _document != null,
             child: const Text('Text lernen'),
           ),
-          const PopupMenuItem(value: 'notes', child: Text('Private Notizen')),
           PopupMenuItem(
             value: 'focus',
             enabled: _document != null,
             child: const Text('Gemeinsamer Fokus'),
           ),
-          const PopupMenuItem(value: 'bookmarks', child: Text('Lesezeichen')),
           PopupMenuItem(
             value: 'export',
             enabled: _document != null && !_printing,

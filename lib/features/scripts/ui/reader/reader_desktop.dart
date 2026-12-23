@@ -23,7 +23,7 @@ extension _ReaderDesktop on _ScriptReaderScreenState {
       if (!_desktopReader(context, constraints.maxWidth) || _document == null) {
         return Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 800),
+            constraints: const BoxConstraints(maxWidth: _textWidth),
             child: _buildContent(context),
           ),
         );
@@ -58,7 +58,10 @@ extension _ReaderDesktop on _ScriptReaderScreenState {
                           borderRadius: BorderRadius.circular(12),
                         ),
                         title: Text(scene.title),
-                        subtitle: _sceneParticipation(scene.id),
+                        subtitle: switch (_sceneParticipation(scene.id)) {
+                          null => null,
+                          final text => Text(text),
+                        },
                         tileColor: _cast.lineCount(scene.id) == null
                             ? null
                             : readerAccent.withValues(alpha: 0.08),
@@ -136,7 +139,7 @@ extension _ReaderDesktop on _ScriptReaderScreenState {
                           onTap: () => _jumpToCue(entry.key),
                         ),
                       TextButton(
-                        onPressed: _showNotes,
+                        onPressed: () => _showMemo(notes: true),
                         child: const Text('Alle Notizen öffnen'),
                       ),
                     ]),

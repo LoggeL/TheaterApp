@@ -8,6 +8,7 @@ import 'package:theater_app/core/json.dart';
 import 'package:theater_app/data/demo_data.dart';
 import 'package:theater_app/features/scripts/scripts.dart';
 import 'package:theater_app/features/scripts/ui/widgets/cue_card.dart';
+import 'package:theater_app/shared/widgets.dart';
 
 import 'app_controller_test.dart' show TestServer, jsonResponse, signIn;
 
@@ -184,7 +185,7 @@ void main() {
         await tester.pumpAndSettle();
         final opened = top(tester, i);
         for (final target in [400, i]) {
-          await tester.tap(find.byTooltip('Lesezeichen öffnen'));
+          await tester.tap(find.byTooltip('Merkzettel'));
           await tester.pumpAndSettle();
           await tester.tap(find.text(_text(target)).last);
           await tester.pumpAndSettle();
@@ -230,7 +231,9 @@ void main() {
 
     testWidgets('with large text, sideways and on a desktop', (tester) async {
       for (final (size, scale) in const [
-        (Size(390, 844), 1.6),
+        (Size(320, 640), 2.0),
+        (Size(390, 844), 2.0),
+        (Size(844, 390), 2.0),
         (Size(844, 390), 1.0),
         (Size(1280, 800), 1.0),
       ]) {
@@ -249,8 +252,63 @@ void main() {
     });
   });
 
+  testWidgets('every sheet fits a small phone with text twice as large', (
+    tester,
+  ) async {
+    for (final size in const [Size(320, 640), Size(640, 320)]) {
+      final controller = await signedIn(
+        tester,
+        reader: {
+          // A stage direction, which „Nur Cues“ shows.
+          'lastCueId': 'c902',
+          'assignedRoles': false,
+          'roles': ['VIKTORIA'],
+          'mode': 'cues',
+          'categories': ['direction', 'lighting'],
+          'bookmarks': ['c900', 'gone'],
+          'notes': {
+            'c900': {'text': 'Lauter sprechen', 'revision': 'old'},
+          },
+        },
+        size: size,
+      );
+      await tester.pumpWidget(app(controller, scale: 2));
+      await tester.pumpAndSettle();
+      for (final tip in const [
+        'Szenen',
+        'Rolle und Ansicht',
+        'Leseeinstellungen',
+        'Merkzettel',
+      ]) {
+        await tester.tap(find.byTooltip(tip));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: '$tip $size');
+        if (tip == 'Szenen') {
+          // It opens at the scene in view.
+          expect(
+            tester
+                .widgetList<SheetRow>(find.byType(SheetRow))
+                .where((row) => row.selected)
+                .single
+                .title,
+            'Bild 11',
+          );
+        }
+        if (tip == 'Merkzettel') {
+          await tester.tap(find.text('Private Notizen'));
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull, reason: 'notes $size');
+        }
+        await tester.tapAt(const Offset(5, 5));
+        await tester.pumpAndSettle();
+        expect(find.byType(BottomSheet), findsNothing, reason: tip);
+      }
+      await close(tester);
+    }
+  });
+
   Future<void> chooseMode(WidgetTester tester, String label) async {
-    await tester.tap(find.byTooltip('Lesemodus'));
+    await tester.tap(find.byTooltip('Rolle und Ansicht'));
     await tester.pumpAndSettle();
     await tester.tap(find.text(label).last);
     await tester.pumpAndSettle();

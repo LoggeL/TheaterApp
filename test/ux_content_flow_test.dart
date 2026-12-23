@@ -91,7 +91,7 @@ void main() {
     await controller.setPreference('reader.$_productionId.bookmarks', [cue.id]);
     await _openReader(tester, controller);
     expect(find.text(_lightText), findsNothing);
-    await tester.tap(find.byTooltip('Lesezeichen öffnen'));
+    await tester.tap(find.byTooltip('Merkzettel'));
     await tester.pumpAndSettle();
     await tester.tap(find.text(_lightText));
     await tester.pumpAndSettle();

@@ -1,6 +1,6 @@
 part of '../script_reader_screen.dart';
 
-/// Search, mode toolbar, bottom bar and the banners above the text.
+/// Search, the bar for role, mode and scenes, and the banners above the text.
 extension _ReaderToolbars on _ScriptReaderScreenState {
   void _setSearching(bool open) {
     _update(() => _searching = open);
@@ -93,104 +93,65 @@ extension _ReaderToolbars on _ScriptReaderScreenState {
     ),
   );
 
-  String get _rolesButtonLabel {
-    final label = roleLabel(_roles, _document?.roles ?? const []);
-    return label.isEmpty ? 'Meine Rollen' : label;
-  }
+  String get _rolesLabel => roleLabel(_roles, _document?.roles ?? const []);
 
-  Widget _buildToolbar(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      if (_desktopReader(context, constraints.maxWidth)) {
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(24, 8, 24, 12),
-          child: Row(
-            children: [
-              Expanded(
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final mode in ReaderMode.values)
-                      Tooltip(
-                        message: mode.description,
-                        child: ChoiceChip(
-                          key: ValueKey('reader-mode-${mode.code}'),
-                          label: Text(mode.label),
-                          selected: _mode == mode,
-                          onSelected: (_) => _changeMode(mode),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 16),
-              TextButton.icon(
-                onPressed: _showRoles,
-                icon: const Icon(Icons.person_outline, size: 18),
-                label: Text(_rolesButtonLabel),
-              ),
-            ],
-          ),
-        );
-      }
-      return _buildMobileToolbar(context);
-    },
-  );
-
-  Widget _buildMobileToolbar(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+  /// Desktops have room for everything in one bar below the title.
+  Widget _buildDesktopToolbar(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(
+      StageSpace.xl,
+      StageSpace.s,
+      StageSpace.l,
+      StageSpace.m,
+    ),
     child: Row(
       children: [
-        TextButton.icon(
-          onPressed: _showScenes,
-          icon: const Icon(Icons.list_rounded, size: 18),
-          label: const Text('Szenen'),
-        ),
-        const Spacer(),
-        Flexible(
-          child: TextButton(
-            onPressed: _showRoles,
-            child: Text(_rolesButtonLabel, overflow: TextOverflow.ellipsis),
-          ),
-        ),
-        PopupMenuButton<String>(
-          tooltip: 'Lesemodus',
-          initialValue: _mode.code,
-          onSelected: (code) => _changeMode(ReaderMode.fromCode(code)),
-          itemBuilder: (context) => [
-            for (final mode in ReaderMode.values)
-              CheckedPopupMenuItem(
-                value: mode.code,
-                checked: _mode == mode,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(mode.label),
-                    Text(
-                      mode.description,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
+        Expanded(
+          child: Wrap(
+            spacing: StageSpace.s,
+            runSpacing: StageSpace.s,
+            children: [
+              for (final mode in ReaderMode.values)
+                Tooltip(
+                  message: mode.description,
+                  child: ChoiceChip(
+                    key: ValueKey('reader-mode-${mode.code}'),
+                    label: Text(mode.label),
+                    selected: _mode == mode,
+                    onSelected: (_) => _changeMode(mode),
+                  ),
                 ),
-              ),
-          ],
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(_mode.label),
-                const SizedBox(width: 4),
-                const Icon(Icons.expand_more, size: 18),
-              ],
-            ),
+            ],
           ),
         ),
+        const SizedBox(width: StageSpace.l),
+        TextButton.icon(
+          onPressed: _showRoles,
+          icon: const Icon(Icons.person_outline, size: 18),
+          label: Text(_hasRoles ? _rolesLabel : 'Rolle wählen'),
+        ),
+        if (_hasRoles) ..._ownCueButtons(),
+        _settingsButton(),
       ],
     ),
+  );
+
+  List<Widget> _ownCueButtons() => [
+    IconButton(
+      tooltip: 'Voriger Einsatz',
+      onPressed: () => _jumpOwn(-1),
+      icon: const Icon(Icons.skip_previous_rounded),
+    ),
+    IconButton(
+      tooltip: 'Nächster Einsatz',
+      onPressed: () => _jumpOwn(1),
+      icon: const Icon(Icons.skip_next_rounded),
+    ),
+  ];
+
+  Widget _settingsButton() => IconButton(
+    tooltip: 'Leseeinstellungen',
+    onPressed: _showSettings,
+    icon: const Icon(Icons.text_fields_rounded),
   );
 
   void _jumpOwn(int direction) {
@@ -231,66 +192,113 @@ extension _ReaderToolbars on _ScriptReaderScreenState {
     }
   }
 
-  Widget _buildBottomBar(BuildContext context) => SafeArea(
-    top: false,
-    child: Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
-        border: Border(
-          top: BorderSide(
-            color: Theme.of(context).dividerColor.withValues(alpha: .15),
+  /// The lower of the two bars on phones and tablets.
+  Widget _buildBottomBar(BuildContext context) {
+    final theme = Theme.of(context);
+    final scenes = IconButton(
+      tooltip: 'Szenen',
+      onPressed: _showScenes,
+      icon: const Icon(Icons.format_list_bulleted_rounded),
+    );
+    return Material(
+      color: _stage ? theme.colorScheme.surface : theme.cardTheme.color,
+      shape: Border(
+        top: BorderSide(
+          color: theme.colorScheme.outlineVariant.withValues(alpha: .6),
+        ),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Align(
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: _textWidth),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: StageSpace.xs,
+                vertical: StageSpace.xs,
+              ),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  // Large text needs the whole width of a phone.
+                  final stacked =
+                      StageText.isLarge(context) && constraints.maxWidth < 480;
+                  final view = Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: StageSpace.xs,
+                    ),
+                    child: _buildViewButton(context),
+                  );
+                  final row = Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      scenes,
+                      if (_hasRoles) ..._ownCueButtons(),
+                      if (!stacked)
+                        Expanded(child: Center(heightFactor: 1, child: view)),
+                      _settingsButton(),
+                    ],
+                  );
+                  if (!stacked) return row;
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [view, row],
+                  );
+                },
+              ),
+            ),
           ),
         ),
       ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          if (_hasRoles) ...[
-            IconButton(
-              tooltip: 'Voriger Einsatz',
-              onPressed: () => _jumpOwn(-1),
-              icon: const Icon(Icons.skip_previous_rounded),
-            ),
-            IconButton(
-              tooltip: 'Nächster Einsatz',
-              onPressed: () => _jumpOwn(1),
-              icon: const Icon(Icons.skip_next_rounded),
-            ),
-          ] else
+    );
+  }
+
+  /// „Lena · Lesen“: what the reader highlights and how it shows the text.
+  /// Breaks between the two rather than cutting one off.
+  Widget _buildViewButton(BuildContext context) {
+    final theme = Theme.of(context);
+    final mode = _mode.label.replaceAll(' ', '\u00a0');
+    return Tooltip(
+      message: 'Rolle und Ansicht',
+      child: OutlinedButton(
+        key: const ValueKey('reader-view'),
+        onPressed: _showView,
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size(0, 44),
+          padding: const EdgeInsets.fromLTRB(
+            StageSpace.m,
+            StageSpace.xs,
+            StageSpace.s,
+            StageSpace.xs,
+          ),
+          textStyle: theme.textTheme.labelLarge?.merge(StageText.chip),
+          foregroundColor: theme.colorScheme.onSurface,
+          side: BorderSide(color: theme.colorScheme.outlineVariant),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
             Flexible(
-              child: TextButton.icon(
-                onPressed: _showRoles,
-                icon: const Icon(Icons.person_search_outlined, size: 20),
-                label: const Text(
-                  'Rolle wählen',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
+              child: Text(
+                _hasRoles
+                    ? '$_rolesLabel\u00a0· $mode'
+                    : _mode == ReaderMode.read
+                    ? 'Rolle wählen'
+                    : mode,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
               ),
             ),
-          IconButton(
-            tooltip: 'Lesezeichen öffnen',
-            onPressed: _showBookmarks,
-            icon: Icon(
-              _bookmarks.isEmpty ? Icons.bookmark_border : Icons.bookmark,
-              size: 22,
-            ),
-          ),
-          IconButton(
-            tooltip: 'Private Notizen',
-            onPressed: _showNotes,
-            icon: const Icon(Icons.edit_note),
-          ),
-          IconButton(
-            tooltip: 'Leseeinstellungen',
-            onPressed: _showSettings,
-            icon: const Icon(Icons.text_fields_rounded),
-          ),
-        ],
+            const SizedBox(width: StageSpace.xs),
+            const Icon(Icons.expand_more_rounded, size: 18),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 
   Widget _buildLiveBanner() => WatchBuilder(
     listenable: _live,
@@ -302,67 +310,54 @@ extension _ReaderToolbars on _ScriptReaderScreenState {
     ),
     builder: (context, live) {
       if (!live.active) return const SizedBox.shrink();
-      return Material(
-        color: readerAccent.withValues(alpha: 0.12),
-        child: ListTile(
-          dense: true,
-          visualDensity: VisualDensity.compact,
-          leading: Icon(
-            live.directing ? Icons.cell_tower : Icons.sync,
-            color: readerAccentText(context),
-            size: 19,
-          ),
-          title: Text(
-            live.error ??
-                (widget.controller.isDemo
-                    ? 'Demo-Fokus · nur dieses Gerät'
-                    : live.directing
-                    ? 'Du führst · Text antippen, um den Fokus zu teilen'
-                    : live.waiting
-                    ? 'Warte auf den gemeinsamen Fokus'
-                    : 'Du folgst dem gemeinsamen Fokus'),
-            style: const TextStyle(fontSize: 12),
-          ),
-          trailing: IconButton(
-            tooltip: 'Fokus beenden',
-            icon: const Icon(Icons.close, size: 19),
-            onPressed: _live.stop,
-          ),
+      return _notices(
+        NoticeBar(
+          live.error ??
+              (widget.controller.isDemo
+                  ? 'Demo-Fokus · nur dieses Gerät'
+                  : live.directing
+                  ? 'Du führst · Text antippen, um den Fokus zu teilen'
+                  : live.waiting
+                  ? 'Warte auf den gemeinsamen Fokus'
+                  : 'Du folgst dem gemeinsamen Fokus'),
+          icon: live.directing ? Icons.cell_tower : Icons.sync,
+          actionLabel: 'Beenden',
+          onAction: _live.stop,
         ),
       );
     },
   );
 
+  /// The place for a notice between the bars and the text.
+  Widget _notices(Widget notice) => Center(
+    heightFactor: 1,
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: _textWidth),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          StageSpace.l,
+          0,
+          StageSpace.l,
+          StageSpace.s,
+        ),
+        child: notice,
+      ),
+    ),
+  );
+
   /// A one-time hint on phones, where the cue actions hide behind a long
   /// press.
-  Widget _buildCueHint(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Material(
-      color: scheme.secondaryContainer.withValues(alpha: .5),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
-        child: Row(
-          children: [
-            Icon(Icons.touch_app_outlined, size: 20, color: scheme.secondary),
-            const SizedBox(width: 12),
-            const Expanded(
-              child: Text(
-                'Tipp: Halte eine Textstelle gedrückt – für Notiz, Kommentar, Lesezeichen und Kopieren.',
-                style: TextStyle(fontSize: 12),
-              ),
-            ),
-            TextButton(
-              onPressed: () {
-                _update(() => _hintDismissed = true);
-                widget.controller
-                    .setPreference(ReaderPreferences.hintCueActionsKey, true)
-                    .catchError((_) {});
-              },
-              child: const Text('Verstanden'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget _buildCueHint() => _notices(
+    NoticeBar(
+      'Tipp: Halte eine Textstelle gedrückt – für Notiz, Kommentar, Lesezeichen und Kopieren.',
+      icon: Icons.touch_app_outlined,
+      actionLabel: 'Verstanden',
+      onAction: () {
+        _update(() => _hintDismissed = true);
+        widget.controller
+            .setPreference(ReaderPreferences.hintCueActionsKey, true)
+            .catchError((_) {});
+      },
+    ),
+  );
 }

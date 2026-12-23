@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -11,7 +12,8 @@ import '../../../core/models.dart';
 import '../../../shared/feedback.dart';
 import '../../../shared/layout/breakpoints.dart';
 import '../../../shared/navigation.dart';
-import '../../../shared/widgets/empty_state.dart';
+import '../../../shared/widgets.dart';
+import '../../../shared/widgets/one_line_segmented_button.dart';
 import '../../casting/ui/production_overview_screen.dart';
 import '../data/comments_repository.dart';
 import '../data/reader_preferences.dart';
@@ -36,7 +38,9 @@ part 'reader/reader_annotations.dart';
 part 'reader/reader_app_bar.dart';
 part 'reader/reader_desktop.dart';
 part 'reader/reader_live.dart';
+part 'reader/reader_memo.dart';
 part 'reader/reader_navigation.dart';
+part 'reader/reader_settings.dart';
 part 'reader/reader_sheets.dart';
 part 'reader/reader_text.dart';
 part 'reader/reader_toolbars.dart';
@@ -56,6 +60,9 @@ class ScriptReaderScreen extends StatefulWidget {
   @override
   State<ScriptReaderScreen> createState() => _ScriptReaderScreenState();
 }
+
+/// Width of the text and of what lines up with it.
+const double _textWidth = 800;
 
 /// The view filters that automatic jumps may widen, kept for undo.
 typedef _ViewFilters = ({
@@ -144,12 +151,12 @@ class _ScriptReaderScreenState extends State<ScriptReaderScreen>
   bool _assignedRoles = true;
   bool _own(ScriptCue cue) => _cast.ownsLine(cue);
   bool get _hasRoles => _roles.isNotEmpty;
-  Widget? _sceneParticipation(String sceneId) =>
+  String? _sceneParticipation(String sceneId) =>
       switch (_cast.lineCount(sceneId)) {
         null => null,
-        0 => const Text(SceneHeading.silentLabel),
-        1 => const Text('1 eigener Einsatz'),
-        final count => Text('$count eigene Einsätze'),
+        0 => SceneHeading.silentLabel,
+        1 => '1 eigener Einsatz',
+        final count => '$count eigene Einsätze',
       };
 
   ReaderMode _mode = ReaderMode.read;
@@ -519,40 +526,13 @@ class _ScriptReaderScreenState extends State<ScriptReaderScreen>
             },
             child: Focus(
               autofocus: true,
-              child: Scaffold(
-                backgroundColor: readerTheme.scaffoldBackgroundColor,
-                appBar: _buildAppBar(context, readerTheme, desktopHeader),
-                body: Column(
-                  children: [
-                    if (_searching) _buildSearch(context),
-                    if (_document != null) _buildToolbar(context),
-                    _buildLiveBanner(),
-                    if (_document != null &&
-                        !_hintDismissed &&
-                        widget.controller.preferences[ReaderPreferences
-                                .hintCueActionsKey] !=
-                            true &&
-                        !_desktopReader(context, width))
-                      _buildCueHint(context),
-                    if (_document?.stale == true)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 24,
-                          vertical: 6,
-                        ),
-                        child: Text(
-                          'Gespeicherte Fassung · Aktualisierung zurzeit nicht möglich',
-                          style: Theme.of(context).textTheme.labelSmall,
-                        ),
-                      ),
-                    if (_loading && _document != null)
-                      const LinearProgressIndicator(minHeight: 2),
-                    Expanded(child: _buildAdaptiveContent(context)),
-                  ],
+              child: LayoutBuilder(
+                builder: (context, constraints) => _buildPage(
+                  context,
+                  readerTheme,
+                  desktop: _desktopReader(context, constraints.maxWidth),
+                  desktopHeader: desktopHeader,
                 ),
-                bottomNavigationBar: _document == null
-                    ? null
-                    : _buildBottomBar(context),
               ),
             ),
           ),
@@ -560,4 +540,44 @@ class _ScriptReaderScreenState extends State<ScriptReaderScreen>
       ),
     );
   }
+
+  /// Two bars around the text: title, search and menu above; scenes, role,
+  /// mode and settings below, or right under the title on [desktop]s.
+  Widget _buildPage(
+    BuildContext context,
+    ThemeData readerTheme, {
+    required bool desktop,
+    required bool desktopHeader,
+  }) => Scaffold(
+    backgroundColor: readerTheme.scaffoldBackgroundColor,
+    appBar: _buildAppBar(context, readerTheme, desktopHeader),
+    body: Column(
+      children: [
+        if (_searching) _buildSearch(context),
+        if (_document != null && desktop) _buildDesktopToolbar(context),
+        _buildLiveBanner(),
+        if (_document != null &&
+            !_hintDismissed &&
+            widget.controller.preferences[ReaderPreferences
+                    .hintCueActionsKey] !=
+                true &&
+            !desktop)
+          _buildCueHint(),
+        if (_document?.stale == true)
+          _notices(
+            const NoticeBar(
+              'Gespeicherte Fassung · Aktualisierung zurzeit nicht möglich',
+              icon: Icons.cloud_off_outlined,
+              tone: NoticeTone.neutral,
+            ),
+          ),
+        if (_loading && _document != null)
+          const LinearProgressIndicator(minHeight: 2),
+        Expanded(child: _buildAdaptiveContent(context)),
+      ],
+    ),
+    bottomNavigationBar: _document == null || desktop
+        ? null
+        : _buildBottomBar(context),
+  );
 }
