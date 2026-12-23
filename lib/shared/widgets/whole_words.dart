@@ -127,6 +127,21 @@ class WholeWords extends StatelessWidget {
   }
 }
 
+/// A heading, often one that members wrote, whose words stay whole at large
+/// text sizes; see [WholeWords].
+class WholeText extends StatelessWidget {
+  const WholeText(this.text, {super.key, required this.style, this.textAlign});
+  final String text;
+  final TextStyle style;
+  final TextAlign? textAlign;
+
+  @override
+  Widget build(BuildContext context) => WholeWords(
+    texts: [(text, style)],
+    child: Text(text, style: style, textAlign: textAlign),
+  );
+}
+
 /// Whether a group of rows leaves out its icons, which only decorate, so
 /// that large text keeps the width of a phone for its words.
 bool rowsWithoutIcons(BuildContext context) =>

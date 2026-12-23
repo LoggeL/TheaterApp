@@ -388,7 +388,7 @@ class _SlotPoolScreenState extends State<SlotPoolScreen> {
           children: [
             Semantics(
               header: true,
-              child: Text(
+              child: WholeText(
                 pool.title,
                 style: StageText.detail.copyWith(color: scheme.onSurface),
               ),

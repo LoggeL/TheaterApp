@@ -47,7 +47,7 @@ void main() {
   setUpAll(() async {
     await initializeDateFormatting('de');
     final roboto = FontLoader('Roboto');
-    for (final face in ['Regular', 'Medium', 'Bold']) {
+    for (final face in ['Regular', 'Medium', 'Bold', 'Black']) {
       roboto.addFont(
         File(
           'assets/fonts/roboto/Roboto-$face.ttf',
@@ -154,6 +154,29 @@ void main() {
       controller.dispose();
     });
   }
+
+  testWidgets('headings keep long words whole on a small phone', (
+    tester,
+  ) async {
+    await pumpBlock(
+      tester,
+      ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          for (final word in _words) ...[
+            SectionHead(word, count: 3),
+            WholeText('Fotos: $word', style: StageText.detail),
+            SpotlightCard(title: word),
+            EmptyState(icon: Icons.inbox_outlined, title: word, message: ''),
+          ],
+        ],
+      ),
+      height: 6000,
+      scale: 2,
+    );
+    expect(tester.takeException(), isNull);
+    expectWholeWords(tester, texts: _words);
+  });
 
   testWidgets('a word that fits alone keeps the size the member chose', (
     tester,

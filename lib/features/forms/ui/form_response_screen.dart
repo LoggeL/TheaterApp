@@ -453,7 +453,10 @@ class _FormResponseScreenState extends State<FormResponseScreen> {
     );
     final error = StageText.note.copyWith(color: theme.colorScheme.error);
     return [
-      Text(textValue(_form!['title']), style: theme.textTheme.headlineMedium),
+      WholeText(
+        textValue(_form!['title']),
+        style: theme.textTheme.headlineMedium!,
+      ),
       if (textValue(_form!['description']).isNotEmpty) ...[
         const SizedBox(height: StageSpace.m),
         LinkedText(
@@ -785,7 +788,10 @@ class FormReceipt extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(textValue(form['title']), style: theme.textTheme.headlineMedium),
+        WholeText(
+          textValue(form['title']),
+          style: theme.textTheme.headlineMedium!,
+        ),
         const SizedBox(height: StageSpace.m),
         const StatePill('Abgegeben', icon: Icons.check_circle_outline),
         const SizedBox(height: StageSpace.s),

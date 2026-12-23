@@ -360,12 +360,9 @@ class _ScenePlannerScreenState extends State<ScenePlannerScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        WholeWords(
-          texts: [(event.title, StageText.detail)],
-          child: Text(
-            event.title,
-            style: StageText.detail.copyWith(color: scheme.onSurface),
-          ),
+        WholeText(
+          event.title,
+          style: StageText.detail.copyWith(color: scheme.onSurface),
         ),
         const SizedBox(height: StageSpace.xs),
         Text(

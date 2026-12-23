@@ -302,7 +302,7 @@ class _CastingScreenState extends State<CastingScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
+                  WholeText(
                     view.cast.title,
                     style: StageText.section.copyWith(color: scheme.onSurface),
                   ),

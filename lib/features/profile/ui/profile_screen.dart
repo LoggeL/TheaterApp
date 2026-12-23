@@ -239,7 +239,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ],
       Center(child: _picture(context)),
       const SizedBox(height: StageSpace.m),
-      Text(
+      WholeText(
         user?.name ?? '',
         textAlign: TextAlign.center,
         style: StageText.detail.copyWith(color: scheme.onSurface),

@@ -291,7 +291,7 @@ class _PollDetailScreenState extends State<PollDetailScreen> {
           action.payload['pollId'] == poll.id,
     );
     return [
-      Text(poll.title, style: Theme.of(context).textTheme.headlineMedium),
+      WholeText(poll.title, style: Theme.of(context).textTheme.headlineMedium!),
       const SizedBox(height: StageSpace.m),
       _Fact(
         poll.privacyLabel,

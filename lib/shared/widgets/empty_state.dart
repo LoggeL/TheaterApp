@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../app/theme/stage_tokens.dart';
 import 'row_sheet.dart';
+import 'whole_words.dart';
 
 /// Stands in for a page or list without any content: a small icon, a title,
 /// one sentence and at most one action. Next to other content use [EmptyRow].
@@ -28,7 +29,7 @@ class EmptyState extends StatelessWidget {
         children: [
           IconBlock(icon, size: 48),
           const SizedBox(height: StageSpace.m),
-          Text(
+          WholeText(
             title,
             style: StageText.section.copyWith(color: scheme.onSurface),
             textAlign: TextAlign.center,

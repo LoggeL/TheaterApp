@@ -222,12 +222,9 @@ class _AttendanceViewState extends State<AttendanceView> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (widget.showTitle) ...[
-          WholeWords(
-            texts: [(event.title, StageText.detail)],
-            child: Text(
-              event.title,
-              style: StageText.detail.copyWith(color: scheme.onSurface),
-            ),
+          WholeText(
+            event.title,
+            style: StageText.detail.copyWith(color: scheme.onSurface),
           ),
           const SizedBox(height: StageSpace.xs),
         ],

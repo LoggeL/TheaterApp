@@ -142,7 +142,7 @@ class _MemberProfileScreenState extends State<MemberProfileScreen> {
           radius: 48,
         ),
         const SizedBox(height: StageSpace.m),
-        Text(
+        WholeText(
           member.name,
           textAlign: TextAlign.center,
           style: StageText.detail.copyWith(color: scheme.onSurface),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../app/theme/stage_tokens.dart';
 import 'brand_logo.dart';
+import 'whole_words.dart';
 
 class Eyebrow extends StatelessWidget {
   const Eyebrow(this.text, {super.key, this.color});
@@ -50,21 +51,24 @@ class SectionHead extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final heading = Semantics(
       header: true,
-      child: Text.rich(
-        TextSpan(
-          text: title,
-          children: [
-            if (count != null)
-              TextSpan(
-                text: ' $count',
-                style: TextStyle(
-                  color: scheme.onSurfaceVariant,
-                  fontWeight: FontWeight.w500,
+      child: WholeWords(
+        texts: [(title, StageText.section)],
+        child: Text.rich(
+          TextSpan(
+            text: title,
+            children: [
+              if (count != null)
+                TextSpan(
+                  text: ' $count',
+                  style: TextStyle(
+                    color: scheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
-              ),
-          ],
+            ],
+          ),
+          style: StageText.section.copyWith(color: scheme.onSurface),
         ),
-        style: StageText.section.copyWith(color: scheme.onSurface),
       ),
     );
     final link =

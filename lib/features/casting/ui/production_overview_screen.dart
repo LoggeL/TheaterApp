@@ -254,10 +254,10 @@ class _ProductionOverviewScreenState extends State<ProductionOverviewScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
+              WholeText(
                 production.title,
                 key: const ValueKey('production-overview-title'),
-                style: Theme.of(context).textTheme.headlineSmall,
+                style: Theme.of(context).textTheme.headlineSmall!,
               ),
               if (production.subtitle.isNotEmpty) ...[
                 const SizedBox(height: StageSpace.xs),
