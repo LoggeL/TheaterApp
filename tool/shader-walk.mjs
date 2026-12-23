@@ -24,6 +24,8 @@ export const SCREENS = [
   ['menue', 'member', GAME],
   ['garderobe', 'member', [...WARDROBE, /^Sammlung/, 2500]],
   ['kostuem', 'member', [...WARDROBE, /^Sammlung/, 2500, { at: [.2, .62] }, 1500]],
+  // Cards further down open sheets that look different, and with them come other programs.
+  ...[1, 2, 3, 4, 5, 6].map(n => [`kostuem-${n + 1}`, 'member', [...WARDROBE, /^Sammlung/, 2500, down(2 * n - 1), { at: [[.5, .8, .2][n % 3], .7] }, 3500]]),
   ['kisten', 'member', [...WARDROBE, /(^|\n)Kisten/, 1500]],
   ['kiste-oeffnen', 'member', [...WARDROBE, /(^|\n)Kisten/, 1500, /kiste öffnen/i, 7000, { at: [.5, .5] }, 2500]],
   ['statistik', 'member', [...WARDROBE, /^Statistik/, 1000]],

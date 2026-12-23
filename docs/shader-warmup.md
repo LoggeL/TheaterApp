@@ -17,6 +17,8 @@ Zeichnet die App in Safari eine Form zum ersten Mal, übersetzt das System dafü
 3. Programme, die nicht in der Liste stehen, merkt sich das Gerät (IndexedDB `theater-shaders`, höchstens 80 Programme und 600.000 Zeichen, nur für dieselbe Engine-Version). Beim nächsten Start kommen sie vor dem Rest der Liste dran. Kam nach acht Programmen keines aus der Liste, schreibt das Gerät andere Shader; dann entfällt der Rest der Liste und nur Gelerntes wird vorbereitet.
 4. Bei einem Fehler endet der Worker. Nach einem verlorenen WebGL-Kontext wärmt die App in dieser Sitzung nicht mehr und setzt beim nächsten Start aus. Dasselbe gilt für den Start nach einer Sitzung, die im Vordergrund mitten im Wärmen endete (möglicher Absturz).
 
+Davon unabhängig erholt sich die App in Flutter mit Engine 83675ed2 nicht von einem verlorenen Kontext: `onContextLost` in `canvaskit/surface.dart` der Engine wirft, bevor eine neue Zeichenfläche entsteht, und der Bildschirm bleibt bis zum Neuladen leer. Nach einem Flutter-Update mit `WEBGL_lose_context` erneut prüfen.
+
 ## Liste neu aufnehmen
 
 **Nötig nach jedem Flutter-Update** und sinnvoll nach größeren Änderungen am Aussehen. `test/shader_seed_test.dart` schlägt fehl, wenn die Liste nicht zur Flutter-Version gehört. Passt sie in einem Build trotzdem nicht, ignoriert der Worker sie.
@@ -26,7 +28,7 @@ Voraussetzungen: ein Mac, ein `playwright-core`-Paket mit installiertem WebKit (
 ```sh
 # 1. Auth-Emulator, Beispieldaten und Server wie im README starten. Release-Builds verweigern den Emulator, deshalb Debug:
 flutter build web --debug --dart-define-from-file=config/local.json --pwa-strategy=none
-# 2. Aufnehmen. Alle Bildschirme in fünf Kombinationen aus Größe und Farbschema, rund 15 Minuten:
+# 2. Aufnehmen. Alle Bildschirme in fünf Kombinationen aus Größe und Farbschema, rund 20 Minuten:
 PLAYWRIGHT=/pfad/zu/node_modules/playwright-core node tool/shader-seed.mjs record
 # 3. Prüfen
 node tool/shader-seed.mjs check && flutter test test/shader_seed_test.dart
@@ -40,7 +42,7 @@ node tool/shader-seed.mjs check && flutter test test/shader_seed_test.dart
 | `--only name,name`, `--variants 1`, `--parallel 3` | einzelne Bildschirme, weniger Kombinationen, gleichzeitige Seiten, zum Ausprobieren |
 | `--out datei.json` | schreibt woandershin statt nach `web/shader-seed.json` |
 
-Am Ende nennt das Werkzeug je Bildschirm die Zahl neuer Programme und Ziele, die es nicht gefunden hat. Nach geänderten Beschriftungen dort in `SCREENS` (`tool/shader-walk.mjs`) die neue ergänzen. Je mehr Inhalte der lokale Stand hat, desto vollständiger die Liste. `node tool/shader-seed.mjs add datei.json` hängt weitere Programme an, die `tool/shader-recorder.js` in einer anderen Seite gesammelt hat.
+Am Ende nennt das Werkzeug je Bildschirm die Zahl neuer Programme und Ziele, die es nicht gefunden hat. Nach geänderten Beschriftungen dort in `SCREENS` (`tool/shader-walk.mjs`) die neue ergänzen. Je mehr Inhalte der lokale Stand hat, desto vollständiger die Liste. `node tool/shader-seed.mjs add datei.json` hängt die Programme einer anderen Aufnahme an, zum Beispiel einer mit `--only` und `--out`. So lässt sich ein einzelner Bildschirm nachholen.
 
 ## Abschalten
 
