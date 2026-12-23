@@ -20,6 +20,7 @@ import '../data/runner_menu_preferences.dart';
 import '../data/runner_motion_preferences.dart';
 import '../data/runner_quality_preferences.dart';
 import '../data/score_outbox.dart';
+import '../data/stage_calendar_api.dart' show stageCalendarAvailable;
 import '../data/wardrobe_api.dart';
 import '../data/weekly_api.dart';
 import '../domain/runner_ghost.dart';
@@ -37,6 +38,7 @@ import 'runner_menu.dart';
 import 'runner_news.dart';
 import 'runner_volume_settings.dart';
 import 'runner_weekly.dart';
+import 'stage_calendar_card.dart';
 import 'stage_runner_art.dart';
 import 'stage_runner_fx.dart';
 import 'stage_runner_ghosts.dart';
@@ -201,9 +203,11 @@ class _StageRunnerScreenState extends State<StageRunnerScreen>
   /// instead of waiting on.
   bool _wardrobeFailed = false;
 
-  /// The day's Tagesmissionen (`runnerMissions`), the watch of the current
-  /// run, its live progress pill and its banner when the run makes one.
+  /// The day's Tagesmissionen (`runnerMissions`) and their card, the watch of
+  /// the current run, its live progress pill and its banner when the run makes
+  /// one.
   DailyMissions? _missions;
+  final _missionsKey = GlobalKey();
   MissionWatch? _watch;
   final _missionBanner = ValueNotifier<DailyMission?>(null);
   final _liveMission = ValueNotifier<String?>(null);

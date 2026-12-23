@@ -7,10 +7,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:theater_app/app/theme/stage_theme.dart';
 import 'package:theater_app/core/app_controller.dart';
 import 'package:theater_app/core/models.dart';
-import 'package:theater_app/features/games/data/missions_api.dart';
 import 'package:theater_app/features/games/data/stage_calendar_api.dart';
 import 'package:theater_app/features/games/data/wardrobe_api.dart';
-import 'package:theater_app/features/games/ui/missions_card.dart';
+import 'package:theater_app/features/games/ui/stage_calendar_card.dart';
 import 'package:theater_app/features/games/ui/stage_calendar_detail_sheet.dart';
 import 'package:theater_app/features/games/ui/stage_calendar_door_tile.dart';
 import 'package:theater_app/features/games/ui/stage_calendar_screen.dart';
@@ -389,25 +388,20 @@ Future<void> _pumpFramed(
   await tester.pump();
 }
 
-/// The card of the day as the menu shows it, with the line that opens
-/// [calendar].
-Widget _entry(AppController controller, StageCalendar calendar) => Scaffold(
-  body: SingleChildScrollView(
-    padding: const EdgeInsets.all(16),
-    child: DailyMissionsCard(
-      // Another calendar is another card, not an older state of the same one.
-      key: ObjectKey(calendar),
-      controller: controller,
-      missions: DailyMissions(
-        day: '2026-12-06',
-        missions: const [],
-        stageCalendar: calendar,
-      ),
+/// The card of the menu that opens [calendar], which the controller knows as
+/// from any answer of the server.
+Widget _entry(AppController controller, StageCalendar calendar) {
+  recordStageCalendar(controller, calendar);
+  return Scaffold(
+    body: SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: StageCalendarCard(controller: controller),
     ),
-  ),
-);
+  );
+}
 
-final _entryRow = find.byKey(const ValueKey('runner-calendar-entry'));
+final _entryCard = find.byKey(const ValueKey('stage-calendar-card'));
+Finder _inCard(Finder what) => find.descendant(of: _entryCard, matching: what);
 
 void main() {
   setUpAll(() => initializeDateFormatting('de'));
@@ -871,7 +865,7 @@ void main() {
     });
 
     testWidgets(
-      'the line of the menu shows progress, today cue (earnable, collected, ended) and opens cleanly',
+      'the card of the menu shows progress, today cue (earnable, collected, ended) and opens cleanly',
       (tester) async {
         final semantics = tester.ensureSemantics();
         for (final (todayCollected, ended) in const [
@@ -895,23 +889,39 @@ void main() {
             textScale: 1.3,
           );
           expect(tester.takeException(), isNull);
-          expect(_entryRow, findsOneWidget);
-          expect(find.text(calendar.copy.progressSummary), findsOneWidget);
-          // The state of today is said, not only shown by star and colour.
+          expect(_entryCard, findsOneWidget);
+          expect(
+            find.textContaining(calendar.copy.progressSummary),
+            findsOneWidget,
+          );
+          // The state of today is written, not only shown by its colour.
           for (final (label, said) in [
             ('Heute geschafft', todayCollected),
             ('Heute erspielbar', !todayCollected && !ended),
           ]) {
             expect(
-              find.descendant(
-                of: _entryRow,
-                matching: find.bySemanticsLabel(RegExp(label)),
-              ),
-              said ? findsWidgets : findsNothing,
+              _inCard(find.text(label)),
+              said ? findsOneWidget : findsNothing,
               reason: label,
             );
           }
-          await tester.tap(_entryRow);
+          // One button that says all of it.
+          final said = tester.getSemantics(_entryCard);
+          expect(said, isSemantics(isButton: true, hasTapAction: true));
+          expect(
+            said.label,
+            allOf(
+              startsWith('Adventskalender'),
+              contains(calendar.copy.progressSummary),
+              todayCollected
+                  ? contains('Heute geschafft')
+                  : ended
+                  ? contains('Beendet')
+                  : contains('Heute erspielbar'),
+            ),
+          );
+          expect(said.childrenCount, 0);
+          await tester.tap(_entryCard);
           await tester.pumpAndSettle();
           expect(find.byType(StageCalendarScreen), findsOneWidget);
           await tester.pumpWidget(const SizedBox());
@@ -919,6 +929,65 @@ void main() {
         semantics.dispose();
       },
     );
+
+    testWidgets('the card never tells whose figure waits behind the door', (
+      tester,
+    ) async {
+      final json = _sampleCalendarJson(todayDay: 6);
+      (json['doors'] as List)[5] = {
+        ...(json['doors'] as List)[5] as JsonMap,
+        'itemId': 'char.yunus-gold',
+        'itemName': 'Yunus',
+        'displayName': 'Yunus als Dr. Düsterwald',
+      };
+      final controller = await _signedInController();
+      wardrobeNotifier(controller).value = _sampleWardrobe();
+      await _pumpFramed(
+        tester,
+        _entry(controller, StageCalendar.fromJson(json)!),
+      );
+      expect(_inCard(find.text('Heute erspielbar')), findsOneWidget);
+      expect(_inCard(find.text('6')), findsOneWidget);
+      expect(find.textContaining('Yunus'), findsNothing);
+      expect(find.byType(StageCalendarPortrait), findsNothing);
+
+      // Once it is collected, the card shows it at once.
+      recordStageCalendar(
+        controller,
+        StageCalendar.fromJson(_sampleCalendarJson(todayCollected: true)),
+      );
+      await tester.pump();
+      expect(_inCard(find.text('Theo als Wächter der Bühne')), findsOneWidget);
+      expect(_inCard(find.byType(StageCalendarPortrait)), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('without a calendar for the menu there is no card', (
+      tester,
+    ) async {
+      final hidden = StageCalendar.fromJson({
+        ..._sampleCalendarJson(),
+        'visibleInMenu': false,
+      })!;
+      final controller = await _signedInController();
+      Widget card() => Scaffold(
+        body: Column(
+          children: [
+            StageCalendarCard(
+              controller: controller,
+              margin: const EdgeInsets.only(bottom: 12),
+            ),
+          ],
+        ),
+      );
+      await _pumpFramed(tester, card());
+      expect(tester.getSize(find.byType(StageCalendarCard)).height, 0);
+      recordStageCalendar(controller, hidden);
+      await tester.pump();
+      expect(_entryCard, findsNothing);
+      expect(tester.getSize(find.byType(StageCalendarCard)).height, 0);
+      await tester.pumpWidget(const SizedBox());
+    });
   });
 
   group('Compact theater header geometry, copy deduplication & large text', () {
@@ -1115,8 +1184,8 @@ void main() {
           }
         }
 
-        // 2. The line of the menu: the count once, neither HEUTE nor the short
-        // progress nor the server's subtitle, which would say it again.
+        // 2. The card of the menu: the count once, neither HEUTE nor the short
+        // progress, nor what the door is called on a day it is collected.
         for (final (todayCollected, ended) in const [
           (false, false),
           (true, false),
@@ -1133,17 +1202,14 @@ void main() {
           final own = await _signedInController();
           await _pumpFramed(tester, _entry(own, calendar));
           expect(tester.takeException(), isNull);
-          Finder inRow(Finder what) =>
-              find.descendant(of: _entryRow, matching: what);
-          expect(inRow(find.textContaining('HEUTE')), findsNothing);
+          expect(_inCard(find.textContaining('HEUTE')), findsNothing);
+          expect(_inCard(find.text(calendar.copy.progressShort)), findsNothing);
           expect(
-            inRow(find.text(calendar.copy.progressSummary)),
-            findsOneWidget,
+            _inCard(find.text(calendar.copy.entrySubtitle)),
+            todayCollected ? findsNothing : findsOneWidget,
           );
-          expect(inRow(find.text(calendar.copy.progressShort)), findsNothing);
-          expect(inRow(find.text(calendar.copy.entrySubtitle)), findsNothing);
           expect(
-            inRow(
+            _inCard(
               find.textContaining(
                 '${calendar.collectedCount} von ${calendar.totalDays}',
               ),
@@ -1349,7 +1415,7 @@ void main() {
               await tester.pump();
               expect(tester.takeException(), isNull);
 
-              // The line of the menu, light and dark.
+              // The card of the menu, light and dark.
               for (final brightness in Brightness.values) {
                 final own = await _signedInController();
                 await _pumpFramed(
@@ -1359,7 +1425,7 @@ void main() {
                   brightness: brightness,
                   textScale: textScale,
                 );
-                expect(_entryRow, findsOneWidget);
+                expect(_entryCard, findsOneWidget);
                 expect(tester.takeException(), isNull);
                 await tester.pumpWidget(const SizedBox());
               }
@@ -1405,6 +1471,36 @@ void main() {
 
   group('measured', () {
     setUpAll(loadRoboto);
+
+    for (final (state, todayCollected, ended) in const [
+      ('open', false, false),
+      ('collected', true, false),
+      ('ended', false, true),
+    ]) {
+      testPage('the card of the $state calendar', (tester, brightness) async {
+        final controller = await _signedInController();
+        await tester.pumpWidget(
+          stageApp(
+            _entry(
+              controller,
+              StageCalendar.fromJson(
+                _sampleCalendarJson(
+                  todayCollected: todayCollected,
+                  ended: ended,
+                ),
+              )!,
+            ),
+            brightness: brightness,
+          ),
+        );
+        // The missions below it still start on the first screen.
+        if (tester.view.physicalSize.width == 390) {
+          expect(tester.getSize(_entryCard).height, lessThanOrEqualTo(150));
+        }
+        return () {};
+      });
+    }
+
     for (final ended in [false, true]) {
       testPage('the ${ended ? 'ended' : 'running'} calendar', (
         tester,

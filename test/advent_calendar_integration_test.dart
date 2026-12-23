@@ -17,6 +17,7 @@ import 'package:theater_app/features/games/data/stage_calendar_api.dart';
 import 'package:theater_app/features/games/data/wardrobe_api.dart';
 import 'package:theater_app/features/games/ui/figure_detail.dart';
 import 'package:theater_app/features/games/ui/missions_card.dart';
+import 'package:theater_app/features/games/ui/stage_calendar_card.dart';
 import 'package:theater_app/features/games/ui/stage_calendar_screen.dart';
 import 'package:theater_app/features/games/ui/stage_runner_screen.dart'
     show StageRunnerScreen;
@@ -927,7 +928,7 @@ void main() {
 
   group('StageRunnerScreen hub entry point & live post-unlock refresh', () {
     testWidgets(
-      'StageRunnerScreen shows calendar entry via DailyMissionsCard, navigates to calendar & missions, and refreshes live after unlocking run',
+      'StageRunnerScreen shows the calendar card, navigates to calendar & missions, and refreshes live after unlocking run',
       (tester) async {
         var unlocked = false;
         final controller = await _signedIn((request) {
@@ -1004,9 +1005,15 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Entry card is clearly visible right on the normal Bühnenlauf hub.
+        // Entry card is clearly visible right on the normal Bühnenlauf hub,
+        // before the missions.
         final entryFinder = find.byKey(const ValueKey('runner-calendar-entry'));
+        final missionsFinder = find.byKey(const ValueKey('runner-missions'));
         expect(entryFinder, findsOneWidget);
+        expect(
+          tester.getBottomLeft(entryFinder).dy,
+          lessThanOrEqualTo(tester.getTopLeft(missionsFinder).dy),
+        );
         expect(find.text('1 von 4 gesammelt'), findsOneWidget);
 
         // Tap entry card -> opens StageCalendarScreen -> tap Today door -> back to missions.
@@ -1020,7 +1027,7 @@ void main() {
         await tester.tap(find.byKey(const ValueKey('calendar-detail-missions-cta')));
         await tester.pumpAndSettle();
         expect(find.byType(StageCalendarScreen), findsNothing);
-        expect(find.byKey(const ValueKey('runner-missions')), findsOneWidget);
+        expect(missionsFinder, findsOneWidget);
 
         // Play a run that unlocks today's skin via the 3rd daily mission.
         await tester.tap(find.text('Vorhang auf'));
@@ -1035,6 +1042,11 @@ void main() {
 
         // Calendar entry on the runner menu refreshed live to 2/4 collected!
         expect(find.text('2 von 4 gesammelt'), findsOneWidget);
+        // After a run it comes behind what the run changed.
+        expect(
+          tester.getTopLeft(entryFinder).dy,
+          greaterThanOrEqualTo(tester.getBottomLeft(missionsFinder).dy),
+        );
 
         // Opening the calendar now immediately displays Today as collected with Figure CTA.
         await tester.ensureVisible(entryFinder);
@@ -1050,7 +1062,7 @@ void main() {
     );
 
     testWidgets(
-      'DailyMissionsCard refreshes calendar entry live when a reroll completes all 3 missions',
+      'the calendar card follows live when a reroll completes all 3 missions',
       (tester) async {
         final controller = await _signedIn((request) {
           final path = _path(request);
@@ -1089,14 +1101,20 @@ void main() {
             calendar: _sampleCalendarJson(todayCollected: false),
           ),
         );
+        recordStageCalendar(controller, initialMissions.stageCalendar);
 
         await _pump(
           tester,
           Scaffold(
             body: SingleChildScrollView(
-              child: DailyMissionsCard(
-                controller: controller,
-                missions: initialMissions,
+              child: Column(
+                children: [
+                  StageCalendarCard(controller: controller),
+                  DailyMissionsCard(
+                    controller: controller,
+                    missions: initialMissions,
+                  ),
+                ],
               ),
             ),
           ),

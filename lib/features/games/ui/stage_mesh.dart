@@ -232,7 +232,8 @@ double roundedInset(double at, double radius) {
 }
 
 /// Velvet curtains at both sides and a valance above them, drawn into the
-/// round corners of a stage of [size]. [inset] leaves its border free.
+/// round corners of a stage of [size]. [inset] leaves its border free. A low
+/// stage has no room for the [ties] that gather them.
 void paintStageCurtain(
   StageMesh mesh,
   Size size, {
@@ -243,6 +244,7 @@ void paintStageCurtain(
   double waist = .56,
   double swag = 1.5,
   int swags = 0,
+  bool ties = true,
 }) {
   const deep = Color(0xFF3E0E15);
   const mid = Color(0xFF6B1823);
@@ -278,6 +280,7 @@ void paintStageCurtain(
       mesh.band(edges[k], folds[k].$2, edges[k + 1], folds[k + 1].$2);
     }
     mesh.line(edges.last, 1.2, gold.withValues(alpha: .72));
+    if (!ties) continue;
     final tie = inset + (h - 2 * inset) * waist;
     mesh.line(
       [at(inset + .5, tie), at(drape * .56, tie)],
