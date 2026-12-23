@@ -11,6 +11,7 @@ import 'package:theater_app/core/models.dart';
 import 'package:theater_app/data/local_store.dart';
 import 'package:theater_app/features/admin/admin.dart';
 import 'package:theater_app/features/events/events.dart';
+import 'package:theater_app/features/games/games.dart';
 import 'package:theater_app/features/me/me.dart';
 import 'package:theater_app/features/messages/messages.dart';
 import 'package:theater_app/features/polls/polls.dart';
@@ -136,6 +137,68 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(SyncScreen), findsNothing);
     expect(find.byKey(const ValueKey('today-primary-column')), findsOneWidget);
+    await finish(tester, c);
+  });
+
+  for (final width in [390.0, 1440.0]) {
+    testWidgets('the logo answers in every section at ${width.toInt()}px', (
+      tester,
+    ) async {
+      setWidth(tester, width);
+      final c = await pumpDemo(tester);
+      final logo = find.byType(HeaderLogo);
+      final sections = AppNavigationScope.selectionOf(shellContext(tester))!;
+      for (final section in AppSection.values) {
+        // Phones have Admin as a page of its own.
+        if (section == AppSection.admin && width < 900) continue;
+        sections.value = section.index;
+        await tester.pumpAndSettle();
+        expect(logo, findsOneWidget, reason: section.name);
+        for (var i = 0; i < HeaderLogo.taps - 1; i++) {
+          await tester.tap(logo);
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(find.byType(StageRunnerScreen), findsNothing);
+        await tester.tap(logo);
+        // The game animates, so it never settles.
+        for (var i = 0; i < 10; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(
+          find.byType(StageRunnerScreen),
+          findsOneWidget,
+          reason: section.name,
+        );
+        Navigator.of(shellContext(tester)).pop();
+        await tester.pumpAndSettle();
+        expect(find.byType(StageRunnerScreen), findsNothing);
+        expect(sections.value, section.index);
+      }
+      await finish(tester, c);
+    });
+  }
+
+  testWidgets('the back button closes the page and keeps the section', (
+    tester,
+  ) async {
+    setWidth(tester, 390);
+    final c = await pumpDemo(tester);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AppNavigationBar),
+        matching: find.text('Post'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    openPage(shellContext(tester), SyncScreen(controller: c));
+    await tester.pumpAndSettle();
+    expect(find.byType(SyncScreen), findsOneWidget);
+    expect(await tester.binding.handlePopRoute(), isTrue);
+    await tester.pumpAndSettle();
+    expect(find.byType(SyncScreen), findsNothing);
+    expect(find.text('Post.'), findsOneWidget);
+    // Nothing is left to close: the system leaves the app.
+    expect(await tester.binding.handlePopRoute(), isFalse);
     await finish(tester, c);
   });
 
