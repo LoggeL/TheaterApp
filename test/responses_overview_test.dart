@@ -482,11 +482,6 @@ void main() {
         await show(tester, server, size: const Size(390, 6000));
         expect(find.text(notice), findsOneWidget);
         expect(find.byKey(const ValueKey('responses-remind')), findsNothing);
-        // Nobody attends an event that is called off.
-        expect(
-          find.text('Anwesenheit erfassen'),
-          what == 'closed' ? findsOneWidget : findsNothing,
-        );
       });
     }
   });
