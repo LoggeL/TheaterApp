@@ -4,6 +4,16 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+/// Views of the first values of [buffer]: one for each length asked for, not
+/// one per frame.
+class RunnerFloatViews {
+  RunnerFloatViews(this.buffer);
+  final Float32List buffer;
+  final _views = <int, Float32List>{};
+  Float32List first(int length) =>
+      _views[length] ??= Float32List.sublistView(buffer, 0, length);
+}
+
 /// Zero-allocation batcher that collapses same-atlas uniform-scale sprites
 /// (obstacles, pickups, rotated drums, runner poses) into a single
 /// `Canvas.drawRawAtlas` call on Web/CanvasKit, eliminating per-sprite
@@ -13,6 +23,8 @@ class RunnerSpriteBatch {
 
   final _transforms = Float32List(_capacity * 4);
   final _rects = Float32List(_capacity * 4);
+  late final _transformViews = RunnerFloatViews(_transforms);
+  late final _rectViews = RunnerFloatViews(_rects);
   ui.Image? _image;
   Paint? _paint;
   int _count = 0;
@@ -95,8 +107,8 @@ class RunnerSpriteBatch {
     final n = count * 4;
     canvas.drawRawAtlas(
       _image!,
-      Float32List.sublistView(_transforms, 0, n),
-      Float32List.sublistView(_rects, 0, n),
+      _transformViews.first(n),
+      _rectViews.first(n),
       null,
       null,
       null,

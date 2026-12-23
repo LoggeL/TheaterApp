@@ -8,6 +8,18 @@ const _goldArgb = 0xFFD9A441;
 const _ropeArgb = 0xFFBDB29C;
 const _flyLineEdgeArgb = 0xFF4A3F33;
 
+/// The folds of the velvet in a costume's colour, mixed once.
+int _foldOf(Color color) {
+  if (color != _foldedColor) {
+    _foldedColor = color;
+    _foldedArgb = Color.lerp(color, const Color(0xFF000000), .34)!.toARGB32();
+  }
+  return _foldedArgb;
+}
+
+Color? _foldedColor;
+int _foldedArgb = 0;
+
 /// The web's pass: obstacles, pickups and the figure in as few draw calls as
 /// possible.
 extension _BatchedStage on StageRunnerPainter {
@@ -241,7 +253,7 @@ extension _BatchedStage on StageRunnerPainter {
     final baseArgb = color == null ? RunnerColors.velvetArgb : color.toARGB32();
     final foldArgb = color == null
         ? RunnerColors.velvetDarkArgb
-        : Color.lerp(color, const Color(0xFF000000), .34)!.toARGB32();
+        : _foldOf(color);
     final fold = rect.width / 5;
     _discBatch
       ..addRect(canvas, rect.left, rect.top, rect.right, rect.bottom, baseArgb)

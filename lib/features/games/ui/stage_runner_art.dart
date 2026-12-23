@@ -78,7 +78,10 @@ enum RunnerSprite {
 
   const RunnerSprite(this.x, this.y, this.width, this.height);
   final double x, y, width, height;
-  ui.Rect get rect => ui.Rect.fromLTWH(x, y, width, height);
+  ui.Rect get rect => _rects[index];
+  static final _rects = [
+    for (final s in values) ui.Rect.fromLTWH(s.x, s.y, s.width, s.height),
+  ];
 
   /// The cells only a set with its own scenery has: never drawn from the
   /// game's own atlas, so they may lie over a pose or a pickup there.
