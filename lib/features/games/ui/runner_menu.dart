@@ -184,10 +184,24 @@ class RunnerHero extends StatelessWidget {
                 runSpacing: StageSpace.xs,
                 children: [
                   if (nextCrate != null)
-                    Text(
-                      nextCrate!,
-                      key: const ValueKey('stand-next-crate'),
-                      style: StageText.note.copyWith(color: _text),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.inventory_2_outlined,
+                          key: ValueKey('stand-next-crate-icon'),
+                          size: 18,
+                          color: StageTheme.onInkAccent,
+                        ),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            nextCrate!,
+                            key: const ValueKey('stand-next-crate'),
+                            style: StageText.note.copyWith(color: _text),
+                          ),
+                        ),
+                      ],
                     ),
                   if (bonusOpen) const _BonusMark(),
                 ],

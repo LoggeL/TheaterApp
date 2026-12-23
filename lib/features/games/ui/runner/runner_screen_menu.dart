@@ -3,17 +3,14 @@ part of '../stage_runner_screen.dart';
 /// The menu before and after a run.
 extension _RunnerMenu on _StageRunnerScreenState {
   /// The menu before and after a run: the hero (or the last run's result),
-  /// then what the day brings (missions, the Wochenprobe), the collection and
-  /// the rankings. The start stays in reach in a bar below the list. Wide
-  /// enough, hero and start stay on the left and the rest scrolls beside
-  /// them.
+  /// then what the day brings (the calendar, the missions, the Wochenprobe),
+  /// the collection and the rankings. The start stays in reach in a bar below
+  /// the list. Wide enough, hero and start stay on the left and the rest
+  /// scrolls beside them.
   Widget _menuBody(BuildContext context) {
     final lead = _phase == _Phase.intro ? _hero(context) : _result(context);
     final rest = [
-      ?_nextDropCard(),
-      ?_outboxNote(),
-      if (_missionsOn && (_phase == _Phase.intro || _missions != null))
-        _missionsCard(),
+      ?_today(),
       if (_weeklyShown) _weeklyCard(),
       ?_collectionCard(),
       _ranking(),
@@ -102,6 +99,66 @@ extension _RunnerMenu on _StageRunnerScreenState {
       },
     );
   }
+
+  /// The calendar, what just came up and the day's missions. The calendar
+  /// comes first, but after a run the missions do: they are what the run
+  /// changed. All of it is one item of the list, so that the way from the
+  /// calendar to the missions finds them, also while they are out of view.
+  Widget? _today() {
+    final before = _phase == _Phase.intro;
+    final blocks = [
+      ?_nextDropCard(),
+      ?_outboxNote(),
+      if (_missionsOn && (before || _missions != null))
+        KeyedSubtree(key: _missionsKey, child: _missionsCard()),
+    ];
+    final calendar =
+        _dressable && (blocks.isNotEmpty || stageCalendarAvailable(controller))
+        ? _calendarCard(
+            blocks.isEmpty
+                ? EdgeInsets.zero
+                : before
+                ? const EdgeInsets.only(bottom: 12)
+                : const EdgeInsets.only(top: 12),
+          )
+        : null;
+    if (blocks.isEmpty && calendar == null) return null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (before) ?calendar,
+        for (final (i, block) in blocks.indexed) ...[
+          if (i > 0) const SizedBox(height: 12),
+          block,
+        ],
+        if (!before) ?calendar,
+      ],
+    );
+  }
+
+  /// The way into the stage calendar, while the server has one to show.
+  Widget _calendarCard(EdgeInsets margin) => MenuPart(
+    inputs: [margin, _missionsOn],
+    builder: (context) => StageCalendarCard(
+      key: const ValueKey('runner-calendar-entry'),
+      controller: controller,
+      margin: margin,
+      onMissions: _missionsChanged,
+      onShowMissions: _missionsOn ? _showMissions : null,
+    ),
+  );
+
+  /// Scrolls to the missions, once the page above the menu is gone.
+  void _showMissions() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    final missions = _missionsKey.currentContext;
+    if (!mounted || missions == null) return;
+    Scrollable.ensureVisible(
+      missions,
+      duration: const Duration(milliseconds: 250),
+      alignment: .15,
+    );
+  });
 
   /// The crates waiting, as the last run or the wardrobe left them.
   int get _waitingCrates =>
@@ -385,17 +442,17 @@ extension _RunnerMenu on _StageRunnerScreenState {
         onOpenCrate: _dressable && crates > 0
             ? () => _openWardrobe(initialTab: 1)
             : null,
-        onChanged: (m) {
-          if (!mounted) return;
-          _update(() => _missions = m);
-          if (m.justCompletedAll &&
-              m.dailyReward?.isItem == true &&
-              _dressable) {
-            unawaited(_refreshWardrobe());
-          }
-        },
+        onChanged: _missionsChanged,
       ),
     );
+  }
+
+  void _missionsChanged(DailyMissions m) {
+    if (!mounted) return;
+    _update(() => _missions = m);
+    if (m.justCompletedAll && m.dailyReward?.isItem == true && _dressable) {
+      unawaited(_refreshWardrobe());
+    }
   }
 
   /// The ranking chosen last, in a few rows; all of them on a page of their

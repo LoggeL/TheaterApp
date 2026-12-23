@@ -3,10 +3,20 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:theater_app/app/theme/stage_theme.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:theater_app/core/app_controller.dart';
+import 'package:theater_app/core/models.dart';
+import 'package:theater_app/features/games/data/missions_api.dart';
+import 'package:theater_app/features/games/data/stage_calendar_api.dart';
 import 'package:theater_app/features/games/data/wardrobe_api.dart';
+import 'package:theater_app/features/games/ui/ensemble_card.dart';
+import 'package:theater_app/features/games/ui/missions_card.dart';
 import 'package:theater_app/features/games/ui/runner_menu.dart';
+import 'package:theater_app/features/games/ui/stage_calendar_card.dart';
 
+import 'app_controller_test.dart' show TestServer, signIn;
 import 'page_quality.dart';
+import 'probentag_fixture.dart' show loadRoboto, stageApp;
 
 Future<void> _pump(
   WidgetTester tester,
@@ -50,6 +60,92 @@ RunnerActionBar _bar({int count = 0}) => RunnerActionBar(
   ),
 );
 
+Future<AppController> _controller() async {
+  final controller = TestServer().controller();
+  addTearDown(controller.dispose);
+  await signIn(controller);
+  return controller;
+}
+
+/// The day's missions with the longest words they have, [done] of them made.
+DailyMissions _missions({int done = 0, bool reroll = true}) {
+  JsonMap mission(String slot, int target, int reward, String text) => {
+    'slot': slot,
+    'type': 'collect',
+    'target': target,
+    'progress': ['easy', 'medium', 'hard'].indexOf(slot) < done
+        ? target
+        : target ~/ 3,
+    'done': ['easy', 'medium', 'hard'].indexOf(slot) < done,
+    'reward': reward,
+    'rewardUnit': 'points',
+    'text': text,
+    'unit': 'Theaterschminkkoffer',
+    'scope': slot == 'hard' ? 'run' : 'day',
+  };
+  return DailyMissions.fromJson({
+    'day': '2026-12-06',
+    'rerollAvailable': reroll,
+    'allDone': done == 3,
+    'crate': {'earned': done == 3, 'shinyChance': .05},
+    'missions': [
+      mission('easy', 8, 450, 'Sammle heute insgesamt 8 Theaterschminkkoffer'),
+      mission('medium', 12000, 900, 'Lauf heute insgesamt 12.000 m'),
+      mission('hard', 1500, 1500, 'Hol 1.500 Punkte in einem Lauf'),
+    ],
+  });
+}
+
+EnsembleProgress _ensemble() => EnsembleProgress.fromJson(const {
+  'meters': 18400,
+  'previousKm': 10,
+  'next': {
+    'km': 25,
+    'name': 'Ensemble-Kiste',
+    'reward': null,
+    'reached': false,
+  },
+  'milestones': [
+    {'km': 10, 'name': 'Ensemble-Kiste', 'reward': null, 'reached': true},
+    {'km': 25, 'name': 'Ensemble-Kiste', 'reward': null, 'reached': false},
+    {'km': 50, 'name': 'Ensemble-Kiste', 'reward': null, 'reached': false},
+  ],
+  'crates': 0,
+  'section': {'own': 1200, 'players': 4},
+});
+
+StageCalendar _calendar({bool collected = false}) => StageCalendar.fromJson({
+  'year': 2026,
+  'month': 12,
+  'title': 'Kalender',
+  'heading': 'Dezember 2026',
+  'firstDate': '2026-12-01',
+  'lastDate': '2026-12-02',
+  'todayDate': '2026-12-02',
+  'todayDay': 2,
+  'active': true,
+  'visibleInMenu': true,
+  'totalDays': 2,
+  'collectedCount': collected ? 1 : 0,
+  'copy': {
+    'entryTitle': 'Kalender',
+    'entrySubtitle': 'Türchen 2 heute über die Tagesmissionen erspielbar',
+    'progressSummary': '${collected ? 1 : 0} von 2 Türchen gesammelt',
+  },
+  'doors': [
+    {
+      'day': 2,
+      'date': '2026-12-02',
+      'label': 'Türchen 2',
+      'status': collected ? 'today_collected' : 'today_earnable',
+      'isToday': true,
+      'collected': collected,
+      'statusLabel': collected ? 'Heute geschafft' : 'Heute erspielbar',
+      if (collected) 'displayName': 'Testmitglied als Nachtwächter',
+    },
+  ],
+})!;
+
 /// Fails on anything a card of the menu must not paint: every new kind of
 /// shape makes WebKit translate a shader, and the page stands still for it.
 void expectFlat(RenderObject root) {
@@ -67,7 +163,8 @@ void expectFlat(RenderObject root) {
     expect(r, isNot(isA<RenderShaderMask>()));
     expect(r, isNot(isA<RenderBackdropFilter>()));
     expect(r, isNot(isA<RenderClipRRect>()));
-    expect(r, isNot(isA<RenderClipPath>()));
+    // A transparent Material has one that clips nothing.
+    if (r is RenderClipPath) expect(r.clipBehavior, Clip.none, reason: '$r');
     if (r is RenderOpacity) expect(r.opacity, anyOf(0, 1));
     if (r is RenderParagraph) {
       // Arrows, ticks and shapes are not in Roboto; the web engine would
@@ -273,6 +370,41 @@ void main() {
       }
     });
 
+    testWidgets('calendar, missions and ensemble are flat and stand still', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({});
+      for (final collected in [false, true]) {
+        final controller = await _controller();
+        recordStageCalendar(controller, _calendar(collected: collected));
+        await _pump(
+          tester,
+          height: 1200,
+          ListView(
+            children: [
+              StageCalendarCard(controller: controller),
+              DailyMissionsCard(
+                controller: controller,
+                missions: _missions(done: 1),
+              ),
+              EnsembleStrip(ensemble: _ensemble(), onOpen: () {}),
+            ],
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(tester.binding.hasScheduledFrame, isFalse);
+        for (final type in [
+          StageCalendarCard,
+          DailyMissionsCard,
+          EnsembleStrip,
+        ]) {
+          expectFlat(tester.renderObject(find.byType(type)));
+        }
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
     testWidgets('the result is flat, also while the answer is on its way', (
       tester,
     ) async {
@@ -316,6 +448,65 @@ void main() {
       await _pump(tester, card(const RunnerResultStatus('Neuer Bestwert!')));
       expect(tester.getSize(find.byType(RunnerResultCard)), before);
     });
+  });
+
+  group('the ensemble', () {
+    double fraction(WidgetTester tester) => tester
+        .widget<RunnerBar>(find.byKey(const ValueKey('ensemble-strip-bar')))
+        .value;
+
+    testWidgets('its bar runs from the last goal to the next', (tester) async {
+      await _pump(tester, EnsembleStrip(ensemble: _ensemble(), onOpen: () {}));
+      expect(fraction(tester), closeTo((18.4 - 10) / 15, .001));
+    });
+
+    testWidgets('a run may be a goal further than the wardrobe knows', (
+      tester,
+    ) async {
+      final run = EnsembleRun.fromJson(const {
+        'meters': 30000,
+        'next': {'km': 50, 'name': 'Ensemble-Kiste'},
+      });
+      await _pump(
+        tester,
+        EnsembleStrip(ensemble: _ensemble(), run: run, onOpen: () {}),
+      );
+      expect(fraction(tester), closeTo((30 - 25) / 25, .001));
+    });
+  });
+
+  group('measured', () {
+    setUpAll(loadRoboto);
+    for (final (state, done, reroll, embedded) in const [
+      ('open', 0, true, false),
+      ('half made', 2, false, false),
+      ('made', 3, false, false),
+      ('open in the wardrobe', 0, true, true),
+    ]) {
+      testPage('the $state missions', (tester, brightness) async {
+        SharedPreferences.setMockInitialValues({});
+        final controller = await _controller();
+        await tester.pumpWidget(
+          stageApp(
+            Scaffold(
+              body: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  DailyMissionsCard(
+                    controller: controller,
+                    missions: _missions(done: done, reroll: reroll),
+                    embedded: embedded,
+                  ),
+                  EnsembleStrip(ensemble: _ensemble(), onOpen: () {}),
+                ],
+              ),
+            ),
+            brightness: brightness,
+          ),
+        );
+        return () {};
+      });
+    }
   });
 
   for (final brightness in Brightness.values) {

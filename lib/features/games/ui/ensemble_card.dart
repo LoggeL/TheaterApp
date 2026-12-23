@@ -298,10 +298,10 @@ extension on String {
   String? get nullIfEmpty => isEmpty ? null : this;
 }
 
-/// The Ensemble-Strecke in one line for the Bühnenlauf menu: how far it is
-/// to the next goal of all players. A run's reply ([run]) is newer than the
-/// wardrobe's [ensemble] and wins. The full card with every goal lives in
-/// the wardrobe ([onOpen]).
+/// The Ensemble-Strecke for the Bühnenlauf menu: how far it is to the next
+/// goal of all players, in words and as a bar. A run's reply ([run]) is newer
+/// than the wardrobe's [ensemble] and wins. The full card with every goal
+/// lives in the wardrobe ([onOpen]).
 class EnsembleStrip extends StatelessWidget {
   const EnsembleStrip({
     super.key,
@@ -334,6 +334,18 @@ class EnsembleStrip extends StatelessWidget {
           ? '1 Ensemble-Kiste wartet'
           : '$crates Ensemble-Kisten warten',
       onTap: onOpen,
+      below: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          MenuBlock.textEdge,
+          2,
+          StageSpace.l,
+          StageSpace.m,
+        ),
+        child: RunnerBar(
+          ensemble.fractionTo(next, meters),
+          key: const ValueKey('ensemble-strip-bar'),
+        ),
+      ),
     );
   }
 }

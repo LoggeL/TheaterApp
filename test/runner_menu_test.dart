@@ -13,7 +13,7 @@ import 'package:theater_app/features/games/data/leaderboard_api.dart';
 import 'package:theater_app/features/games/data/runner_menu_preferences.dart';
 import 'package:theater_app/features/games/games.dart';
 import 'package:theater_app/features/games/ui/runner_menu.dart'
-    show RunnerRankRow, RunnerRankingScreen, rankingExcerpt;
+    show RunnerBar, RunnerRankRow, RunnerRankingScreen, rankingExcerpt;
 import 'package:theater_app/features/games/ui/stage_runner_screen.dart'
     show StageRunnerScreen, runnerCoversRail;
 import 'package:theater_app/features/games/ui/stage_runner_sound.dart';
@@ -469,7 +469,15 @@ void main() {
       expect(find.text('1.250\u00A0Gage'), findsOneWidget);
       expect(find.text('2 Kisten bereit'), findsOneWidget);
       expect(find.text('Nächste Kiste: noch 1.200 m'), findsOneWidget);
+      expect(find.byKey(const ValueKey('stand-next-crate-icon')), findsOne);
       expect(find.text('Ensemble: noch 6,6 km bis zur Kiste'), findsOneWidget);
+      // 8.4 of the 15 km between the goals.
+      expect(
+        tester
+            .widget<RunnerBar>(find.byKey(const ValueKey('ensemble-strip-bar')))
+            .value,
+        closeTo(.56, .001),
+      );
       double top(String key) => tester.getTopLeft(find.byKey(ValueKey(key))).dy;
       // What the day brings comes before the collection.
       expect(top('runner-hero'), lessThan(top('runner-missions')));
@@ -491,8 +499,10 @@ void main() {
       );
       expect(tester.takeException(), isNull);
       final hero = tester.getRect(find.byKey(const ValueKey('runner-hero')));
-      final stand = tester.getRect(find.byKey(const ValueKey('runner-stand')));
-      expect(hero.right, lessThan(stand.left));
+      final rest = tester.getRect(
+        find.byKey(const ValueKey('runner-missions')),
+      );
+      expect(hero.right, lessThan(rest.left));
       expect(
         tester.getRect(find.text('Vorhang auf')).bottom,
         lessThan(390),
@@ -532,7 +542,9 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
-    testWidgets('a line each; the details open with a tap', (tester) async {
+    testWidgets('the open one says all, the done ones take a line', (
+      tester,
+    ) async {
       final (controller, _) = await _server();
       await _pump(
         tester,
@@ -543,16 +555,20 @@ void main() {
       expect(find.text('Lauf 300 m'), findsOneWidget);
       expect(find.text('fertig'), findsNWidgets(2));
       expect(find.byKey(const ValueKey('missions-done-toggle')), findsNothing);
-      expect(find.textContaining('Schwer'), findsNothing);
-      expect(find.byKey(const ValueKey('mission-reroll-hard')), findsNothing);
-
-      await tester.tap(find.text('Lauf 300 m'));
-      await tester.pump();
-      expect(find.textContaining('Schwer · 20/100 m'), findsOneWidget);
+      for (final text in ['Schwer · In einem Lauf', '20/100', '+300 m']) {
+        expect(find.text(text), findsOneWidget, reason: text);
+      }
       expect(find.byKey(const ValueKey('mission-reroll-hard')), findsOneWidget);
-      await tester.tap(find.text('Lauf 300 m'));
-      await tester.pump();
-      expect(find.byKey(const ValueKey('mission-reroll-hard')), findsNothing);
+      for (final slot in ['easy', 'medium']) {
+        expect(find.byKey(ValueKey('mission-reroll-$slot')), findsNothing);
+        expect(find.byKey(ValueKey('mission-bar-$slot')), findsNothing);
+        expect(
+          tester.getSize(find.byKey(ValueKey('mission-$slot'))).height,
+          lessThan(
+            tester.getSize(find.byKey(const ValueKey('mission-hard'))).height,
+          ),
+        );
+      }
       await tester.pumpWidget(const SizedBox());
     });
   });

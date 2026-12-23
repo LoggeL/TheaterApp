@@ -332,6 +332,8 @@ class _CalendarStageHeader extends StatelessWidget {
   final VoidCallback? onOpenMissions;
   final ValueChanged<StageCalendarDoor>? onOpenFigure;
 
+  static const _stage = StageProscenium(radius: 20);
+
   @override
   Widget build(BuildContext context) {
     final copy = calendar.copy;
@@ -449,11 +451,11 @@ class _CalendarStageHeader extends StatelessWidget {
       painter: StageGround(
         color: StageCalendarPalette.stageCard,
         border: StageCalendarPalette.gold.withValues(alpha: .5),
-        borderWidth: _TheaterHeaderStagePainter.inset,
-        radius: _TheaterHeaderStagePainter.radius,
+        borderWidth: _stage.inset,
+        radius: _stage.radius,
       ),
       child: CustomPaint(
-        painter: const _TheaterHeaderStagePainter(),
+        painter: _stage,
         child: LayoutBuilder(
           builder: (context, constraints) {
             final wide = constraints.maxWidth >= 700;
@@ -877,15 +879,29 @@ class _TodayIntegratedPanel extends StatelessWidget {
   }
 }
 
-/// Paints a static festive theater stage frame for the compact calendar header:
-/// warm light from above, a velvet valance with golden stage lights, draped
-/// burgundy side curtains with fine gold trim, and tiny corner stars. All of
-/// it is one mesh, drawn in one call.
-class _TheaterHeaderStagePainter extends CustomPainter {
-  const _TheaterHeaderStagePainter();
+/// Paints a static festive theater stage frame for the head of the calendar
+/// and its card on the menu: warm light from above, a velvet valance with
+/// golden stage lights, draped burgundy side curtains with fine gold trim, and
+/// tiny corner stars. All of it is one mesh, drawn in one call.
+class StageProscenium extends CustomPainter {
+  const StageProscenium({
+    required this.radius,
+    this.inset = 1.2,
+    this.light = .2,
+    this.ties = true,
+  });
 
-  static const radius = 20.0;
-  static const inset = 1.2;
+  /// The corners of the ground, and the border of it that stays free.
+  final double radius, inset;
+
+  /// Strength of the light from above.
+  final double light;
+
+  /// Whether the drapes are gathered by golden ties.
+  final bool ties;
+
+  /// How far content stays off the drapes, for every width of the stage.
+  static const sideRoom = 24.0, topRoom = 18.0;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -900,12 +916,12 @@ class _TheaterHeaderStagePainter extends CustomPainter {
         8,
         (x, y) {
           final d = sqrt(pow((x - .5) * 2, 2) + y * y);
-          final light = max(0.0, 1 - d);
+          final near = max(0.0, 1 - d);
           return Color.lerp(
             StageTheme.orange,
             gold,
-            light,
-          )!.withValues(alpha: .2 * light);
+            near,
+          )!.withValues(alpha: light * near);
         },
       );
     paintStageCurtain(
@@ -917,6 +933,7 @@ class _TheaterHeaderStagePainter extends CustomPainter {
       valance: valance,
       swags: (w / 48).round(),
       swag: 2,
+      ties: ties,
     );
     // Stage lights spaced evenly along the proscenium.
     final left = drape + 14, span = w - 2 * left;
@@ -944,7 +961,11 @@ class _TheaterHeaderStagePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_TheaterHeaderStagePainter old) => false;
+  bool shouldRepaint(StageProscenium old) =>
+      old.radius != radius ||
+      old.inset != inset ||
+      old.light != light ||
+      old.ties != ties;
 }
 
 class _CalendarFooter extends StatelessWidget {

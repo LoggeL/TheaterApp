@@ -75,6 +75,7 @@ class StageCalendarPortrait extends StatefulWidget {
     this.art,
     this.small = true,
     this.animateShine = false,
+    this.light = true,
   });
 
   final StageCalendarDoor door;
@@ -83,6 +84,10 @@ class StageCalendarPortrait extends StatefulWidget {
   final RunnerArt? art;
   final bool small;
   final bool animateShine;
+
+  /// Whether the light of a shiny or unique figure lies over it. It is a
+  /// gradient, which the menu of the game does without.
+  final bool light;
 
   @override
   State<StageCalendarPortrait> createState() => _StageCalendarPortraitState();
@@ -158,8 +163,8 @@ class _StageCalendarPortraitState extends State<StageCalendarPortrait> {
       final variant = wardrobe.variantOf(item);
       final look = item.inRole(variant);
       final rarity = wardrobe.catalog.rarityOf(item);
-      final shiny = wardrobe.isShiny(item);
-      final holo = item.unique || rarity.holo;
+      final shiny = widget.light && wardrobe.isShiny(item);
+      final holo = widget.light && (item.unique || rarity.holo);
       return Stack(
         fit: StackFit.expand,
         children: [
