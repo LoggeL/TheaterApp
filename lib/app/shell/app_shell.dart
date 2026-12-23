@@ -346,6 +346,7 @@ final _ownHead = {
   AppSection.today.index,
   AppSection.scripts.index,
   AppSection.messages.index,
+  AppSection.me.index,
   AppSection.admin.index,
 };
 

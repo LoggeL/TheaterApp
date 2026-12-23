@@ -84,6 +84,8 @@ import '../features/scripts/ui/script_reader_screen.dart'
     show ScriptReaderScreen;
 import '../features/settings/ui/calendar_feed_screen.dart'
     show CalendarFeedScreen;
+import '../features/settings/ui/notification_settings_screen.dart'
+    show NotificationSettingsScreen;
 import '../features/settings/ui/settings_screen.dart' show SettingsScreen;
 import '../features/slots/admin/slot_pool_editor_screen.dart'
     show SlotPoolEditorScreen;
@@ -131,6 +133,7 @@ const Map<Type, String> perfScreenNames = {
   MessageTargetScreen: 'MessageTargetScreen',
   MessagesScreen: 'MessagesScreen',
   MyFeedbackScreen: 'MyFeedbackScreen',
+  NotificationSettingsScreen: 'NotificationSettingsScreen',
   ParticipationScreen: 'ParticipationScreen',
   PasskeysScreen: 'PasskeysScreen',
   PasswordScreen: 'PasswordScreen',
