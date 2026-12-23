@@ -121,50 +121,35 @@ class _CommunicationScreenState extends State<CommunicationScreen> {
   @override
   Widget build(BuildContext context) {
     final c = widget.controller, filter = _filter.value;
-    final admin = c.user?.isAdmin == true;
     return Kept(
-      value: (c, filter, admin),
+      value: (c, filter),
       builder: (_) {
         final head = _PostHead(
           controller: c,
           filter: filter,
           onFilter: (value) => _filter.value = value,
+          onCreate: _create,
         );
-        final create = admin
-            ? FloatingActionButton.extended(
-                tooltip: 'Neu erstellen',
-                onPressed: _create,
-                icon: const Icon(Icons.add),
-                label: const Text('Neu'),
-              )
-            : null;
         return filter == PostFilter.polls
-            ? PollsScreen(
-                controller: c,
-                head: head,
-                floatingActionButton: create,
-              )
-            : MessagesScreen(
-                controller: c,
-                filter: filter,
-                head: head,
-                floatingActionButton: create,
-              );
+            ? PollsScreen(controller: c, head: head)
+            : MessagesScreen(controller: c, filter: filter, head: head);
       },
     );
   }
 }
 
-/// Title, summary and the one row of filters.
+/// Title, summary, what admins can create, and the one row of filters.
 class _PostHead extends StatelessWidget {
   const _PostHead({
     required this.controller,
     required this.filter,
     required this.onFilter,
+    required this.onCreate,
   });
   final AppController controller;
   final PostFilter filter;
   final ValueChanged<PostFilter> onFilter;
+  final VoidCallback onCreate;
 
   @override
   Widget build(BuildContext context) => PollUpdates(
@@ -182,17 +167,19 @@ class _PostHead extends StatelessWidget {
               subtitle: digest.summary,
               actions: [
                 if (messages.unread > 0) ReadAllButton(controller: controller),
+                if (messages.admin)
+                  IconButton(
+                    tooltip: 'Neu erstellen',
+                    onPressed: onCreate,
+                    icon: const Icon(Icons.add),
+                  ),
               ],
             ),
             const SizedBox(height: StageSpace.s),
             FilterChips(
               options: [
                 const FilterOption(PostFilter.all, 'Alle'),
-                FilterOption(
-                  PostFilter.unread,
-                  'Ungelesen',
-                  count: messages.unread,
-                ),
+                FilterOption(PostFilter.unread, 'Neu', count: messages.unread),
                 FilterOption(
                   PostFilter.polls,
                   'Abstimmungen',

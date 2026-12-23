@@ -247,9 +247,8 @@ void main() {
       app(Scaffold(body: CommunicationScreen(controller: controller))),
     );
     await tester.pumpAndSettle();
-    expect(find.byType(FloatingActionButton), findsOneWidget);
-    expect(find.text('Schreiben'), findsNothing);
-    await tester.tap(find.text('Neu'));
+    expect(find.byType(FloatingActionButton), findsNothing);
+    await tester.tap(find.byTooltip('Neu erstellen'));
     await tester.pumpAndSettle();
     expect(find.text('Mitteilung'), findsOneWidget);
     expect(find.text('Push senden'), findsOneWidget);

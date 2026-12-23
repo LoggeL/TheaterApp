@@ -11,19 +11,11 @@ import 'widgets/poll_updates.dart';
 /// All polls, first those that wait for the member's vote. With a [head] a
 /// filter of the Post tab, without it a page of its own.
 class PollsScreen extends StatelessWidget {
-  const PollsScreen({
-    super.key,
-    required this.controller,
-    this.head,
-    this.floatingActionButton,
-  });
+  const PollsScreen({super.key, required this.controller, this.head});
   final AppController controller;
 
   /// The tab's header and filters, in place of the page's own app bar.
   final Widget? head;
-
-  /// The tab's button, in place of the page's own.
-  final Widget? floatingActionButton;
 
   @override
   Widget build(BuildContext context) => PollUpdates(
@@ -31,7 +23,7 @@ class PollsScreen extends StatelessWidget {
     builder: (context, _) {
       final digest = PollDigest.of(controller);
       return Kept(
-        value: (digest, head, floatingActionButton),
+        value: (digest, head),
         builder: (context) => _page(context, digest),
       );
     },
@@ -47,9 +39,7 @@ class PollsScreen extends StatelessWidget {
       controller: controller,
       appBar: head == null ? AppBar(title: const Text('Abstimmungen')) : null,
       head: head,
-      floatingActionButton: head != null
-          ? floatingActionButton
-          : controller.user?.isAdmin == true
+      floatingActionButton: head == null && controller.user?.isAdmin == true
           ? FloatingActionButton.extended(
               tooltip: 'Abstimmung erstellen',
               onPressed: () =>

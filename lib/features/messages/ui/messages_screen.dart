@@ -61,7 +61,6 @@ class MessagesScreen extends StatefulWidget {
     required this.controller,
     this.head,
     this.filter = PostFilter.all,
-    this.floatingActionButton,
   });
   final AppController controller;
 
@@ -70,9 +69,6 @@ class MessagesScreen extends StatefulWidget {
 
   /// What the tab shows; the polls have a list of their own.
   final PostFilter filter;
-
-  /// The tab's button, in place of the page's own.
-  final Widget? floatingActionButton;
   @override
   State<MessagesScreen> createState() => _MessagesScreenState();
 }
@@ -91,13 +87,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
       final digest = PostDigest.of(widget.controller);
       final filter = widget.head == null ? _ownFilter : widget.filter;
       return Kept(
-        value: (
-          digest,
-          filter,
-          _allTasks,
-          widget.head,
-          widget.floatingActionButton,
-        ),
+        value: (digest, filter, _allTasks, widget.head),
         builder: (context) => _page(context, digest, filter),
       );
     },
@@ -113,12 +103,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
       _ => _everything(digest),
     };
     if (widget.head != null) {
-      return ListPage(
-        controller: c,
-        head: widget.head,
-        floatingActionButton: widget.floatingActionButton,
-        slivers: slivers,
-      );
+      return ListPage(controller: c, head: widget.head, slivers: slivers);
     }
     return ListPage(
       controller: c,

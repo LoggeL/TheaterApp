@@ -300,6 +300,19 @@ void main() {
     expect(find.byType(MessagesScreen), findsOneWidget);
   });
 
+  testWidgets('members see no way to create, admins one in the header', (
+    tester,
+  ) async {
+    await showPost(tester, await signedIn(tester, memberServer()));
+    expect(find.text('Noch keine Mitteilungen'), findsOneWidget);
+    expect(find.byTooltip('Neu erstellen'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await showPost(tester, await signedIn(tester, serverAs(personId: 1)));
+    expect(find.byTooltip('Neu erstellen'), findsOneWidget);
+    expect(find.byIcon(Icons.add), findsOneWidget);
+    expect(find.byType(FloatingActionButton), findsNothing);
+  });
+
   testWidgets('a notification about a Terminfinder still leads to Termine', (
     tester,
   ) async {
