@@ -13,7 +13,7 @@ import 'package:theater_app/features/games/data/leaderboard_api.dart';
 import 'package:theater_app/features/games/data/runner_menu_preferences.dart';
 import 'package:theater_app/features/games/games.dart';
 import 'package:theater_app/features/games/ui/runner_menu.dart'
-    show RunnerRankRow, RunnerRankingScreen, rankingExcerpt;
+    show RunnerBar, RunnerRankRow, RunnerRankingScreen, rankingExcerpt;
 import 'package:theater_app/features/games/ui/stage_runner_screen.dart'
     show StageRunnerScreen, runnerCoversRail;
 import 'package:theater_app/features/games/ui/stage_runner_sound.dart';
@@ -469,7 +469,15 @@ void main() {
       expect(find.text('1.250\u00A0Gage'), findsOneWidget);
       expect(find.text('2 Kisten bereit'), findsOneWidget);
       expect(find.text('Nächste Kiste: noch 1.200 m'), findsOneWidget);
+      expect(find.byKey(const ValueKey('stand-next-crate-icon')), findsOne);
       expect(find.text('Ensemble: noch 6,6 km bis zur Kiste'), findsOneWidget);
+      // 8.4 of the 15 km between the goals.
+      expect(
+        tester
+            .widget<RunnerBar>(find.byKey(const ValueKey('ensemble-strip-bar')))
+            .value,
+        closeTo(.56, .001),
+      );
       double top(String key) => tester.getTopLeft(find.byKey(ValueKey(key))).dy;
       // What the day brings comes before the collection.
       expect(top('runner-hero'), lessThan(top('runner-missions')));

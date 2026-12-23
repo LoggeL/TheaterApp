@@ -1421,8 +1421,19 @@ class EnsembleProgress {
 
   int get remaining => max(0, next.meters - meters);
 
-  double get fraction {
-    final from = (previousKm * 1000).round(), to = next.meters;
+  double get fraction => fractionTo(next, meters);
+
+  /// How much of the way from the goal before [next] to [next] is done at
+  /// [meters]. Both may come from a run's reply, which can be a goal further
+  /// than what is known here.
+  double fractionTo(EnsembleMilestone next, int meters) {
+    final from = next.km == this.next.km
+        ? (previousKm * 1000).round()
+        : milestones
+              .where((m) => m.km < next.km)
+              .map((m) => m.meters)
+              .fold(0, max);
+    final to = next.meters;
     return to <= from
         ? 1
         : ((meters - from) / (to - from)).clamp(0, 1).toDouble();
