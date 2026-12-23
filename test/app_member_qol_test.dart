@@ -663,7 +663,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Login hängt im Keller.'), findsOneWidget);
       expect(find.text('Der Spielplan ist super.'), findsNothing);
-      expect(find.text('Offen (1)'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.widgetWithText(ChoiceChip, 'Offen'),
+          matching: find.text(' 1'),
+        ),
+        findsOneWidget,
+      );
 
       // Search with zero hits shows reset action.
       await tester.enterText(search, 'unbekannter-begriff');
