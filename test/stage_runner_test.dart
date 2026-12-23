@@ -27,7 +27,12 @@ import 'package:theater_app/features/games/ui/stage_runner_fx.dart';
 import 'package:theater_app/features/games/ui/stage_runner_look.dart'
     show RunnerTrail;
 import 'package:theater_app/features/games/ui/stage_runner_screen.dart'
-    show RunnerGlyphs, StageRunnerPainter, stageLayout, stagePainterFor;
+    show
+        RunnerGlyphs,
+        StageRunnerPainter,
+        StageRunnerScreen,
+        stageLayout,
+        stagePainterFor;
 import 'package:theater_app/features/games/ui/stage_runner_sound.dart';
 import 'package:theater_app/features/me/me.dart';
 import 'package:shared_preferences/shared_preferences.dart';

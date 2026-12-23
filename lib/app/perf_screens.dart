@@ -1,6 +1,7 @@
 // Readable screen names for the performance telemetry: release builds on the
 // web shorten class names, so the screens opened with `openPage` are listed
 // by type. Unlisted screens fall back to their class name (`page` on the web).
+// Parts that load on first use add theirs then (`DeferredPart.onReady`).
 import '../features/absences/ui/absences_screen.dart'
     show AbsencesScreen, AddAbsenceScreen;
 import '../features/accounts/ui/account_approval_screen.dart'
@@ -45,11 +46,6 @@ import '../features/galleries/ui/gallery_lightbox.dart' show GalleryLightbox;
 import '../features/galleries/ui/gallery_list_screen.dart'
     show GalleryListScreen;
 import '../features/galleries/ui/gallery_screen.dart' show GalleryScreen;
-import '../features/games/ui/runner/runner_ranking.dart'
-    show RunnerRankingScreen;
-import '../features/games/ui/runner_weekly.dart' show RunnerWeeklyScreen;
-import '../features/games/ui/stage_runner_screen.dart' show StageRunnerScreen;
-import '../features/games/ui/wardrobe_screen.dart' show WardrobeScreen;
 import '../features/messages/ui/message_composer_screen.dart'
     show MessageComposerScreen;
 import '../features/messages/ui/message_detail_screen.dart'
@@ -149,8 +145,6 @@ const Map<Type, String> perfScreenNames = {
   PushAdminScreen: 'PushAdminScreen',
   ResponsesAdminScreen: 'ResponsesAdminScreen',
   RolesAdminScreen: 'RolesAdminScreen',
-  RunnerRankingScreen: 'RunnerRankingScreen',
-  RunnerWeeklyScreen: 'RunnerWeeklyScreen',
   ScenePlannerScreen: 'ScenePlannerScreen',
   ScriptReaderScreen: 'ScriptReaderScreen',
   ScriptRolesScreen: 'ScriptRolesScreen',
@@ -158,7 +152,5 @@ const Map<Type, String> perfScreenNames = {
   SlotPoolEditorScreen: 'SlotPoolEditorScreen',
   SlotPoolScreen: 'SlotPoolScreen',
   SlotPoolsScreen: 'SlotPoolsScreen',
-  StageRunnerScreen: 'StageRunnerScreen',
   SyncScreen: 'SyncScreen',
-  WardrobeScreen: 'WardrobeScreen',
 };

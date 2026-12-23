@@ -1,4 +1,5 @@
 // Content-addressed entrypoints and icons survive reverse proxies overriding cache headers.
+import { readFileSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { writePwaWorker } from './pwa-assets.mjs';
@@ -15,11 +16,22 @@ async function versionIcon(path) {
   await writeFile(new URL(name, root), bytes);
   return name;
 }
-const main = await readFile(new URL('main.dart.js', root));
+let main = await readFile(new URL('main.dart.js', root));
 // A stale Flutter plugin registrant can silently ship the native channel on web.
 if (!main.includes(Buffer.from('__image_picker_web-file-input'))) {
   throw new Error('Web image picker is missing. Run flutter clean and rebuild web before deploying.');
 }
+// What loads on first use (deferred imports) sits in files of its own, and main.dart.js names them. They get their
+// hash first, so the name of the main file changes with them. The files as built stay as they are: this may run twice.
+const parts = [];
+main = Buffer.from(main.toString('latin1').replace(/\bmain\.dart\.js_\d+\.part\.js\b/g, name => {
+  let part = parts.find(part => part.name === name);
+  if (!part) {
+    const bytes = readFileSync(new URL(name, root));
+    parts.push(part = { name, bytes, versioned: `main.${hash(bytes)}.part.js` });
+  }
+  return part.versioned;
+}), 'latin1');
 const mainName = `main.${hash(main)}.dart.js`;
 // A --wasm build adds the dart2wasm module and its JS runtime; dart2js stays the fallback.
 // Only the loader config tells whether this build has it; stale files of an older build don't count.
@@ -63,6 +75,7 @@ index = index
   .replace(/href="manifest(?:\.[a-f0-9]{16})?\.json"/, `href="${manifestName}"`);
 // Cloudflare's Rocket Loader would otherwise rewrite the start scripts and add a round trip before Dart starts.
 if ([...index.matchAll(/<script\b[^>]*>/g)].some(([tag]) => !tag.includes('data-cfasync="false"'))) throw new Error('Every script in index.html needs data-cfasync="false".');
+for (const { versioned, bytes } of parts) await writeFile(new URL(versioned, root), bytes);
 await writeFile(new URL(mainName, root), main);
 if (wasm) { await writeFile(new URL(wasmName, root), wasm); await writeFile(new URL(wasmRuntimeName, root), wasmRuntime); }
 await writeFile(new URL(warmupName, root), warmup);
@@ -73,8 +86,8 @@ await writeFile(new URL(pwaName, root), pwa);
 await writeFile(new URL('manifest.json', root), manifestJson);
 await writeFile(new URL(manifestName, root), manifestJson);
 await writeFile(new URL('index.html', root), index);
-const entrypoints = { main: mainName, ...(wasm ? { wasm: wasmName, wasmRuntime: wasmRuntimeName } : {}), bootstrap: bootName, favicon, touchIcon, manifest: manifestName, pwa: pwaName, shaderWarmup: warmupName, shaderSeed: seedName };
+const entrypoints = { main: mainName, parts: parts.map(part => part.versioned), ...(wasm ? { wasm: wasmName, wasmRuntime: wasmRuntimeName } : {}), bootstrap: bootName, favicon, touchIcon, manifest: manifestName, pwa: pwaName, shaderWarmup: warmupName, shaderSeed: seedName };
 const pwaBuild = await writePwaWorker(root, entrypoints, assetPaths);
 await writeFile(new URL('release-assets.json', root), JSON.stringify({ ...entrypoints, ...assetPaths, serviceWorker: pwaBuild.worker, pwaVersion: pwaBuild.version }) + '\n');
-console.log(`Versioned web entrypoint: ${mainName}${wasm ? ` + ${wasmName}` : ''}; favicon: ${favicon}`);
+console.log(`Versioned web entrypoint: ${mainName}${parts.length ? ` with ${parts.length} parts` : ''}${wasm ? ` + ${wasmName}` : ''}; favicon: ${favicon}`);
 console.log(`PWA app shell: ${pwaBuild.version}; ${pwaBuild.assets} public assets`);

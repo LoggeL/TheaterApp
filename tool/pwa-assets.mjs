@@ -5,13 +5,14 @@ import { fileURLToPath } from 'node:url';
 
 // The same rule as hashedWebFile in server/src/http.mjs: only these names are served as immutable.
 // All other files must bypass the HTTP cache when a new worker installs.
-const contentAddressed = /^(?:main\.[a-f0-9]{16}\.dart\.(?:js|mjs|wasm)|(?:flutter_bootstrap|pwa|shader-warmup)\.[a-f0-9]{16}\.js|shader-seed\.[a-f0-9]{16}\.json|(?:icons\/)?[\w-]+\.[a-f0-9]{16}\.png|web-(?:renderer|assets)\/[a-f0-9]{16}\/.+)$/;
+const contentAddressed = /^(?:main\.[a-f0-9]{16}\.(?:dart\.(?:js|mjs|wasm)|part\.js)|(?:flutter_bootstrap|pwa|shader-warmup)\.[a-f0-9]{16}\.js|shader-seed\.[a-f0-9]{16}\.json|(?:icons\/)?[\w-]+\.[a-f0-9]{16}\.png|web-(?:renderer|assets)\/[a-f0-9]{16}\/.+)$/;
 
 export async function writePwaWorker(root, entrypoints, assetPaths = {assetBase:'',canvasKitBaseUrl:'canvaskit/'}) {
   const manifest = JSON.parse(await readFile(new URL('manifest.json', root), 'utf8'));
   // The Dart entrypoints belong to their renderer; the worker precaches the one the browser starts with.
+  // Only the JavaScript build has parts that load on first use, the Wasm module is one file.
   // The shader warm-up only runs with the full CanvasKit build, so other browsers do not load it either.
-  const {main, wasm, wasmRuntime, shaderWarmup, shaderSeed, ...shell} = entrypoints;
+  const {main, parts = [], wasm, wasmRuntime, shaderWarmup, shaderSeed, ...shell} = entrypoints;
   let index = await readFile(new URL('index.html', root), 'utf8');
   const paths = new Set(['index.html', 'privacy.html', 'manifest.json', ...Object.values(shell), ...manifest.icons.map(icon => icon.src)]);
   // Web plugins must also initialize when an installed app starts offline.
@@ -28,8 +29,8 @@ export async function writePwaWorker(root, entrypoints, assetPaths = {assetBase:
   // The variants flutter.js picks from. skwasm_heavy (no Wasm-capable browser needs it) and wimp stay out.
   const engine = assetPaths.canvasKitBaseUrl;
   const candidates = {
-    canvaskit: [main, engine + 'canvaskit.js', engine + 'canvaskit.wasm', shaderWarmup, shaderSeed],
-    chromium: [main, engine + 'chromium/canvaskit.js', engine + 'chromium/canvaskit.wasm'],
+    canvaskit: [main, ...parts, engine + 'canvaskit.js', engine + 'canvaskit.wasm', shaderWarmup, shaderSeed],
+    chromium: [main, ...parts, engine + 'chromium/canvaskit.js', engine + 'chromium/canvaskit.wasm'],
     skwasm: wasm ? [wasmRuntime, wasm, engine + 'skwasm.js', engine + 'skwasm.wasm'] : [],
   };
   const renderers = {};

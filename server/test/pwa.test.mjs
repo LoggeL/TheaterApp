@@ -384,8 +384,8 @@ test('content-addressed web files are cached for a year; entry points and unhash
   const directory = await temporary(t);
   const h = '0123456789abcdef';
   const files = {
-    immutable: [`main.${h}.dart.js`, `main.${h}.dart.mjs`, `main.${h}.dart.wasm`, `web-renderer/${h}/skwasm.wasm`, `flutter_bootstrap.${h}.js`, `pwa.${h}.js`, `shader-warmup.${h}.js`, `shader-seed.${h}.json`, `favicon.${h}.png`, `icons/Icon-maskable-192.${h}.png`, `web-renderer/${h}/canvaskit.wasm`, `web-renderer/${h}/canvaskit.js`, `web-assets/${h}/assets/FontManifest.json`, `web-assets/${h}/assets/fonts/Roboto.ttf`],
-    noStore: ['index.html', 'main.dart.js', 'main.dart.mjs', 'flutter_bootstrap.js', 'flutter.js', 'pwa.js', 'shader-warmup.js', 'shader-seed.json', 'manifest.json', `manifest.${h}.json`, 'theater-service-worker.js', 'firebase-messaging-sw.js', 'firebase-web-config.js', 'release-assets.json', 'version.json', 'assets/FontManifest.json', 'canvaskit/canvaskit.js', `main.${h.slice(0, 8)}.dart.js`, `other.${h}.js`],
+    immutable: [`main.${h}.dart.js`, `main.${h}.part.js`, `main.${h}.dart.mjs`, `main.${h}.dart.wasm`, `web-renderer/${h}/skwasm.wasm`, `flutter_bootstrap.${h}.js`, `pwa.${h}.js`, `shader-warmup.${h}.js`, `shader-seed.${h}.json`, `favicon.${h}.png`, `icons/Icon-maskable-192.${h}.png`, `web-renderer/${h}/canvaskit.wasm`, `web-renderer/${h}/canvaskit.js`, `web-assets/${h}/assets/FontManifest.json`, `web-assets/${h}/assets/fonts/Roboto.ttf`],
+    noStore: ['index.html', 'main.dart.js', 'main.dart.js_1.part.js', 'main.dart.mjs', 'flutter_bootstrap.js', 'flutter.js', 'pwa.js', 'shader-warmup.js', 'shader-seed.json', 'manifest.json', `manifest.${h}.json`, 'theater-service-worker.js', 'firebase-messaging-sw.js', 'firebase-web-config.js', 'release-assets.json', 'version.json', 'assets/FontManifest.json', 'canvaskit/canvaskit.js', `main.${h.slice(0, 8)}.dart.js`, `other.${h}.js`],
     hour: ['favicon.png', 'icons/Icon-192.png', 'assets/fonts/Roboto.ttf', 'canvaskit/canvaskit.wasm'],
   };
   for (const name of Object.values(files).flat()) {
@@ -491,7 +491,8 @@ async function webBuild(t, index) {
     'index.html': index ?? await readFile(source('index.html'), 'utf8'),
     'vendor/passkeys-2.4.0.js': await readFile(source('vendor/passkeys-2.4.0.js'), 'utf8'),
     'pwa.js': await readFile(source('pwa.js'), 'utf8'),
-    'main.dart.js': 'main __image_picker_web-file-input',
+    'main.dart.js': 'main __image_picker_web-file-input {deferredPartUris:["main.dart.js_1.part.js","main.dart.js_12.part.js"]} \u00e4',
+    'main.dart.js_1.part.js': 'first part', 'main.dart.js_12.part.js': 'other part', 'main.dart.js_7.part.js': 'left over from an older build',
     'flutter_bootstrap.js': "new Worker('shader-warmup.js').postMessage({seed: 'shader-seed.json'}); _flutter.loader.load({config: {assetBase: './', canvasKitBaseUrl: 'canvaskit/'}, mainJsPath: 'main.dart.js'});",
     'shader-warmup.js': 'warm-up worker', 'shader-seed.json': '{"engine":"","programs":[]}',
     'privacy.html': 'privacy', 'favicon.png': 'favicon', 'icons/apple-touch-icon.png': 'touch', 'icons/Icon-192.png': 'icon',
@@ -541,6 +542,26 @@ test('the worker reloads exactly the files the server does not serve as immutabl
   }
 });
 
+test('what loads on first use is versioned, named by the main file and kept offline', async t => {
+  const directory = await webBuild(t), read = name => readFile(join(directory, name), 'utf8');
+  const again = () => run(process.execPath, [new URL('../../tool/version-web.mjs', import.meta.url).pathname, directory]);
+  const release = JSON.parse(await read('release-assets.json'));
+  assert.equal(release.parts.length, 2);
+  for (const name of release.parts) assert.match(name, /^main\.[a-f0-9]{16}\.part\.js$/);
+  assert.deepEqual(await Promise.all(release.parts.map(read)), ['first part', 'other part']);
+  assert.equal(await read(release.main), `main __image_picker_web-file-input {deferredPartUris:${JSON.stringify(release.parts)}} \u00e4`);
+  const build = JSON.parse((await read('theater-service-worker.js')).match(/^const BUILD = (\{.*\});$/m)[1]);
+  for (const name of release.parts) assert(build.renderers.canvaskit.includes('/' + name) && !build.fresh.includes('/' + name));
+  assert(!JSON.stringify(build).includes('_7.part') && !JSON.stringify(build).includes('main.dart.js'));
+  // Twice is the same, and another part gives the main file another name.
+  await again(); assert.deepEqual(JSON.parse(await read('release-assets.json')), release);
+  await writeFile(join(directory, 'main.dart.js_12.part.js'), 'changed'); await again();
+  const next = JSON.parse(await read('release-assets.json'));
+  assert.equal(next.parts[0], release.parts[0]); assert.notEqual(next.parts[1], release.parts[1]); assert.notEqual(next.main, release.main);
+  // An incomplete build is not delivered.
+  await rm(join(directory, 'main.dart.js_1.part.js'));
+  await assert.rejects(again(), /main\.dart\.js_1\.part\.js/);
+});
 test('the shader warm-up is versioned and kept offline for the browsers that use it', async t => {
   const directory = await webBuild(t), read = name => readFile(join(directory, name), 'utf8');
   const release = JSON.parse(await read('release-assets.json')), bootstrap = await read(release.bootstrap);

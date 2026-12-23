@@ -12,7 +12,8 @@ import 'package:theater_app/app/theme/stage_theme.dart';
 import 'package:theater_app/core/models.dart';
 import 'package:theater_app/features/games/data/score_outbox.dart';
 import 'package:theater_app/features/games/domain/stage_runner.dart';
-import 'package:theater_app/features/games/games.dart';
+import 'package:theater_app/features/games/ui/stage_runner_screen.dart'
+    show StageRunnerScreen;
 import 'package:theater_app/features/games/ui/stage_runner_sound.dart';
 
 import 'app_controller_test.dart' show TestServer, jsonResponse, signIn;

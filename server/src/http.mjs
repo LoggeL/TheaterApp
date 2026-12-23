@@ -14,7 +14,7 @@ import { createPasswordResetLink } from './password-reset.mjs';
 
 // Content-addressed web files from tool/version-web.mjs never change under their name.
 // Entry points (index.html, workers, manifests) and unhashed files must stay revalidated.
-const hashedWebFile = /^\/(?:main\.[a-f0-9]{16}\.dart\.(?:js|mjs|wasm)|(?:flutter_bootstrap|pwa|shader-warmup)\.[a-f0-9]{16}\.js|shader-seed\.[a-f0-9]{16}\.json|(?:icons\/)?[\w-]+\.[a-f0-9]{16}\.png|web-(?:renderer|assets)\/[a-f0-9]{16}\/.+)$/;
+const hashedWebFile = /^\/(?:main\.[a-f0-9]{16}\.(?:dart\.(?:js|mjs|wasm)|part\.js)|(?:flutter_bootstrap|pwa|shader-warmup)\.[a-f0-9]{16}\.js|shader-seed\.[a-f0-9]{16}\.json|(?:icons\/)?[\w-]+\.[a-f0-9]{16}\.png|web-(?:renderer|assets)\/[a-f0-9]{16}\/.+)$/;
 
 // `botCheck` (see bot-check.mjs) answers the public knowledge question before sign-in and
 // evaluates its proof and the form's bot trap (`botTrap`) when an account is created;

@@ -464,9 +464,7 @@ class _DesktopRouteFrameState extends State<DesktopRouteFrame> {
   }
 
   void _trackGame() {
-    final route = widget.pageType == StageRunnerScreen
-        ? ModalRoute.of(context)
-        : null;
+    final route = isGamePage(widget.pageType) ? ModalRoute.of(context) : null;
     if (identical(route, _gameRoute)) return;
     if (_gameRoute case final old?) _gameRoutes.remove(old);
     _gameRoute = route;

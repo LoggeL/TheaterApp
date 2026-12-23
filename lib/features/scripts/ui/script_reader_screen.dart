@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../app/deferred_part.dart';
 import '../../../app/shell/app_navigation.dart';
 import '../../../app/shell/app_section.dart';
 import '../../../app/theme/stage_theme.dart';
@@ -17,7 +18,7 @@ import '../../../shared/widgets/one_line_segmented_button.dart';
 import '../../casting/ui/production_overview_screen.dart';
 import '../data/comments_repository.dart';
 import '../data/reader_preferences.dart';
-import '../data/script_pdf_exporter.dart';
+import '../data/script_pdf_exporter.dart' deferred as pdf;
 import '../domain/cue_category.dart';
 import '../domain/reader_entries.dart';
 import '../domain/reader_mode.dart';
@@ -44,6 +45,9 @@ part 'reader/reader_settings.dart';
 part 'reader/reader_sheets.dart';
 part 'reader/reader_text.dart';
 part 'reader/reader_toolbars.dart';
+
+/// The PDF tools are only needed here and load on first use.
+final _pdf = DeferredPart(pdf.loadLibrary);
 
 class ScriptReaderScreen extends StatefulWidget {
   const ScriptReaderScreen({
