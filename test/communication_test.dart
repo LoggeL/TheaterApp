@@ -413,7 +413,7 @@ void main() {
     expect(find.text('Noch nicht abgestimmt'), findsNWidgets(2));
     expect(find.text('Abgestimmt'), findsOneWidget);
     expect(find.byType(FloatingActionButton), findsOneWidget);
-    expect(find.text('Neue Abstimmung'), findsOneWidget);
+    expect(find.text('Abstimmung erstellen'), findsOneWidget);
     expect(find.byIcon(Icons.add), findsOneWidget);
   });
 

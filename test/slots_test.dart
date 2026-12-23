@@ -479,7 +479,10 @@ void main() {
     expect(find.text('Noch kein Slot gewählt'), findsOneWidget);
     expect(find.text('Dein Slot: $firstSlot'), findsOneWidget);
     expect(find.text('Geschlossen'), findsOneWidget);
-    expect(find.byTooltip('Terminfinder anlegen'), findsOneWidget);
+    expect(
+      find.widgetWithText(FloatingActionButton, 'Terminfinder anlegen'),
+      findsOneWidget,
+    );
     expect(
       find.textContaining(
         'Sa 19.9., ${hm('2026-09-19T08:00:00Z')}–${hm('2026-09-19T08:45:00Z')}',

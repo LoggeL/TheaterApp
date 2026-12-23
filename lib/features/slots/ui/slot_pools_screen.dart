@@ -27,25 +27,31 @@ class SlotPoolsScreen extends StatelessWidget {
       for (final pool in slotPoolsOf(controller)) {
         (pool.closed || pool.finishedAt(now) ? done : current).add(pool);
       }
+      final create = manager && !controller.isDemo
+          ? CreateAction(
+              'Terminfinder anlegen',
+              onPressed: () => openPage(
+                context,
+                SlotPoolEditorScreen(controller: controller),
+              ),
+            )
+          : null;
+      final button = create?.button(context);
       return Scaffold(
         appBar: AppBar(
           title: const Text('Terminfinder'),
-          actions: [
-            if (manager && !controller.isDemo)
-              IconButton(
-                tooltip: 'Terminfinder anlegen',
-                icon: const Icon(Icons.add),
-                onPressed: () => openPage(
-                  context,
-                  SlotPoolEditorScreen(controller: controller),
-                ),
-              ),
-          ],
+          actions: create?.actions(context),
         ),
+        floatingActionButton: button,
         body: RefreshIndicator(
           onRefresh: controller.refresh,
           child: ListView(
-            padding: pagePadding(context, top: StageSpace.s),
+            padding: pagePadding(
+              context,
+              top: StageSpace.s,
+              // Room for the button that adds one.
+              bottom: button == null ? StageSpace.xxl : 96,
+            ),
             physics: const AlwaysScrollableScrollPhysics(),
             children: [
               if (current.isEmpty && done.isEmpty)

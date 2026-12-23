@@ -6,13 +6,13 @@ import '../../features/casting/domain/casting.dart' show normalizeName;
 import '../feedback.dart';
 import '../layout/breakpoints.dart';
 import 'admin_page.dart';
+import 'create_action.dart';
 import 'empty_state.dart';
 import 'filter_chips.dart';
 import 'load_state.dart';
 import 'notice_bar.dart';
 import 'page_header.dart';
 import 'row_sheet.dart';
-import 'whole_words.dart';
 
 /// One filter of an [AdminListPage]; without a [test] it shows everything.
 class ListFilter<T> {
@@ -188,31 +188,24 @@ class _AdminListPageState<T> extends State<AdminListPage<T>> {
 
   @override
   Widget build(BuildContext context) {
-    final wide = MediaQuery.sizeOf(context).width >= Breakpoints.rail;
-    final create = widget.onCreate != null && widget.createLabel != null;
+    final create = widget.onCreate == null || widget.createLabel == null
+        ? null
+        : CreateAction(
+            widget.createLabel!,
+            icon: widget.createIcon,
+            onPressed: widget.onCreate,
+          );
+    final button = create?.button(context);
     return AdminScaffold(
       controller: widget.controller,
       title: widget.title,
       permission: widget.permission,
-      actions: [
-        ...?widget.actions,
-        if (create && wide)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: StageSpace.l),
-            child: FilledButton.icon(
-              onPressed: widget.onCreate,
-              icon: Icon(widget.createIcon),
-              label: Text(widget.createLabel!),
-            ),
-          ),
-      ],
-      floatingActionButton: create && !wide ? _createButton(context) : null,
+      actions: [...?widget.actions, ...?create?.actions(context)],
+      floatingActionButton: button,
       body: (context) => Align(
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(
-            maxWidth: Breakpoints.readablePage,
-          ),
+          constraints: const BoxConstraints(maxWidth: Breakpoints.readablePage),
           child: RefreshIndicator(
             onRefresh:
                 widget.onRefresh ??
@@ -220,30 +213,12 @@ class _AdminListPageState<T> extends State<AdminListPage<T>> {
             child: CustomScrollView(
               physics: const AlwaysScrollableScrollPhysics(),
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              slivers: _slivers(context, room: create && !wide),
+              slivers: _slivers(context, room: button != null),
             ),
           ),
         ),
       ),
     );
-  }
-
-  /// With its label as long as that leaves part of the list beside it free.
-  Widget _createButton(BuildContext context) {
-    final label = widget.createLabel!;
-    const around = 72.0;
-    final room = MediaQuery.sizeOf(context).width * .75 - around;
-    return StageText.isLarge(context) &&
-            !WholeWords.labelsFit(context, room, [label], StageText.button)
-        ? FloatingActionButton(
-            onPressed: widget.onCreate,
-            child: Icon(widget.createIcon, semanticLabel: label),
-          )
-        : FloatingActionButton.extended(
-            onPressed: widget.onCreate,
-            icon: Icon(widget.createIcon),
-            label: Text(label),
-          );
   }
 
   List<Widget> _slivers(BuildContext context, {required bool room}) {

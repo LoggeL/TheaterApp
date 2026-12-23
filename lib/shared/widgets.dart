@@ -11,6 +11,7 @@ export 'widgets/admin_list_page.dart';
 export 'widgets/admin_page.dart';
 export 'widgets/bottom_action_bar.dart';
 export 'widgets/brand_logo.dart';
+export 'widgets/create_action.dart';
 export 'widgets/editor_page.dart';
 export 'widgets/empty_state.dart';
 export 'widgets/filter_chips.dart';
