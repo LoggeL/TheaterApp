@@ -168,6 +168,48 @@ void main() {
     c.dispose();
   });
 
+  testWidgets('scrolling builds a row once and with few widgets', (
+    tester,
+  ) async {
+    final c = await start(tester);
+    await tester.tap(find.text('Termine'));
+    await tester.pumpAndSettle();
+    final list = Scrollable.of(
+      tester.element(find.byType(EventRow).first),
+    ).position;
+    int rows() => find.byType(EventRow, skipOffstage: false).evaluate().length;
+    // As a finger does it: many small steps, and the rows come one by one.
+    Future<_Cost> scroll(double step) async {
+      final cost = _Cost();
+      for (var i = 0; i < 60; i++) {
+        final part = await count(
+          tester,
+          () async => list.jumpTo(list.pixels + step),
+        );
+        cost
+          ..own += part.own
+          ..frames += part.frames;
+      }
+      return cost;
+    }
+
+    final before = rows();
+    final down = await scroll(50);
+    final fresh = rows() - before;
+    expect(fresh, greaterThan(30));
+    // 60 at the time of writing, heading and frame of the section included.
+    expect(down.own / fresh, lessThan(66));
+
+    // The rows on the way back are still there.
+    final kept = rows();
+    final up = await scroll(-50);
+    expect(list.pixels, 0);
+    expect(rows(), kept);
+    expect(up.own, lessThan(1));
+    await tester.pumpWidget(const SizedBox());
+    c.dispose();
+  });
+
   for (final manager in [false, true]) {
     testWidgets('measures the ${manager ? 'manager' : 'member'}', (
       tester,

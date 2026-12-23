@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../app/theme/stage_theme.dart';
@@ -62,29 +63,38 @@ class ScheduleSectionSliver extends StatelessWidget {
   final ValueChanged<TheaterEvent>? onSelect;
 
   @override
-  Widget build(BuildContext context) => _WhenNear(
-    // Rough height, only for the scroll bar until the section comes near.
-    estimate: 60 + 65.0 * section.entries.length,
-    child: SliverMainAxisGroup(
-      slivers: [
-        SliverPadding(
-          padding: padding.copyWith(bottom: StageSpace.s),
-          sliver: SliverToBoxAdapter(
-            child:
-                heading ??
-                SectionHead(
-                  section.title,
-                  top: first ? StageSpace.l : StageSpace.xl,
-                ),
+  Widget build(BuildContext context) => BuildOnChange(
+    // A change of the data mostly concerns one section: the others stay whole,
+    // with all the rows they have kept.
+    on: _Values([
+      section.title,
+      (padding, heading, first, answering == null, onSelect == null),
+      for (final entry in section.entries) (entry.key, _state(entry)),
+    ]),
+    builder: (_) => _FromNear(
+      // Rough height, only for the scroll bar until the section comes near.
+      estimate: 60 + 65.0 * section.entries.length,
+      child: SliverMainAxisGroup(
+        slivers: [
+          SliverPadding(
+            padding: padding.copyWith(bottom: StageSpace.s),
+            sliver: SliverToBoxAdapter(
+              child:
+                  heading ??
+                  SectionHead(
+                    section.title,
+                    top: first ? StageSpace.l : StageSpace.xl,
+                  ),
+            ),
           ),
-        ),
-        SliverRowSheet.builder(
-          padding: padding,
-          itemCount: section.entries.length,
-          indexOfKey: section.indexOfKey,
-          itemBuilder: (context, i) => _row(section.entries[i]),
-        ),
-      ],
+          SliverRowSheet.builder(
+            padding: padding,
+            itemCount: section.entries.length,
+            indexOfKey: section.indexOfKey,
+            itemBuilder: (context, i) => _row(section.entries[i]),
+          ),
+        ],
+      ),
     ),
   );
 
@@ -105,24 +115,38 @@ class ScheduleSectionSliver extends StatelessWidget {
     );
   }
 
+  /// Everything the row of [entry] depends on, compared by value.
+  Object _state(ScheduleEntry entry) {
+    final event = entry.event;
+    if (event == null) {
+      final absence = entry.absence!;
+      return (absencePeriod(absence), absence.reason);
+    }
+    final open = answering?.id == event.id;
+    return (
+      _shown(event),
+      isNext: event.id == plan.nextId,
+      open: open ? event : null,
+      settle: open && answering!.settle,
+      selected: selectedId == event.id,
+    );
+  }
+
   Widget _row(ScheduleEntry entry) {
     final event = entry.event;
     if (event == null) {
       return _AbsenceRow(entry.absence!, controller, entry.key);
     }
     final open = answering?.id == event.id;
-    final settle = open && answering!.settle;
-    final selected = selectedId == event.id;
-    final isNext = event.id == plan.nextId;
     return BuildOnChange(
       key: entry.key,
-      on: (_shown(event), isNext, open ? event : null, settle, selected),
-      builder: (_) => _Settle(
-        active: settle,
+      on: _state(entry),
+      builder: (_) => _KeptRow(
+        settle: open && answering!.settle,
         child: EventRow(
           event: event,
           controller: controller,
-          isNext: isNext,
+          isNext: event.id == plan.nextId,
           answering: open,
           onAnswer: answering != null
               ? () => answering!.onAnswer(event)
@@ -133,7 +157,7 @@ class ScheduleSectionSliver extends StatelessWidget {
               ? null
               : () => answering!.onAnswered(event),
           onTap: onSelect == null ? null : () => onSelect!(event),
-          selected: selected,
+          selected: selectedId == event.id,
         ),
       ),
     );
@@ -159,29 +183,36 @@ class _AbsenceRow extends StatelessWidget {
   }
 }
 
-/// Takes no taps for a moment after [active] has turned on. Draws nothing.
-class _Settle extends StatefulWidget {
-  const _Settle({required this.active, required this.child});
-  final bool active;
+/// Keeps a row once it was built: scrolling back shows it again instead of
+/// building it anew. Takes no taps for a moment after [settle] has turned on.
+/// Draws nothing itself.
+class _KeptRow extends StatefulWidget {
+  const _KeptRow({required this.settle, required this.child});
+  final bool settle;
   final Widget child;
   @override
-  State<_Settle> createState() => _SettleState();
+  State<_KeptRow> createState() => _KeptRowState();
 }
 
-class _SettleState extends State<_Settle>
-    with SingleTickerProviderStateMixin<_Settle> {
+class _KeptRowState extends State<_KeptRow>
+    with
+        SingleTickerProviderStateMixin<_KeptRow>,
+        AutomaticKeepAliveClientMixin<_KeptRow> {
   AnimationController? _wait;
+
+  @override
+  bool get wantKeepAlive => true;
 
   @override
   void initState() {
     super.initState();
-    if (widget.active) _start();
+    if (widget.settle) _start();
   }
 
   @override
-  void didUpdateWidget(_Settle oldWidget) {
+  void didUpdateWidget(_KeptRow oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.active && !oldWidget.active) _start();
+    if (widget.settle && !oldWidget.settle) _start();
   }
 
   void _start() {
@@ -202,38 +233,57 @@ class _SettleState extends State<_Settle>
   }
 
   @override
-  Widget build(BuildContext context) => IgnorePointer(
-    ignoring: _wait != null && !_wait!.isCompleted,
-    child: widget.child,
-  );
+  Widget build(BuildContext context) {
+    super.build(context);
+    return IgnorePointer(
+      ignoring: _wait != null && !_wait!.isCompleted,
+      child: widget.child,
+    );
+  }
 }
 
-/// Builds the sliver [child] only while the list is near or past it. A lazy
-/// list builds its first row wherever it is, and a season has many months.
-class _WhenNear extends StatefulWidget {
-  const _WhenNear({required this.estimate, required this.child});
+/// A list compared by what it holds.
+class _Values {
+  const _Values(this.values);
+  final List<Object> values;
+  @override
+  bool operator ==(Object other) =>
+      other is _Values && listEquals(values, other.values);
+  @override
+  int get hashCode => Object.hashAll(values);
+}
+
+/// Builds the sliver [child] once the list has come near it, and keeps it from
+/// then on together with its rows. A lazy list builds its first row wherever
+/// it is, and a season has many months.
+class _FromNear extends StatefulWidget {
+  const _FromNear({required this.estimate, required this.child});
   final double estimate;
   final Widget child;
   @override
-  State<_WhenNear> createState() => _WhenNearState();
+  State<_FromNear> createState() => _FromNearState();
 }
 
-class _WhenNearState extends State<_WhenNear> {
+class _FromNearState extends State<_FromNear> {
+  bool _near = false;
   late Widget _far = _placeholder();
 
   Widget _placeholder() =>
       SliverToBoxAdapter(child: SizedBox(height: widget.estimate));
 
   @override
-  void didUpdateWidget(_WhenNear oldWidget) {
+  void didUpdateWidget(_FromNear oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.estimate != widget.estimate) _far = _placeholder();
+    if (oldWidget.estimate == widget.estimate) return;
+    // Other rows, e.g. by another filter: far away they wait again.
+    _far = _placeholder();
+    _near = false;
   }
 
   // Called for every scrolled pixel, but returns the same widget then.
   @override
   Widget build(BuildContext context) => SliverLayoutBuilder(
     builder: (context, constraints) =>
-        constraints.remainingCacheExtent > 0 ? widget.child : _far,
+        (_near |= constraints.remainingCacheExtent > 0) ? widget.child : _far,
   );
 }

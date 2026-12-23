@@ -387,6 +387,33 @@ void main() {
     await finish(tester, controller);
   });
 
+  testWidgets('rows out of sight follow the data as well', (tester) async {
+    final events = [
+      for (var i = 0; i < 40; i++) _event('Probe $i', Duration(days: 1 + i)),
+    ];
+    final server = _Server(events);
+    final controller = await pump(tester, server);
+    final list = Scrollable.of(tester.element(rows.first)).position;
+    expect(find.text('Probe 1'), findsOneWidget);
+    list.jumpTo(2000);
+    await tester.pumpAndSettle();
+    expect(find.text('Probe 0'), findsNothing);
+    // Kept, although out of sight.
+    expect(find.text('Probe 0', skipOffstage: false), findsOneWidget);
+
+    events[0]['title'] = 'Leseprobe';
+    events.removeAt(1);
+    await controller.refresh();
+    await tester.pumpAndSettle();
+    list.jumpTo(0);
+    await tester.pumpAndSettle();
+    expect(find.text('Leseprobe'), findsOneWidget);
+    expect(find.text('Probe 0', skipOffstage: false), findsNothing);
+    expect(find.text('Probe 1', skipOffstage: false), findsNothing);
+    expect(y(tester, 'Leseprobe'), lessThan(y(tester, 'Probe 2')));
+    await finish(tester, controller);
+  });
+
   testWidgets('the calendar shows only the weeks of its month', (tester) async {
     final controller = await pump(
       tester,
