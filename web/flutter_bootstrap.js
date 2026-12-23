@@ -134,6 +134,19 @@
     }
   }
 
+  // The web plugin of google_sign_in asks for Google's script as soon as it is registered, before Dart's main().
+  // On the web the app signs in with Firebase's window instead (lib/core/identity.dart) and never uses that
+  // script, so the plugin's one request is left out. A test holds that nothing on the web needs it.
+  const head = typeof document !== 'undefined' && document.head;
+  if (head && typeof head.appendChild === 'function') {
+    const {appendChild} = head;
+    head.appendChild = function (node) {
+      if (!node || node.src !== 'https://accounts.google.com/gsi/client') return appendChild.call(this, node);
+      delete head.appendChild;
+      return node;
+    };
+  }
+
   // Safari blocks the page while Metal compiles a shader program the app draws with for the first time.
   // A worker compiles the known ones ahead of that, and programs it did not know are kept for the next
   // start (web/shader-warmup.js, docs/shader-warmup.md). Only for WebKit, which runs the CanvasKit build.

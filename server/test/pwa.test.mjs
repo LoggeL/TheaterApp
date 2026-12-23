@@ -576,6 +576,33 @@ test('web index styles do not conflict with Flutter full-page body pinning on iO
   assert(!/\btouch-action\s*:\s*manipulation/.test(htmlBodyRule), 'touch-action: manipulation should not override Flutter touch handling');
 });
 
+test('the start asks nothing of Google before someone signs in there', async () => {
+  const added = [];
+  class Head { appendChild(node) { added.push(node.src); return node; } }
+  const document = {head: new Head()};
+  runInNewContext((await readFile(source('flutter_bootstrap.js'), 'utf8')).replace(/\{\{\w+\}\}/g, ''), {
+    window: {innerWidth: 390, innerHeight: 844, devicePixelRatio: 2}, document, navigator: {}, _flutter: {loader: {load() {}}},
+  });
+  const gsi = {src: 'https://accounts.google.com/gsi/client'}, firebase = {src: 'https://apis.google.com/js/api.js'};
+  document.head.appendChild({src: 'main.dart.js'});
+  assert.equal(document.head.appendChild(gsi), gsi);
+  document.head.appendChild(firebase);
+  assert.deepEqual(added, ['main.dart.js', firebase.src]);
+  assert(!Object.hasOwn(document.head, 'appendChild'), 'afterwards the page is as before');
+  // That script serves google_sign_in only. On the web every way to Google goes through Firebase's own window.
+  const identity = await readFile(new URL('../../lib/core/identity.dart', import.meta.url), 'utf8');
+  const uses = identity.split(/\bGoogleSignIn\.instance/).length - 1, calls = [...identity.matchAll(/await _googleCredential\(\)/g)];
+  assert.equal(calls.length, 2);
+  for (const {index} of calls) assert.match(identity.slice(0, index).split('if (').at(-1), /^provider == 'google\.com' && !kIsWeb\)/);
+  const helper = identity.slice(identity.indexOf('Future<AuthCredential> _googleCredential()'), identity.lastIndexOf('Future<void> social('));
+  const signOut = identity.match(/if \(_googleInitialized\) await GoogleSignIn\.instance\.signOut\(\);/g) ?? [];
+  assert.equal(helper.split(/\bGoogleSignIn\.instance/).length - 1 + signOut.length, uses);
+  const library = new URL('../../lib/', import.meta.url);
+  for (const file of await readdir(library, {recursive: true})) {
+    if (file.endsWith('.dart') && file !== 'core/identity.dart') assert(!(await readFile(new URL(file, library), 'utf8')).includes('google_sign_in'), file);
+  }
+});
+
 test('flutter_bootstrap resets stray iOS scroll offsets and resyncs visualViewport after rotation', async () => {
   const raw = await readFile(source('flutter_bootstrap.js'), 'utf8');
   const script = raw
