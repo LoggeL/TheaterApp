@@ -411,7 +411,6 @@ class _FormResponseScreenState extends State<FormResponseScreen> {
               ),
             ),
           BottomActionBar(
-            maxWidth: 840,
             message: switch (missing.length) {
               0 when _offline => 'Zum Abgeben brauchst du Internet',
               0 => 'Alles ausgefüllt',

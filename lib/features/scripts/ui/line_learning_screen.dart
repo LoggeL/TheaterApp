@@ -412,7 +412,7 @@ class _LineLearningScreenState extends State<LineLearningScreen> {
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(
-                  maxWidth: Breakpoints.readableWidth,
+                  maxWidth: Breakpoints.readablePage,
                 ),
                 child: CustomScrollView(
                   key: scrollKey,

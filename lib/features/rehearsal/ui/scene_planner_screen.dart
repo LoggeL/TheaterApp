@@ -247,7 +247,7 @@ class _ScenePlannerScreenState extends State<ScenePlannerScreen> {
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
             constraints: const BoxConstraints(
-              maxWidth: Breakpoints.readableWidth,
+              maxWidth: Breakpoints.readablePage,
             ),
             child: RefreshIndicator(
               onRefresh: () => refreshWithFeedback(context, widget.controller),

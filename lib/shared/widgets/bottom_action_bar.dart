@@ -33,7 +33,7 @@ class BottomActionBar extends StatelessWidget {
     this.onMessageTap,
     this.secondary,
     required this.action,
-    this.maxWidth = Breakpoints.readableWidth,
+    this.maxWidth = Breakpoints.readablePage,
   });
   final String? message, detail;
   final IconData? icon;
@@ -47,7 +47,8 @@ class BottomActionBar extends StatelessWidget {
   /// Usually a [FilledButton].
   final Widget action;
 
-  /// Width of the page's content, which the bar lines up with.
+  /// Width of the page's column with its margins, which the bar lines up
+  /// with.
   final double maxWidth;
 
   /// Buttons do not grow beyond this on wide screens.

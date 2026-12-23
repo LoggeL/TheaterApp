@@ -417,7 +417,7 @@ class _AccountApprovalScreenState extends State<AccountApprovalScreen> {
               alignment: Alignment.topCenter,
               child: ConstrainedBox(
                 constraints: const BoxConstraints(
-                  maxWidth: Breakpoints.readableWidth,
+                  maxWidth: Breakpoints.readablePage,
                 ),
                 child: ListView(
                   padding: EdgeInsets.fromLTRB(

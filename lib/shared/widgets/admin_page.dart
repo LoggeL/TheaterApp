@@ -4,6 +4,7 @@ import '../../app/theme/stage_tokens.dart';
 import '../../core/account_permissions.dart';
 import '../../core/app_controller.dart';
 import '../feedback.dart';
+import '../layout/breakpoints.dart';
 import 'bottom_action_bar.dart';
 import 'visible_listenable_builder.dart';
 
@@ -116,7 +117,7 @@ class AdminPage extends StatelessWidget {
       final side = StageSpace.page(context);
       return Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 840),
+          constraints: const BoxConstraints(maxWidth: Breakpoints.readablePage),
           child: RefreshIndicator(
             onRefresh:
                 onRefresh ?? () => refreshWithFeedback(context, controller),

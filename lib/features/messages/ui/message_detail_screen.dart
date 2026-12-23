@@ -219,7 +219,7 @@ class _MessageDetailScreenState extends State<MessageDetailScreen> {
           ],
         ),
         body: ListView(
-          padding: pagePadding(context, maxWidth: 760, top: StageSpace.s),
+          padding: pagePadding(context, top: StageSpace.s),
           children: [
             WholeText(
               textValue(m['title']),

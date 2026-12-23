@@ -9,8 +9,7 @@ import 'row_sheet.dart';
 
 /// Side margin that keeps a list readable on wide screens while the whole
 /// width scrolls.
-double listMargin(BuildContext context) =>
-    pagePadding(context, maxWidth: 760).left;
+double listMargin(BuildContext context) => pagePadding(context).left;
 
 /// The scrolling page around lists of messages and polls: an optional [head]
 /// that scrolls along, the list's [slivers] and pulling down to refresh.

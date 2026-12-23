@@ -185,7 +185,7 @@ class EditorPage extends StatelessWidget {
     detail: status._detail,
     icon: status._icon,
     onMessageTap: status._detail == null ? null : status._gap!._show,
-    maxWidth: aside == null ? Breakpoints.readableWidth : Breakpoints.wideWidth,
+    maxWidth: aside == null ? Breakpoints.readablePage : Breakpoints.widePage,
     action: FilledButton(
       key: saveKey,
       onPressed: status.canSave ? onSave : null,

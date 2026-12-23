@@ -211,7 +211,7 @@ class _AdminListPageState<T> extends State<AdminListPage<T>> {
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
           constraints: const BoxConstraints(
-            maxWidth: Breakpoints.readableWidth,
+            maxWidth: Breakpoints.readablePage,
           ),
           child: RefreshIndicator(
             onRefresh:
