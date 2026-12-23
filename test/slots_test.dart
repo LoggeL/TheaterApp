@@ -8,6 +8,7 @@ import 'package:theater_app/core/device_services.dart';
 import 'package:theater_app/core/models.dart';
 import 'package:theater_app/features/events/events.dart';
 import 'package:theater_app/features/slots/slots.dart';
+import 'package:theater_app/shared/widgets/bottom_action_bar.dart';
 
 import 'app_controller_test.dart' show TestServer, signIn;
 
@@ -124,21 +125,23 @@ void main() {
     expect(find.text('Noch kein Slot gewählt'), findsOneWidget);
     expect(find.text('Eingeladen: Alle'), findsOneWidget);
     expect(find.text('Samstag, 19. September'), findsOneWidget);
-    expect(find.text('●○'), findsOneWidget);
     expect(find.text('1 frei'), findsOneWidget);
+    expect(find.text('2 frei'), findsOneWidget);
     expect(find.text('voll'), findsOneWidget);
-    // s1 and s3 are bookable, the full s2 is not.
-    expect(find.widgetWithText(FilledButton, 'Buchen'), findsNWidgets(2));
-    final full = find.ancestor(
-      of: find.text('voll'),
-      matching: find.byType(Card),
-    );
-    expect(
-      find.descendant(of: full, matching: find.text('Buchen')),
-      findsNothing,
-    );
+    expect(find.byType(BottomActionBar), findsNothing);
+    // The full s2 tells who has it, but cannot be booked.
+    FilledButton button() =>
+        tester.widget<FilledButton>(find.byType(FilledButton));
+    await tester.tap(find.text('voll'));
+    await tester.pumpAndSettle();
+    expect(find.text('voll · mit Sam Vorhang'), findsOneWidget);
+    expect(button().onPressed, isNull);
+    await tester.tap(find.text('1 frei'));
+    await tester.pumpAndSettle();
+    expect(find.text(firstSlot), findsOneWidget);
+    expect(find.text('1 frei · mit Toni Lichtblick'), findsOneWidget);
     expect(find.text('Person zuweisen'), findsNothing);
-    await tester.tap(find.widgetWithText(FilledButton, 'Buchen').first);
+    await tester.tap(find.text('${hm('2026-09-19T08:00:00Z')} Uhr buchen'));
     await tester.pumpAndSettle();
     expect(server.actionBodies.last, {
       'action': 'slot.book',
@@ -159,12 +162,20 @@ void main() {
     await tester.pumpWidget(
       screen(SlotPoolScreen(controller: controller, poolId: 'pool-1')),
     );
-    expect(find.text('Dein Slot'), findsOneWidget);
+    expect(find.text('deine'), findsOneWidget);
     expect(find.textContaining('Dein Slot: $firstSlot'), findsOne);
     expect(find.text('Freigeben'), findsOneWidget);
-    expect(find.text('Buchen'), findsNothing);
-    // Only s3 still has room; s2 is full.
-    expect(find.text('Hierhin umbuchen'), findsOneWidget);
+    // Another time with room can be taken instead; a second tap on it goes
+    // back to the own one.
+    await tester.tap(find.text('2 frei'));
+    await tester.pumpAndSettle();
+    expect(find.text('Freigeben'), findsNothing);
+    expect(
+      find.text('Auf ${hm('2026-09-19T08:30:00Z')} Uhr umbuchen'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('2 frei').first);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Freigeben'));
     await tester.pumpAndSettle();
     await tester.tap(
@@ -194,21 +205,17 @@ void main() {
       screen(SlotPoolScreen(controller: controller, poolId: 'pool-1')),
     );
     expect(find.text('Du bist nicht eingeladen'), findsOneWidget);
-    expect(find.text('Buchen'), findsNothing);
-    expect(find.text('Hierhin umbuchen'), findsNothing);
-    // Admins assign people to slots with room and may remove bookings.
-    expect(find.text('Person zuweisen'), findsNWidgets(2));
-    expect(find.byTooltip('Sam Vorhang entfernen'), findsOneWidget);
+    expect(find.byType(BottomActionBar), findsNothing);
     expect(find.text('1 von 1 Eingeladenen haben gebucht'), findsNothing);
-    await tester.tap(find.text('Person zuweisen').first);
+    // Admins assign people to slots with room and may remove bookings, both
+    // in the sheet of a time.
+    await tester.tap(find.text('1 frei'));
     await tester.pumpAndSettle();
-    await tester.enterText(
-      find.descendant(
-        of: find.byType(BottomSheet),
-        matching: find.byType(TextField),
-      ),
-      'kim',
-    );
+    expect(find.byTooltip('Toni Lichtblick entfernen'), findsOneWidget);
+    expect(find.text('Selbst buchen'), findsNothing);
+    await tester.tap(find.text('Person zuweisen'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'kim');
     await tester.pumpAndSettle();
     await tester.tap(find.text('Kim Kulisse'));
     await tester.pumpAndSettle();
@@ -218,6 +225,9 @@ void main() {
       'personId': 4,
       'slotId': 's1',
     });
+    await tester.tap(find.text('voll'));
+    await tester.pumpAndSettle();
+    expect(find.text('Person zuweisen'), findsNothing);
     await tester.tap(find.byTooltip('Sam Vorhang entfernen'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Entfernen'));
@@ -234,7 +244,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Geschlossen'), findsOneWidget);
     expect(find.text('Buchung geschlossen'), findsOneWidget);
-    expect(find.text('Buchen'), findsNothing);
+    await tester.tap(find.text('2 frei'));
+    await tester.pumpAndSettle();
+    expect(find.text('Selbst buchen'), findsNothing);
     await finish(tester, controller);
   });
 

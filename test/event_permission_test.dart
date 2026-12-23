@@ -266,7 +266,7 @@ void main() {
     expect(find.text('Du bist nicht eingeladen'), findsOneWidget);
     expect(
       find.text(
-        'Weil du Termine verwaltest, kannst du Personen über „Person zuweisen“ eintragen.',
+        'Weil du Termine verwaltest, kannst du Personen eintragen: Tippe auf eine Uhrzeit.',
       ),
       findsOneWidget,
     );
