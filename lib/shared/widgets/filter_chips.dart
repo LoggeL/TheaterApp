@@ -4,12 +4,15 @@ import '../../app/theme/stage_tokens.dart';
 
 /// One choice of [FilterChips].
 class FilterOption<T> {
-  const FilterOption(this.value, this.label, {this.count});
+  const FilterOption(this.value, this.label, {this.count, this.key});
   final T value;
   final String label;
 
   /// How many entries the filter shows; left out when null or 0.
   final int? count;
+
+  /// Of the chip.
+  final Key? key;
 }
 
 /// The one row of filters above a list; exactly one is selected. Wraps onto
@@ -49,6 +52,7 @@ class FilterChips<T> extends StatelessWidget {
     final chips = [
       for (final option in options)
         ChoiceChip(
+          key: option.key,
           label: Row(
             mainAxisSize: MainAxisSize.min,
             children: [

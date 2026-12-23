@@ -509,25 +509,35 @@ class _NamesState extends State<_Names> {
   late bool _open = widget.initiallyOpen;
 
   @override
-  Widget build(BuildContext context) => SheetRow(
-    title: '${widget.title} (${widget.names.length})',
-    expanded: _open,
-    trailing: Icon(
-      _open ? Icons.expand_less : Icons.expand_more,
-      color: Theme.of(context).colorScheme.onSurfaceVariant,
-    ),
-    subtitleWidget: _open && widget.names.isNotEmpty
-        ? Padding(
-            padding: const EdgeInsets.only(top: StageSpace.xs),
-            child: Wrap(
-              spacing: StageSpace.s,
-              children: [
-                for (final name in widget.names)
-                  Chip(label: Text(name), visualDensity: VisualDensity.compact),
-              ],
-            ),
-          )
-        : null,
-    onTap: () => setState(() => _open = !_open),
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      SheetRow(
+        title: '${widget.title} (${widget.names.length})',
+        expanded: _open,
+        trailing: Icon(
+          _open ? Icons.expand_less : Icons.expand_more,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+        onTap: () => setState(() => _open = !_open),
+      ),
+      if (_open && widget.names.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            StageSpace.l,
+            0,
+            StageSpace.l,
+            StageSpace.m,
+          ),
+          child: Wrap(
+            spacing: StageSpace.s,
+            runSpacing: FilterChips.runSpacing(context),
+            children: [
+              for (final name in widget.names)
+                Chip(label: Text(name), visualDensity: VisualDensity.compact),
+            ],
+          ),
+        ),
+    ],
   );
 }

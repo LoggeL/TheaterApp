@@ -137,11 +137,11 @@ class _PoolRow extends StatelessWidget {
             ),
           if (mine != null)
             line(
-              'Dein Slot: ${slotLabel(mine)}',
+              'Dein Zeitfenster: ${slotLabel(mine)}',
               StageTheme.greenTone.of(theme.brightness),
             )
           else if (choose)
-            line('Noch kein Slot gewählt', theme.colorScheme.primary),
+            line('Noch kein Zeitfenster gewählt', theme.colorScheme.primary),
           if (pool.closed) line('Geschlossen'),
         ],
       ),

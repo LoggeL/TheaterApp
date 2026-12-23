@@ -171,7 +171,10 @@ class _FeedbackAdminScreenState extends State<FeedbackAdminScreen> {
               ),
             ),
             SliverPadding(
-              padding: const EdgeInsets.only(bottom: StageSpace.m),
+              padding: EdgeInsets.only(
+                top: FilterChips.runSpacing(context),
+                bottom: StageSpace.m,
+              ),
               sliver: SliverToBoxAdapter(
                 child: FilterChips<String?>(
                   scroll: true,

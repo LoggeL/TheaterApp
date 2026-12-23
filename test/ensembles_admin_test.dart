@@ -173,8 +173,8 @@ void main() {
     expect(find.text('3 Personen'), findsOneWidget);
     // Only upcoming events limited to this ensemble count.
     expect(find.text('2 kommende Termine nur fürs Ensemble'), findsOneWidget);
-    expect(find.text('Weitere Mitwirkende (1)'), findsOneWidget);
-    expect(find.text('Über Rollen & Regie (2)'), findsOneWidget);
+    expect(find.text('Weitere Mitwirkende 1'), findsOneWidget);
+    expect(find.text('Über Rollen & Regie 2'), findsOneWidget);
     expect(_subtitle(tester, 3), 'Licht');
     expect(_subtitle(tester, 1), 'Rolle Lena');
     expect(_subtitle(tester, 4), 'Regie');
@@ -213,7 +213,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.text('Weitere Mitwirkende (2)'), findsOneWidget);
+    expect(find.text('Weitere Mitwirkende 2'), findsOneWidget);
     expect(find.text('4 Personen'), findsOneWidget);
 
     // Undo takes the person out again, without any notice.
@@ -224,7 +224,7 @@ void main() {
       'personId': 2,
       'on': false,
     });
-    expect(find.text('Weitere Mitwirkende (1)'), findsOneWidget);
+    expect(find.text('Weitere Mitwirkende 1'), findsOneWidget);
   });
 
   testWidgets('without newly visible events or push nothing is promised', (
@@ -253,7 +253,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.text('Weitere Mitwirkende (0)'), findsOneWidget);
+    expect(find.text('Weitere Mitwirkende 0'), findsOneWidget);
     await tester.tap(find.text('Rückgängig'));
     await tester.pumpAndSettle();
     expect(_changes(server).last, {
@@ -288,7 +288,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.text('Über Rollen & Regie (2)'), findsOneWidget);
+    expect(find.text('Über Rollen & Regie 2'), findsOneWidget);
     expect(find.text('3 Personen'), findsOneWidget);
   });
 
@@ -345,7 +345,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    expect(find.text('Weitere Mitwirkende (1)'), findsOneWidget);
+    expect(find.text('Weitere Mitwirkende 1'), findsOneWidget);
   });
 
   testWidgets('members without admin rights cannot open the page', (
