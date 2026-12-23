@@ -21,6 +21,7 @@ import 'package:theater_app/features/polls/ui/poll_detail_screen.dart';
 import 'package:theater_app/features/rehearsal/ui/attendance_screen.dart';
 import 'package:theater_app/features/slots/ui/slot_pool_screen.dart';
 import 'package:theater_app/main.dart';
+import 'package:theater_app/shared/widgets/load_state.dart';
 
 import 'app_controller_test.dart' show fixedNow, jsonResponse;
 import 'firebase_access_test.dart' show FakeIdentity;
@@ -794,7 +795,7 @@ void main() {
           await c.init();
         });
         await tester.pumpWidget(MaterialApp(home: page(c)));
-        expect(find.byType(CircularProgressIndicator), findsOneWidget);
+        expect(find.byType(LoadingRows), findsOneWidget);
         expect(find.text(empty), findsNothing);
         await tester.runAsync(() async {
           identity.release();
@@ -802,7 +803,7 @@ void main() {
         });
         await tester.pump();
         expect(c.firstSyncPending.value, isFalse);
-        expect(find.byType(CircularProgressIndicator), findsNothing);
+        expect(find.byType(LoadingRows), findsNothing);
         expect(find.text(empty), findsOneWidget);
         await tester.pumpWidget(const SizedBox());
         c.dispose();

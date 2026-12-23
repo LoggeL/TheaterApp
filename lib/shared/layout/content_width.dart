@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../app/theme/stage_tokens.dart';
+
 /// Centers readable content while retaining the full route and its background.
 class ContentWidth extends StatelessWidget {
   const ContentWidth({super.key, required this.child, this.maxWidth = 840});
@@ -22,6 +24,7 @@ EdgeInsets pagePadding(
   double bottom = 32,
 }) {
   final width = MediaQuery.sizeOf(context).width;
-  final side = width > maxWidth ? (width - maxWidth) / 2 + 24 : 24.0;
+  final margin = StageSpace.pageForWidth(width);
+  final side = width > maxWidth ? (width - maxWidth) / 2 + margin : margin;
   return EdgeInsets.fromLTRB(side, top, side, bottom);
 }

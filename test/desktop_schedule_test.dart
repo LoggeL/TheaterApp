@@ -105,10 +105,9 @@ void main() {
       final panelRect = tester.getRect(detail);
       final rsvpRect = tester.getRect(find.byType(RsvpPanel));
       expect(rsvpRect.width, greaterThan(450));
-      expect(tester.widget<RsvpPanel>(find.byType(RsvpPanel)).compact, isTrue);
       final choiceRects = [
         for (final label in ['Bin dabei', 'Komme später', 'Kann nicht'])
-          tester.getRect(find.widgetWithText(OutlinedButton, label)),
+          tester.getRect(find.widgetWithText(RsvpChoice, label)),
       ];
       expect(
         choiceRects.map((rect) => rect.top).toSet(),

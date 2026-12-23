@@ -255,7 +255,6 @@ class EventDetailContent extends StatelessWidget {
               key: ValueKey(event.id),
               controller: controller,
               event: event,
-              compact: embedded,
             ),
           if (event.declineReason.isNotEmpty && !event.fromSlotPool)
             Padding(

@@ -16,11 +16,17 @@ String eventDate(TheaterEvent event) => event.startsAt == null
     ? 'Datum noch offen'
     : _dayFormat.format(event.startsAt!);
 
-String eventTime(TheaterEvent event) => event.time.isNotEmpty
+String eventTime(TheaterEvent event) =>
+    event.time.isNotEmpty || event.startsAt == null
+    ? eventTimeShort(event)
+    : '${eventTimeShort(event)} Uhr';
+
+/// [eventTime] without the closing "Uhr", for rows: '19:00–21:00'.
+String eventTimeShort(TheaterEvent event) => event.time.isNotEmpty
     ? event.time
     : event.startsAt == null
     ? 'Uhrzeit offen'
-    : '${_hm(event.startsAt!)}${event.endsAt == null ? '' : '–${_hm(event.endsAt!)}'} Uhr';
+    : '${_hm(event.startsAt!)}${event.endsAt == null ? '' : '–${_hm(event.endsAt!)}'}';
 
 /// The response as shown in badges and lists, in the shared vocabulary.
 String statusText(String status) => RsvpStatus.fromWire(status).label;

@@ -1,11 +1,68 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 
+import '../../app/theme/stage_tokens.dart';
 import '../../core/account_permissions.dart';
 import '../../core/app_controller.dart';
 import '../feedback.dart';
 import 'visible_listenable_builder.dart';
 
+/// The frame of every management page: app bar and [body], shown only to
+/// those with the right to open it. Rebuilds with the [controller], but not
+/// while another page covers it.
+class AdminScaffold extends StatelessWidget {
+  const AdminScaffold({
+    super.key,
+    required this.controller,
+    required this.title,
+    required this.body,
+    this.actions,
+    this.floatingActionButton,
+    this.permission,
+    this.allowed,
+  });
+  final AppController controller;
+  final String title;
+  final WidgetBuilder body;
+  final List<Widget>? actions;
+
+  /// The page's create action, shown only to those allowed to open the page.
+  final Widget? floatingActionButton;
+
+  /// The right that opens the page (e.g. `events`); admins only when not set.
+  final String? permission;
+
+  /// Overrides [permission], e.g. `true` for an editor open to every member.
+  final bool? allowed;
+
+  bool get _allowed {
+    if (allowed != null) return allowed!;
+    final user = controller.user;
+    return permission == null
+        ? user?.isAdmin == true
+        : user?.can(permission!) == true;
+  }
+
+  @override
+  Widget build(BuildContext context) => VisibleListenableBuilder(
+    listenable: controller,
+    builder: (context, _) => Scaffold(
+      appBar: AppBar(title: Text(title), actions: actions),
+      floatingActionButton: _allowed ? floatingActionButton : null,
+      body: _allowed
+          ? body(context)
+          : Center(
+              child: Text(
+                permission == null
+                    ? 'Admin-Zugang erforderlich.'
+                    : missingPermissionText(permission!),
+              ),
+            ),
+    ),
+  );
+}
+
+/// A management page of [children] or lazily built [slivers]. For lists with
+/// search and filters use `AdminListPage`, for forms `EditorPage`.
 class AdminPage extends StatelessWidget {
   const AdminPage({
     super.key,
@@ -14,8 +71,6 @@ class AdminPage extends StatelessWidget {
     this.children,
     this.slivers,
     this.actions,
-    this.scrollController,
-    this.cacheExtent,
     this.floatingActionButton,
     this.onRefresh,
     this.permission,
@@ -31,70 +86,50 @@ class AdminPage extends StatelessWidget {
   /// `SliverList.builder` virtualization.
   final List<Widget> Function(BuildContext)? slivers;
   final List<Widget>? actions;
-  final ScrollController? scrollController;
 
-  /// Builds children beyond the viewport, e.g. to scroll to one on open.
-  final ScrollCacheExtent? cacheExtent;
-
-  /// The page's create action, shown only to those allowed to open the page.
+  /// See [AdminScaffold.floatingActionButton].
   final Widget? floatingActionButton;
 
-  /// The right that opens the page (e.g. `events`); admins only when not set.
+  /// See [AdminScaffold.permission].
   final String? permission;
 
   /// Pull to refresh; refreshes the snapshot when not set.
   final Future<void> Function()? onRefresh;
-  bool get _allowed {
-    final user = controller.user;
-    return permission == null
-        ? user?.isAdmin == true
-        : user?.can(permission!) == true;
-  }
 
   @override
-  Widget build(BuildContext context) => VisibleListenableBuilder(
-    listenable: controller,
-    builder: (context, _) => Scaffold(
-      appBar: AppBar(title: Text(title), actions: actions),
-      floatingActionButton: _allowed ? floatingActionButton : null,
-      body: !_allowed
-          ? Center(
-              child: Text(
-                permission == null
-                    ? 'Admin-Zugang erforderlich.'
-                    : missingPermissionText(permission!),
-              ),
-            )
-          : Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 840),
-                child: RefreshIndicator(
-                  onRefresh:
-                      onRefresh ??
-                      () => refreshWithFeedback(context, controller),
-                  child: slivers != null
-                      ? CustomScrollView(
-                          controller: scrollController,
-                          scrollCacheExtent: cacheExtent,
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          slivers: slivers!(context),
-                        )
-                      : ListView(
-                          controller: scrollController,
-                          scrollCacheExtent: cacheExtent,
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          // Room below the last card for the create button.
-                          padding: EdgeInsets.fromLTRB(
-                            22,
-                            14,
-                            22,
-                            floatingActionButton == null ? 32 : 96,
-                          ),
-                          children: children!(context),
-                        ),
-                ),
-              ),
-            ),
-    ),
+  Widget build(BuildContext context) => AdminScaffold(
+    controller: controller,
+    title: title,
+    actions: actions,
+    floatingActionButton: floatingActionButton,
+    permission: permission,
+    body: (context) {
+      final side = StageSpace.page(context);
+      return Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 840),
+          child: RefreshIndicator(
+            onRefresh:
+                onRefresh ?? () => refreshWithFeedback(context, controller),
+            child: slivers != null
+                ? CustomScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    slivers: slivers!(context),
+                  )
+                : ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    // Room below the last card for the create button.
+                    padding: EdgeInsets.fromLTRB(
+                      side,
+                      StageSpace.m,
+                      side,
+                      floatingActionButton == null ? StageSpace.xxl : 96,
+                    ),
+                    children: children!(context),
+                  ),
+          ),
+        ),
+      );
+    },
   );
 }

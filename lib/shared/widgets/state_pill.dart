@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../app/theme/stage_theme.dart';
+import '../../app/theme/stage_tokens.dart';
 
 class StatePill extends StatelessWidget {
   const StatePill(
@@ -21,26 +22,22 @@ class StatePill extends StatelessWidget {
       Theme.of(context).brightness,
     );
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
         color: fill,
-        borderRadius: BorderRadius.circular(50),
+        borderRadius: StageRadius.controlAll,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[
-            Icon(icon, size: 13, color: foreground),
+            Icon(icon, size: 14, color: foreground),
             const SizedBox(width: 5),
           ],
           Flexible(
             child: Text(
               label,
-              style: TextStyle(
-                color: foreground,
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-              ),
+              style: StageText.small.copyWith(color: foreground),
             ),
           ),
         ],

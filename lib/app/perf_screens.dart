@@ -76,6 +76,8 @@ import '../features/slots/admin/slot_pool_editor_screen.dart'
 import '../features/slots/ui/slot_pool_screen.dart' show SlotPoolScreen;
 import '../features/slots/ui/slot_pools_screen.dart' show SlotPoolsScreen;
 import '../features/sync/ui/sync_screen.dart' show SyncScreen;
+import '../shared/audience/audience_picker_screen.dart'
+    show AudiencePickerScreen, PersonPickerScreen;
 import 'shell/app_shell.dart' show AdminSectionPage;
 
 const Map<Type, String> perfScreenNames = {
@@ -86,6 +88,7 @@ const Map<Type, String> perfScreenNames = {
   AddAbsenceScreen: 'AddAbsenceScreen',
   AdminSectionPage: 'AdminSectionPage',
   AttendanceEditorScreen: 'AttendanceEditorScreen',
+  AudiencePickerScreen: 'AudiencePickerScreen',
   CalendarFeedScreen: 'CalendarFeedScreen',
   CastingScreen: 'CastingScreen',
   ChangelogScreen: 'ChangelogScreen',
@@ -109,6 +112,7 @@ const Map<Type, String> perfScreenNames = {
   MyFeedbackScreen: 'MyFeedbackScreen',
   ParticipationScreen: 'ParticipationScreen',
   PasswordScreen: 'PasswordScreen',
+  PersonPickerScreen: 'PersonPickerScreen',
   PollDetailScreen: 'PollDetailScreen',
   PollEditorScreen: 'PollEditorScreen',
   PollsScreen: 'PollsScreen',

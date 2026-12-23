@@ -1,38 +1,256 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
+import '../../../app/theme/stage_theme.dart';
+import '../../../app/theme/stage_tokens.dart';
 import '../../../core/app_controller.dart';
 import '../../../core/models.dart';
+import '../../../shared/format.dart';
 import '../../../shared/navigation.dart';
+import '../../../shared/widgets/row_sheet.dart';
 import '../domain/event_dates.dart';
 import '../domain/event_format.dart';
 import '../domain/event_types.dart';
 import 'event_detail_screen.dart';
 import 'event_style.dart';
+import 'rsvp/rsvp_bar.dart';
 import 'rsvp/rsvp_status_badge.dart';
-
-// Created once: building a DateFormat parses its pattern.
-final _weekday = DateFormat('EEE', 'de');
-final _weekdayUpperCache = List<String?>.filled(7, null);
-
-String _weekdayUpper(DateTime dt) =>
-    _weekdayUpperCache[dt.weekday - 1] ??= _weekday.format(dt).toUpperCase();
-
-String _dayTwoDigits(DateTime dt) {
-  final d = dt.day;
-  return d < 10 ? '0$d' : '$d';
-}
 
 void openEvent(BuildContext context, AppController controller, String id) =>
     openPage(context, EventDetailScreen(controller: controller, eventId: id));
 
+/// An event as a row of a `RowSheet` or `SliverRowSheet`: date, title, time
+/// and place, and the own response on the right. Looks the same everywhere.
+///
+/// While [answering] the three answers show below the row. [onAnswer] makes
+/// „Antworten“ a button of its own, e.g. to set [answering]; without it the
+/// whole row just opens the event.
+class EventRow extends StatelessWidget {
+  const EventRow({
+    super.key,
+    required this.event,
+    required this.controller,
+    this.isNext = false,
+    this.answering = false,
+    this.onAnswer,
+    this.onAnswered,
+    this.onTap,
+    this.selected = false,
+  });
+  final TheaterEvent event;
+  final AppController controller;
+
+  /// Marks the chronologically next event of the whole plan.
+  final bool isNext;
+  final bool answering;
+  final VoidCallback? onAnswer;
+
+  /// Called right before an answer given below the row is sent.
+  final VoidCallback? onAnswered;
+
+  /// Opens the event when not set.
+  final VoidCallback? onTap;
+
+  /// The row whose event is shown next to the list.
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final now = controller.now;
+    final past = eventIsPast(event, now);
+    // Past and cancelled events stay readable but step back behind what is
+    // still ahead: in colour only, a translucent layer per row is expensive.
+    final quiet = past || event.cancelled;
+    final marker = eventMarker(event, now, isNext: isNext);
+    final place = event.cancelled && event.cancelReason.isNotEmpty
+        ? event.cancelReason
+        : event.place;
+    final open =
+        !past &&
+        !event.cancelled &&
+        event.addressedToMe &&
+        event.response == 'open' &&
+        !event.implicitYes &&
+        controller.canRespondTo(event);
+    return SheetRow(
+      leading: EventDateBlock(event, quiet: quiet),
+      title: event.title,
+      strong: true,
+      titleStyle: quiet
+          ? cancelledTitle(event, TextStyle(color: scheme.onSurfaceVariant))
+          : null,
+      subtitleWidget: Text.rich(
+        TextSpan(
+          children: [
+            WidgetSpan(
+              alignment: PlaceholderAlignment.middle,
+              child: Padding(
+                padding: const EdgeInsetsDirectional.only(end: 5),
+                child: Icon(
+                  eventKindIcon(event.kind),
+                  size: 14,
+                  color: quiet
+                      ? scheme.onSurfaceVariant
+                      : eventAccent(context, event),
+                  semanticLabel: eventTypeLabel(event.kind),
+                ),
+              ),
+            ),
+            if (marker != null)
+              TextSpan(
+                text: '$marker · ',
+                style: TextStyle(
+                  color: scheme.primary,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            TextSpan(
+              text: [
+                eventTimeShort(event),
+                if (place.isNotEmpty) place,
+              ].join(' · '),
+            ),
+          ],
+        ),
+        maxLines: StageText.isLarge(context) ? null : 1,
+        overflow: StageText.isLarge(context) ? null : TextOverflow.ellipsis,
+        style: StageText.note.copyWith(color: scheme.onSurfaceVariant),
+      ),
+      trailing: open && answering
+          ? const SizedBox.shrink()
+          : EventStatus(
+              event: event,
+              controller: controller,
+              onAnswer: open ? onAnswer : null,
+            ),
+      stackTrailing: EventStatus.isLabel(event, controller),
+      below: open && answering
+          ? RsvpBar(event: event, controller: controller, onAnswer: onAnswered)
+          : null,
+      selected: selected,
+      onTap: onTap ?? () => openEvent(context, controller, event.id),
+    );
+  }
+}
+
+/// The state of an event for the member, on the right of its row: the own
+/// response, „Antworten“ while it is open, or why there is none.
+class EventStatus extends StatelessWidget {
+  const EventStatus({
+    super.key,
+    required this.event,
+    required this.controller,
+    this.onAnswer,
+  });
+  final TheaterEvent event;
+  final AppController controller;
+  final VoidCallback? onAnswer;
+
+  /// Whether the state is a label rather than a mere icon.
+  static bool isLabel(TheaterEvent event, AppController controller) =>
+      event.cancelled ||
+      !event.addressedToMe ||
+      const ['open', 'late'].contains(displayResponse(event));
+
+  @override
+  Widget build(BuildContext context) {
+    if (event.cancelled) return const CancelledPill();
+    if (!event.addressedToMe) return const NotInvitedPill();
+    final past = eventIsPast(event, controller.now);
+    final status = displayResponse(event);
+    return RsvpStatusBadge(
+      status: status,
+      expectedArrivalAt: event.expectedArrivalAt,
+      // Everything past is closed: the lock would tell nothing there.
+      locked: responsesClosed(controller, event) && (!past || status == 'open'),
+      emphasizeOpen: !past && !event.fromSlotPool,
+      showLabel: status == 'open',
+      onAnswer: onAnswer,
+    );
+  }
+}
+
+/// Day and weekday on a 44 block in the colour of the event's kind; filled
+/// for performances and dress rehearsals.
+class EventDateBlock extends StatelessWidget {
+  const EventDateBlock(this.event, {super.key, this.quiet = false});
+  final TheaterEvent event;
+
+  /// Without colour, for past and cancelled events.
+  final bool quiet;
+
+  @override
+  Widget build(BuildContext context) {
+    final brightness = Theme.of(context).brightness;
+    final start = event.startsAt;
+    final (:fill, :foreground) = quiet
+        ? StageTheme.tintedLabel(
+            StageTheme.neutralTone.of(brightness),
+            brightness,
+          )
+        : switch (event.kind) {
+            'performance' => (
+              fill: StageTheme.orangeDeep,
+              foreground: Colors.white,
+            ),
+            'dress' => (
+              fill: StageTheme.violetTone.light,
+              foreground: Colors.white,
+            ),
+            _ => StageTheme.tintedLabel(
+              eventKindColor(event.kind, dark: brightness == Brightness.dark),
+              brightness,
+            ),
+          };
+    return Semantics(
+      label: eventDate(event),
+      excludeSemantics: true,
+      child: Container(
+        width: SheetRow.leadingSize,
+        constraints: const BoxConstraints(minHeight: SheetRow.leadingSize),
+        alignment: Alignment.center,
+        // Shows only once large text makes the block taller.
+        padding: const EdgeInsets.symmetric(vertical: StageSpace.xs),
+        decoration: BoxDecoration(
+          color: fill,
+          borderRadius: StageRadius.controlAll,
+        ),
+        // The block keeps its width: its text grows with the system size
+        // only as far as two digits fit.
+        child: MediaQuery.withClampedTextScaling(
+          maxScaleFactor: 1.6,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                start == null ? '–' : Fmt.two(start.day),
+                style: StageText.section.copyWith(
+                  color: foreground,
+                  height: 1.1,
+                  letterSpacing: 0,
+                ),
+              ),
+              Text(
+                start == null ? 'offen' : Fmt.weekday(start),
+                style: StageText.small.copyWith(color: foreground, height: 1.1),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A single [EventRow] on its own card, for screens that still list events
+/// one card each. New lists put [EventRow]s on one shared sheet.
 class EventCard extends StatelessWidget {
   const EventCard({
     super.key,
     required this.event,
     required this.controller,
     this.isNext = false,
-    this.showBadgeLabel,
   });
   final TheaterEvent event;
   final AppController controller;
@@ -40,144 +258,8 @@ class EventCard extends StatelessWidget {
   /// Marks the chronologically next event of the whole plan.
   final bool isNext;
 
-  /// Optional precomputed badge label visibility so long lists avoid an extra
-  /// per-card [LayoutBuilder] build pass during scrolling.
-  final bool? showBadgeLabel;
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final now = controller.now;
-    final past = eventIsPast(event, now);
-    final marker = eventMarker(event, now, isNext: isNext);
-    final prominent = !past && isProminentKind(event.kind);
-    final accent = past ? scheme.onSurfaceVariant : eventAccent(context, event);
-    final surface = theme.cardTheme.color ?? scheme.surfaceContainerLow;
-    Widget buildRow(bool showLabel) => Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          width: 48,
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          decoration: BoxDecoration(
-            color: accent.withValues(alpha: .1),
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: Column(
-            children: [
-              Text(
-                event.startsAt == null
-                    ? '–'
-                    : _dayTwoDigits(event.startsAt!),
-                style: TextStyle(
-                  fontSize: 23,
-                  fontWeight: FontWeight.w800,
-                  color: accent,
-                ),
-              ),
-              Text(
-                event.startsAt == null
-                    ? 'OFFEN'
-                    : _weekdayUpper(event.startsAt!),
-                style: const TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(width: 14),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (marker != null || prominent) ...[
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    if (marker != null) EventMarker(marker),
-                    if (prominent) EventKindPill(event.kind),
-                  ],
-                ),
-                const SizedBox(height: 8),
-              ],
-              Text(
-                event.title,
-                style: cancelledTitle(
-                  event,
-                  prominent
-                      ? theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w800,
-                        )
-                      : theme.textTheme.titleMedium,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Row(
-                children: [
-                  Icon(eventKindIcon(event.kind), size: 14, color: accent),
-                  const SizedBox(width: 5),
-                  Expanded(
-                    child: Text(
-                      '${eventTypeLabel(event.kind)} · ${eventTime(event)}',
-                      style: theme.textTheme.bodySmall,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 3),
-              Text(event.place, style: theme.textTheme.bodySmall),
-            ],
-          ),
-        ),
-        const SizedBox(width: 8),
-        if (event.cancelled)
-          const CancelledPill()
-        else if (!event.addressedToMe)
-          const NotInvitedPill()
-        else
-          RsvpStatusBadge(
-            status: displayResponse(event),
-            expectedArrivalAt: event.expectedArrivalAt,
-            locked: responsesClosed(controller, event),
-            emphasizeOpen: !past && !event.fromSlotPool,
-            // The words need room the title cannot spare on small
-            // phones.
-            showLabel: showLabel,
-          ),
-      ],
-    );
-    final card = Card(
-      color: prominent
-          ? Color.alphaBlend(accent.withValues(alpha: .07), surface)
-          : null,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(24),
-        side: marker != null
-            ? BorderSide(color: scheme.primary, width: 2)
-            : prominent
-            ? BorderSide(color: accent.withValues(alpha: .35))
-            : BorderSide.none,
-      ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(24),
-        onTap: () => openEvent(context, controller, event.id),
-        child: Padding(
-          padding: const EdgeInsets.all(17),
-          child: showBadgeLabel != null
-              ? buildRow(showBadgeLabel!)
-              : LayoutBuilder(
-                  builder: (context, constraints) =>
-                      buildRow(constraints.maxWidth >= 270),
-                ),
-        ),
-      ),
-    );
-    // Past and cancelled events stay readable but step back behind what is
-    // still ahead.
-    return past || event.cancelled ? Opacity(opacity: .62, child: card) : card;
-  }
+  Widget build(BuildContext context) => RowSheet(
+    children: [EventRow(event: event, controller: controller, isNext: isNext)],
+  );
 }

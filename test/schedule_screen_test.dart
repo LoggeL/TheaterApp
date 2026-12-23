@@ -254,7 +254,7 @@ void main() {
       of: find.widgetWithText(EventCard, title),
       matching: find.text(text),
     );
-    expect(inCard('Probe offen', 'Offen'), findsOneWidget);
+    expect(inCard('Probe offen', 'Antworten'), findsOneWidget);
     expect(inCard('Probe zu', 'Geschlossen'), findsOneWidget);
     await finish(tester, controller);
   });
