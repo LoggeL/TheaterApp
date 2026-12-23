@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../../core/app_controller.dart';
 import '../data/wardrobe_api.dart';
 import 'crate_choice.dart';
+import 'stage_mesh.dart';
 import 'stage_runner_art.dart';
 import 'stage_runner_look.dart';
 
@@ -292,25 +293,15 @@ class _CrateUnboxingState extends State<CrateUnboxing>
   @override
   Widget build(BuildContext context) {
     final size = widget.size;
-    final closed = SizedBox.square(
-      dimension: size,
-      child: CratePicture(
-        target: widget.target,
-        controller: widget.controller,
-        art: widget.art,
-      ),
-    );
-    final open = widget.target.openImage == null
-        ? closed
-        : SizedBox.square(
-            dimension: size,
-            child: CratePicture(
-              target: widget.target,
-              controller: widget.controller,
-              art: widget.art,
-              open: true,
-            ),
-          );
+    CratePicture picture({required bool open, double opacity = 1}) =>
+        CratePicture(
+          target: widget.target,
+          controller: widget.controller,
+          art: widget.art,
+          open: open && widget.target.openImage != null,
+          opacity: opacity,
+        );
+    final closed = picture(open: false), open = picture(open: true);
     return RepaintBoundary(
       child: SizedBox(
         width: size * 1.8,
@@ -342,14 +333,24 @@ class _CrateUnboxingState extends State<CrateUnboxing>
                   quick: widget.quick,
                 );
                 Widget layer(
-                  Widget child,
+                  bool lid,
                   double opacity,
                   Offset shift,
                   double sx,
                   double sy,
                 ) {
                   if (opacity <= 0) return const SizedBox.shrink();
-                  Widget box = child;
+                  // The picture itself fades: an [Opacity] would paint into a
+                  // layer of its own. Fully opaque it is the same widget in
+                  // every frame.
+                  Widget box = SizedBox.square(
+                    dimension: size,
+                    child: opacity < .999
+                        ? picture(open: lid, opacity: opacity.clamp(0, 1))
+                        : lid
+                        ? open
+                        : closed,
+                  );
                   if (sx != 1 || sy != 1) {
                     box = Transform(
                       alignment: Alignment.bottomCenter,
@@ -360,10 +361,6 @@ class _CrateUnboxingState extends State<CrateUnboxing>
                   if (shift != Offset.zero) {
                     box = Transform.translate(offset: shift * size, child: box);
                   }
-                  // Avoid Opacity saveLayer whenever fully opaque (idle & post-swap).
-                  if (opacity < .999) {
-                    box = Opacity(opacity: opacity.clamp(0, 1), child: box);
-                  }
                   return box;
                 }
 
@@ -372,9 +369,9 @@ class _CrateUnboxingState extends State<CrateUnboxing>
                   child: Stack(
                     alignment: Alignment.center,
                     children: [
-                      layer(closed, pose.closed, pose.shift, pose.sx, pose.sy),
+                      layer(false, pose.closed, pose.shift, pose.sx, pose.sy),
                       layer(
-                        open,
+                        true,
                         pose.open,
                         pose.openShift,
                         pose.openSx,
@@ -610,15 +607,19 @@ class _Particle {
   ];
 }
 
-/// A tongue of flame around the origin, tip up, about one unit wide; built
-/// once, scaled when drawn.
-final Path _flame = Path()
-  ..moveTo(0, -1.1)
-  ..quadraticBezierTo(.55, -.35, .45, .2)
-  ..quadraticBezierTo(.35, .6, 0, .6)
-  ..quadraticBezierTo(-.35, .6, -.45, .2)
-  ..quadraticBezierTo(-.55, -.35, 0, -1.1)
-  ..close();
+/// A tongue of flame around the origin, tip up, about one unit wide.
+const _flame = [
+  Offset(0, -1.1),
+  Offset(.3, -.52),
+  Offset(.45, -.12),
+  Offset(.45, .2),
+  Offset(.32, .5),
+  Offset(0, .6),
+  Offset(-.32, .5),
+  Offset(-.45, .2),
+  Offset(-.45, -.12),
+  Offset(-.3, -.52),
+];
 
 /// When the particles of each lid set off, as a share of the opening.
 double _burstAt(CrateLid lid) => switch (lid) {
@@ -631,7 +632,15 @@ double _burstAt(CrateLid lid) => switch (lid) {
   CrateLid.blaze => .38,
 };
 
-/// The glow behind the crate and the flash of an opening; plain circles.
+/// A round light that is full up to [core] and fades out to its edge.
+List<(double, Color)> _light(Color color, double alpha, {double core = 0}) => [
+  (0, color.withValues(alpha: alpha)),
+  if (core > 0) (core, color.withValues(alpha: alpha)),
+  (core + (1 - core) * .45, color.withValues(alpha: alpha * .42)),
+  (1, color.withValues(alpha: 0)),
+];
+
+/// The glow behind the crate and the flash of an opening, one mesh.
 class _BackPainter extends CustomPainter {
   _BackPainter(
     this.motion,
@@ -645,33 +654,31 @@ class _BackPainter extends CustomPainter {
   final Animation<double> idle, open;
   final bool opening, quick;
 
-  static final _paint = Paint();
+  final _mesh = StageMesh();
 
   @override
   void paint(Canvas canvas, Size size) {
     final t = open.value;
     final pose = _CratePose.of(motion, t, idle.value, opening, quick: quick);
-    final flash = pose.flash, smoulder = pose.glow;
+    final flash = pose.flash;
     final c = size.center(Offset.zero), r = size.shortestSide / 2;
     final glow =
-        .18 + .3 * _CratePose.span(t, _burstAt(motion.lid), 1) + smoulder;
-    for (var i = 3; i >= 1; i--) {
-      _paint.color = motion.accent.withValues(alpha: glow / (i + 1));
-      canvas.drawCircle(c, r * (.3 + .2 * i), _paint);
-    }
+        .18 + .3 * _CratePose.span(t, _burstAt(motion.lid), 1) + pose.glow;
+    _mesh.oval(c, r, r, _light(motion.accent, min(.9, glow * 1.15)));
     if (flash > 0) {
-      _paint.color = motion.flashColor.withValues(alpha: .4 * flash);
-      canvas.drawCircle(c, r * (.5 + .4 * flash), _paint);
+      final f = r * (.6 + .5 * flash);
+      _mesh.oval(c, f, f, _light(motion.flashColor, .5 * flash, core: .55));
     }
     if (motion.scanlines && t > .1 && t < .75) {
-      _paint.color = motion.accent.withValues(alpha: .14);
+      final color = motion.accent.withValues(alpha: .14);
       final step = size.height / 18, drift = (t * 40 % 1) * step;
       // Over the crate only, not the whole stage.
       final left = size.width * .2, width = size.width * .6;
       for (var y = size.height * .2 + drift; y < size.height * .8; y += step) {
-        canvas.drawRect(Rect.fromLTWH(left, y, width, step * .3), _paint);
+        _mesh.rect(Rect.fromLTWH(left, y, width, step * .3), color);
       }
     }
+    _mesh.draw(canvas);
   }
 
   @override
@@ -679,7 +686,8 @@ class _BackPainter extends CustomPainter {
       old.motion != motion || old.opening != opening || old.quick != quick;
 }
 
-/// The particles: the crate's fx sprite if it has one, else simple shapes.
+/// The particles: simple shapes in one mesh and, on top, the crate's own
+/// sprites, which share one picture.
 class _ParticlePainter extends CustomPainter {
   _ParticlePainter(
     this.motion,
@@ -699,7 +707,10 @@ class _ParticlePainter extends CustomPainter {
   final double crate;
   final ui.Image? fx;
 
-  static final _paint = Paint()..filterQuality = FilterQuality.low;
+  final _mesh = StageMesh();
+  static final _paint = Paint()
+    ..isAntiAlias = false
+    ..filterQuality = FilterQuality.low;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -707,22 +718,27 @@ class _ParticlePainter extends CustomPainter {
     final flash = opening
         ? _CratePose.of(motion, t, idle.value, true, quick: quick).flash
         : 0.0;
-    final paint = _paint..style = PaintingStyle.fill;
     if (flash > 0) {
       // Fainter than behind: enough to hide the swap of the two pictures.
       final c = size.center(Offset(0, crate * .1));
-      paint.color = motion.flashColor.withValues(alpha: .35 * flash * flash);
-      canvas.drawCircle(c, crate * (.3 + .25 * flash), paint);
-      paint.color = motion.accent.withValues(alpha: .18 * flash);
-      canvas.drawCircle(c, crate * (.5 + .2 * flash), paint);
+      final near = crate * (.4 + .3 * flash), far = crate * (.6 + .25 * flash);
+      _mesh
+        ..oval(
+          c,
+          near,
+          near,
+          _light(motion.flashColor, .45 * flash * flash, core: .5),
+        )
+        ..oval(c, far, far, _light(motion.accent, .24 * flash, core: .4));
     }
     final start = _burstAt(motion.lid);
-    if (t <= start) return;
+    if (t <= start) {
+      _mesh.draw(canvas);
+      return;
+    }
     final origin = size.center(Offset(0, -crate * .1));
     final reach = size.shortestSide * .55;
-    final fxSrc = fx == null
-        ? null
-        : Rect.fromLTWH(0, 0, fx!.width.toDouble(), fx!.height.toDouble());
+    final sprites = <(Offset, double, double, double)>[];
     for (final p in particles) {
       final u = ((t - start - p.delay) / (1 - start)).clamp(0, 1).toDouble();
       if (u <= 0 || u >= 1) continue;
@@ -733,88 +749,120 @@ class _ParticlePainter extends CustomPainter {
           Offset(0, motion.gravity * reach * .6 * u * u);
       final alpha = 1 - u * u;
       final s = crate * .045 * p.size;
-      final color = motion.colors[p.color].withValues(alpha: alpha);
-      canvas.save();
-      canvas.translate(at.dx, at.dy);
       // Embers and flames sway upright, everything else tumbles.
-      canvas.rotate(
-        motion.particle == CrateParticle.ember
-            ? sin(p.spin * u) * .3
-            : p.spin * u,
-      );
+      final turn = motion.particle == CrateParticle.ember
+          ? sin(p.spin * u) * .3
+          : p.spin * u;
       // Every third one is the crate's own piece (a star, a coin, a leaf …)
       // if it has one, the others the simple shapes around it.
-      final sprite = p.sprite ? fx : null;
-      if (sprite != null) {
-        paint.color = Colors.white.withValues(alpha: alpha);
-        canvas.drawImageRect(
-          sprite,
-          fxSrc!,
-          Rect.fromCenter(center: Offset.zero, width: s * 3, height: s * 3),
-          paint,
-        );
+      if (p.sprite && fx != null) {
+        sprites.add((at, turn, s * 3, alpha));
       } else {
-        paint.color = color;
-        switch (motion.particle) {
-          case CrateParticle.confetti:
-            canvas.drawRect(
-              Rect.fromCenter(center: Offset.zero, width: s, height: s * .5),
-              paint,
-            );
-          case CrateParticle.spark:
-            paint.strokeWidth = s * .25;
-            canvas.drawLine(Offset(-s * .8, 0), Offset(s * .8, 0), paint);
-          case CrateParticle.leaf:
-            canvas.drawOval(
-              Rect.fromCenter(
-                center: Offset.zero,
-                width: s * 1.3,
-                height: s * .6,
-              ),
-              paint,
-            );
-          case CrateParticle.pixel:
-            canvas.rotate(-p.spin * u);
-            canvas.drawRect(
-              Rect.fromCenter(
-                center: Offset.zero,
-                width: s * .6,
-                height: s * .6,
-              ),
-              paint,
-            );
-          case CrateParticle.dust:
-            paint.color = color.withValues(alpha: alpha * .6);
-            canvas.drawCircle(Offset.zero, s * (.5 + u), paint);
-          case CrateParticle.thread:
-            paint
-              ..strokeWidth = s * .12
-              ..style = PaintingStyle.stroke;
-            canvas.drawArc(
-              Rect.fromCenter(center: Offset.zero, width: s * 3, height: s * 3),
-              0,
-              pi * (.4 + u),
-              false,
-              paint,
-            );
-            paint.style = PaintingStyle.fill;
-          case CrateParticle.ember:
-            final flicker = .75 + .25 * sin(u * 30 + p.spin);
-            if (p.size > 1.1) {
-              // A tongue of flame that shrinks as it rises.
-              paint.color = color.withValues(alpha: alpha * flicker);
-              canvas.scale(s * (1.3 - .7 * u));
-              canvas.drawPath(_flame, paint);
-            } else {
-              // A glowing ember that flickers as it rises.
-              paint.color = color.withValues(alpha: alpha * .3 * flicker);
-              canvas.drawCircle(Offset.zero, s * .9, paint);
-              paint.color = color.withValues(alpha: alpha * flicker);
-              canvas.drawCircle(Offset.zero, s * .38, paint);
-            }
-        }
+        _shape(p, at, turn, s, u, alpha);
       }
-      canvas.restore();
+    }
+    _mesh.draw(canvas);
+    if (sprites.isEmpty) return;
+    final image = fx!;
+    final src = Rect.fromLTWH(
+      0,
+      0,
+      image.width.toDouble(),
+      image.height.toDouble(),
+    );
+    for (final (at, turn, side, alpha) in sprites) {
+      canvas
+        ..save()
+        ..translate(at.dx, at.dy)
+        ..rotate(turn)
+        ..drawImageRect(
+          image,
+          src,
+          Rect.fromCenter(center: Offset.zero, width: side, height: side),
+          _paint..color = Color.fromRGBO(255, 255, 255, alpha),
+        )
+        ..restore();
+    }
+  }
+
+  void _shape(
+    _Particle p,
+    Offset at,
+    double turn,
+    double s,
+    double u,
+    double alpha,
+  ) {
+    final color = motion.colors[p.color].withValues(alpha: alpha);
+    final along = Offset.fromDirection(turn),
+        across = Offset(-along.dy, along.dx);
+    Offset place(double x, double y) => at + along * x + across * y;
+    void box(double w, double h) => _mesh.quad(
+      place(-w / 2, -h / 2),
+      color,
+      place(w / 2, -h / 2),
+      color,
+      place(w / 2, h / 2),
+      color,
+      place(-w / 2, h / 2),
+      color,
+    );
+    switch (motion.particle) {
+      case CrateParticle.confetti:
+        box(s, s * .5);
+      case CrateParticle.spark:
+        box(s * 1.6, s * .25);
+      case CrateParticle.leaf:
+        _mesh.star(at, [
+          for (var i = 0; i < 10; i++)
+            place(cos(i * pi / 5) * s * .65, sin(i * pi / 5) * s * .3),
+        ], color);
+      case CrateParticle.pixel:
+        _mesh.rect(
+          Rect.fromCenter(center: at, width: s * .6, height: s * .6),
+          color,
+        );
+      case CrateParticle.dust:
+        _mesh.oval(
+          at,
+          s * (.6 + 1.1 * u),
+          s * (.6 + 1.1 * u),
+          _light(color, alpha * .7),
+          sides: 12,
+        );
+      case CrateParticle.thread:
+        final sweep = pi * (.4 + u);
+        _mesh.line(
+          [
+            for (var i = 0; i <= 10; i++)
+              place(
+                cos(sweep * i / 10) * s * 1.5,
+                sin(sweep * i / 10) * s * 1.5,
+              ),
+          ],
+          max(1, s * .14),
+          color,
+        );
+      case CrateParticle.ember:
+        final flicker = .75 + .25 * sin(u * 30 + p.spin);
+        if (p.size > 1.1) {
+          // A tongue of flame that shrinks as it rises.
+          final scale = s * (1.3 - .7 * u);
+          _mesh.star(
+            place(0, .15 * scale),
+            [for (final f in _flame) place(f.dx * scale, f.dy * scale)],
+            color.withValues(alpha: alpha * flicker),
+            edge: color.withValues(alpha: alpha * flicker * .8),
+          );
+        } else {
+          // A glowing ember that flickers as it rises.
+          _mesh.oval(at, s, s, [
+            (0, color.withValues(alpha: alpha * flicker)),
+            (.38, color.withValues(alpha: alpha * flicker)),
+            (.5, color.withValues(alpha: alpha * .3 * flicker)),
+            (1, color.withValues(alpha: 0)),
+          ], sides: 12);
+        }
     }
   }
 

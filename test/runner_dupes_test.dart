@@ -295,6 +295,19 @@ Future<void> _pump(WidgetTester tester, Widget home) async {
   await tester.pump();
 }
 
+/// The line "[from] → [to]" of an opened crate; its arrow is an icon, because
+/// the bundled font has no such character.
+void _expectOutcome(String from, String to) {
+  final line = find.byKey(const ValueKey('crate-outcome'));
+  for (final part in [
+    find.text(from),
+    find.byIcon(Icons.arrow_forward_rounded),
+    find.text(to),
+  ]) {
+    expect(find.descendant(of: line, matching: part), findsOneWidget);
+  }
+}
+
 Future<void> _settle(WidgetTester tester) async {
   for (var i = 0; i < 6; i++) {
     await tester.pump(const Duration(milliseconds: 100));
@@ -895,7 +908,7 @@ void main() {
         'gage': 40,
         'duplicate': true,
       }, 'p1');
-      expect(find.text('Duplikat → +40 Gage'), findsOneWidget);
+      _expectOutcome('Duplikat', '+40 Gage');
       expect(find.byKey(const ValueKey('crate-shine')), findsNothing);
       // Complete or not, with duplicates the next crate opens.
       expect(find.text('Nächste Kiste (1)'), findsOneWidget);
@@ -910,7 +923,7 @@ void main() {
         'duplicate': true,
       }, 'h1');
       expect(find.byKey(const ValueKey('crate-shine')), findsOneWidget);
-      expect(find.text('Duplikat → jetzt in Glanz!'), findsOneWidget);
+      _expectOutcome('Duplikat', 'jetzt in Glanz!');
       expect(sound.played.last, RunnerSfx.jackpot);
       await tester.pumpWidget(const SizedBox());
     });
