@@ -116,10 +116,8 @@ void main() {
       }
       await tester.tap(find.text('Termine'));
       await tester.pumpAndSettle();
-      if (width < 1250) {
-        await tester.tap(find.byTooltip('Kalender'));
-        await tester.pumpAndSettle();
-      }
+      await tester.tap(find.byTooltip('Kalender'));
+      await tester.pumpAndSettle();
       expect(find.byType(RehearsalCalendar), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());

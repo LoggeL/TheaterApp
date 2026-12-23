@@ -128,9 +128,7 @@ void main() {
     await finish(tester, controller);
   });
 
-  testWidgets('paging months keeps the selection, filter and view', (
-    tester,
-  ) async {
+  testWidgets('the calendar lists the month or the tapped day', (tester) async {
     final semantics = tester.ensureSemantics();
     final server = TestServer();
     server.data['events'] = [
@@ -139,20 +137,18 @@ void main() {
     ];
     var controller = await pump(tester, server, size: const Size(1360, 1000));
     await tapVisible(tester, find.byKey(const ValueKey('schedule-event-b')));
+    await tapVisible(tester, find.byTooltip('Kalender'));
     final september = DateFormat.yMMMM('de').format(fixedNow);
     expect(find.text(september), findsOneWidget);
     // One event on the day reads in the singular.
     final day = DateFormat.yMMMMEEEEd('de').format(fixedNow.add(2.days));
     expect(find.bySemanticsLabel('$day, 1 Termin'), findsOneWidget);
+    expect(find.byType(EventDetailContent), findsOneWidget);
     await tapVisible(tester, find.byTooltip('Nächster Monat'));
     expect(find.text(september), findsNothing);
-    expect(
-      tester
-          .widget<EventDetailContent>(find.byType(EventDetailContent))
-          .event
-          .id,
-      'b',
-    );
+    expect(find.text('Kein Termin ausgewählt'), findsOneWidget);
+    // Back in the list the filter is the one from before.
+    await tapVisible(tester, find.byTooltip('Liste'));
     expect(
       tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Kommend')),
       isA<ChoiceChip>().having((c) => c.selected, 'selected', isTrue),
@@ -162,12 +158,28 @@ void main() {
     controller = await pump(tester, server);
     await tester.tap(find.byTooltip('Kalender'));
     await tester.pumpAndSettle();
-    final selectedDay = DateFormat.yMMMMEEEEd('de').format(fixedNow);
-    expect(find.text(selectedDay), findsOneWidget);
-    await tester.tap(find.byTooltip('Vorheriger Monat'));
-    await tester.pumpAndSettle();
+    // The list shows the month on screen, or the day tapped in it.
+    expect(find.text('Termine im September'), findsOneWidget);
+    expect(find.byType(EventRow), findsNWidgets(2));
+    await tapVisible(
+      tester,
+      find.descendant(
+        of: find.byType(RehearsalCalendar),
+        matching: find.text('14'),
+      ),
+    );
+    expect(find.text(day), findsOneWidget);
+    expect(find.byType(EventRow), findsOneWidget);
+    await tapVisible(tester, find.text('Ganzer Monat'));
+    expect(find.byType(EventRow), findsNWidgets(2));
+    await tapVisible(tester, find.byTooltip('Vorheriger Monat'));
     expect(find.byType(RehearsalCalendar), findsOneWidget);
-    expect(find.text(selectedDay), findsOneWidget);
+    expect(find.text('Termine im August'), findsOneWidget);
+    expect(find.text('In diesem Monat ist nichts geplant.'), findsOneWidget);
+    await tester.tap(find.byTooltip('Liste'));
+    await tester.pumpAndSettle();
+    expect(find.byType(RehearsalCalendar), findsNothing);
+    expect(find.byType(EventRow), findsNWidgets(2));
     semantics.dispose();
     await finish(tester, controller);
   });
@@ -177,11 +189,7 @@ void main() {
     server.data['events'] = [_event('a', const Duration(days: 2))];
     final controller = await pump(tester, server);
     await tapVisible(tester, find.widgetWithText(ChoiceChip, 'Vergangen'));
-    expect(find.text('Hier ist alles ruhig.'), findsOneWidget);
-    expect(
-      find.text('Es gibt noch keine vergangenen Termine.'),
-      findsOneWidget,
-    );
+    expect(find.text('Noch keine vergangenen Termine.'), findsOneWidget);
     await tester.tap(find.byTooltip('Kalender'));
     await tester.pumpAndSettle();
     final empty = DateTime(2026, 9, 13);
@@ -199,24 +207,20 @@ void main() {
     await finish(tester, controller);
   });
 
-  testWidgets('a waiting slot pool shows a banner that opens the finder', (
+  testWidgets('a waiting slot pool shows a notice that opens it', (
     tester,
   ) async {
     final server = SlotServer()..data['slotPools'] = [pool()];
     final controller = await pump(tester, server);
-    final banner = find.text('Terminfinder: Wähle noch ein Zeitfenster');
-    expect(banner, findsOneWidget);
-    expect(find.text('Fototermin'), findsOneWidget);
-    await tester.tap(banner);
-    await tester.pumpAndSettle();
-    expect(find.byType(SlotPoolsScreen), findsOneWidget);
+    await tapVisible(tester, find.text('Fototermin: Zeit wählen'));
+    expect(find.byType(SlotPoolScreen), findsOneWidget);
     await finish(tester, controller);
   });
 
-  testWidgets('without a waiting pool there is no banner', (tester) async {
+  testWidgets('without a waiting pool there is no notice', (tester) async {
     final server = SlotServer()..data['slotPools'] = [pool(myBooking: 's3')];
     final controller = await pump(tester, server);
-    expect(find.text('Terminfinder: Wähle noch ein Zeitfenster'), findsNothing);
+    expect(find.textContaining('Zeit wählen'), findsNothing);
     await finish(tester, controller);
   });
 
@@ -240,9 +244,7 @@ void main() {
     await finish(tester, controller);
   });
 
-  testWidgets('event cards spell out open and closed responses', (
-    tester,
-  ) async {
+  testWidgets('event rows spell out open and closed responses', (tester) async {
     final server = TestServer();
     server.data['events'] = [
       _event('offen', const Duration(days: 2)),
@@ -250,12 +252,12 @@ void main() {
     ];
     server.data['attendanceByEvent'] = {};
     final controller = await pump(tester, server);
-    Finder inCard(String title, String text) => find.descendant(
-      of: find.widgetWithText(EventCard, title),
+    Finder inRow(String title, String text) => find.descendant(
+      of: find.widgetWithText(EventRow, title),
       matching: find.text(text),
     );
-    expect(inCard('Probe offen', 'Antworten'), findsOneWidget);
-    expect(inCard('Probe zu', 'Geschlossen'), findsOneWidget);
+    expect(inRow('Probe offen', 'Antworten'), findsOneWidget);
+    expect(inRow('Probe zu', 'Geschlossen'), findsOneWidget);
     await finish(tester, controller);
   });
 }
