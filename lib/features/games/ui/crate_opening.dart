@@ -12,6 +12,7 @@ import '../../../core/app_controller.dart';
 import '../../../core/telemetry/perf_telemetry.dart';
 import '../../../shared/feedback.dart';
 import '../../../shared/widgets/bottom_action_bar.dart';
+import '../../../shared/widgets/whole_words.dart';
 import '../data/missions_api.dart' show missionsAvailable;
 import '../data/wardrobe_api.dart';
 import '../domain/amounts.dart';
@@ -1019,13 +1020,17 @@ class _CrateOpeningPageState extends State<CrateOpeningPage>
     );
   }
 
+  /// The stage where the light of [color] falls on it.
+  static Color _litStage(Color color) =>
+      Color.alphaBlend(color.withValues(alpha: .4), crateStage);
+
   Widget _stageTitle(String text) => Padding(
     padding: const EdgeInsets.symmetric(horizontal: StageSpace.l),
     child: Text(
       text,
       textAlign: TextAlign.center,
       style: const TextStyle(
-        color: Colors.white70,
+        color: Colors.white,
         fontSize: 15,
         letterSpacing: 1.2,
       ),
@@ -1196,7 +1201,7 @@ class _CrateOpeningPageState extends State<CrateOpeningPage>
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
+            WholeText(
               item.name,
               textAlign: TextAlign.center,
               style: const TextStyle(
@@ -1226,7 +1231,7 @@ class _CrateOpeningPageState extends State<CrateOpeningPage>
               ].join(' · '),
               textAlign: TextAlign.center,
               style: TextStyle(
-                color: legibleColor(colors.first, crateStage),
+                color: legibleColor(colors.first, _litStage(colors.first)),
                 fontWeight: FontWeight.w700,
               ),
             ),

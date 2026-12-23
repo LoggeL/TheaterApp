@@ -754,8 +754,8 @@ class _TodayIntegratedPanel extends StatelessWidget {
             backgroundColor: StageCalendarPalette.todayDeep,
             foregroundColor: Colors.white,
             minimumSize: inlineCta
-                ? const Size(0, 40)
-                : const Size(double.infinity, 40),
+                ? const Size(0, 44)
+                : const Size(double.infinity, 44),
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
             shape: RoundedRectangleBorder(
@@ -788,8 +788,8 @@ class _TodayIntegratedPanel extends StatelessWidget {
               ),
             ),
             minimumSize: inlineCta
-                ? const Size(0, 40)
-                : const Size(double.infinity, 40),
+                ? const Size(0, 44)
+                : const Size(double.infinity, 44),
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
             shape: RoundedRectangleBorder(

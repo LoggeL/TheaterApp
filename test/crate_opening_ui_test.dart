@@ -1,9 +1,10 @@
 import 'dart:async';
 import 'dart:math';
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/semantics.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:theater_app/app/theme/stage_theme.dart';
 import 'package:theater_app/core/app_controller.dart';
@@ -16,6 +17,8 @@ import 'package:theater_app/features/games/ui/wardrobe_pictures.dart';
 import 'package:theater_app/features/games/ui/stage_runner_sound.dart';
 
 import 'app_controller_test.dart' show TestServer, signIn;
+import 'page_quality.dart';
+import 'probentag_fixture.dart' show loadRoboto, stageApp;
 
 // How a crate opens: nothing about the content before the reel has stopped,
 // a light that comes to rest, and the ways on in a bar that is always there.
@@ -461,4 +464,119 @@ void main() {
       }
     });
   }
+
+  group('measured', () {
+    setUpAll(loadRoboto);
+    Widget page(AppController controller, bool shiny) => CrateOpeningPage(
+      controller: controller,
+      wardrobe: _wardrobe(),
+      sound: _Sound(),
+      target: _wardrobe().crateTargets.first,
+      open: () async => _opening(shiny: shiny),
+      random: Random(4),
+    );
+    // Until the reel has stopped and the prize is on stage.
+    Future<void> opened(WidgetTester tester) async {
+      for (var i = 0; i < 60; i++) {
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+    }
+
+    for (final shiny in [false, true]) {
+      testPage(
+        'the crate with ${shiny ? 'a shine' : 'something new'}',
+        (tester, brightness) async {
+          final controller = await _signedIn();
+          await tester.pumpWidget(
+            stageApp(page(controller, shiny), brightness: brightness),
+          );
+          return () {};
+        },
+        settle: opened,
+        // The rays have too many colours for it: see the next test.
+        contrast: false,
+      );
+
+      testWidgets('the texts stand out from the light of '
+          '${shiny ? 'a shine' : 'something new'}', (tester) async {
+        final controller = await _signedIn();
+        await _pump(tester, page(controller, shiny));
+        await opened(tester);
+        final light = find.byWidgetPredicate(
+          (w) => w is CustomPaint && w.painter is CrateGlowPainter,
+        );
+        final area = tester.getRect(light);
+        final painter = tester.widget<CustomPaint>(light).painter!;
+        final width = area.width.toInt();
+        final card = tester
+            .getRect(find.byKey(const ValueKey('crate-won')))
+            .shift(-area.topLeft);
+        late ByteData pixels;
+        await tester.runAsync(() async {
+          final recorder = ui.PictureRecorder();
+          final canvas = Canvas(recorder)
+            ..drawColor(crateStage, BlendMode.src)
+            ..clipRect(Offset.zero & area.size);
+          painter.paint(canvas, area.size);
+          final image = await recorder.endRecording().toImage(
+            width,
+            area.height.toInt(),
+          );
+          pixels = (await image.toByteData())!;
+          image.dispose();
+        });
+        var checked = 0;
+        final weak = <String>[];
+        for (final text in tester.renderObjectList<RenderParagraph>(
+          find.descendant(
+            of: find.byType(SingleChildScrollView),
+            matching: find.byType(RichText),
+          ),
+        )) {
+          final color = text.text.style?.color;
+          final rect = (text.localToGlobal(Offset.zero) & text.size)
+              .intersect(area)
+              .shift(-area.topLeft);
+          // The card has a ground of its own.
+          if (color == null || rect.isEmpty || card.overlaps(rect)) continue;
+          final large = (text.text.style!.fontSize ?? 14) >= 24;
+          var worst = double.infinity;
+          for (var y = rect.top.ceil(); y < rect.bottom.floor(); y += 2) {
+            for (var x = rect.left.ceil(); x < rect.right.floor(); x += 2) {
+              final at = 4 * (y * width + x);
+              final ground = Color.fromARGB(
+                255,
+                pixels.getUint8(at),
+                pixels.getUint8(at + 1),
+                pixels.getUint8(at + 2),
+              );
+              final a = Color.alphaBlend(color, ground).computeLuminance();
+              final b = ground.computeLuminance();
+              worst = min(worst, (max(a, b) + .05) / (min(a, b) + .05));
+            }
+          }
+          checked++;
+          if (worst < (large ? 3 : 4.5)) {
+            weak.add('${text.text.toPlainText()} ${worst.toStringAsFixed(1)}');
+          }
+        }
+        expect(weak, isEmpty);
+        expect(checked, greaterThan(4));
+        await tester.pumpWidget(const SizedBox());
+      });
+    }
+    testPage('the choice of a crate', (tester, brightness) async {
+      final controller = await _signedIn();
+      final wardrobe = _wardrobe(targets: 6);
+      await tester.pumpWidget(
+        stageApp(
+          Scaffold(
+            body: CrateChoiceSheet(controller: controller, wardrobe: wardrobe),
+          ),
+          brightness: brightness,
+        ),
+      );
+      return () {};
+    });
+  });
 }

@@ -27,6 +27,8 @@ import 'package:theater_app/features/games/ui/stage_runner_screen.dart'
 import 'package:theater_app/features/games/ui/stage_runner_sound.dart';
 
 import 'app_controller_test.dart' show TestServer, jsonResponse, signIn;
+import 'page_quality.dart';
+import 'probentag_fixture.dart' show loadRoboto, stageApp;
 
 class _QuietSound implements RunnerSound {
   final _enabled = ValueNotifier(false);
@@ -1184,5 +1186,21 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(hint), findsNothing);
     });
+  });
+
+  group('measured', () {
+    setUpAll(loadRoboto);
+    for (final used in [1, 3]) {
+      testPage('the week after $used attempts', (tester, brightness) async {
+        final controller = await _controller(_Weekly(used: used));
+        await tester.pumpWidget(
+          stageApp(
+            RunnerWeeklyScreen(controller: controller),
+            brightness: brightness,
+          ),
+        );
+        return () {};
+      });
+    }
   });
 }

@@ -229,11 +229,13 @@ class CrateGlowPainter extends CustomPainter {
       _lights[Object.hash(jackpot, Object.hashAll(colors))] ??= () {
         final mesh = StageMesh()
           ..oval(Offset.zero, 1, 1, [
-            (0, colors.first.withValues(alpha: jackpot ? .55 : .42)),
-            (.5, colors.first.withValues(alpha: jackpot ? .24 : .18)),
+            (0, colors.first.withValues(alpha: jackpot ? .36 : .42)),
+            (.5, colors.first.withValues(alpha: jackpot ? .16 : .18)),
             (1, colors.first.withValues(alpha: 0)),
           ], sides: 48);
+        // More rays, but each of them dimmer: white text stands on them.
         final rays = jackpot ? 18 : 10;
+        final bright = jackpot ? .2 : .3, middle = jackpot ? .16 : .24;
         for (var i = 0; i < rays; i++) {
           final a = i * 2 * pi / rays;
           final color = colors[i % colors.length];
@@ -243,9 +245,9 @@ class CrateGlowPainter extends CustomPainter {
           for (final side in const [-.1, .1]) {
             mesh.quad(
               Offset.zero,
-              color.withValues(alpha: .3),
+              color.withValues(alpha: bright),
               at(0, .55),
-              color.withValues(alpha: .24),
+              color.withValues(alpha: middle),
               at(side * .5, 1),
               clear,
               at(side, .55),
@@ -253,7 +255,7 @@ class CrateGlowPainter extends CustomPainter {
             );
             mesh.quad(
               at(0, .55),
-              color.withValues(alpha: .24),
+              color.withValues(alpha: middle),
               at(0, 1),
               clear,
               at(side * .5, 1),
