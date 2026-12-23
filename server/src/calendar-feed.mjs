@@ -18,7 +18,8 @@ const tokenPattern = /^[A-Za-z0-9_-]{32}$/;
 
 const fail = (status, message, code) => { throw new AppError(status, message, code); };
 const hash = token => createHash('sha256').update(token).digest('hex');
-const day = value => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date(value));
+const dayFormat = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' });
+const day = value => dayFormat.format(new Date(value));
 const feedOf = (store, uid) => store.all('calendarFeeds').find(f => f.uid === uid) ?? null;
 
 /** The public address of a feed; `appOrigin` is the configured base address of the app. */

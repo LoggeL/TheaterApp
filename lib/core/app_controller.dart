@@ -79,6 +79,13 @@ class AppController extends ChangeNotifier {
   /// still to be sent.
   static const settleDelay = Duration(milliseconds: 600);
 
+  /// The server's small inboxes. The app looks into them each time it comes
+  /// to the front (and the weekly results every minute while it is open),
+  /// but their content changes a few times a year or at a time the answer
+  /// names: [remote] repeats an answer for [inboxInterval].
+  static const inboxPaths = {'/notices', '/games/runner/weekly/results'};
+  static const inboxInterval = Duration(minutes: 15);
+
   /// A device token this account registered within this period is not sent
   /// again when push is restored at a start.
   static const deviceRegistrationInterval = Duration(hours: 24);
@@ -252,6 +259,10 @@ class AppController extends ChangeNotifier {
   /// cache-first start shows it until the server answers.
   JsonMap? _storedUser;
   JsonMap _baseSnapshot = {};
+
+  /// The server's name for exactly the state in [_baseSnapshot]; null as soon
+  /// as anything in it changes on this device, and with older servers.
+  String? _snapshotTag;
   List<TheaterEvent> _events = [];
   List<Absence> _absences = [];
   List<Poll> _polls = [];
@@ -411,12 +422,29 @@ class AppController extends ChangeNotifier {
     'state',
     () => {
       'snapshot': _baseSnapshot,
+      'snapshotTag': ?_snapshotTag,
       'outbox': _outbox.map((e) => e.toJson()).toList(),
       'lastSync': _lastSync?.toIso8601String(),
       'deviceToken': _deviceToken,
       'deviceRegisteredAt': _deviceRegisteredAt?.toIso8601String(),
     },
   );
+
+  /// The last answers of [inboxPaths], for one session.
+  final _inboxes = <String, ({int generation, DateTime at, JsonMap answer})>{};
+
+  JsonMap? _restingInbox(String path) {
+    final last = _inboxes[path];
+    if (last == null || last.generation != _generation) return null;
+    final now = _clock(), age = now.difference(last.at);
+    // The end of the week, for example, must not be missed.
+    final next = dateValue(last.answer['nextCheckAt']);
+    return age.isNegative ||
+            age >= inboxInterval ||
+            next != null && !next.isAfter(now)
+        ? null
+        : cloneJson(last.answer);
+  }
 
   Future<JsonMap> remote(
     String path, {
@@ -434,6 +462,11 @@ class AppController extends ChangeNotifier {
         'Der Zugang ist noch nicht freigegeben.',
         statusCode: 403,
       );
+    }
+    final inbox = method == 'GET' && inboxPaths.contains(path);
+    if (inbox) {
+      final last = _restingInbox(path);
+      if (last != null) return last;
     }
     final generation = _generation;
     final JsonMap result;
@@ -454,8 +487,19 @@ class AppController extends ChangeNotifier {
     if (!_current(generation)) {
       throw const ApiException('Das Konto hat sich geändert.', statusCode: 401);
     }
-    // A snapshot already on its way may lack this change (see [_refresh]).
-    if (method != 'GET' && !path.startsWith('/telemetry/')) _mutationVersion++;
+    if (method != 'GET' && !path.startsWith('/telemetry/')) {
+      // A snapshot already on its way may lack this change (see [_refresh]).
+      _mutationVersion++;
+      // Nor does an inbox still hold what was just confirmed.
+      _inboxes.clear();
+    }
+    if (inbox) {
+      _inboxes[path] = (
+        generation: generation,
+        at: _clock(),
+        answer: cloneJson(result),
+      );
+    }
     return result;
   }
 

@@ -1,8 +1,12 @@
 part of '../app_controller.dart';
 
 /// A snapshot asked for alongside the check of the access, with the number of
-/// changes the server had confirmed by then.
-typedef _EarlySnapshot = ({int version, Future<JsonMap> answer});
+/// changes the server had confirmed by then and the state it may repeat.
+typedef _EarlySnapshot = ({
+  int version,
+  String? knownTag,
+  Future<SnapshotAnswer> answer,
+});
 
 /// Changes the server confirmed that are neither shown as sent nor stored
 /// yet, oldest first, with the snapshot from before them.
@@ -172,6 +176,7 @@ extension SyncController on AppController {
           action,
           createdId: result['id']?.toString(),
         );
+        _snapshotTag = null;
         _mutationVersion++;
         _outbox.removeWhere((e) => e.id == action.id);
         _results[action.id] = result;
@@ -317,6 +322,7 @@ extension SyncController on AppController {
         // The access check updates it on its own.
         if (_baseSnapshot.containsKey('user')) 'user': _baseSnapshot['user'],
       };
+      _snapshotTag = null;
       for (final action in acknowledged.actions) {
         _results.remove(action.id);
       }
@@ -445,14 +451,18 @@ extension SyncController on AppController {
     final token = _token;
     final early = token == null || !hasAccess || _outbox.any((e) => !e.failed)
         ? null
-        : (
-            version: _mutationVersion,
-            // An error is reported by the refresh that uses the answer.
-            answer: _api.snapshot(_apiBaseUrl, token)..ignore(),
-          );
+        : _askSnapshot(_apiBaseUrl, token);
+    // An error is reported by the refresh that uses the answer.
+    early?.answer.ignore();
     await access;
     return early;
   }
+
+  _EarlySnapshot _askSnapshot(String origin, String token) => (
+    version: _mutationVersion,
+    knownTag: _snapshotTag,
+    answer: _api.snapshot(origin, token, knownTag: _snapshotTag),
+  );
 
   Future<void> _refresh(
     int generation, {
@@ -482,25 +492,29 @@ extension SyncController on AppController {
       }
       await _drain(generation);
       if (!_current(generation)) return;
-      JsonMap snapshot;
+      SnapshotAnswer answer;
       // If an action commits while an older snapshot is in flight, fetch again
       // before installing it. Otherwise that stale response would erase the
       // already acknowledged change after its outbox entry had been removed.
       // The same goes for a snapshot asked for before the access was checked:
       // with another user than the check reported (a role taken away, a name
       // changed) it is outdated.
+      // And "nothing changed" only says something about the state it names.
       while (true) {
-        final ahead = early;
+        final ahead = early != null;
+        final asked = early ?? _askSnapshot(origin, token);
         early = null;
-        final version = ahead?.version ?? _mutationVersion;
-        snapshot = await (ahead?.answer ?? _api.snapshot(origin, token));
+        answer = await asked.answer;
         if (!_current(generation)) return;
-        if (version == _mutationVersion &&
-            (ahead == null ||
-                _sameJson(snapshot['user'], _baseSnapshot['user']))) {
+        if (asked.version != _mutationVersion) continue;
+        final data = answer.data;
+        if (data == null
+            ? asked.knownTag == _snapshotTag
+            : !ahead || _sameJson(data['user'], _baseSnapshot['user'])) {
           break;
         }
       }
+      final snapshot = answer.data ?? _baseSnapshot;
       if (snapshot['apiVersion'] != 1 ||
           jsonMap(snapshot['user'])['userId'] != _user?.id) {
         throw const ApiException(
@@ -508,8 +522,10 @@ extension SyncController on AppController {
           statusCode: 502,
         );
       }
+      var tag = answer.tag;
       if (jsonMap(snapshot['scriptService'])['available'] == false) {
         snapshot['productions'] = jsonList(_baseSnapshot['productions']);
+        tag = null;
       }
       final unchanged =
           silent &&
@@ -517,13 +533,23 @@ extension SyncController on AppController {
           _acknowledged == null &&
           _sameSnapshot(snapshot, _baseSnapshot);
       final lastSync = _lastSync;
+      final renamed = tag != null && tag != _snapshotTag;
       _baseSnapshot = snapshot;
+      _snapshotTag = tag;
       _lastSync = _clock();
       _isOffline = false;
       // Nothing new: keep the projected view and the stored copy. Only the
       // in-memory time of the last check moves on.
       if (unchanged) {
         quietEnd = quietStart && !_timeChangedView();
+        if (renamed) {
+          try {
+            // Once, so that the next start can name it, too.
+            await _persistCore(generation);
+          } catch (_) {
+            /* The stored copy stays valid without it. */
+          }
+        }
         return;
       }
       _rebuild();

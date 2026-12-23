@@ -103,12 +103,19 @@ class TestServer {
   AppController controller({
     MemoryLocalStore? store,
     MemoryCredentialStore? credentials,
+    DateTime Function()? clock,
   }) => AppController(
     apiClient: ApiClient(client: MockClient(handle)),
     localStore: store ?? MemoryLocalStore(),
     credentialStore: credentials ?? MemoryCredentialStore(),
-    clock: () => fixedNow,
+    clock: clock ?? () => fixedNow,
   );
+}
+
+/// Starts at [fixedNow] and runs with the timers of a widget test.
+DateTime Function() runningClock(WidgetTester tester) {
+  final start = tester.binding.clock.now();
+  return () => fixedNow.add(tester.binding.clock.now().difference(start));
 }
 
 Future<void> signIn(
@@ -703,6 +710,82 @@ void main() {
       controller.dispose();
     },
   );
+
+  test('the inboxes are asked at most every 15 minutes', () async {
+    final server = TestServer();
+    var now = fixedNow, offline = false;
+    final asked = <String>[];
+    server.override = (request) {
+      final path = request.url.path
+          .replaceFirst(ApiClient.pathPrefix, '')
+          .replaceFirst(RegExp(r'/$'), '');
+      if (!path.startsWith('/notices') && !path.startsWith('/games')) {
+        return null;
+      }
+      asked.add(path);
+      if (offline) throw http.ClientException('offline');
+      return Future.value(
+        jsonResponse({
+          'notices': [
+            {'id': 'n${asked.length}'},
+          ],
+          if (path.endsWith('/results'))
+            'nextCheckAt': fixedNow
+                .add(const Duration(minutes: 40))
+                .toUtc()
+                .toIso8601String(),
+        }),
+      );
+    };
+    final c = server.controller(clock: () => now);
+    addTearDown(c.dispose);
+    await signIn(c);
+    Future<Object?> notice([String path = '/notices']) async =>
+        jsonMap(jsonList((await c.remote(path))['notices']).single)['id'];
+
+    expect(await notice(), 'n1');
+    now = now.add(const Duration(minutes: 14, seconds: 59));
+    expect(await notice(), 'n1');
+    now = now.add(const Duration(seconds: 1));
+    expect(await notice(), 'n2');
+    // Something confirmed: the answer from before no longer counts.
+    await c.remote('/notices/seen', method: 'PUT', body: {'id': 'n2'});
+    expect(await notice(), 'n4');
+    // A failure is not kept, and nothing else is.
+    offline = true;
+    now = now.add(AppController.inboxInterval);
+    await expectLater(c.remote('/notices'), throwsA(isA<ApiException>()));
+    offline = false;
+    expect(await notice(), 'n6');
+    await c.remote('/games/runner/weekly');
+    await c.remote('/games/runner/weekly');
+    expect(asked, hasLength(8));
+
+    // The week ends at the time the answer names.
+    asked.clear();
+    now = fixedNow.add(const Duration(minutes: 38));
+    const results = '/games/runner/weekly/results';
+    await notice(results);
+    now = fixedNow.add(const Duration(minutes: 39, seconds: 59));
+    await notice(results);
+    expect(asked, hasLength(1));
+    now = fixedNow.add(const Duration(minutes: 40));
+    await notice(results);
+    expect(asked, hasLength(2));
+
+    // Another account starts from nothing.
+    now = fixedNow;
+    asked.clear();
+    await notice();
+    server.userId = 'member-b';
+    await c.login(
+      email: 'other@example.invalid',
+      password: 'secret-long-password',
+      baseUrl: 'https://theater.example.invalid',
+    );
+    await notice();
+    expect(asked, hasLength(2));
+  });
 
   test('API rejects credential-bearing or insecure origins', () {
     expect(

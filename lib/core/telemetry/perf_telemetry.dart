@@ -1140,7 +1140,8 @@ class PerfTelemetry {
             serverMs: serverMs,
           );
     }
-    if (status >= 200 && status < 300) {
+    // 304: the stored snapshot is still the current one.
+    if (status >= 200 && status < 300 || status == 304) {
       if (pattern == '/snapshot') _dataMs ??= _ms();
       // A start asks for both at once and shows the snapshot only after the
       // session confirmed the access.
