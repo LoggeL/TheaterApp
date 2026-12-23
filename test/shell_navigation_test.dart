@@ -9,6 +9,7 @@ import 'package:theater_app/core/app_controller.dart';
 import 'package:theater_app/core/device_services.dart';
 import 'package:theater_app/core/models.dart';
 import 'package:theater_app/data/local_store.dart';
+import 'package:theater_app/features/admin/admin.dart';
 import 'package:theater_app/features/events/events.dart';
 import 'package:theater_app/features/me/me.dart';
 import 'package:theater_app/features/messages/messages.dart';
@@ -195,7 +196,7 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.tap(find.byTooltip('Admin'));
       await tester.pumpAndSettle();
-      expect(find.text('Administration.'), findsOneWidget);
+      expect(find.byType(ManagementScreen), findsOneWidget);
       expect(tester.takeException(), isNull);
       await finish(tester, c);
     });

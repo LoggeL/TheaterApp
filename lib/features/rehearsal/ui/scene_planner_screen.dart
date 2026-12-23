@@ -1,6 +1,5 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
 import '../../../app/theme/stage_theme.dart';
 import '../../../core/account_permissions.dart';
@@ -9,13 +8,14 @@ import '../../../core/models.dart';
 import '../../../data/api_client.dart';
 import '../../../shared/feedback.dart';
 import '../../../shared/navigation.dart';
-import '../../../shared/widgets/admin_page.dart';
-import '../../../shared/widgets/empty_state.dart';
+import '../../../shared/layout/breakpoints.dart';
+import '../../../shared/widgets.dart';
 import '../../../shared/widgets/one_line_segmented_button.dart';
-import '../../../shared/widgets/state_pill.dart';
 import '../../scripts/ui/script_reader_screen.dart';
 import '../domain/implicit_attendance.dart';
 import '../domain/scene_planning.dart';
+import 'event_line.dart';
+import 'whole_words.dart';
 
 class ScenePlannerScreen extends StatefulWidget {
   const ScenePlannerScreen({
@@ -38,6 +38,12 @@ class _ScenePlannerScreenState extends State<ScenePlannerScreen> {
   final Set<String> _failedSaves = {};
   late DateTime _at;
   final Set<String> _selected = {};
+  final _scroll = ScrollController();
+
+  // Which scenes can be played, remembered until something it depends on
+  // changes: ticking a scene rebuilds the page.
+  (int, ScriptDocument?, bool, DateTime)? _evaluatedFor;
+  List<({ScriptScene scene, SceneAvailability state})> _scenes = const [];
 
   /// The saved production and scenes; anything else is unsaved input.
   String? _savedProduction;
@@ -70,6 +76,12 @@ class _ScenePlannerScreenState extends State<ScenePlannerScreen> {
         if (mounted) _load();
       });
     }
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -110,6 +122,7 @@ class _ScenePlannerScreenState extends State<ScenePlannerScreen> {
                   .map((a) => a.id),
             );
           });
+          _showTop();
         }
         showProblem(context, e);
       }
@@ -182,51 +195,30 @@ class _ScenePlannerScreenState extends State<ScenePlannerScreen> {
     ),
   ];
 
-  @override
-  Widget build(BuildContext context) {
-    final manager = widget.controller.user?.canManageEvents == true;
-    final page = Scaffold(
-      body: AdminPage(
-        controller: widget.controller,
-        permission: eventsPermission,
-        title: 'Szenen planen',
-        children: _content,
-      ),
-      bottomNavigationBar: manager
-          ? _SaveBar(
-              count: _selected.length,
-              onSave: _saving || _loading || _conflict || _production == null
-                  ? null
-                  : _save,
-            )
-          : null,
+  /// The card about the newer state stands above the scenes.
+  void _showTop() {
+    if (!_scroll.hasClients) return;
+    _scroll.animateTo(
+      0,
+      duration: const Duration(milliseconds: 200),
+      curve: Curves.easeOut,
     );
-    return DiscardGuard(dirty: manager && _dirty, child: page);
   }
 
-  static final _planTimeFormat = DateFormat('EEE, dd.MM. · HH:mm', 'de');
-
-  List<Widget> _content(BuildContext context) {
-    final doc = _production == null
-        ? null
-        : widget.controller.scripts[_production];
-    final production = widget.controller.productionRecords
+  void _evaluate(ScriptDocument? doc, TheaterEvent event) {
+    final controller = widget.controller;
+    final key = (controller.dataVersion, doc, _useCheckins, _at);
+    if (key == _evaluatedFor) return;
+    _evaluatedFor = key;
+    final production = controller.productionRecords
         .where((p) => p['id'] == _production)
         .firstOrNull;
-    final currentEvent = widget.controller.eventById(widget.event.id);
     final casting = readJsonMap(production?['casting']);
-    final checkins = readJsonMap(
-      widget.controller.checkinsByEvent[widget.event.id],
-    );
+    final checkins = readJsonMap(controller.checkinsByEvent[event.id]);
     // Implicit attendees of an auto-accepted event are planned in.
-    final responses = plannedResponses(
-      widget.controller,
-      currentEvent ?? widget.event,
-    );
-    final arrivals = readJsonMap(
-      widget.controller.arrivalsByEvent[widget.event.id],
-    );
-    final scenes = [
+    final responses = plannedResponses(controller, event);
+    final arrivals = readJsonMap(controller.arrivalsByEvent[event.id]);
+    _scenes = [
       for (final scene in doc?.scenes ?? const <ScriptScene>[])
         (
           scene: scene,
@@ -241,257 +233,308 @@ class _ScenePlannerScreenState extends State<ScenePlannerScreen> {
           ),
         ),
     ];
-    final playable = scenes.where((s) => s.state.playable).length;
-    final firstSelected =
-        doc?.scenes.where((s) => _selected.contains(s.id)).firstOrNull?.id ??
-        _selected.firstOrNull;
-    return [
-      DropdownButtonFormField<String>(
-        key: ValueKey(_production),
-        initialValue: _production,
-        isExpanded: true,
-        decoration: const InputDecoration(labelText: 'Produktion'),
-        hint: const Text('Produktion wählen'),
-        items: [
-          for (final p in _productionChoices)
-            DropdownMenuItem(
-              value: p.id,
-              child: Text(p.title, overflow: TextOverflow.ellipsis),
-            ),
-        ],
-        onChanged: _saving || _loading
-            ? null
-            : (v) {
-                setState(() {
-                  _production = v;
-                  _selected.clear();
-                });
-                if (v != null) _load();
-              },
-      ),
-      const SizedBox(height: 24),
-      OneLineSegmentedButton<bool>(
-        segments: const [
-          ButtonSegment(value: true, label: Text('Nach Anwesenheit')),
-          ButtonSegment(value: false, label: Text('Nach Rückmeldungen')),
-        ],
-        selected: {_useCheckins},
-        onSelectionChanged: (v) => setState(() => _useCheckins = v.single),
-      ),
-      const SizedBox(height: 12),
-      Text(
-        _useCheckins
-            ? 'Grundlage: erfasste Anwesenheit'
-            : 'Grundlage: Rückmeldungen',
-      ),
-      if (!_useCheckins)
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.schedule),
-          title: Text('Planen ab ${_planTimeFormat.format(_at)}'),
-          trailing: const Icon(Icons.edit_outlined),
-          onTap: () async {
-            final time = await showTimePicker(
-              context: context,
-              initialTime: TimeOfDay.fromDateTime(_at),
-            );
-            if (time != null && mounted) {
-              setState(
-                () => _at = scenePlanningTime(
-                  startsAt: widget.event.startsAt ?? _at,
-                  endsAt: widget.event.endsAt,
-                  hour: time.hour,
-                  minute: time.minute,
-                ),
-              );
-            }
-          },
-        ),
-      if (scenes.isNotEmpty) ...[
-        const SizedBox(height: 12),
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: FilterChip(
-            label: Text('Nur spielbare ($playable)'),
-            selected: _onlyPlayable,
-            onSelected: (v) => setState(() => _onlyPlayable = v),
-          ),
-        ),
-      ],
-      const SizedBox(height: 22),
-      if (_loading) const LinearProgressIndicator(),
-      if (_production == null)
-        const EmptyState(
-          icon: Icons.theater_comedy_outlined,
-          title: 'Keine Produktion gewählt',
-          message: 'Wähle oben die Produktion, deren Szenen geprobt werden.',
-        )
-      else if (!_loading && doc == null)
-        EmptyState(
-          icon: Icons.menu_book_outlined,
-          title: 'Noch kein Drehbuch',
-          message:
-              widget.controller.error ??
-              'Bitte zuerst ein Drehbuch zur Produktion übernehmen.',
-        ),
-      if (_onlyPlayable && scenes.isNotEmpty && playable == 0)
-        const Padding(
-          padding: EdgeInsets.only(bottom: 12),
-          child: Text('Gerade ist keine Szene vollständig spielbar.'),
-        ),
-      for (final (:scene, :state) in scenes)
-        if (!_onlyPlayable || state.playable)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Card(
-              child: CheckboxListTile(
-                value: _selected.contains(scene.id),
-                controlAffinity: ListTileControlAffinity.leading,
-                title: Text('Szene ${scene.id} · ${scene.title}'),
-                subtitle: Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        state.details.isEmpty
-                            ? scene.roles.join(' · ')
-                            : state.details.join('\n'),
-                      ),
-                      const SizedBox(height: 8),
-                      StatePill(
-                        state.playable
-                            ? 'Spielbar'
-                            : state.status == 'unknown'
-                            ? 'Ungeklärt'
-                            : 'Unvollständig',
-                        color: state.playable
-                            ? StageTheme.green
-                            : state.status == 'unknown'
-                            ? StageTheme.amber
-                            : StageTheme.orange,
-                      ),
-                    ],
-                  ),
-                ),
-                onChanged: _saving
-                    ? null
-                    : (v) => setState(() {
-                        if (v == true) {
-                          _selected.add(scene.id);
-                        } else {
-                          _selected.remove(scene.id);
-                        }
-                      }),
-              ),
-            ),
-          ),
-      const SizedBox(height: 8),
-      OutlinedButton.icon(
-        onPressed: firstSelected == null || _production == null
-            ? null
-            : () => openPage(
-                context,
-                ScriptReaderScreen(
-                  controller: widget.controller,
-                  productionId: _production!,
-                  initialSceneId: firstSelected,
-                ),
-              ),
-        icon: const Icon(Icons.auto_stories_outlined),
-        label: Text(
-          firstSelected == null
-              ? 'Drehbuch öffnen'
-              : 'Drehbuch ab Szene $firstSelected öffnen',
-        ),
-      ),
-      const SizedBox(height: 16),
-      if (_conflict)
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(18),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'Szenenauswahl prüfen',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Die Zuordnung wurde inzwischen geändert oder abgelehnt. Dein Entwurf bleibt erhalten. Lade den aktuellen Stand, bevor du erneut speicherst.',
-                ),
-                if (currentEvent != null) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    currentEvent.sceneIds.isEmpty
-                        ? 'Aktuell gespeichert: keine Szenen ausgewählt.'
-                        : 'Aktuell gespeichert: Szenen ${currentEvent.sceneIds.join(', ')}.',
-                  ),
-                ],
-                const SizedBox(height: 12),
-                OutlinedButton(
-                  onPressed: _saving
-                      ? null
-                      : () => _resolveConflict(keepDraft: true),
-                  child: const Text('Entwurf behalten und Stand prüfen'),
-                ),
-                TextButton(
-                  onPressed: _saving
-                      ? null
-                      : () => _resolveConflict(keepDraft: false),
-                  child: const Text('Aktuelle Auswahl übernehmen'),
-                ),
-              ],
-            ),
-          ),
-        ),
-    ];
   }
-}
 
-/// Stays at the bottom while scrolling: how many scenes are chosen and the
-/// button that links them to the rehearsal.
-class _SaveBar extends StatelessWidget {
-  const _SaveBar({required this.count, required this.onSave});
-  final int count;
-  final VoidCallback? onSave;
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Material(
-      color: theme.colorScheme.surfaceContainer,
-      elevation: 3,
-      child: SafeArea(
-        top: false,
-        child: Align(
-          heightFactor: 1,
+    final manager = widget.controller.user?.canManageEvents == true;
+    final count = _selected.length;
+    final page = Scaffold(
+      body: AdminScaffold(
+        controller: widget.controller,
+        permission: eventsPermission,
+        title: 'Szenen planen',
+        body: (context) => Align(
+          alignment: Alignment.topCenter,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 840),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(22, 12, 22, 12),
-              child: Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 12,
-                runSpacing: 8,
-                children: [
-                  Text(
-                    count == 1
-                        ? '1 Szene ausgewählt'
-                        : '$count Szenen ausgewählt',
-                    style: theme.textTheme.titleSmall,
-                  ),
-                  FilledButton(
-                    onPressed: onSave,
-                    child: const Text('Für diese Probe speichern'),
-                  ),
-                ],
+            constraints: const BoxConstraints(
+              maxWidth: Breakpoints.readableWidth,
+            ),
+            child: RefreshIndicator(
+              onRefresh: () => refreshWithFeedback(context, widget.controller),
+              child: CustomScrollView(
+                controller: _scroll,
+                physics: const AlwaysScrollableScrollPhysics(),
+                slivers: _slivers(context),
               ),
             ),
           ),
         ),
+      ),
+      bottomNavigationBar: manager
+          ? BottomActionBar(
+              message: count == 1
+                  ? '1 Szene ausgewählt'
+                  : '$count Szenen ausgewählt',
+              detail: _conflict ? 'Erst den aktuellen Stand prüfen' : null,
+              onMessageTap: _conflict ? _showTop : null,
+              action: FilledButton(
+                onPressed:
+                    _saving || _loading || _conflict || _production == null
+                    ? null
+                    : _save,
+                child: const Text('Für diese Probe speichern'),
+              ),
+            )
+          : null,
+    );
+    return DiscardGuard(dirty: manager && _dirty, child: page);
+  }
+
+  List<Widget> _slivers(BuildContext context) {
+    final doc = _production == null
+        ? null
+        : widget.controller.scripts[_production];
+    final event = widget.controller.eventById(widget.event.id) ?? widget.event;
+    _evaluate(doc, event);
+    final playable = _scenes.where((s) => s.state.playable).length;
+    final visible = [
+      for (final s in _scenes)
+        if (!_onlyPlayable || s.state.playable) s,
+    ];
+    final side = EdgeInsets.symmetric(horizontal: StageSpace.page(context));
+    Widget box(Widget child, {double bottom = StageSpace.m}) => SliverPadding(
+      padding: side.copyWith(bottom: bottom),
+      sliver: SliverToBoxAdapter(child: child),
+    );
+    return [
+      const SliverToBoxAdapter(child: SizedBox(height: StageSpace.s)),
+      box(_head(context, event), bottom: StageSpace.l),
+      if (_conflict) box(_conflictCard(context, event), bottom: StageSpace.l),
+      box(_productionField()),
+      box(
+        OneLineSegmentedButton<bool>(
+          segments: const [
+            ButtonSegment(value: true, label: Text('Nach Anwesenheit')),
+            ButtonSegment(value: false, label: Text('Nach Rückmeldungen')),
+          ],
+          selected: {_useCheckins},
+          onSelectionChanged: (v) => setState(() => _useCheckins = v.single),
+        ),
+      ),
+      box(_tools(context, doc)),
+      if (_scenes.isNotEmpty)
+        box(
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: FilterChip(
+              label: Text('Nur spielbare ($playable)'),
+              selected: _onlyPlayable,
+              onSelected: (v) => setState(() => _onlyPlayable = v),
+            ),
+          ),
+          bottom: StageSpace.s,
+        ),
+      if (_loading) box(const LoadingRows(leading: false)),
+      if (_production == null)
+        box(
+          const EmptyState(
+            icon: Icons.theater_comedy_outlined,
+            title: 'Keine Produktion gewählt',
+            message: 'Wähle oben die Produktion, deren Szenen geprobt werden.',
+          ),
+        )
+      else if (!_loading && doc == null)
+        box(
+          EmptyState(
+            icon: Icons.menu_book_outlined,
+            title: 'Noch kein Drehbuch',
+            message:
+                widget.controller.error ??
+                'Bitte zuerst ein Drehbuch zur Produktion übernehmen.',
+          ),
+        ),
+      if (_onlyPlayable && _scenes.isNotEmpty && playable == 0)
+        box(const EmptyRow('Gerade ist keine Szene vollständig spielbar.')),
+      SliverRowSheet.builder(
+        padding: side,
+        leading: false,
+        itemCount: visible.length,
+        itemBuilder: (context, i) => _sceneRow(visible[i]),
+      ),
+      const SliverToBoxAdapter(child: SizedBox(height: StageSpace.xl)),
+    ];
+  }
+
+  Widget _head(BuildContext context, TheaterEvent event) {
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        WholeWords(
+          texts: [(event.title, StageText.detail)],
+          child: Text(
+            event.title,
+            style: StageText.detail.copyWith(color: scheme.onSurface),
+          ),
+        ),
+        const SizedBox(height: StageSpace.xs),
+        Text(
+          eventMomentLong(event, widget.controller.now),
+          style: StageText.note.copyWith(color: scheme.onSurfaceVariant),
+        ),
+      ],
+    );
+  }
+
+  Widget _productionField() => DropdownButtonFormField<String>(
+    key: ValueKey(_production),
+    initialValue: _production,
+    isExpanded: true,
+    decoration: const InputDecoration(labelText: 'Produktion'),
+    hint: const Text('Produktion wählen'),
+    items: [
+      for (final p in _productionChoices)
+        DropdownMenuItem(
+          value: p.id,
+          child: Text(p.title, overflow: TextOverflow.ellipsis),
+        ),
+    ],
+    onChanged: _saving || _loading
+        ? null
+        : (v) {
+            setState(() {
+              _production = v;
+              _selected.clear();
+            });
+            if (v != null) _load();
+          },
+  );
+
+  /// From when on is planned, and the script at the first chosen scene.
+  Widget _tools(BuildContext context, ScriptDocument? doc) {
+    final icons = !rowsWithoutIcons(context);
+    final first =
+        doc?.scenes.where((s) => _selected.contains(s.id)).firstOrNull?.id ??
+        _selected.firstOrNull;
+    final from = 'Planen ab ${Fmt.shortDate.format(_at)} · ${Fmt.time(_at)}';
+    return RowSheet(
+      leading: icons,
+      children: [
+        if (!_useCheckins)
+          SheetRow(
+            icon: icons ? Icons.schedule : null,
+            title: from,
+            trailing: Icon(
+              Icons.edit_outlined,
+              size: 22,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+            onTap: _pickTime,
+          ),
+        SheetRow(
+          icon: icons ? Icons.auto_stories_outlined : null,
+          title: first == null
+              ? 'Drehbuch öffnen'
+              : 'Drehbuch ab Szene $first öffnen',
+          subtitle: first == null ? 'Erst eine Szene auswählen' : null,
+          onTap: first == null || _production == null
+              ? null
+              : () => openPage(
+                  context,
+                  ScriptReaderScreen(
+                    controller: widget.controller,
+                    productionId: _production!,
+                    initialSceneId: first,
+                  ),
+                ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _pickTime() async {
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(_at),
+    );
+    if (time == null || !mounted) return;
+    setState(
+      () => _at = scenePlanningTime(
+        startsAt: widget.event.startsAt ?? _at,
+        endsAt: widget.event.endsAt,
+        hour: time.hour,
+        minute: time.minute,
       ),
     );
   }
+
+  Widget _sceneRow(({ScriptScene scene, SceneAvailability state}) item) {
+    final (:scene, :state) = item;
+    final title = 'Szene ${scene.id} · ${scene.title}';
+    final details = state.details.isEmpty
+        ? scene.roles.join(' · ')
+        : state.details.join('\n');
+    return WholeWords(
+      texts: [(title, StageText.rowStrong), (details, StageText.note)],
+      inset: 96,
+      child: CheckboxListTile(
+        value: _selected.contains(scene.id),
+        controlAffinity: ListTileControlAffinity.leading,
+        title: Text(title, style: StageText.rowStrong),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const SizedBox(height: 2),
+            Text(details, style: StageText.note),
+            const SizedBox(height: StageSpace.s),
+            StatePill(
+              state.playable
+                  ? 'Spielbar'
+                  : state.status == 'unknown'
+                  ? 'Ungeklärt'
+                  : 'Unvollständig',
+              color: state.playable
+                  ? StageTheme.green
+                  : state.status == 'unknown'
+                  ? StageTheme.amber
+                  : StageTheme.orange,
+            ),
+          ],
+        ),
+        onChanged: _saving
+            ? null
+            : (v) => setState(() {
+                if (v == true) {
+                  _selected.add(scene.id);
+                } else {
+                  _selected.remove(scene.id);
+                }
+              }),
+      ),
+    );
+  }
+
+  Widget _conflictCard(BuildContext context, TheaterEvent event) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(StageSpace.l),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text('Szenenauswahl prüfen', style: StageText.section),
+          const SizedBox(height: StageSpace.s),
+          const Text(
+            'Die Zuordnung wurde inzwischen geändert oder abgelehnt. Dein Entwurf bleibt erhalten. Lade den aktuellen Stand, bevor du erneut speicherst.',
+          ),
+          const SizedBox(height: StageSpace.s),
+          Text(
+            event.sceneIds.isEmpty
+                ? 'Aktuell gespeichert: keine Szenen ausgewählt.'
+                : 'Aktuell gespeichert: Szenen ${event.sceneIds.join(', ')}.',
+          ),
+          const SizedBox(height: StageSpace.m),
+          OutlinedButton(
+            onPressed: _saving ? null : () => _resolveConflict(keepDraft: true),
+            child: const Text('Entwurf behalten und Stand prüfen'),
+          ),
+          TextButton(
+            onPressed: _saving
+                ? null
+                : () => _resolveConflict(keepDraft: false),
+            child: const Text('Aktuelle Auswahl übernehmen'),
+          ),
+        ],
+      ),
+    ),
+  );
 }

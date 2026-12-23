@@ -5,9 +5,11 @@ import 'package:intl/intl.dart';
 import 'package:theater_app/app/theme/stage_theme.dart';
 import 'package:theater_app/core/models.dart';
 import 'package:theater_app/features/rehearsal/rehearsal.dart';
+import 'package:theater_app/features/rehearsal/ui/responses_view.dart';
 
 import 'app_controller_test.dart'
     show TestServer, signIn, fixedNow, jsonResponse;
+import 'probentag_fixture.dart';
 
 class _MemberServer extends TestServer {
   @override
@@ -59,7 +61,6 @@ void main() {
     tester,
   ) async {
     await surface(tester, const Size(1000, 2400));
-    final semantics = tester.ensureSemantics();
     final server = TestServer();
     _seed(server);
     final controller = server.controller();
@@ -74,8 +75,19 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    for (final label in ['1 Zugesagt', '1 Später', '1 Abgesagt', '2 Offen']) {
-      expect(find.bySemanticsLabel(label), findsOneWidget, reason: label);
+    Finder chip(String label) => find.widgetWithText(ChoiceChip, label);
+    for (final (label, count) in [
+      ('Alle', '5'),
+      ('Zugesagt', '1'),
+      ('Später', '1'),
+      ('Abgesagt', '1'),
+      ('Offen', '2'),
+    ]) {
+      expect(
+        find.descendant(of: chip(label), matching: find.text(' $count')),
+        findsOneWidget,
+        reason: label,
+      );
     }
     expect(find.text('3 von 5 haben sich zurückgemeldet'), findsOneWidget);
     expect(find.text('Noch keine Rückmeldung'), findsOneWidget);
@@ -93,13 +105,13 @@ void main() {
     ).format(DateTime.parse(_arrival).toLocal());
     expect(find.text('ab $local Uhr'), findsOneWidget);
 
-    // A count filters the list down to its group; tapping again resets.
-    await tester.tap(find.bySemanticsLabel('1 Abgesagt'));
+    // A chip filters the list down to its group, "Alle" shows everyone.
+    await tester.tap(chip('Abgesagt'));
     await tester.pumpAndSettle();
     expect(find.text('Toni Lichtblick'), findsOneWidget);
     expect(find.text('Kim Kulisse'), findsNothing);
     expect(find.text('Noch keine Rückmeldung'), findsNothing);
-    await tester.tap(find.text('Alle zeigen'));
+    await tester.tap(chip('Alle'));
     await tester.pumpAndSettle();
     expect(find.text('Kim Kulisse'), findsOneWidget);
 
@@ -114,7 +126,7 @@ void main() {
 
     // The reminder names its recipients and waits for confirmation.
     final sent = server.actionBodies.length;
-    await tester.tap(find.text('Offene erinnern'));
+    await tester.tap(find.text('Alle 2 erinnern'));
     await tester.pumpAndSettle();
     expect(
       find.text(
@@ -126,7 +138,7 @@ void main() {
     await tester.tap(find.text('Abbrechen'));
     await tester.pumpAndSettle();
     expect(server.actionBodies, hasLength(sent));
-    await tester.tap(find.text('Offene erinnern'));
+    await tester.tap(find.text('Alle 2 erinnern'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Erinnerung senden'));
     await tester.pumpAndSettle();
@@ -134,7 +146,6 @@ void main() {
     expect(server.actionBodies.last['eventId'], 'rehearsal');
     expect(find.text('Erinnerung an 2 Personen gesendet.'), findsOneWidget);
     expect(tester.takeException(), isNull);
-    semantics.dispose();
     await tester.pumpWidget(const SizedBox());
     controller.dispose();
   });
@@ -156,7 +167,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Offene erinnern'), findsNothing);
+    expect(find.byKey(const ValueKey('responses-remind')), findsNothing);
     await tester.pumpWidget(const SizedBox());
     controller.dispose();
 
@@ -181,7 +192,7 @@ void main() {
     );
     expect(find.text('Kim Kulisse'), findsNothing);
     expect(find.text('Noch keine Rückmeldung'), findsNothing);
-    expect(find.text('Offene erinnern'), findsNothing);
+    expect(find.byKey(const ValueKey('responses-remind')), findsNothing);
     await tester.pumpWidget(const SizedBox());
     memberController.dispose();
   });
@@ -205,7 +216,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Offene erinnern'), findsOneWidget);
+      expect(find.byKey(const ValueKey('responses-remind')), findsOneWidget);
       expect(find.text('Sam Vorhang'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
@@ -271,10 +282,7 @@ void main() {
     expect(find.text('Zuletzt erinnert: heute, 11:55 (2×)'), findsOneWidget);
     // Within the server's cooldown the button waits.
     final remind = tester.widget<ButtonStyleButton>(
-      find.ancestor(
-        of: find.text('Offene erinnern'),
-        matching: find.bySubtype<ButtonStyleButton>(),
-      ),
+      find.byKey(const ValueKey('responses-remind')),
     );
     expect(remind.onPressed, isNull);
     await tester.pumpWidget(const SizedBox());
@@ -341,9 +349,140 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('3 von 5 haben sich zurückgemeldet'), findsOneWidget);
     expect(find.textContaining('Grund:'), findsNothing);
-    expect(find.text('Offene erinnern'), findsOneWidget);
+    expect(find.byKey(const ValueKey('responses-remind')), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     controller.dispose();
+  });
+
+  group('a whole ensemble', () {
+    Future<void> show(
+      WidgetTester tester,
+      TestServer server, {
+      Size size = const Size(390, 844),
+      String? filter,
+    }) async {
+      setDevice(tester, size);
+      final controller = server.controller();
+      addTearDown(controller.dispose);
+      await signIn(controller);
+      await tester.pumpWidget(
+        stageApp(
+          ResponsesAdminScreen(
+            controller: controller,
+            event: controller.eventById('naechste')!,
+            initialFilter: filter,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      addTearDown(() => tester.pumpWidget(const SizedBox()));
+    }
+
+    List<String> names(WidgetTester tester) => [
+      for (final row in tester.widgetList<ResponsePersonRow>(
+        find.byType(ResponsePersonRow),
+      ))
+        row.member.name,
+    ];
+
+    testWidgets('who still has to answer comes first, with the reminder '
+        'right below', (tester) async {
+      await show(tester, ensembleServer(), size: const Size(390, 6000));
+      final heads = [
+        for (final title in [
+          'Noch keine Rückmeldung',
+          'Abgesagt',
+          'Später',
+          'Zugesagt',
+        ])
+          tester.getTopLeft(find.text(title).last).dy,
+      ];
+      expect(heads, [...heads]..sort());
+      final remind = tester.getTopLeft(find.text('Alle 4 erinnern')).dy;
+      expect(remind, inExclusiveRange(heads[0], heads[1]));
+      expect(names(tester), hasLength(40));
+    });
+
+    testWidgets('people are built as they scroll into view', (tester) async {
+      await show(tester, ensembleServer());
+      expect(names(tester).length, lessThan(20));
+    });
+
+    testWidgets('opens on the asked response and searches names and roles', (
+      tester,
+    ) async {
+      await show(tester, ensembleServer(), filter: 'late');
+      expect(names(tester), [
+        for (final id in [3, 13, 23, 33]) personName(id),
+      ]);
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Alle'));
+      await tester.pumpAndSettle();
+      // Umlauts may be spelled out; the search covers every group.
+      await tester.enterText(find.byType(TextField), 'koehler');
+      await tester.pumpAndSettle();
+      expect(names(tester), isNotEmpty);
+      expect(names(tester), everyElement(contains('Köhler')));
+      await tester.enterText(find.byType(TextField), 'niemand');
+      await tester.pumpAndSettle();
+      expect(find.text('Keine Treffer für „niemand“.'), findsOneWidget);
+    });
+
+    testWidgets('wide screens show the four groups side by side', (
+      tester,
+    ) async {
+      await show(tester, ensembleServer(), size: const Size(1280, 800));
+      final heads = [
+        for (final title in [
+          'Noch keine Rückmeldung',
+          'Zugesagt',
+          'Später',
+          'Abgesagt',
+        ])
+          tester.getTopLeft(find.text(title).last),
+      ];
+      final lefts = [for (final head in heads) head.dx];
+      expect(lefts, [...lefts]..sort());
+      expect(lefts.toSet(), hasLength(4));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('everyone answered: says so and offers no reminder', (
+      tester,
+    ) async {
+      final server = ensembleServer(people: 12);
+      server.data['memberAttendanceByEvent'] = {
+        'naechste': {for (var id = 1; id <= 12; id++) '$id': 'yes'},
+      };
+      await show(tester, server);
+      expect(find.text('Alle haben sich zurückgemeldet.'), findsOneWidget);
+      expect(find.byKey(const ValueKey('responses-remind')), findsNothing);
+    });
+
+    for (final (what, more, notice) in [
+      (
+        'called off',
+        {'cancelledAt': '2026-09-12T08:00:00Z'},
+        'Dieser Termin ist abgesagt.',
+      ),
+      ('closed', {'locked': true}, 'Rückmeldungen sind geschlossen.'),
+    ]) {
+      testWidgets('an event that is $what says so and reminds nobody', (
+        tester,
+      ) async {
+        final server = ensembleServer();
+        server.data['events'] = [
+          eventJson(
+            'naechste',
+            'Szenenprobe',
+            const Duration(hours: 31),
+            more: more,
+          ),
+        ];
+        await show(tester, server, size: const Size(390, 6000));
+        expect(find.text(notice), findsOneWidget);
+        expect(find.byKey(const ValueKey('responses-remind')), findsNothing);
+      });
+    }
   });
 }
