@@ -1,15 +1,18 @@
+import 'dart:ui' show SemanticsRole;
+
 import 'package:flutter/material.dart';
 
 import '../../core/app_controller.dart';
-import '../../features/events/domain/event_selectors.dart';
 import '../../features/games/games.dart';
-import '../../features/messages/domain/message_selectors.dart';
-import '../../features/polls/domain/poll_selectors.dart';
-import '../../features/slots/domain/slot_pool.dart';
 import '../../shared/feedback.dart';
 import '../../shared/layout/breakpoints.dart';
 import '../brand.dart';
+import '../theme/stage_theme.dart';
+import '../theme/stage_tokens.dart';
+import 'app_destinations.dart';
 import 'app_section.dart';
+
+export 'app_destinations.dart' show AppDestination, appNavigationDestinations;
 
 /// Keeps section selection available to routes opened above the app shell.
 /// [controller] lets pages opened with `openPage` show the section rail.
@@ -26,6 +29,11 @@ class AppNavigationScope extends InheritedNotifier<ValueNotifier<int>> {
       .dependOnInheritedWidgetOfExactType<AppNavigationScope>()
       ?.notifier;
 
+  /// The selected section without listening to it: whoever shows it listens
+  /// to the notifier in the one widget that changes.
+  static ValueNotifier<int>? selectionOf(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<AppNavigationScope>()?.notifier;
+
   /// The signed-in session's controller, without listening to it.
   static AppController? controllerOf(BuildContext context) =>
       context.getInheritedWidgetOfExactType<AppNavigationScope>()?.controller;
@@ -35,249 +43,196 @@ class AppNavigationScope extends InheritedNotifier<ValueNotifier<int>> {
       super.updateShouldNotify(oldWidget) || oldWidget.controller != controller;
 }
 
-String _count(int n, String one, String many) => n == 1 ? one : '$n $many';
+/// An icon with the badge of [count] things that wait.
+class CountedIcon extends StatelessWidget {
+  const CountedIcon(this.icon, this.count, {super.key, this.color});
+  final IconData icon;
+  final int count;
+  final Color? color;
 
-/// A badge whose count is read out as [semantics] instead of a bare number.
-/// [tooltip] is announced by screen readers as the tooltip.
-Widget _badged(IconData icon, int count, String semantics, {String? tooltip}) =>
-    Semantics(
-      label: count == 0 ? null : semantics,
-      tooltip: tooltip,
-      child: ExcludeSemantics(
-        child: Badge(
-          isLabelVisible: count > 0,
-          label: Text('$count'),
-          child: Icon(icon),
-        ),
-      ),
-    );
-
-/// One section of the navigation. The visible [label] is a single short word,
-/// so it stays on one line at large text sizes too. [name] is the section's
-/// full name where it differs from [label]: the long-press tooltip shows it,
-/// and screen readers announce it as the tooltip after the visible label.
-/// A [count] above zero shows a badge that is read out as [status].
-NavigationDestination _destination(
-  IconData icon,
-  IconData selectedIcon, {
-  required String label,
-  String? name,
-  int count = 0,
-  String status = '',
-}) {
-  Widget badged(IconData data) => _badged(data, count, status, tooltip: name);
-  final tooltip = [?name, if (count > 0) status].join(' · ');
-  return NavigationDestination(
-    icon: badged(icon),
-    selectedIcon: badged(selectedIcon),
-    label: label,
-    tooltip: tooltip.isEmpty ? null : tooltip,
-  );
+  @override
+  Widget build(BuildContext context) {
+    final icon = Icon(this.icon, color: color);
+    return count == 0
+        ? icon
+        : Badge(label: Text(count > 99 ? '99+' : '$count'), child: icon);
+  }
 }
 
-class _NavBadgeCache {
-  const _NavBadgeCache({
-    required this.version,
-    required this.validFrom,
-    required this.validUntil,
-    required this.eventCount,
-    required this.eventText,
-    required this.messageCount,
-    required this.messageText,
-    required this.registrations,
-  });
-  final int version;
-  final DateTime validFrom;
-  final DateTime? validUntil;
-  final int eventCount, messageCount, registrations;
-  final String eventText, messageText;
-
-  bool matches(int currentVersion, DateTime now) =>
-      version == currentVersion &&
-      !now.isBefore(validFrom) &&
-      (validUntil == null || now.isBefore(validUntil!));
-}
-
-final _navBadgeCache = Expando<_NavBadgeCache>('navBadgeCache');
-
-_NavBadgeCache _navBadges(AppController controller) {
-  final now = controller.now;
-  final version = controller.dataVersion;
-  final cached = _navBadgeCache[controller];
-  if (cached != null && cached.matches(version, now)) return cached;
-
-  DateTime? nextBoundary;
-  void consider(DateTime? t) {
-    if (t == null || !t.isAfter(now)) return;
-    if (nextBoundary == null || t.isBefore(nextBoundary!)) nextBoundary = t;
-  }
-
-  final soon = now.add(responseBadgeWindow);
-  var unanswered = 0;
-  for (final event in controller.events) {
-    if (!event.needsResponse) continue;
-    final start = event.startsAt;
-    if (start == null) {
-      unanswered++;
-      continue;
-    }
-    final end = event.endsAt ?? start;
-    consider(end);
-    consider(start.subtract(responseBadgeWindow));
-    if (end.isAfter(now) && start.isBefore(soon)) unanswered++;
-  }
-
-  final allPools = slotPoolsOf(controller);
-  var slots = 0;
-  for (final pool in allPools) {
-    for (final slot in pool.slots) {
-      consider(slot.startsAt);
-    }
-    if (!pool.closed &&
-        pool.myBooking == null &&
-        invitedToSlotPool(controller, pool) &&
-        pool.hasFreeSlotAt(now)) {
-      slots++;
-    }
-  }
-
-  final eventText = [
-    if (unanswered > 0)
-      _count(
-        unanswered,
-        '1 offene Rückmeldung',
-        'offene Rückmeldungen in den nächsten zwei Wochen',
-      ),
-    if (slots > 0)
-      _count(slots, '1 Terminfinder wartet', 'Terminfinder warten'),
-  ].join(' · ');
-
-  final user = controller.user;
-  var unread = 0;
-  var formCount = 0;
-  var extraForms = 0;
-  for (final m in controller.messages) {
-    final isUnread = messageUnreadFor(user, m);
-    if (isUnread) unread++;
-    if (messageHasOpenFormFor(user, m)) {
-      formCount++;
-      if (!isUnread) extraForms++;
-    }
-  }
-
-  var polls = 0;
-  for (final p in controller.polls) {
-    consider(p.closesAt);
-    if (!p.isClosedAt(now) && !p.hasVoted && pollAddressesUser(controller, p)) {
-      polls++;
-    }
-  }
-
-  final messageText = [
-    if (unread > 0) '$unread ungelesen',
-    if (formCount > 0) _count(formCount, '1 Formular offen', 'Formulare offen'),
-    if (polls > 0) _count(polls, '1 Abstimmung offen', 'Abstimmungen offen'),
-  ].join(' · ');
-
-  final result = _NavBadgeCache(
-    version: version,
-    validFrom: now,
-    validUntil: nextBoundary,
-    eventCount: unanswered + slots,
-    eventText: eventText,
-    messageCount: unread + extraForms + polls,
-    messageText: messageText,
-    registrations: controller.openRegistrationCount,
-  );
-  _navBadgeCache[controller] = result;
-  return result;
-}
-
-/// The shell sections in [AppSection] order. Admin is left out where
-/// [includeAdmin] is false: phones reach it from the app bar instead.
-List<NavigationDestination> appNavigationDestinations(
-  AppController controller, {
-  bool includeAdmin = true,
-}) {
-  final badges = _navBadges(controller);
-  return [
-    _destination(Icons.wb_sunny_outlined, Icons.wb_sunny, label: 'Heute'),
-    _destination(
-      Icons.calendar_month_outlined,
-      Icons.calendar_month,
-      label: 'Termine',
-      count: badges.eventCount,
-      status: badges.eventText,
-    ),
-    _destination(
-      Icons.auto_stories_outlined,
-      Icons.auto_stories,
-      label: 'Skript',
-      name: 'Drehbücher',
-    ),
-    _destination(
-      Icons.mail_outline,
-      Icons.mail,
-      label: 'Post',
-      name: 'Mitteilungen',
-      count: badges.messageCount,
-      status: badges.messageText,
-    ),
-    _destination(
-      Icons.person_outline,
-      Icons.person,
-      label: 'Ich',
-      name: 'Mein Bereich',
-    ),
-    if (includeAdmin && controller.user?.isAdmin == true)
-      _destination(
-        Icons.admin_panel_settings_outlined,
-        Icons.admin_panel_settings,
-        label: 'Admin',
-        count: badges.registrations,
-        status: _count(
-          badges.registrations,
-          '1 neue Registrierung wartet auf Zuordnung',
-          'neue Registrierungen warten auf Zuordnung',
-        ),
-      ),
-  ];
-}
-
-/// Keeps a navigation label on one line: a label too wide for its slot ends
-/// with an ellipsis instead of breaking inside a word. The full name stays in
-/// the tooltip and the semantics.
-Widget _oneLine(Widget child) => DefaultTextStyle.merge(
-  maxLines: 1,
-  softWrap: false,
-  overflow: TextOverflow.ellipsis,
-  child: child,
-);
-
-/// The phone navigation bar. [NavigationBar] already caps the label text
-/// scale at 1.3; on top of that every label keeps to one line.
-class AppNavigationBar extends StatelessWidget {
+/// The phone navigation bar: flat, without ripple or animation. Choosing a
+/// section builds only the two entries that change.
+class AppNavigationBar extends StatefulWidget {
   const AppNavigationBar({
     super.key,
     required this.destinations,
     required this.selectedIndex,
     required this.onDestinationSelected,
   });
-  final List<NavigationDestination> destinations;
+  final List<AppDestination> destinations;
   final int selectedIndex;
   final ValueChanged<int> onDestinationSelected;
 
   @override
-  Widget build(BuildContext context) => NavigationBar(
-    selectedIndex: selectedIndex,
-    onDestinationSelected: onDestinationSelected,
-    destinations: [
-      for (final destination in destinations) _oneLine(destination),
-    ],
-  );
+  State<AppNavigationBar> createState() => _AppNavigationBarState();
 }
 
-/// The admin entry in the phone app bar, with the registration badge.
+class _AppNavigationBarState extends State<AppNavigationBar> {
+  List<AppNavigationBarItem> _items = const [];
+
+  void _select(int index) => widget.onDestinationSelected(index);
+
+  /// The entry shown so far where nothing about it has changed, so that
+  /// Flutter skips it.
+  AppNavigationBarItem _item(int index) {
+    final item = AppNavigationBarItem._(
+      destination: widget.destinations[index],
+      selected: index == widget.selectedIndex,
+      index: index,
+      total: widget.destinations.length,
+      onSelected: _select,
+    );
+    return index < _items.length && _items[index]._sameAs(item)
+        ? _items[index]
+        : item;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    // The view padding stays while the keyboard covers the bar.
+    final inset = MediaQuery.viewPaddingOf(context);
+    _items = [for (var i = 0; i < widget.destinations.length; i++) _item(i)];
+    return Material(
+      color: theme.navigationBarTheme.backgroundColor,
+      shape: Border(
+        top: BorderSide(
+          color: theme.colorScheme.outlineVariant.withValues(alpha: .6),
+        ),
+      ),
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(inset.left, 0, inset.right, inset.bottom),
+        child: Semantics(
+          role: SemanticsRole.tabBar,
+          explicitChildNodes: true,
+          container: true,
+          child: Row(
+            children: [for (final item in _items) Expanded(child: item)],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One entry of the [AppNavigationBar].
+class AppNavigationBarItem extends StatelessWidget {
+  const AppNavigationBarItem._({
+    required this.destination,
+    required this.selected,
+    required this.index,
+    required this.total,
+    required this.onSelected,
+  });
+  final AppDestination destination;
+  final bool selected;
+  final int index, total;
+  final ValueChanged<int> onSelected;
+
+  static const double height = 64;
+
+  /// How wide the longest label ("Drehbuch") is at 12 points.
+  static const double _longestLabel = 54;
+
+  bool _sameAs(AppNavigationBarItem other) =>
+      destination == other.destination &&
+      selected == other.selected &&
+      index == other.index &&
+      total == other.total &&
+      onSelected == other.onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context), scheme = theme.colorScheme;
+    final color = selected ? scheme.onSurface : scheme.onSurfaceVariant;
+    final count = destination.count, status = destination.status;
+    // Labels grow with the text size as far as the longest still fits on
+    // one line, at most by the 1.3 of Material's own bar.
+    final slot = MediaQuery.sizeOf(context).width / total;
+    final entry = InkWell(
+      onTap: () => onSelected(index),
+      splashFactory: NoSplash.splashFactory,
+      highlightColor: Colors.transparent,
+      borderRadius: StageRadius.controlAll,
+      child: ExcludeSemantics(
+        child: SizedBox(
+          height: height,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: selected
+                      ? StageTheme.selectedTint(theme.brightness)
+                      : null,
+                  borderRadius: StageRadius.controlAll,
+                ),
+                child: SizedBox(
+                  width: 56,
+                  height: 32,
+                  child: Center(
+                    child: CountedIcon(
+                      selected ? destination.selectedIcon : destination.icon,
+                      count,
+                      color: color,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                destination.label,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                textScaler: MediaQuery.textScalerOf(
+                  context,
+                ).clamp(maxScaleFactor: (slot / _longestLabel).clamp(1, 1.3)),
+                style: StageText.small.copyWith(
+                  color: color,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    return MergeSemantics(
+      child: Semantics(
+        role: SemanticsRole.tab,
+        selected: selected,
+        label: [
+          destination.label,
+          if (count > 0) status,
+          MaterialLocalizations.of(
+            context,
+          ).tabLabel(tabIndex: index + 1, tabCount: total),
+        ].join('\n'),
+        // A long press names what the badge counts.
+        child: count == 0
+            ? entry
+            : Tooltip(
+                message: status,
+                excludeFromSemantics: true,
+                child: entry,
+              ),
+      ),
+    );
+  }
+}
+
+/// The admin entry in the head of a phone's pages, with the registration
+/// badge.
 class AdminShortcutButton extends StatelessWidget {
   const AdminShortcutButton({
     super.key,
@@ -293,32 +248,25 @@ class AdminShortcutButton extends StatelessWidget {
     return IconButton(
       tooltip: 'Admin',
       onPressed: onPressed,
-      icon: _badged(
-        Icons.admin_panel_settings_outlined,
-        registrations,
-        _count(registrations, '1 neue Registrierung', 'neue Registrierungen'),
+      icon: Semantics(
+        label: registrations == 0 ? null : registrationsLabel(registrations),
+        child: ExcludeSemantics(
+          child: CountedIcon(
+            Icons.admin_panel_settings_outlined,
+            registrations,
+          ),
+        ),
       ),
     );
   }
 }
-
-/// The rail has no tooltips of its own: show the destination's on hover.
-/// Screen readers already get the full name from the icon's semantics.
-Widget _railTooltip(NavigationDestination destination, Widget icon) =>
-    destination.tooltip == null
-    ? icon
-    : Tooltip(
-        message: destination.tooltip,
-        excludeFromSemantics: true,
-        child: icon,
-      );
 
 /// The rail's place of the game entry ([gameEntryShown]): after "Ich",
 /// before "Admin". The sections keep their [AppSection] index; only the
 /// rail counts the entry in between.
 int get _gameSlot => AppSection.me.index + 1;
 
-/// The section rail. With the game entry the rail has one destination more
+/// The section rail, with the app's logo on top. With the game entry the rail has one destination more
 /// than there are sections: [selectedIndex] and [onSelected] still speak of
 /// sections, the entry itself opens the game ([onGame], by default
 /// [openStageRunner]). [gameOpen] marks the entry while the game or a page
@@ -329,19 +277,44 @@ class AppNavigationRail extends StatelessWidget {
     required this.controller,
     required this.selectedIndex,
     required this.onSelected,
-    this.showBrand = false,
     this.onGame,
     this.gameOpen = false,
   });
   final AppController controller;
   final int selectedIndex;
   final ValueChanged<int> onSelected;
-  final bool showBrand;
   final VoidCallback? onGame;
   final bool gameOpen;
 
+  /// The rail has no tooltips of its own; screen readers get [status]
+  /// (what the badge counts) with the label.
+  static NavigationRailDestination _entry(AppDestination destination) {
+    Widget icon(IconData data) => switch (destination) {
+      AppDestination(count: 0) => Icon(data),
+      AppDestination(:final count, :final status) => Tooltip(
+        message: status,
+        excludeFromSemantics: true,
+        child: Semantics(
+          label: status,
+          child: ExcludeSemantics(child: CountedIcon(data, count)),
+        ),
+      ),
+    };
+    return NavigationRailDestination(
+      icon: icon(destination.icon),
+      selectedIcon: icon(destination.selectedIcon),
+      label: Text(
+        destination.label,
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.ellipsis,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context), scheme = theme.colorScheme;
     final extended =
         MediaQuery.sizeOf(context).width >= Breakpoints.extendedRail;
     final sections = appNavigationDestinations(controller);
@@ -350,10 +323,10 @@ class AppNavigationRail extends StatelessWidget {
     final destinations = [
       ...sections.take(slot),
       if (game)
-        _destination(
+        const AppDestination(
+          gameEntryLabel,
           gameEntryIcon,
           gameEntrySelectedIcon,
-          label: gameEntryLabel,
         ),
       ...sections.skip(slot),
     ];
@@ -361,9 +334,22 @@ class AppNavigationRail extends StatelessWidget {
     return NavigationRail(
       minExtendedWidth: 220,
       extended: extended,
+      // Low windows (a phone on its side) scroll the entries.
+      scrollable: true,
       labelType: extended
           ? NavigationRailLabelType.none
           : NavigationRailLabelType.all,
+      indicatorColor: StageTheme.selectedTint(theme.brightness),
+      indicatorShape: const RoundedRectangleBorder(
+        borderRadius: StageRadius.controlAll,
+      ),
+      selectedIconTheme: IconThemeData(color: scheme.onSurface),
+      unselectedIconTheme: IconThemeData(color: scheme.onSurfaceVariant),
+      selectedLabelTextStyle: StageText.chip.copyWith(color: scheme.onSurface),
+      unselectedLabelTextStyle: StageText.chip.copyWith(
+        color: scheme.onSurfaceVariant,
+        fontWeight: FontWeight.w500,
+      ),
       selectedIndex: game && gameOpen
           ? slot
           : game && section >= slot
@@ -376,37 +362,27 @@ class AppNavigationRail extends StatelessWidget {
         if (gameOpen) return;
         openStageRunner(context, controller);
       },
-      leading: showBrand
-          ? Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  HeaderLogo(controller: controller),
-                  const SizedBox(width: 10),
-                  Text(
-                    Brand.name,
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                ],
-              ),
-            )
-          : null,
+      // The narrow rail has room for the logo only.
+      leading: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          StageSpace.l,
+          StageSpace.l,
+          StageSpace.l,
+          StageSpace.xl,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            HeaderLogo(controller: controller),
+            if (extended) ...[
+              const SizedBox(width: 10),
+              Text(Brand.name, style: theme.textTheme.titleMedium),
+            ],
+          ],
+        ),
+      ),
       destinations: [
-        for (final destination in destinations)
-          NavigationRailDestination(
-            icon: _railTooltip(destination, destination.icon),
-            selectedIcon: _railTooltip(
-              destination,
-              destination.selectedIcon ?? destination.icon,
-            ),
-            label: Text(
-              destination.label,
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
+        for (final destination in destinations) _entry(destination),
       ],
     );
   }
@@ -541,7 +517,6 @@ class _DesktopRouteFrameState extends State<DesktopRouteFrame> {
               key: const ValueKey('desktop-route-frame'),
               controller: widget.controller,
               selectedIndex: widget.selectedIndex,
-              showBrand: true,
               gameOpen: inGame,
               onSelected: (index) async {
                 // Unsaved input asks first; staying keeps the section.

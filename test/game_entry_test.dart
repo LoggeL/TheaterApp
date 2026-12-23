@@ -209,11 +209,11 @@ void main() {
     setWidth(tester, 390);
     final c = await _pumpSignedIn(tester, entry: true);
     expect(find.byType(NavigationRail), findsNothing);
-    expect(find.byType(NavigationDestination), findsNWidgets(5));
+    expect(find.byType(AppNavigationBarItem), findsNWidgets(5));
     expect(find.text('Bühnenlauf'), findsNothing);
     await tester.tap(
       find.descendant(
-        of: find.byType(NavigationBar),
+        of: find.byType(AppNavigationBar),
         matching: find.text('Ich'),
       ),
     );
@@ -238,7 +238,7 @@ void main() {
     final c = await _pumpSignedIn(tester, entry: false);
     await tester.tap(
       find.descendant(
-        of: find.byType(NavigationBar),
+        of: find.byType(AppNavigationBar),
         matching: find.text('Ich'),
       ),
     );

@@ -7,9 +7,5 @@ enum AppSection { today, schedule, scripts, messages, me, admin }
 
 /// Switches the shell to [section], also from routes opened above it and
 /// from callbacks outside of build.
-void selectSection(BuildContext context, AppSection section) {
-  final selection = context
-      .getInheritedWidgetOfExactType<AppNavigationScope>()
-      ?.notifier;
-  if (selection != null) selection.value = section.index;
-}
+void selectSection(BuildContext context, AppSection section) =>
+    AppNavigationScope.selectionOf(context)?.value = section.index;

@@ -15,21 +15,24 @@ import '../../features/today/ui/today_screen.dart';
 import '../../shared/layout/breakpoints.dart';
 import '../../shared/layout/content_width.dart';
 import '../../shared/navigation.dart';
+import '../../shared/widgets/page_header.dart';
 import '../../shared/widgets/visible_listenable_builder.dart';
 import '../brand.dart';
 import '../platform/push_prompt.dart';
+import '../theme/stage_tokens.dart';
 import 'app_navigation.dart';
 import 'app_section.dart';
+import 'section_stack.dart';
 import 'server_notices.dart';
 import 'status_banners.dart';
 
-/// The Mitteilungen tab's selected segment (`true`: polls), shared per
+/// The Post tab's selected segment (`true`: polls), shared per
 /// controller between [AppShell] and [DeepLinkRouter].
 final _pollsSegmentByController = Expando<ValueNotifier<bool>>(
   'communicationPollsSegment',
 );
 
-/// Returns the notifier controlling whether the Mitteilungen tab shows
+/// Returns the notifier controlling whether the Post tab shows
 /// polls (`true`) or messages (`false`) for [controller].
 ValueNotifier<bool> communicationPollsSegment(AppController controller) =>
     _pollsSegmentByController[controller] ??= ValueNotifier<bool>(false);
@@ -53,26 +56,21 @@ class AppShell extends StatefulWidget {
 }
 
 class _AppShellState extends State<AppShell> {
-  int _tab = 0;
+  /// The section where no [AppNavigationScope] holds it.
+  final _ownSelection = ValueNotifier(0);
   final _startupDialogs = Completer<void>();
 
-  /// Incremented on every [AppController] notification (without calling
-  /// [setState] itself — [VisibleListenableBuilder] controls when the shell
-  /// rebuilds). Lets [_TabSlot] skip rebuilding an already-mounted tab when
-  /// switching back to it if controller state has not changed.
-  int _controllerRevision = 0;
+  ValueNotifier<int> get _selection =>
+      AppNavigationScope.selectionOf(context) ?? _ownSelection;
 
-  /// The Mitteilungen tab's segment (true: polls), set by links from Heute
+  /// The Post tab's segment (true: polls), set by links from Heute
   /// or by deep links.
   ValueNotifier<bool> get _showPolls =>
       communicationPollsSegment(widget.controller);
 
-  void _controllerChanged() => _controllerRevision++;
-
   @override
   void initState() {
     super.initState();
-    widget.controller.addListener(_controllerChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       try {
         await widget.beforePushPrompt?.call();
@@ -86,259 +84,382 @@ class _AppShellState extends State<AppShell> {
   }
 
   @override
-  void didUpdateWidget(AppShell oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.controller != widget.controller) {
-      oldWidget.controller.removeListener(_controllerChanged);
-      widget.controller.addListener(_controllerChanged);
-      _controllerRevision++;
-    }
-  }
-
-  @override
   void dispose() {
-    widget.controller.removeListener(_controllerChanged);
+    _ownSelection.dispose();
     super.dispose();
   }
 
   void _openAdmin() =>
       openPage(context, AdminSectionPage(controller: widget.controller));
 
-  void _selectTab(int index) {
-    final navigation = AppNavigationScope.maybeOf(context);
-    final current = navigation?.value ?? _tab;
-    if (index == current) {
+  void _select(int index) {
+    final selection = _selection;
+    if (index == selection.value) {
       // The active section again: back to its start.
       Navigator.of(context).popUntil((route) => route.isFirst);
     }
-    if (navigation != null) {
-      navigation.value = index;
-    } else {
-      setState(() => _tab = index);
-    }
+    selection.value = index;
   }
 
-  void _openPlan() => _selectTab(AppSection.schedule.index);
-  void _openScripts() => _selectTab(AppSection.scripts.index);
-  void _openMessages() {
-    _showPolls.value = false;
-    _selectTab(AppSection.messages.index);
+  void _open(AppSection section) => _select(section.index);
+  void _openMessages({bool polls = false}) {
+    _showPolls.value = polls;
+    _open(AppSection.messages);
   }
 
-  void _openPolls() {
-    _showPolls.value = true;
-    _selectTab(AppSection.messages.index);
-  }
-
-  // Covered by a page, the shell skips the controller's changes and catches
-  // up with one rebuild when it is shown again.
-  @override
-  Widget build(BuildContext context) => WeeklyResultHost(
-    controller: widget.controller,
-    beforeCheck: () => _startupDialogs.future,
-    child: ServerNoticeHost(
-      controller: widget.controller,
-      beforeCheck: () => _startupDialogs.future,
-      child: VisibleListenableBuilder(
-        listenable: widget.controller,
-        builder: (context, _) => _build(context),
+  /// The sections in [AppSection] order.
+  late final List<WidgetBuilder> _sections = [
+    (_) => ContentWidth(
+      maxWidth: 1360,
+      child: TodayScreen(
+        controller: widget.controller,
+        onPlan: () => _open(AppSection.schedule),
+        onScripts: () => _open(AppSection.scripts),
+        onMessages: _openMessages,
+        onPolls: () => _openMessages(polls: true),
       ),
     ),
-  );
+    (_) => ContentWidth(
+      maxWidth: 1360,
+      child: ScheduleScreen(controller: widget.controller),
+    ),
+    (_) => ContentWidth(
+      maxWidth: 1050,
+      child: ProductionsScreen(controller: widget.controller),
+    ),
+    (_) => CommunicationScreen(
+      controller: widget.controller,
+      showPolls: _showPolls,
+    ),
+    (_) => ContentWidth(
+      maxWidth: 1100,
+      child: MyAreaScreen(
+        controller: widget.controller,
+        devices: widget.devices,
+      ),
+    ),
+    (_) => ManagementScreen(controller: widget.controller, embedded: true),
+  ];
 
-  Widget _build(BuildContext context) {
+  // Below this only the parts that show something of the controller or of
+  // the selected section listen to it: the scaffold itself stays as it is.
+  // Covered by a page, all of them wait and catch up once they show again.
+  @override
+  Widget build(BuildContext context) {
     final c = widget.controller;
     final wide = MediaQuery.sizeOf(context).width >= Breakpoints.rail;
-    final admin = c.user?.isAdmin == true;
-    final destinations = appNavigationDestinations(c, includeAdmin: wide);
-    final navigation = AppNavigationScope.maybeOf(context);
-    var selectedTab = navigation?.value ?? _tab;
-    // Phones have no Admin tab; Admin stays reachable from the app bar.
-    if (selectedTab >= destinations.length) selectedTab = 0;
-
-    final showSync = c.isOffline || c.pendingCount + c.failedCount > 0;
-    return Scaffold(
-      appBar: AppBar(
-        toolbarHeight: 56,
-        title: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            HeaderLogo(controller: c),
-            const SizedBox(width: 10),
-            Flexible(
-              child: Text(
-                Brand.name,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -.5,
-                ),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          if (showSync) SyncStatusButton(controller: c),
-          if (admin && !wide)
-            AdminShortcutButton(controller: c, onPressed: _openAdmin),
-          const SizedBox(width: 10),
-        ],
-      ),
-      body: Row(
-        children: [
-          if (wide) ...[
-            AppNavigationRail(
-              controller: c,
-              selectedIndex: selectedTab,
-              onSelected: _selectTab,
-            ),
-            const VerticalDivider(width: 1),
-          ],
-          Expanded(
-            child: Column(
+    return WeeklyResultHost(
+      controller: c,
+      beforeCheck: () => _startupDialogs.future,
+      child: ServerNoticeHost(
+        controller: c,
+        beforeCheck: () => _startupDialogs.future,
+        child: QuietMediaQuery(
+          child: Scaffold(
+            body: Row(
               children: [
-                if (c.isDemo) DemoBanner(controller: c),
-                if (!c.isDemo && (c.isOffline || c.failedCount > 0))
-                  SyncBanner(controller: c),
+                if (wide) ...[
+                  _ShellBuilder(
+                    controller: c,
+                    selection: _selection,
+                    builder: (context, selected) => AppNavigationRail(
+                      controller: c,
+                      selectedIndex: selected,
+                      onSelected: _select,
+                    ),
+                  ),
+                  const VerticalDivider(width: 1),
+                ],
                 Expanded(
+                  key: const ValueKey('shell-sections'),
                   child: Stack(
                     children: [
-                      IndexedStack(
-                        index: selectedTab,
-                        children: [
-                          _TabSlot(
-                            active: selectedTab == 0,
-                            revision: _controllerRevision,
-                            builder: (_) => ContentWidth(
-                              maxWidth: 1360,
-                              child: TodayScreen(
-                                controller: c,
-                                onPlan: _openPlan,
-                                onScripts: _openScripts,
-                                onMessages: _openMessages,
-                                onPolls: _openPolls,
-                              ),
-                            ),
-                          ),
-                          _TabSlot(
-                            active: selectedTab == 1,
-                            revision: _controllerRevision,
-                            builder: (_) => ContentWidth(
-                              maxWidth: 1360,
-                              child: ScheduleScreen(controller: c),
-                            ),
-                          ),
-                          _TabSlot(
-                            active: selectedTab == 2,
-                            revision: _controllerRevision,
-                            builder: (_) => ContentWidth(
-                              maxWidth: 1050,
-                              child: ProductionsScreen(controller: c),
-                            ),
-                          ),
-                          _TabSlot(
-                            active: selectedTab == 3,
-                            revision: _controllerRevision,
-                            builder: (_) => CommunicationScreen(
+                      Positioned.fill(
+                        child: _ShellHead(
+                          controller: c,
+                          wide: wide,
+                          onAdmin: _openAdmin,
+                          child: QuietMediaQuery(
+                            // The bar below covers the bottom inset.
+                            removeBottom: true,
+                            child: _ShellSections(
                               controller: c,
-                              showPolls: _showPolls,
+                              selection: _selection,
+                              wide: wide,
+                              sections: _sections,
                             ),
-                          ),
-                          _TabSlot(
-                            active: selectedTab == 4,
-                            revision: _controllerRevision,
-                            builder: (_) => ContentWidth(
-                              maxWidth: 1100,
-                              child: MyAreaScreen(
-                                controller: c,
-                                devices: widget.devices,
-                              ),
-                            ),
-                          ),
-                          if (admin && wide)
-                            _TabSlot(
-                              active: selectedTab == 5,
-                              revision: _controllerRevision,
-                              builder: (_) => ManagementScreen(
-                                controller: c,
-                                embedded: true,
-                              ),
-                            ),
-                        ],
-                      ),
-                      // Overlay so toggling busy never shifts the IndexedStack
-                      // height and forces all visited tabs to relayout.
-                      if (c.busy && !c.isDemo)
-                        const Positioned(
-                          top: 0,
-                          left: 0,
-                          right: 0,
-                          child: RepaintBoundary(
-                            child: LinearProgressIndicator(minHeight: 2),
                           ),
                         ),
+                      ),
+                      _BusyLine(controller: c),
                     ],
                   ),
                 ),
               ],
             ),
-          ),
-        ],
-      ),
-      bottomNavigationBar: wide
-          ? null
-          : AppNavigationBar(
-              selectedIndex: selectedTab,
-              onDestinationSelected: _selectTab,
-              destinations: destinations,
+            bottomNavigationBar: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ShellNotice(controller: c),
+                if (wide)
+                  const _BottomInset()
+                else
+                  _ShellBuilder(
+                    controller: c,
+                    selection: _selection,
+                    builder: (context, selected) {
+                      final destinations = appNavigationDestinations(
+                        c,
+                        includeAdmin: false,
+                      );
+                      return AppNavigationBar(
+                        // Phones have no Admin tab; Admin stays reachable
+                        // from the head of every section.
+                        selectedIndex: selected < destinations.length
+                            ? selected
+                            : 0,
+                        onDestinationSelected: _select,
+                        destinations: destinations,
+                      );
+                    },
+                  ),
+              ],
             ),
+          ),
+        ),
+      ),
     );
   }
 }
 
-/// One section of the shell. A section is built the first time it is shown,
-/// so the first frame builds only the start section. Hidden sections keep
-/// their state but pause: their tickers stop, and the shell's rebuilds pass
-/// them by until they are shown again. Revisiting a section without any
-/// controller changes reuses the cached subtree without rebuilding it.
-class _TabSlot extends StatefulWidget {
-  const _TabSlot({
-    required this.active,
-    required this.revision,
+/// Builds with every change of the controller and of the selected section.
+class _ShellBuilder extends StatefulWidget {
+  const _ShellBuilder({
+    required this.controller,
+    required this.selection,
     required this.builder,
   });
-  final bool active;
-  final int revision;
-  final WidgetBuilder builder;
+  final AppController controller;
+  final ValueNotifier<int> selection;
+  final Widget Function(BuildContext context, int selected) builder;
+
   @override
-  State<_TabSlot> createState() => _TabSlotState();
+  State<_ShellBuilder> createState() => _ShellBuilderState();
 }
 
-class _TabSlotState extends State<_TabSlot> {
-  Widget? _shown;
-  int _builtRevision = -1;
+class _ShellBuilderState extends State<_ShellBuilder> {
+  late Listenable _changes = _listenable;
+
+  Listenable get _listenable =>
+      Listenable.merge([widget.controller, widget.selection]);
 
   @override
-  Widget build(BuildContext context) {
-    // Inactive tabs do not even allocate their child widget tree; passing the
-    // cached widget instance makes Flutter skip the hidden subtree, and
-    // revisiting an unchanged tab skips rebuilding it completely.
-    if (widget.active &&
-        (_shown == null || _builtRevision != widget.revision)) {
-      _shown = widget.builder(context);
-      _builtRevision = widget.revision;
+  void didUpdateWidget(_ShellBuilder oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller ||
+        oldWidget.selection != widget.selection) {
+      _changes = _listenable;
     }
-    final child = _shown;
-    if (child == null) return const SizedBox.shrink();
-    return TickerMode(
-      enabled: widget.active,
-      child: RepaintBoundary(child: child),
-    );
   }
+
+  @override
+  Widget build(BuildContext context) => VisibleListenableBuilder(
+    listenable: _changes,
+    builder: (context, _) => widget.builder(context, widget.selection.value),
+  );
 }
 
-/// The admin hub as its own page, opened from the phone app bar.
+/// The sections themselves, of which one shows.
+class _ShellSections extends StatefulWidget {
+  const _ShellSections({
+    required this.controller,
+    required this.selection,
+    required this.wide,
+    required this.sections,
+  });
+  final AppController controller;
+  final ValueNotifier<int> selection;
+  final bool wide;
+  final List<WidgetBuilder> sections;
+
+  @override
+  State<_ShellSections> createState() => _ShellSectionsState();
+}
+
+class _ShellSectionsState extends State<_ShellSections> {
+  /// Counts the controller's changes, so that a [SectionSlot] shown again
+  /// knows whether it still has to catch up.
+  int _revision = 0;
+
+  void _changed() => _revision++;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_changed);
+  }
+
+  @override
+  void didUpdateWidget(_ShellSections oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_changed);
+      widget.controller.addListener(_changed);
+      _revision++;
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_changed);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => _ShellBuilder(
+    controller: widget.controller,
+    selection: widget.selection,
+    builder: (context, selected) {
+      // Wide screens have Admin as a section, for those who may see it.
+      final admin = widget.wide && widget.controller.user?.isAdmin == true;
+      final count = widget.sections.length - (admin ? 0 : 1);
+      final shown = selected < count ? selected : 0;
+      return SectionStack(
+        index: shown,
+        children: [
+          for (var i = 0; i < count; i++)
+            SectionSlot(
+              active: i == shown,
+              revision: _revision,
+              builder: (context) =>
+                  _StandInHead(child: widget.sections[i](context)),
+            ),
+        ],
+      );
+    },
+  );
+}
+
+/// The head above a section that does not bring its own [StageHeader] yet.
+class _StandInHead extends StatelessWidget {
+  const _StandInHead({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      Padding(
+        padding: EdgeInsets.symmetric(horizontal: StageSpace.page(context)),
+        child: const StageHeader(Brand.name),
+      ),
+      Expanded(
+        child: MediaQuery.removePadding(
+          context: context,
+          removeTop: true,
+          child: child,
+        ),
+      ),
+    ],
+  );
+}
+
+/// Gives the [StageHeader] of every section what belongs to the whole app:
+/// the logo, the sync state while something waits and, on phones, Admin.
+class _ShellHead extends StatefulWidget {
+  const _ShellHead({
+    required this.controller,
+    required this.wide,
+    required this.onAdmin,
+    required this.child,
+  });
+  final AppController controller;
+  final bool wide;
+  final VoidCallback onAdmin;
+  final Widget child;
+
+  @override
+  State<_ShellHead> createState() => _ShellHeadState();
+}
+
+class _ShellHeadState extends State<_ShellHead> {
+  Object? _state;
+  List<Widget> _actions = const [];
+
+  // Wide screens have the logo on the rail.
+  late Widget _logo = _buildLogo();
+  Widget _buildLogo() => widget.wide
+      ? const SizedBox.shrink()
+      : HeaderLogo(controller: widget.controller, size: StageHeader.logoSize);
+
+  @override
+  void didUpdateWidget(_ShellHead oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller ||
+        oldWidget.wide != widget.wide) {
+      _state = null;
+      _logo = _buildLogo();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => VisibleListenableBuilder(
+    listenable: widget.controller,
+    child: widget.child,
+    builder: (context, child) {
+      final c = widget.controller;
+      // Failed changes have a notice of their own ([ShellNotice]).
+      final sync = c.isOffline || c.pendingCount > 0;
+      final admin = !widget.wide && c.user?.isAdmin == true;
+      // The same widgets as long as they show the same: the heads of all
+      // sections build again with every new list.
+      final state = (
+        sync ? syncStatusLabel(c) : null,
+        c.failedCount,
+        admin ? c.openRegistrationCount : null,
+      );
+      if (state != _state) {
+        _state = state;
+        _actions = [
+          if (sync) SyncStatusButton(controller: c),
+          if (admin)
+            AdminShortcutButton(controller: c, onPressed: widget.onAdmin),
+        ];
+      }
+      return StageHeaderScope(logo: _logo, actions: _actions, child: child!);
+    },
+  );
+}
+
+/// The thin line at the top while the app loads because of the person. It
+/// lies above the sections, so it never moves them.
+class _BusyLine extends StatelessWidget {
+  const _BusyLine({required this.controller});
+  final AppController controller;
+
+  @override
+  Widget build(BuildContext context) => Positioned(
+    top: MediaQuery.paddingOf(context).top,
+    left: 0,
+    right: 0,
+    child: VisibleListenableBuilder(
+      listenable: controller,
+      builder: (context, _) => controller.busy && !controller.isDemo
+          ? const RepaintBoundary(child: LinearProgressIndicator(minHeight: 2))
+          : const SizedBox.shrink(),
+    ),
+  );
+}
+
+/// The system's inset at the bottom where no bar covers it.
+class _BottomInset extends StatelessWidget {
+  const _BottomInset();
+
+  @override
+  Widget build(BuildContext context) =>
+      SizedBox(height: MediaQuery.viewPaddingOf(context).bottom);
+}
+
+/// The admin hub as its own page, opened from the head of a phone's pages.
 class AdminSectionPage extends StatelessWidget {
   const AdminSectionPage({super.key, required this.controller});
   final AppController controller;

@@ -400,13 +400,8 @@ void main() {
         // Post badge: 2 unread (f-unread, m-unread) + 1 read-only open form
         // (f-read) = 3, NOT 4 (no double-counting of f-unread).
         final post = appNavigationDestinations(controller)[AppSection.messages.index];
-        final badge = (post.icon as Semantics).child as ExcludeSemantics;
-        final label = ((badge.child as Badge).label as Text).data;
-        expect(label, '3');
-        expect(
-          post.tooltip,
-          'Mitteilungen · 2 ungelesen · 2 Formulare offen',
-        );
+        expect(post.count, 3);
+        expect(post.status, '2 ungelesen · 2 Formulare offen');
 
         // When all messages are read, the open forms alone still drive hasPending & badge.
         server.data['messages'] = [
@@ -427,14 +422,8 @@ void main() {
 
         final postOnlyForm =
             appNavigationDestinations(controller)[AppSection.messages.index];
-        final labelOnlyForm =
-            ((((postOnlyForm.icon as Semantics).child as ExcludeSemantics).child
-                        as Badge)
-                    .label
-                as Text)
-                .data;
-        expect(labelOnlyForm, '1');
-        expect(postOnlyForm.tooltip, 'Mitteilungen · 1 Formular offen');
+        expect(postOnlyForm.count, 1);
+        expect(postOnlyForm.status, '1 Formular offen');
       },
     );
 

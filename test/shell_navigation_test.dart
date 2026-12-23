@@ -181,11 +181,11 @@ void main() {
       final c = await pumpDemo(tester);
       expect(c.user!.isAdmin, isTrue);
       expect(find.byType(NavigationRail), findsNothing);
-      expect(find.byType(NavigationDestination), findsNWidgets(5));
+      expect(find.byType(AppNavigationBarItem), findsNWidgets(5));
       for (final label in ['Heute', 'Termine', 'Skript', 'Post', 'Ich']) {
         expect(
           find.descendant(
-            of: find.byType(NavigationBar),
+            of: find.byType(AppNavigationBar),
             matching: find.text(label),
           ),
           findsOneWidget,
@@ -264,13 +264,10 @@ void main() {
       TheaterApp(controller: c, enableDeviceServices: false),
     );
     await tester.pumpAndSettle();
-    expect(
-      find.byTooltip('Mitteilungen · 2 ungelesen · 1 Abstimmung offen'),
-      findsOneWidget,
-    );
+    expect(find.byTooltip('2 ungelesen · 1 Abstimmung offen'), findsOneWidget);
     expect(
       find.descendant(
-        of: find.byType(NavigationBar),
+        of: find.byType(AppNavigationBar),
         matching: find.byWidgetPredicate(
           (w) => w is Badge && w.label is Text && (w.label as Text).data == '3',
         ),
@@ -283,7 +280,7 @@ void main() {
     expect(slotPoolsAwaitingChoice(c), greaterThan(0));
     expect(
       find.descendant(
-        of: find.byType(NavigationBar),
+        of: find.byType(AppNavigationBar),
         matching: find.byWidgetPredicate(
           (w) =>
               w is Badge &&
@@ -375,7 +372,7 @@ void main() {
       expect(find.byType(type, skipOffstage: false), findsNothing);
     }
     Finder tab(String label) => find.descendant(
-      of: find.byType(NavigationBar),
+      of: find.byType(AppNavigationBar),
       matching: find.text(label),
     );
 

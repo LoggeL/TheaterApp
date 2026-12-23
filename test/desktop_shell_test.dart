@@ -88,7 +88,7 @@ void main() {
     tester.platformDispatcher.clearTextScaleFactorTestValue();
     await tester.pumpAndSettle();
     expect(find.byType(AppNavigationRail), findsNothing);
-    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.byType(AppNavigationBar), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     controller.dispose();
