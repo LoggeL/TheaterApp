@@ -293,8 +293,9 @@ class MenuBlock extends StatelessWidget {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     spacing: StageSpace.s,
                     children: [
+                      // The web cannot show a heading that is a button too.
                       Semantics(
-                        header: true,
+                        header: onTap == null,
                         child: FitWord(
                           title,
                           style: StageText.section.copyWith(

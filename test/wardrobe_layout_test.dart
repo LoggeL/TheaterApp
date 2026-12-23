@@ -12,6 +12,7 @@ import 'package:theater_app/features/games/ui/wardrobe_overview.dart';
 import 'package:theater_app/features/games/ui/wardrobe_screen.dart';
 
 import 'app_controller_test.dart' show TestServer, jsonResponse, signIn;
+import 'page_quality.dart';
 import 'wardrobe_tester.dart';
 
 // The wardrobe laid out as a full collection has it (seven rarities, four
@@ -387,6 +388,11 @@ void main() {
       );
       expect(tester.takeException(), isNull);
       expect(find.byKey(const ValueKey('wardrobe-summary')), findsNothing);
+      // The heads of the plays open and close: buttons for a screen reader.
+      expect(
+        await pageProblems(tester, contrast: false, targets: false),
+        isEmpty,
+      );
       await tester.drag(
         find.byKey(const PageStorageKey('wardrobe-costumes')),
         const Offset(0, -600),

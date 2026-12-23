@@ -15,8 +15,8 @@ Future<void> settlePage(WidgetTester tester) async {
 }
 
 /// What is wrong with the page on screen: text without contrast, buttons
-/// without a name, and any that are smaller than 44. Text fields are left out
-/// there, their frame around them takes the tap as well.
+/// without a name, headings that can be tapped, and any button smaller than
+/// 44. Text fields are left out there, their frame takes the tap as well.
 ///
 /// [contrast] and [targets] leave out a check that a page cannot meet.
 Future<List<String>> pageProblems(
@@ -34,13 +34,15 @@ Future<List<String>> pageProblems(
       if (await guideline.evaluate(tester) case final result
           when !result.passed)
         '${result.reason}',
-    if (targets) ..._smallTargets(tester),
+    ..._tappableProblems(tester, sizes: targets),
   ];
   handle.dispose();
   return problems;
 }
 
-List<String> _smallTargets(WidgetTester tester) {
+/// Too small ones, and headings that can be tapped: the web shows a heading
+/// as `<h2>`, which a screen reader can neither announce as a button nor press.
+List<String> _tappableProblems(WidgetTester tester, {required bool sizes}) {
   final found = <String>[];
   final view = Offset.zero & tester.view.physicalSize;
   void visit(SemanticsNode node, Matrix4 above) {
@@ -56,7 +58,11 @@ List<String> _smallTargets(WidgetTester tester) {
         (data.hasAction(SemanticsAction.tap) ||
             data.hasAction(SemanticsAction.longPress))) {
       final rect = MatrixUtils.transformRect(transform, node.rect);
+      if (flags.isHeader) {
+        found.add('„${data.label}“ is a heading and a button');
+      }
       final inside =
+          sizes &&
           rect.left > view.left &&
           rect.top > view.top &&
           rect.right < view.right &&

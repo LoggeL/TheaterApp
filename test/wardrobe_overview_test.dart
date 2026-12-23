@@ -597,6 +597,22 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
+    testWidgets('on a phone the waiting crates start where the lines above '
+        'do', (tester) async {
+      await open(tester, _json());
+      tester.view.physicalSize = const Size(390, 2400);
+      await progress(tester);
+      final icon = find.descendant(
+        of: find.byKey(const ValueKey('wardrobe-summary-crates')),
+        matching: find.byIcon(Icons.inventory_2_outlined),
+      );
+      expect(
+        tester.getTopLeft(icon).dx,
+        tester.getTopLeft(find.text('Deine Sammlung')).dx,
+      );
+      await tester.pumpWidget(const SizedBox());
+    });
+
     testWidgets('without a waiting crate the summary has no way to them', (
       tester,
     ) async {
