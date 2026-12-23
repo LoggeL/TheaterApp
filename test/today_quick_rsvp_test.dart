@@ -7,6 +7,7 @@ import 'package:theater_app/core/app_controller.dart';
 import 'package:theater_app/data/api_client.dart';
 import 'package:theater_app/features/events/domain/event_format.dart';
 import 'package:theater_app/features/events/ui/rsvp/rsvp_actions.dart';
+import 'package:theater_app/features/events/ui/rsvp/rsvp_bar.dart';
 import 'package:theater_app/features/today/today.dart';
 
 import 'app_controller_test.dart' show TestServer, fixedNow, signIn;
@@ -271,9 +272,10 @@ void main() {
       MaterialApp(
         home: Scaffold(
           backgroundColor: StageTheme.ink,
-          body: QuickRsvp(
+          body: RsvpBar(
             event: controller.events.single,
             controller: controller,
+            onDark: true,
             pickArrival: (_, event) async => LateArrival(
               event.startsAt!.subtract(const Duration(minutes: 30)),
             ),

@@ -228,17 +228,17 @@ void main() {
       tester.getSemantics(find.text('Bin dabei')),
       isSemantics(
         label: 'Bin dabei',
-        isButton: true,
         isInMutuallyExclusiveGroup: true,
-        isSelected: true,
+        hasCheckedState: true,
+        isChecked: true,
       ),
     );
     expect(
       tester.getSemantics(find.text('Kann nicht')),
       isSemantics(
-        isButton: true,
         isInMutuallyExclusiveGroup: true,
-        isSelected: false,
+        hasCheckedState: true,
+        isChecked: false,
       ),
     );
     semantics.dispose();
