@@ -125,13 +125,6 @@ IconData departmentIcon(String? icon) => switch (icon) {
   _ => Icons.build_outlined,
 };
 
-IconData kindIcon(WardrobeKind kind) => switch (kind) {
-  WardrobeKind.character => Icons.person_outline,
-  WardrobeKind.backdrop => Icons.landscape_outlined,
-  WardrobeKind.obstacles => Icons.inventory_2_outlined,
-  WardrobeKind.fx => Icons.auto_awesome_outlined,
-};
-
 /// Items not found yet: a silhouette a little lighter than the card, so the
 /// missing ones stay recognisable as such.
 final _silhouette = ColorFilter.mode(const Color(0xFF4A544D), BlendMode.srcIn);

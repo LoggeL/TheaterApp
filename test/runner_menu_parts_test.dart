@@ -157,6 +157,34 @@ void main() {
     });
   });
 
+  testWidgets('a row keeps its words whole at large text', (tester) async {
+    const title = 'Sammle heute insgesamt 20 Theaterschminkkoffer';
+    const note = '8 Theaterschminkkoffer bereit';
+    await _pump(
+      tester,
+      width: 320,
+      text: 2,
+      MenuRow(
+        icon: Icons.flag_outlined,
+        title: title,
+        note: note,
+        value: '0/20',
+        onTap: () {},
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    for (final text in [title, note]) {
+      const word = 'Theaterschminkkoffer';
+      final at = text.indexOf(word);
+      final boxes = tester
+          .renderObject<RenderParagraph>(find.text(text))
+          .getBoxesForSelection(
+            TextSelection(baseOffset: at, extentOffset: at + word.length),
+          );
+      expect({for (final box in boxes) box.top}, hasLength(1), reason: text);
+    }
+  });
+
   group('what the menu paints', () {
     final progress = RunnerProgress.fromJson(const {
       'meters': 6400,

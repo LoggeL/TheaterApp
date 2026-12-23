@@ -1,7 +1,6 @@
 import 'package:intl/intl.dart';
 
 import '../../data/wardrobe_api.dart';
-import '../wardrobe_cards.dart' show kmText;
 
 final _number = NumberFormat.decimalPattern('de');
 
@@ -26,28 +25,6 @@ String nextCrateText(RunnerProgress p) => p.complete && !p.dupes
 /// Before a run while today's Tagesbonus is open (`runnerDailyBonus`).
 const dailyBonusHint =
     'Tagesbonus: Dein erster Lauf heute zählt doppelt für die nächste Kiste.';
-
-/// "+1.240 Punkte · Tagesbonus +1.240 · noch 376 Punkte bis zur nächsten
-/// Kiste", after a run; the bonus only with [showBonus] (`runnerDailyBonus`).
-/// Older servers count metres: "+812 m · Tagesbonus +812 m · …".
-String runProgressText(RunnerProgress p, {bool showBonus = false}) {
-  final g = p.gainedPoints;
-  if (p.inPoints && g != null) {
-    return [
-      '+${pointsText(g.run)}',
-      if (showBonus && g.bonus > 0) 'Tagesbonus +${_number.format(g.bonus)}',
-      if (g.missions > 0) 'Missionen +${_number.format(g.missions)}',
-      nextCrateText(p),
-    ].join(' · ');
-  }
-  return [
-    '+${metersText(p.gained)}',
-    if (showBonus && p.bonus > 0) 'Tagesbonus +${metersText(p.bonus)}',
-    // Only servers with `runnerMissions` send it.
-    if (p.missionBonus > 0) 'Missionen +${metersText(p.missionBonus)}',
-    nextCrateText(p),
-  ].join(' · ');
-}
 
 /// "12.400 Punkte erspielt + 1.240 Tagesbonus + 2.850 Missionen · noch …":
 /// the crate points of [p] and where they come from, the Tagesbonus part
@@ -74,11 +51,6 @@ String crateDistanceText(RunnerProgress p, {bool showBonus = false}) {
       ? '${metersText(p.meters)} gelaufen · ${nextCrateText(p)}'
       : '${[metersText(p.runMeters), ...extra].join(' + ').replaceFirst(' + ', ' gelaufen + ')} · ${nextCrateText(p)}';
 }
-
-/// "+1,2 km fürs Ensemble · noch 18 km bis zur nächsten Überraschung", after
-/// a run; a milestone with only the crate by its name.
-String ensembleRunText(EnsembleRun e) =>
-    '+${kmText(e.gained)} fürs Ensemble · noch ${kmText(e.remaining)} bis ${e.next.hidden ? 'zur nächsten Überraschung' : e.next.name}';
 
 /// "Ensemble-Ziel erreicht – freigeschaltet: Bühnenbild „Anno 1146“!": the
 /// moment a reward stops being a surprise.

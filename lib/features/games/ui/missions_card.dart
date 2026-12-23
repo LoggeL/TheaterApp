@@ -56,9 +56,7 @@ String missionResetShort(DateTime now) {
 String missionProgressText(
   DailyMission m, [
   Map<String, String> names = const {},
-]) =>
-    '${_number.format(m.progress)}/${_number.format(m.target)} ${m.unitFor(names)}'
-        .trim();
+]) => m.countText(m.progress, unit: m.unitFor(names));
 
 /// "+900 Punkte für die Kisten" (older servers: "+600 m für die Kisten").
 String missionRewardText(DailyMission m) =>

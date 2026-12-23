@@ -37,7 +37,6 @@ import 'wardrobe_overview.dart';
 import 'wardrobe/wardrobe_collection.dart';
 import 'wardrobe/wardrobe_texts.dart';
 
-export 'wardrobe/wardrobe_button.dart';
 export 'wardrobe/wardrobe_texts.dart';
 
 part 'wardrobe/wardrobe_crates.dart';

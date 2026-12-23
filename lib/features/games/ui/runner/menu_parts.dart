@@ -543,14 +543,14 @@ class MenuRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
+                  FitWord(
                     title,
                     key: titleKey,
                     style: (strong ? StageText.rowStrong : StageText.row)
                         .copyWith(fontSize: 15, color: scheme.onSurface),
                   ),
                   if (note != null)
-                    Text(
+                    FitWord(
                       note!,
                       style: StageText.note.copyWith(
                         color: scheme.onSurfaceVariant,

@@ -380,7 +380,7 @@ extension _CratesTab on _WardrobeScreenState {
         controller: controller,
         leading: Icon(icon),
         title: FitWord(title, style: StageText.rowStrong),
-        subtitle: Text(
+        subtitle: FitWord(
           summary,
           style: StageText.note.copyWith(
             color: Theme.of(context).colorScheme.onSurfaceVariant,

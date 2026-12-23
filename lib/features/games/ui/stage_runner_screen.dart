@@ -1036,8 +1036,7 @@ class _StageRunnerScreenState extends State<StageRunnerScreen>
     final names = _pickupNames;
     _missionUnits = {
       for (final m in list)
-        if (!m.done && (m.type == 'collect' || m.type == 'pass'))
-          m: m.unitFor(names),
+        if (!m.done) m: m.unitFor(names),
     };
   }
 
@@ -1110,20 +1109,11 @@ class _StageRunnerScreenState extends State<StageRunnerScreen>
     }
     _lastLiveMission = best;
     _lastLiveValue = displayValue;
-    final text = switch (best.type) {
-      'noPickup' => 'Ohne Requisite: $bestLive/${best.target} m',
-      'ground' => 'Boden: $bestLive/${best.target} m',
-      'ceiling' => 'Oben: $bestLive/${best.target} m',
-      'collect' || 'pass' =>
-        '${_missionUnits[best] ?? best.unitFor(_pickupNames)}: $bestLive/${best.target}'
-            .trim(),
-      'points' || 'debut' => 'Mission: $bestLive/${best.target} Pkt.',
-      'runs' =>
-        best.min > 0
-            ? 'Mission: $meters/${best.min} m'
-            : 'Mission: $bestLive/${best.target}',
-      _ => 'Mission: $bestLive/${best.target} m',
-    };
+    final text = best.runText(
+      bestLive,
+      meters: meters,
+      things: _missionUnits[best] ?? best.unit,
+    );
     if (text != _liveMission.value) _liveMission.value = text;
   }
 

@@ -349,11 +349,7 @@ void main() {
       );
     });
 
-    test('texts say points: after a run, on the crate card, for a mission', () {
-      expect(
-        runProgressText(progress, showBonus: true),
-        '+1.240 Punkte · Tagesbonus +1.240 · Missionen +450 · noch 2.320 Punkte bis zur nächsten Kiste',
-      );
+    test('texts say points: on the crate card, for a mission', () {
       expect(
         crateDistanceText(progress, showBonus: true),
         '6.500 Punkte erspielt + 450 Tagesbonus + 450 Missionen · noch 2.320 Punkte bis zur nächsten Kiste',
@@ -391,10 +387,6 @@ void main() {
         'nextAt': 4100,
         'gained': 400,
       });
-      expect(
-        runProgressText(old),
-        '+400 m · noch 1.200 m bis zur nächsten Kiste',
-      );
       expect(
         crateDistanceText(old),
         '2.900 m gelaufen · noch 1.200 m bis zur nächsten Kiste',

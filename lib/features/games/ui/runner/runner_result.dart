@@ -324,7 +324,9 @@ class RunnerEarnings extends StatelessWidget {
               key: const ValueKey('runner-ensemble'),
               icon: Icons.groups_outlined,
               title: 'Fürs Ensemble',
-              value: '+${kmText(run.gained)}',
+              // A short run counts too: not "+0 km".
+              value:
+                  '+${run.gained < 1000 ? metersText(run.gained) : kmText(run.gained)}',
               valueColor: scheme.onSurface,
             ),
             for (final m in run.reached)

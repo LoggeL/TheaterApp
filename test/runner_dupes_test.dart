@@ -14,6 +14,7 @@ import 'package:theater_app/features/games/data/wardrobe_api.dart';
 import 'package:theater_app/features/games/domain/stage_runner.dart';
 import 'package:theater_app/features/games/ui/crate_opening.dart';
 import 'package:theater_app/features/games/ui/ensemble_card.dart';
+import 'package:theater_app/features/games/ui/runner/runner_result.dart';
 import 'package:theater_app/features/games/ui/stage_runner_art.dart';
 import 'package:theater_app/features/games/ui/stage_runner_look.dart';
 import 'package:theater_app/features/games/ui/stage_runner_sound.dart';
@@ -379,27 +380,6 @@ void main() {
       expect(e.milestone(1000)?.note, isNull);
       expect(kmText(1234), '1,2 km');
       expect(kmText(25000), '25 km');
-      final run = EnsembleRun.fromJson({
-        'gained': 1200,
-        'meters': 6800,
-        'next': _hiddenGoal(25),
-        'reached': [],
-      });
-      expect(
-        ensembleRunText(run),
-        '+1,2 km fürs Ensemble · noch 18,2 km bis zur nächsten Überraschung',
-      );
-      // A goal with only the crate keeps its name.
-      final crate = EnsembleRun.fromJson({
-        'gained': 1200,
-        'meters': 1240000,
-        'next': {'km': 1250, 'name': 'Ensemble-Kiste', 'reached': false},
-        'reached': [],
-      });
-      expect(
-        ensembleRunText(crate),
-        '+1,2 km fürs Ensemble · noch 10 km bis Ensemble-Kiste',
-      );
     });
 
     test('a complete collection still opens crates with duplicates', () async {
@@ -939,32 +919,45 @@ void main() {
     });
 
     testWidgets('after a run the ensemble line shows', (tester) async {
-      await _pump(
-        tester,
-        Scaffold(
-          body: EnsembleRunNote(
-            EnsembleRun.fromJson({
-              'gained': 1200,
-              'meters': 25400,
-              'next': _hiddenGoal(50),
-              'reached': [_anno()],
-            }),
+      for (final (meters, text) in [(1200, '+1,2 km'), (14, '+14 m')]) {
+        await _pump(
+          tester,
+          Scaffold(
+            body: SingleChildScrollView(
+              child: RunnerEarnings(
+                together: true,
+                progress: RunnerProgress.fromJson({
+                  'meters': 2900,
+                  'nextAt': 4100,
+                  'gained': 400,
+                  'ensemble': {
+                    'gained': meters,
+                    'meters': 25400,
+                    'next': _hiddenGoal(50),
+                    'reached': [_anno()],
+                  },
+                }),
+              ),
+            ),
           ),
-        ),
-      );
-      expect(
-        find.text(
-          '+1,2 km fürs Ensemble · noch 24,6 km bis zur nächsten Überraschung',
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.text(
-          'Ensemble-Ziel erreicht – freigeschaltet: Bühnenbild „Anno 1146“! Eine Ensemble-Kiste wartet in der Garderobe.',
-        ),
-        findsOneWidget,
-      );
-      expect(find.textContaining('Goldregen'), findsNothing);
+        );
+        final line = find.byKey(const ValueKey('runner-ensemble'));
+        expect(
+          find.descendant(of: line, matching: find.text('Fürs Ensemble')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: line, matching: find.text(text)),
+          findsOneWidget,
+        );
+        expect(
+          find.text(
+            'Ensemble-Ziel erreicht – freigeschaltet: Bühnenbild „Anno 1146“! Eine Ensemble-Kiste wartet in der Garderobe.',
+          ),
+          findsOneWidget,
+        );
+        expect(find.textContaining('Goldregen'), findsNothing);
+      }
     });
   });
 
