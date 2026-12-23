@@ -160,6 +160,37 @@ test('the warm-up pauses in the background; only an end in the foreground counts
   assert.equal(app.saved.has('theaterShaderWarmup'), false);
 });
 
+test('after two crashes or lost contexts without a complete run the device stays without the warm-up', async () => {
+  const FLAG = 'theaterShaderWarmup', FAILS = 'theaterShaderFails';
+  // One start after the other in the same browser; `end` is how the session went.
+  const start = async (saved, end = () => {}) => { const app = await page({ storage: Object.fromEntries(saved) }); end(app); return app; };
+  const crash = () => {}, lose = app => { app.draw('a', 'one'); app.context.canvas.events.webglcontextlost(); app.context.canvas.events.webglcontextlost(); };
+  const complete = app => { app.workers[0].onmessage({ data: { type: 'done', programs: 60, ms: 1 } }); };
+  const fails = app => JSON.parse(app.saved.get(FAILS) ?? '{"n":0}').n;
+  for (const [first, second] of [[crash, crash], [lose, lose], [crash, lose]]) {
+    let app = await start(new Map(), first);
+    app = await start(app.saved); assert.equal(app.stats().state, 'skipped'); assert.equal(fails(app), 1);
+    app = await start(app.saved, second); assert.equal(app.workers.length, 1, 'one more try');
+    app = await start(app.saved); assert.equal(app.stats().state, 'off'); assert.equal(fails(app), 2); assert.equal(app.workers.length, 0);
+    app = await start(app.saved, lose); assert.equal(app.stats().state, 'off'); assert.equal(app.stats().contextsLost, 2);
+    assert.equal(app.saved.has(FLAG), false); assert.equal(fails(app), 2);
+    // Another list, worker or engine gets its own chance.
+    app = await start([[FAILS, JSON.stringify({ v: 'older ' + JSON.parse(app.saved.get(FAILS)).v, n: 2 })]]);
+    assert.equal(app.stats().state, 'start'); assert.equal(app.workers.length, 1);
+  }
+  // A complete run in between starts the count again.
+  let app = await start(new Map(), crash);
+  app = await start((await start(app.saved)).saved, complete); assert.equal(app.saved.has(FAILS), false);
+  app = await start(app.saved, crash); app = await start(app.saved);
+  assert.equal(app.stats().state, 'skipped'); assert.equal(fails(app), 1);
+  // A context lost after the run is none of its doing.
+  app = await start(new Map(), after => { complete(after); lose(after); });
+  assert.equal(fails(app), 0); assert.equal(app.saved.get(FLAG), 'skip');
+  // Unreadable leftovers do not stop the start.
+  app = await start([[FAILS, 'null']]); assert.equal(app.stats().state, 'start');
+  app = await start([[FAILS, '{']]); assert.equal(app.loaded(), 1); assert.equal(app.stats().state, 'start');
+});
+
 test('one device can be switched off for good', async () => {
   const app = await page({ storage: { theaterShaderWarmup: 'off' } });
   assert.equal(app.stats().state, 'off'); assert.equal(app.workers.length, 0);

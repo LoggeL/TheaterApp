@@ -153,16 +153,26 @@
   // `window.theaterShaders` holds this session's numbers for the performance telemetry.
   const gl2 = window.WebGL2RenderingContext && window.WebGL2RenderingContext.prototype;
   if (nav.vendor === 'Apple Computer, Inc.' && gl2 && window.OffscreenCanvas && window.Worker) {
-    const FLAG = 'theaterShaderWarmup', LIST = 'shader-seed.json';
+    const FLAG = 'theaterShaderWarmup', FAILS = 'theaterShaderFails', LIST = 'shader-seed.json', WORKER = 'shader-warmup.js';
     const now = () => performance.now();
     const store = (key, value) => { try { value === null ? localStorage.removeItem(key) : localStorage.setItem(key, value); } catch (_) {} };
     // 'off': switched off on this device; 'skip': the last session lost its graphics context;
     // 'running': the last session ended in the foreground while warming, so it may have crashed.
     let flag = null;
     try { flag = localStorage.getItem(FLAG); } catch (_) {}
-    const allowed = flag === null, off = flag === 'off';
-    if (!allowed && !off) store(FLAG, flag = null);
     const engine = (_flutter.buildConfig || {}).engineRevision || '';
+    // Crashes and lost contexts while warming. After the second one without a complete run in between, the device
+    // stays without the warm-up until the engine, the list or the worker changes (their names carry a hash).
+    const edition = [engine, LIST, WORKER].join(' ');
+    let fails = 0;
+    try {
+      const saved = JSON.parse(localStorage.getItem(FAILS));
+      if (saved && saved.v === edition) fails = saved.n;
+    } catch (_) {}
+    const failed = () => store(FAILS, JSON.stringify({v: edition, n: ++fails}));
+    if (flag === 'running') failed();
+    const off = flag === 'off' || fails >= 2, allowed = !off && flag === null;
+    if (flag !== null && flag !== 'off') store(FLAG, flag = null);
     const stats = window.theaterShaders = {
       state: allowed ? 'start' : off ? 'off' : 'skipped',
       programs: 0, waitMs: 0, maxWaitMs: 0, lastAt: 0,
@@ -183,11 +193,13 @@
     };
     const lost = () => {
       stats.contextsLost++;
+      if (off) return;
+      if (allowed && worker) failed();
       stop('lost');
-      if (!off) store(FLAG, flag = 'skip');
+      store(FLAG, flag = 'skip');
     };
     const spawn = message => {
-      const next = new Worker('shader-warmup.js');
+      const next = new Worker(WORKER);
       next.onerror = () => { if (worker === next) stop('error'); else next.terminate(); };
       next.postMessage(message);
       return next;
@@ -265,7 +277,7 @@
             if (!warm) stop(stats.state);
             break;
           case 'start': stats.warmed = data.programs; stats.startMs = data.ms; stats.state = 'rest'; break;
-          case 'done': stats.warmed += data.programs; stats.restMs = data.ms; stop('done'); break;
+          case 'done': stats.warmed += data.programs; stats.restMs = data.ms; stop('done'); store(FAILS, null); break;
           case 'lost': lost(); break;
           // With an empty list or without the browser features nothing of this stays active.
           case 'off': case 'unsupported': unhook(data.type); break;
