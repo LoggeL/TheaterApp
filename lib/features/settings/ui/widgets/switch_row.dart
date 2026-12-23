@@ -36,6 +36,8 @@ class SwitchRow extends StatelessWidget {
       minVerticalPadding: 10,
       child: SwitchListTile(
         key: tileKey,
+        // Desktop browsers would move the title out of line.
+        visualDensity: VisualDensity.standard,
         contentPadding: EdgeInsets.fromLTRB(
           icon == null ? StageSpace.l : StageSpace.m,
           0,

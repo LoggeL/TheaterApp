@@ -113,18 +113,31 @@ class _GalleryPictureState extends State<GalleryPicture> {
   }
 
   /// Decides for the build that follows.
-  void _ask() => _loading =
-      widget.controller.cachedMedia(widget.path) != null || _request();
-
-  bool _request() {
-    if (!Scrollable.recommendDeferredLoadingForContext(context)) {
-      return widget.queue.request(widget.path, _load);
+  void _ask() {
+    _loading = widget.controller.cachedMedia(widget.path) != null;
+    if (_loading) return;
+    if (_passing) {
+      _askLater();
+    } else {
+      _loading = widget.queue.request(widget.path, _load);
     }
+  }
+
+  bool get _passing => Scrollable.recommendDeferredLoadingForContext(context);
+
+  /// How long the page has to rest after a fast swipe: a finger that only
+  /// touches it for the next swipe stops it for a moment, too.
+  static const _rest = Duration(milliseconds: 100);
+
+  void _askLater([Duration? restingSince]) {
     final turn = _turn;
-    SchedulerBinding.instance.scheduleFrameCallback((_) {
-      if (mounted && turn == _turn && _request()) _load();
+    SchedulerBinding.instance.scheduleFrameCallback((now) {
+      if (!mounted || turn != _turn) return;
+      if (_passing) return _askLater();
+      final since = restingSince ?? now;
+      if (now - since < _rest) return _askLater(since);
+      if (widget.queue.request(widget.path, _load)) _load();
     });
-    return false;
   }
 
   void _load() => setState(() => _loading = true);
