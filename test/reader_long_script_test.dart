@@ -249,21 +249,79 @@ void main() {
     });
   });
 
-  testWidgets('a new layout keeps the cue in view', (tester) async {
-    final controller = await signedIn(
+  Future<void> chooseMode(WidgetTester tester, String label) async {
+    await tester.tap(find.byTooltip('Lesemodus'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(label).last);
+    await tester.pumpAndSettle();
+  }
+
+  group('the place in view survives', () {
+    /// Reads on from c100, so that the place is not the one opened at, and
+    /// returns the number of the second cue on screen.
+    Future<int> readOn(WidgetTester tester, AppController controller) async {
+      await tester.pumpWidget(app(controller));
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 20; i++) {
+        await tester.dragFrom(const Offset(195, 700), const Offset(0, -500));
+        await tester.pumpAndSettle();
+      }
+      expect(cue(100), findsNothing);
+      final cards = tester.widgetList<CueCard>(find.byType(CueCard));
+      return int.parse(cards.elementAt(1).cue.id.substring(1));
+    }
+
+    testWidgets('a desktop window becoming narrow and wide again', (
       tester,
-      reader: {'lastCueId': 'c900'},
-      size: const Size(1280, 800),
-    );
-    await tester.pumpWidget(app(controller));
-    await tester.pumpAndSettle();
-    tester.view.physicalSize = const Size(800, 1200);
-    await tester.pumpAndSettle();
-    expect(cue(900), findsOneWidget);
-    tester.view.physicalSize = const Size(1280, 800);
-    await tester.pumpAndSettle();
-    expect(cue(900), findsOneWidget);
-    await close(tester);
+    ) async {
+      final controller = await signedIn(
+        tester,
+        reader: {'lastCueId': 'c900'},
+        size: const Size(1280, 800),
+      );
+      await tester.pumpWidget(app(controller));
+      await tester.pumpAndSettle();
+      for (final size in const [Size(800, 1200), Size(1280, 800)]) {
+        tester.view.physicalSize = size;
+        await tester.pumpAndSettle();
+        expect(cue(900), findsOneWidget);
+      }
+      await close(tester);
+    });
+
+    testWidgets('turning the phone and a larger text', (tester) async {
+      final controller = await signedIn(tester, reader: {'lastCueId': 'c100'});
+      final reading = await readOn(tester, controller);
+      for (final size in const [Size(844, 390), Size(390, 844)]) {
+        tester.view.physicalSize = size;
+        await tester.pumpAndSettle();
+        expect(cue(reading - 1), findsOneWidget, reason: '$size');
+      }
+      await tester.tap(find.byTooltip('Leseeinstellungen'));
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(Slider).first, const Offset(120, 0));
+      await tester.pumpAndSettle();
+      expect(controller.preferences['reader.$_id.fontScale'], greaterThan(1.2));
+      await tester.tapAt(const Offset(195, 20));
+      await tester.pumpAndSettle();
+      expect(cue(reading - 1), findsOneWidget);
+      await close(tester);
+    });
+
+    testWidgets('another mode and back', (tester) async {
+      final controller = await signedIn(tester, reader: {'lastCueId': 'c100'});
+      final reading = await readOn(tester, controller);
+      int first() => int.parse(
+        tester.widget<CueCard>(find.byType(CueCard).first).cue.id.substring(1),
+      );
+      await chooseMode(tester, 'Nur Cues');
+      expect(controller.preferences['reader.$_id.mode'], 'cues');
+      expect(first(), inInclusiveRange(reading - 1, reading + 12));
+      final cues = first();
+      await chooseMode(tester, 'Lesen');
+      expect(first(), inInclusiveRange(cues - 1, cues));
+      await close(tester);
+    });
   });
 
   testWidgets('asking for the newest version keeps the cue in view', (

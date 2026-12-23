@@ -49,29 +49,31 @@ extension _ReaderText on _ScriptReaderScreenState {
         ),
       );
     }
-    return _buildList(
-      desktop: _desktopReader(context, MediaQuery.sizeOf(context).width),
-    );
+    final width = MediaQuery.sizeOf(context).width;
+    return _buildList((
+      entries: _entries,
+      cast: _cast,
+      actorNames: _showActorNames,
+      fontScale: _fontScale * (_stage ? 1.2 : 1),
+      textScaler: MediaQuery.textScalerOf(context),
+      width: width,
+      stage: _stage,
+      desktop: _desktopReader(context, width),
+    ));
   }
 
   /// The same list as long as nothing it shows changed: a bar, a banner or a
   /// setting that rebuilds the reader leaves the text alone. What changes on
   /// single cues comes through [_cardChanges].
-  Widget _buildList({required bool desktop}) {
-    final inputs = (
-      entries: _entries,
-      cast: _cast,
-      actorNames: _showActorNames,
-      fontScale: _fontScale * (_stage ? 1.2 : 1),
-      stage: _stage,
-      desktop: desktop,
-      query: _searchController.text.trim(),
-    );
-    if (_list case (final built, final list) when built == inputs) return list;
+  Widget _buildList(_ListLayout layout) {
+    final query = _searchController.text.trim();
+    final last = _list, sameLayout = last?.layout == layout;
+    if (last != null && sameLayout && last.query == query) return last.list;
     final start = _listStart;
     // Rows are kept, so that a jump does not rebuild the ones in view.
     final rows = <int, Widget>{};
     final list = ScrollablePositionedList.builder(
+      key: sameLayout ? last!.list.key : UniqueKey(),
       initialScrollIndex: start.index,
       initialAlignment: start.alignment,
       itemScrollController: _itemScroll,
@@ -80,13 +82,13 @@ extension _ReaderText on _ScriptReaderScreenState {
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 36),
       minCacheExtent: 600,
       itemBuilder: (context, index) =>
-          rows[index] ??= _buildEntry(inputs.entries[index], inputs),
+          rows[index] ??= _buildEntry(layout.entries[index], layout, query),
     );
-    _list = (inputs, list);
+    _list = (layout: layout, query: query, list: list);
     return list;
   }
 
-  Widget _buildEntry(ReaderEntry entry, _ListInputs inputs) {
+  Widget _buildEntry(ReaderEntry entry, _ListLayout layout, String query) {
     if (entry.scene case final scene?) {
       return SceneHeading(
         key: ValueKey('scene-${scene.id}'),
@@ -100,7 +102,7 @@ extension _ReaderText on _ScriptReaderScreenState {
         own ||
         _cast.silentCueIds.contains(cue.id) ||
         _cast.directionCueIds.contains(cue.id);
-    final speaker = inputs.actorNames ? _cast.speakerLabel(cue) : null;
+    final speaker = layout.actorNames ? _cast.speakerLabel(cue) : null;
     return WatchBuilder(
       key: ValueKey(cue.id),
       listenable: _cardChanges,
@@ -114,10 +116,10 @@ extension _ReaderText on _ScriptReaderScreenState {
         commentCount: marks.comments,
         active: marks.active,
         bookmarked: marks.bookmarked,
-        fontScale: inputs.fontScale,
-        dark: inputs.stage,
-        query: inputs.query,
-        showActionsButton: inputs.desktop,
+        fontScale: layout.fontScale,
+        dark: layout.stage,
+        query: query,
+        showActionsButton: layout.desktop,
         onTap: () => _tapCue(cue),
         onBookmark: () => _toggleBookmark(cue.id),
         onActions: () => _showCueActions(cue),

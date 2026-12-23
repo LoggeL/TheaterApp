@@ -34,13 +34,43 @@ extension _ReaderNavigation on _ScriptReaderScreenState {
     }
   }
 
-  /// Where a newly built list begins: at the cue in view, if there was one
-  /// before (the layout changed between phone and desktop), else at the start.
-  ({int index, double alignment}) get _listStart =>
-      switch (_cueIndices[_firstVisibleCueId]) {
-        final index? => (index: index, alignment: 0),
-        null => _start ?? (index: 0, alignment: 0),
-      };
+  /// Where a newly built list begins: at the row that was on top of the last
+  /// one, so that another mode, text size, width or version of the script
+  /// does not lose the place; the first list begins at [_start].
+  ({int index, double alignment}) get _listStart {
+    final before = _list?.layout.entries;
+    int? row;
+    var edge = 0.0;
+    if (before != null) {
+      for (final position in _positions.itemPositions.value) {
+        if (position.index >= before.length ||
+            position.itemTrailingEdge <= 0 ||
+            position.itemLeadingEdge >= 1) {
+          continue;
+        }
+        if (row == null || position.index < row) {
+          row = position.index;
+          edge = position.itemLeadingEdge;
+        }
+      }
+    }
+    if (row == null) return _start ?? (index: 0, alignment: 0);
+    return (index: _rowOf(before![row]), alignment: edge < 0 ? 0 : edge);
+  }
+
+  /// The row that shows [entry], or the next one in the script when the
+  /// current view hides it.
+  int _rowOf(ReaderEntry entry) {
+    final cue = entry.cue, scene = entry.scene;
+    final row = cue != null ? _cueIndices[cue.id] : _sceneIndex(scene!.id);
+    if (row != null) return row;
+    final next = _entries.indexWhere(
+      (other) => cue != null
+          ? (other.cue?.ordinal ?? -1) >= cue.ordinal
+          : (other.scene?.ordinal ?? -1) >= scene!.ordinal,
+    );
+    return next < 0 ? _entries.length - 1 : next;
+  }
 
   void _onPositionsChanged() {
     // Runs on every scroll frame: find the first visible cue and whether the

@@ -68,15 +68,17 @@ typedef _ViewFilters = ({
 /// The scene shown in the title bar (and highlighted on desktops).
 typedef _VisibleScene = ({String? id, String label});
 
-/// What the list was built from; see [_ReaderText._buildList].
-typedef _ListInputs = ({
+/// What decides how the rows look and how high they are. When it changes, the
+/// list is built anew at the place in view (see [_ReaderNavigation._listStart]).
+typedef _ListLayout = ({
   List<ReaderEntry> entries,
   ReaderCast cast,
   bool actorNames,
   double fontScale,
+  TextScaler textScaler,
+  double width,
   bool stage,
   bool desktop,
-  String query,
 });
 
 /// What can change on a cue without the rest of the text: only the cards
@@ -134,7 +136,9 @@ class _ScriptReaderScreenState extends State<ScriptReaderScreen>
 
   /// Comments per cue, counted once per state of [_comments].
   final Map<String, int> _commentCounts = {};
-  (_ListInputs, Widget)? _list;
+
+  /// The current text list with everything it was built from.
+  ({_ListLayout layout, String query, Widget list})? _list;
   Set<String> _categories = {'direction'};
   Map<String, int> _categoryContext = {};
   JsonMap _notes = {};
@@ -318,8 +322,7 @@ class _ScriptReaderScreenState extends State<ScriptReaderScreen>
       if (!mounted) return;
       final loaded = widget.controller.scripts[widget.productionId];
       final first = _document == null;
-      if (!first) await _replaceDocument(loaded);
-      if (!mounted) return;
+      if (!first) _replaceDocument(loaded);
       setState(() {
         _loading = false;
         if (loaded == null) {
@@ -355,24 +358,18 @@ class _ScriptReaderScreenState extends State<ScriptReaderScreen>
       return;
     }
     if (!mounted) return;
-    await _replaceDocument(widget.controller.scripts[widget.productionId]);
+    _replaceDocument(widget.controller.scripts[widget.productionId]);
   }
 
   /// A new version replaces the text in place, keeping the cue at the top in
   /// view.
-  Future<void> _replaceDocument(ScriptDocument? loaded) async {
+  void _replaceDocument(ScriptDocument? loaded) {
     if (loaded == null || identical(loaded, _document)) return;
-    final anchor = _firstVisibleCueId;
     setState(() {
       _document = loaded;
       _resolveCast();
       _rebuildEntries();
     });
-    await WidgetsBinding.instance.endOfFrame;
-    final index = _cueIndices[anchor];
-    if (mounted && index != null && _itemScroll.isAttached) {
-      _itemScroll.jumpTo(index: index);
-    }
   }
 
   void _rebuildEntries() {
