@@ -27,6 +27,16 @@ class ChangelogEntry {
 /// matches the app version.
 const changelog = [
   ChangelogEntry(
+    version: '0.19.0',
+    date: '23. Dezember 2026',
+    items: [
+      'Drehbücher entstehen jetzt direkt in der App. Wer am Stück schreibt, veröffentlicht eine neue Ausgabe, und du liest sie hier.',
+      'Ein Strich am Rand zeigt dir im Drehbuch, welche Zeilen sich in der neuesten Ausgabe geändert haben. Deine Notizen, Lesezeichen und Kommentare bleiben an ihrer Zeile.',
+      'Hinweise mit „Rückgängig“ verschwinden nach ein paar Sekunden von selbst und liegen nicht mehr auf dem Text.',
+      'Für die Theaterleitung: Mit dem neuen Recht „Drehbuch bearbeiten“ können ausgewählte Personen Stücke schreiben, Zeilen berichtigen und Cues eintragen. Eure bisherigen Drehbücher übernehmt ihr in der Verwaltung.',
+    ],
+  ),
+  ChangelogEntry(
     version: '0.18.1',
     date: '23. Dezember 2026',
     items: ['Kleine Verbesserungen bei Darstellung und Übersicht.'],
