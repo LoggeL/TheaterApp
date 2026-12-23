@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../app/theme/stage_theme.dart';
 import '../data/wardrobe_api.dart';
 import 'wardrobe_cards.dart' show kmText;
+import 'wardrobe_overview.dart' show TallyBar;
 
 /// The shared goals for released skin packs and the contributor's set crates.
 class PackGoalsCard extends StatelessWidget {
@@ -80,13 +81,12 @@ class PackGoalsCard extends StatelessWidget {
         children: [
           Text(goal.name, style: theme.textTheme.titleSmall),
           const SizedBox(height: 8),
-          LinearProgressIndicator(
-            value: goal.fraction,
-            minHeight: 8,
-            borderRadius: BorderRadius.circular(8),
-            semanticsLabel:
+          Semantics(
+            label:
                 '${goal.name}: ${kmText(goal.meters)} von ${kmText(goal.goalMeters)}',
-            semanticsValue: '${(goal.fraction * 100).round()}%',
+            value: '${(goal.fraction * 100).round()}%',
+            excludeSemantics: true,
+            child: TallyBar(goal.fraction, color: StageTheme.orange),
           ),
           const SizedBox(height: 8),
           Text(

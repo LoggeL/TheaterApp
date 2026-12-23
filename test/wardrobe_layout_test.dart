@@ -449,6 +449,44 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('one button opens the next crate, whatever its kind', (
+    tester,
+  ) async {
+    const next = ValueKey('wardrobe-ready-next');
+    final json = layoutWardrobe();
+    await pumpLayoutWardrobe(tester, json, size: const Size(400, 900));
+    await _tab(tester, 'wardrobe-tab-crates');
+    // Two kinds: the button, and a row for each.
+    expect(find.byKey(next), findsOneWidget);
+    expect(find.byKey(const ValueKey('wardrobe-ready-own')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('wardrobe-ready-event-probe')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(next));
+    await tester.pumpAndSettle();
+    // The own crates come first, with the choice of what they hold.
+    expect(find.text('Technik-Kiste'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+
+    // One kind: its own button is enough.
+    await pumpLayoutWardrobe(tester, {
+      ...json,
+      'eventCrates': <Object>[],
+    }, size: const Size(400, 900));
+    await _tab(tester, 'wardrobe-tab-crates');
+    expect(find.byKey(next), findsNothing);
+    expect(
+      tester
+          .widget<ButtonStyleButton>(
+            find.byKey(const ValueKey('wardrobe-ready-own')),
+          )
+          .onPressed,
+      isNotNull,
+    );
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('every play has a row, which shows its figures', (tester) async {
     await pumpLayoutWardrobe(
       tester,

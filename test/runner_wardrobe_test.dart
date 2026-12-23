@@ -350,7 +350,7 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.descendant(of: ready, matching: find.text('2')),
+        find.descendant(of: ready, matching: find.text('Bereit zum Öffnen 2')),
         findsOneWidget,
       );
       expect(

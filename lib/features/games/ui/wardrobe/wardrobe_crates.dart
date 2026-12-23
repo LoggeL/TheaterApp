@@ -6,7 +6,6 @@ extension _CratesTab on _WardrobeScreenState {
   /// the next crate of the own runs and the ways to more crates.
   Widget _rewards(BuildContext context) {
     final w = _wardrobe!;
-    final theme = Theme.of(context);
     final ways = <Widget>[
       if (_missions)
         _goalSection(
@@ -97,22 +96,25 @@ extension _CratesTab on _WardrobeScreenState {
       children: [
         if (_readyCrates(w) case final ready?) ...[
           ready,
-          const SizedBox(height: 12),
+          const SizedBox(height: StageSpace.xl),
         ],
-        if (_dupes) ...[_gage(context, w), const SizedBox(height: 12)],
         _crates(context, w),
+        if (_dupes) ...[
+          const SizedBox(height: StageSpace.m),
+          _gage(context, w),
+        ],
         if (ways.isNotEmpty) ...[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 24, 4, 8),
-            child: Text(
-              'Wege zu mehr Kisten',
-              style: theme.textTheme.titleSmall,
+          const SectionHead('Wege zu mehr Kisten'),
+          Card(
+            child: Column(
+              children: [
+                for (final (i, way) in ways.indexed) ...[
+                  if (i > 0) const Divider(height: 1, indent: 56),
+                  way,
+                ],
+              ],
             ),
           ),
-          for (final (i, way) in ways.indexed) ...[
-            if (i > 0) const SizedBox(height: 12),
-            way,
-          ],
         ],
         const SizedBox(height: 32),
       ],
@@ -208,150 +210,157 @@ extension _CratesTab on _WardrobeScreenState {
   /// Every available crate has its one place to open, before everything
   /// else, including rewards from earlier days.
   Widget? _readyCrates(Wardrobe w) {
-    final theme = Theme.of(context);
-    final actions = <({String id, Widget label, IconData icon, int count, VoidCallback open})>[
-      if (w.progress.crates > 0 && (_dupes || !w.progress.complete))
-        (
-          id: 'own',
-          label: Text(
-            'Kostümkiste öffnen${w.progress.crates > 1 ? ' (${w.progress.crates})' : ''}',
-          ),
-          icon: Icons.inventory_2_outlined,
-          count: w.progress.crates,
-          open: _openOwn,
-        ),
-      if (_missions && w.progress.missionCrates > 0)
-        (
-          id: 'mission',
-          label: Text(
-            'Missionskiste öffnen${w.progress.missionCrates > 1 ? ' (${w.progress.missionCrates})' : ''}',
-          ),
-          icon: Icons.flag_outlined,
-          count: w.progress.missionCrates,
-          open: () => _open(mission: true),
-        ),
-      if (_ensemble && w.ensemble != null && w.progress.ensembleCrates > 0)
-        (
-          id: 'ensemble',
-          label: Text(
-            'Ensemble-Kiste öffnen${w.progress.ensembleCrates > 1 ? ' (${w.progress.ensembleCrates})' : ''}',
-          ),
-          icon: Icons.groups_outlined,
-          count: w.progress.ensembleCrates,
-          open: () => _open(ensemble: true),
-        ),
-      // Two lines: which event the crate thanks for.
-      if (_eventCrates)
-        for (final event in w.eventCrates)
-          (
-            id: 'event-${event.eventId}',
-            label: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Termin-Kiste öffnen', style: theme.textTheme.labelLarge),
-                if (eventCrateEvent(event) case final what when what.isNotEmpty)
-                  Text(
-                    what,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall,
-                  ),
-              ],
-            ),
-            icon: Icons.event_available,
-            count: 1,
-            open: () => _open(event: event),
-          ),
-      if (_gala && w.gala.crates > 0)
-        (
-          id: 'gala',
-          label: Text(
-            'Gala-Kiste öffnen${w.gala.crates > 1 ? ' (${w.gala.crates})' : ''}',
-          ),
-          icon: Icons.theater_comedy_outlined,
-          count: w.gala.crates,
-          open: () => _open(gala: true),
-        ),
-      if (_weekly && w.weekly.crates > 0)
-        (
-          id: 'weekly',
-          label: Text(
-            'Wochenkiste öffnen${w.weekly.crates > 1 ? ' (${w.weekly.crates})' : ''}',
-          ),
-          icon: Icons.emoji_events_outlined,
-          count: w.weekly.crates,
-          open: () => _open(weekly: true),
-        ),
-      if (_packs)
-        for (final goal in w.packGoals)
-          if (goal.crates > 0)
+    String several(String label, int count) =>
+        count > 1 ? '$label ($count)' : label;
+    // In the order the crate page goes on with after a crate.
+    final actions =
+        <
+          ({
+            String id,
+            String label,
+            String? detail,
+            IconData icon,
+            int count,
+            VoidCallback open,
+          })
+        >[
+          if (w.progress.crates > 0 && (_dupes || !w.progress.complete))
             (
-              id: 'pack-${goal.releaseId}',
-              label: Text(
-                'Set-Kiste öffnen: ${goal.name}${goal.crates > 1 ? ' (${goal.crates})' : ''}',
-              ),
-              icon: Icons.collections_outlined,
-              count: goal.crates,
-              open: () => _open(packGoal: goal),
+              id: 'own',
+              label: several('Kostümkiste öffnen', w.progress.crates),
+              detail: null,
+              icon: Icons.inventory_2_outlined,
+              count: w.progress.crates,
+              open: _openOwn,
             ),
-    ];
+          if (_missions && w.progress.missionCrates > 0)
+            (
+              id: 'mission',
+              label: several('Missionskiste öffnen', w.progress.missionCrates),
+              detail: null,
+              icon: Icons.flag_outlined,
+              count: w.progress.missionCrates,
+              open: () => _open(mission: true),
+            ),
+          if (_ensemble && w.ensemble != null && w.progress.ensembleCrates > 0)
+            (
+              id: 'ensemble',
+              label: several(
+                'Ensemble-Kiste öffnen',
+                w.progress.ensembleCrates,
+              ),
+              detail: null,
+              icon: Icons.groups_outlined,
+              count: w.progress.ensembleCrates,
+              open: () => _open(ensemble: true),
+            ),
+          if (_eventCrates)
+            for (final event in w.eventCrates)
+              (
+                id: 'event-${event.eventId}',
+                label: 'Termin-Kiste öffnen',
+                // Which event the crate thanks for.
+                detail: eventCrateEvent(event),
+                icon: Icons.event_available,
+                count: 1,
+                open: () => _open(event: event),
+              ),
+          if (_gala && w.gala.crates > 0)
+            (
+              id: 'gala',
+              label: several('Gala-Kiste öffnen', w.gala.crates),
+              detail: null,
+              icon: Icons.theater_comedy_outlined,
+              count: w.gala.crates,
+              open: () => _open(gala: true),
+            ),
+          if (_weekly && w.weekly.crates > 0)
+            (
+              id: 'weekly',
+              label: several('Wochenkiste öffnen', w.weekly.crates),
+              detail: null,
+              icon: Icons.emoji_events_outlined,
+              count: w.weekly.crates,
+              open: () => _open(weekly: true),
+            ),
+          if (_packs)
+            for (final goal in w.packGoals)
+              if (goal.crates > 0)
+                (
+                  id: 'pack-${goal.releaseId}',
+                  label: several('Set-Kiste öffnen: ${goal.name}', goal.crates),
+                  detail: null,
+                  icon: Icons.collections_outlined,
+                  count: goal.crates,
+                  open: () => _open(packGoal: goal),
+                ),
+        ];
     if (actions.isEmpty) return null;
-    final inset = wardrobeInset(context);
-    return Card(
+    final quiet = StageText.note.copyWith(
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    );
+    final first = actions.first;
+    // One kind of crate needs one button, more of them also a choice.
+    final only = actions.length == 1;
+    final event = only && (first.detail?.isNotEmpty ?? false);
+    return Column(
       key: const ValueKey('wardrobe-ready-crates'),
-      child: Padding(
-        padding: EdgeInsets.all(inset),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Bereit zum Öffnen',
-                    style: theme.textTheme.titleMedium,
-                  ),
-                ),
-                // What the buttons below open, nothing else.
-                Text(
-                  '${actions.fold(0, (sum, a) => sum + a.count)}',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ],
-            ),
-            if (_eventCrates && w.eventCrates.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: Text(
-                  'Danke fürs Dabeisein! Für jeden Termin, bei dem du da warst, gibt es eine Kiste – nur für dich.',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            for (final action in actions) ...[
-              const SizedBox(height: 8),
-              FilledButton.tonalIcon(
-                key: ValueKey('wardrobe-ready-${action.id}'),
-                style: FilledButton.styleFrom(
-                  alignment: Alignment.centerLeft,
-                  minimumSize: const Size(0, 48),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 10,
-                  ),
-                ),
-                onPressed: _busy ? null : action.open,
-                icon: Icon(action.icon),
-                label: action.label,
-              ),
-            ],
-          ],
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionHead(
+          'Bereit zum Öffnen',
+          top: 0,
+          // What the rows below open, nothing else.
+          count: actions.fold<int>(0, (sum, a) => sum + a.count),
         ),
-      ),
+        if (_eventCrates && w.eventCrates.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: StageSpace.s),
+            child: Text(
+              'Danke fürs Dabeisein! Für jeden Termin, bei dem du da warst, gibt es eine Kiste – nur für dich.',
+              style: quiet,
+            ),
+          ),
+        FilledButton.icon(
+          key: ValueKey('wardrobe-ready-${only ? first.id : 'next'}'),
+          onPressed: _busy ? null : first.open,
+          icon: Icon(only ? first.icon : Icons.inventory_2_outlined),
+          label: Text(
+            only ? first.label : 'Nächste Kiste öffnen',
+            textAlign: TextAlign.center,
+          ),
+        ),
+        if (event)
+          Padding(
+            padding: const EdgeInsets.only(top: StageSpace.s),
+            child: Text(
+              first.detail!,
+              textAlign: TextAlign.center,
+              style: quiet,
+            ),
+          ),
+        if (!only) ...[
+          const SizedBox(height: StageSpace.m),
+          RowSheet(
+            children: [
+              for (final action in actions)
+                SheetRow(
+                  key: ValueKey('wardrobe-ready-${action.id}'),
+                  icon: action.icon,
+                  title: action.label,
+                  subtitle: action.detail?.isEmpty ?? true
+                      ? null
+                      : action.detail,
+                  // Large text needs its room for the words.
+                  trailing: StageText.isLarge(context)
+                      ? null
+                      : const Icon(Icons.chevron_right),
+                  onTap: _busy ? null : action.open,
+                ),
+            ],
+          ),
+        ],
+      ],
     );
   }
 
@@ -363,9 +372,8 @@ extension _CratesTab on _WardrobeScreenState {
     required Widget child,
     ExpansibleController? controller,
     Key? sectionKey,
-  }) => Card(
+  }) => KeyedSubtree(
     key: sectionKey,
-    clipBehavior: Clip.antiAlias,
     child: ExpansionTile(
       key: PageStorageKey('wardrobe-$id-section'),
       controller: controller,
@@ -374,6 +382,7 @@ extension _CratesTab on _WardrobeScreenState {
       subtitle: Text(summary),
       shape: const Border(),
       collapsedShape: const Border(),
+      clipBehavior: Clip.none,
       children: [child],
     ),
   );
@@ -428,11 +437,7 @@ extension _CratesTab on _WardrobeScreenState {
               ],
             ),
             const SizedBox(height: 16),
-            LinearProgressIndicator(
-              value: p.complete ? 1 : p.fraction,
-              minHeight: 6,
-              borderRadius: BorderRadius.circular(6),
-            ),
+            TallyBar(p.complete ? 1 : p.fraction, color: StageTheme.orange),
             const SizedBox(height: 8),
             Text(nextCrateText(p), style: theme.textTheme.bodyMedium),
             if (_bonus && p.bonusOpen)
@@ -466,6 +471,7 @@ extension _CratesTab on _WardrobeScreenState {
               ),
               shape: const Border(),
               collapsedShape: const Border(),
+              clipBehavior: Clip.none,
               children: [
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,

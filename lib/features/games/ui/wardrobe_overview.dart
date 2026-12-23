@@ -784,10 +784,14 @@ class PlayProgressList extends StatelessWidget {
       children: [
         SectionHead(
           'Stücke & Technik',
-          trailing: Text(
-            '$complete von ${plays.length} komplett',
-            style: StageText.note.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
+          // As tall as the link that stands here elsewhere.
+          trailing: Padding(
+            padding: const EdgeInsets.symmetric(vertical: StageSpace.m),
+            child: Text(
+              '$complete von ${plays.length} komplett',
+              style: StageText.note.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
           ),
         ),
