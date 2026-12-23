@@ -14,6 +14,7 @@ import 'package:theater_app/features/messages/domain/message_selectors.dart';
 import 'package:theater_app/features/messages/ui/communication_screen.dart';
 import 'package:theater_app/features/messages/ui/message_detail_screen.dart';
 import 'package:theater_app/features/messages/ui/messages_screen.dart';
+import 'package:theater_app/features/messages/ui/post_filter.dart';
 import 'package:theater_app/features/polls/ui/poll_detail_screen.dart';
 import 'package:theater_app/features/polls/ui/polls_screen.dart';
 import 'package:theater_app/features/rehearsal/ui/attendance_screen.dart';
@@ -87,7 +88,7 @@ void main() {
 
   group('polls deep-link segment', () {
     testWidgets(
-      'deep link to a poll selects the polls segment so back lands on PollsScreen',
+      'deep link to a poll shows the polls of Post, so back lands on PollsScreen',
       (tester) async {
         tester.view.devicePixelRatio = 1;
         tester.view.physicalSize = const Size(390, 900);
@@ -141,13 +142,13 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(communicationPollsSegment(controller).value, isFalse);
+        expect(postFilterOf(controller).value, PostFilter.all);
 
         router.handle(const AppTarget('polls', 'poll-dl'));
         await tester.pumpAndSettle();
 
         expect(selection.value, AppSection.messages.index);
-        expect(communicationPollsSegment(controller).value, isTrue);
+        expect(postFilterOf(controller).value, PostFilter.polls);
         expect(find.byType(PollDetailScreen), findsOneWidget);
 
         await tester.pageBack();
@@ -158,12 +159,12 @@ void main() {
         expect(find.byType(MessagesScreen), findsNothing);
         expect(tester.takeException(), isNull);
 
-        // Switching back via a message deep-link resets the segment to messages.
+        // A link to a message shows all of Post again.
         server.data['messages'] = [_plainMessage('msg-dl', 'Wichtige Info')];
         await controller.refresh();
         router.handle(const AppTarget('messages', 'msg-dl'));
         await tester.pumpAndSettle();
-        expect(communicationPollsSegment(controller).value, isFalse);
+        expect(postFilterOf(controller).value, PostFilter.all);
         expect(find.byType(MessageDetailScreen), findsOneWidget);
         await tester.pageBack();
         await tester.pumpAndSettle();

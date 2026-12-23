@@ -353,6 +353,14 @@ void main() {
     expect(find.byType(MessagesScreen), findsOneWidget);
     expect(find.byType(PollsScreen), findsNothing);
 
+    // Any filter left behind there, not only the polls.
+    postFilterOf(c).value = PostFilter.forms;
+    await tester.tap(find.text('Heute').last);
+    await tester.pumpAndSettle();
+    today().onMessages!();
+    await tester.pumpAndSettle();
+    expect(postFilterOf(c).value, PostFilter.all);
+
     today().onPolls!();
     await tester.pumpAndSettle();
     expect(find.byType(PollsScreen), findsOneWidget);

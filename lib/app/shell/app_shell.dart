@@ -10,6 +10,7 @@ import '../../features/games/games.dart';
 import '../../features/games/ui/weekly_result_popup.dart';
 import '../../features/me/ui/my_area_screen.dart';
 import '../../features/messages/ui/communication_screen.dart';
+import '../../features/messages/ui/post_filter.dart';
 import '../../features/scripts/ui/productions_screen.dart';
 import '../../features/today/ui/today_screen.dart';
 import '../../shared/layout/breakpoints.dart';
@@ -25,17 +26,6 @@ import 'app_section.dart';
 import 'section_stack.dart';
 import 'server_notices.dart';
 import 'status_banners.dart';
-
-/// The Post tab's selected segment (`true`: polls), shared per
-/// controller between [AppShell] and [DeepLinkRouter].
-final _pollsSegmentByController = Expando<ValueNotifier<bool>>(
-  'communicationPollsSegment',
-);
-
-/// Returns the notifier controlling whether the Post tab shows
-/// polls (`true`) or messages (`false`) for [controller].
-ValueNotifier<bool> communicationPollsSegment(AppController controller) =>
-    _pollsSegmentByController[controller] ??= ValueNotifier<bool>(false);
 
 class AppShell extends StatefulWidget {
   const AppShell({
@@ -62,11 +52,6 @@ class _AppShellState extends State<AppShell> {
 
   ValueNotifier<int> get _selection =>
       AppNavigationScope.selectionOf(context) ?? _ownSelection;
-
-  /// The Post tab's segment (true: polls), set by links from Heute
-  /// or by deep links.
-  ValueNotifier<bool> get _showPolls =>
-      communicationPollsSegment(widget.controller);
 
   @override
   void initState() {
@@ -102,8 +87,10 @@ class _AppShellState extends State<AppShell> {
   }
 
   void _open(AppSection section) => _select(section.index);
-  void _openMessages({bool polls = false}) {
-    _showPolls.value = polls;
+
+  /// Opens Post with everything in it, or with one kind.
+  void _openPost([PostFilter filter = PostFilter.all]) {
+    postFilterOf(widget.controller).value = filter;
     _open(AppSection.messages);
   }
 
@@ -115,8 +102,8 @@ class _AppShellState extends State<AppShell> {
         controller: widget.controller,
         onPlan: () => _open(AppSection.schedule),
         onScripts: () => _open(AppSection.scripts),
-        onMessages: _openMessages,
-        onPolls: () => _openMessages(polls: true),
+        onMessages: _openPost,
+        onPolls: () => _openPost(PostFilter.polls),
       ),
     ),
     (_) => ContentWidth(
@@ -127,10 +114,7 @@ class _AppShellState extends State<AppShell> {
       maxWidth: 1050,
       child: ProductionsScreen(controller: widget.controller),
     ),
-    (_) => CommunicationScreen(
-      controller: widget.controller,
-      showPolls: _showPolls,
-    ),
+    (_) => CommunicationScreen(controller: widget.controller),
     (_) => ContentWidth(
       maxWidth: 1100,
       child: MyAreaScreen(
@@ -345,7 +329,12 @@ class _ShellSectionsState extends State<_ShellSections> {
 }
 
 /// Sections that bring their own [StageHeader].
-final _ownHead = {AppSection.today.index, AppSection.scripts.index};
+final _ownHead = {
+  AppSection.today.index,
+  AppSection.scripts.index,
+  AppSection.messages.index,
+  AppSection.admin.index,
+};
 
 /// The head above a section that does not bring its own [StageHeader] yet.
 class _StandInHead extends StatelessWidget {

@@ -270,36 +270,6 @@ void main() {
     expect(find.textContaining('Deine Zeit: Sa 19.9.'), findsOneWidget);
   });
 
-  testWidgets('the shell switch opens and leaves the polls', (tester) async {
-    final server = memberServer(polls: [poll('p', 'Welche Farbe?')]);
-    final controller = await signedIn(tester, server);
-    final showPolls = ValueNotifier(true);
-    addTearDown(showPolls.dispose);
-    await tester.pumpWidget(
-      app(
-        Scaffold(
-          body: CommunicationScreen(
-            controller: controller,
-            showPolls: showPolls,
-          ),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.byType(PollsScreen), findsOneWidget);
-    await tester.tap(chip('Formulare'));
-    await tester.pumpAndSettle();
-    expect(showPolls.value, isFalse);
-    expect(postFilterOf(controller).value, PostFilter.forms);
-    showPolls.value = true;
-    await tester.pumpAndSettle();
-    expect(find.byType(PollsScreen), findsOneWidget);
-    showPolls.value = false;
-    await tester.pumpAndSettle();
-    expect(postFilterOf(controller).value, PostFilter.all);
-    expect(find.byType(MessagesScreen), findsOneWidget);
-  });
-
   testWidgets('members see no way to create, admins one in the header', (
     tester,
   ) async {
