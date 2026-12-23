@@ -164,7 +164,8 @@ void main() {
       final drop = _drop();
       expect(
         dropText(drop, const Duration(minutes: 90, seconds: 5)),
-        'Neue Kostüme in 01:30:05 · Eine höllische Herausforderung',
+        'Neue Kostüme in 1 Std. 31 Min. · Eine höllische Herausforderung',
+        reason: 'seconds only count in the last hour',
       );
       expect(
         dropText(drop, Duration.zero),

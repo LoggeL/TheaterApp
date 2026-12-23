@@ -1107,6 +1107,8 @@ void main() {
         expect(find.text('1 von 4 gesammelt'), findsOneWidget);
 
         // Reroll medium mission -> server completes all 3 & awards today's skin.
+        await tester.tap(find.byKey(const ValueKey('mission-medium')));
+        await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('mission-reroll-medium')));
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('mission-reroll-confirm-ok')));

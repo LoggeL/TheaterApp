@@ -20,6 +20,7 @@ import 'package:theater_app/features/games/domain/stage_runner.dart';
 import 'package:theater_app/features/games/games.dart';
 import 'package:theater_app/features/games/ui/crate_opening.dart';
 import 'package:theater_app/features/games/ui/figure_detail.dart';
+import 'package:theater_app/features/games/ui/runner_menu.dart' show RunnerBar;
 import 'package:theater_app/features/games/ui/stage_runner_art.dart';
 import 'package:theater_app/features/games/ui/stage_runner_look.dart';
 import 'package:theater_app/features/games/ui/stage_runner_sound.dart';
@@ -1437,13 +1438,14 @@ void main() {
       expect(submitted!['meters'], isA<int>());
       expect(submitted!['hitBy'], isA<String>());
       expect(
-        find.text('+250 m · noch 2.150 m bis zur nächsten Kiste'),
+        find.descendant(
+          of: find.byKey(const ValueKey('runner-result-gained')),
+          matching: find.text('+250 m'),
+        ),
         findsOneWidget,
       );
-      expect(
-        find.text('Neue Kostümkiste! Ab in die Garderobe.'),
-        findsOneWidget,
-      );
+      expect(find.text('Nächste Kiste: noch 2.150 m'), findsOneWidget);
+      expect(find.text('Neue Kostümkiste'), findsOneWidget);
       expect(sound.played, contains(RunnerSfx.reveal));
       await tester.pumpWidget(const SizedBox());
     });
@@ -1459,7 +1461,9 @@ void main() {
         if (path.endsWith('/wardrobe')) {
           return Future.value(
             jsonResponse(
-              _wardrobeJson(owned: ['maren'], selected: {'character': 'maren'}),
+              // The story is told until the first run.
+              _wardrobeJson(owned: ['maren'], selected: {'character': 'maren'})
+                ..['stats'] = {'rounds': 0, 'best': 0, 'meters': 0},
             ),
           );
         }
@@ -1572,23 +1576,26 @@ void main() {
           ),
         );
         await tester.pump(const Duration(milliseconds: 200));
-        expect(find.text(dailyBonusHint), findsOneWidget);
+        final hint = find.byKey(const ValueKey('runner-daily-bonus'));
+        expect(hint, findsOneWidget);
+        expect(find.bySemanticsLabel(RegExp(dailyBonusHint)), findsOneWidget);
         await run(tester);
         expect(
-          find.text(
-            '+812 m · Tagesbonus +812 m · noch 1.776 m bis zur nächsten Kiste',
-          ),
+          find.text('Strecke für die Kisten, erster Lauf doppelt'),
           findsOneWidget,
         );
-        final bar = tester.widget<LinearProgressIndicator>(
+        expect(find.text('+1.624 m'), findsOneWidget);
+        expect(find.text('Nächste Kiste: noch 1.776 m'), findsOneWidget);
+        final bar = tester.widget<RunnerBar>(
           find.descendant(
             of: find.byKey(const ValueKey('runner-progress')),
-            matching: find.byType(LinearProgressIndicator),
+            matching: find.byType(RunnerBar),
           ),
         );
         expect(bar.value, closeTo(424 / 2200, 1e-9));
         // Used up: no more hint after the run.
-        expect(find.text(dailyBonusHint), findsNothing);
+        expect(hint, findsNothing);
+        expect(find.textContaining('zählt noch doppelt'), findsNothing);
         await tester.pumpWidget(const SizedBox());
       });
 
@@ -1606,13 +1613,13 @@ void main() {
           ),
         );
         await tester.pump(const Duration(milliseconds: 200));
-        expect(find.text(dailyBonusHint), findsNothing);
+        final hint = find.byKey(const ValueKey('runner-daily-bonus'));
+        expect(hint, findsNothing);
         await run(tester);
-        expect(
-          find.text('+812 m · noch 1.776 m bis zur nächsten Kiste'),
-          findsOneWidget,
-        );
-        expect(find.textContaining('Tagesbonus'), findsNothing);
+        expect(find.text('Strecke für die Kisten'), findsOneWidget);
+        expect(find.text('+812 m'), findsOneWidget);
+        expect(find.text('Nächste Kiste: noch 1.776 m'), findsOneWidget);
+        expect(find.textContaining('doppelt'), findsNothing);
         await tester.pumpWidget(const SizedBox());
       });
 

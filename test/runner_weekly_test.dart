@@ -437,6 +437,42 @@ void main() {
   });
 
   group('weekly page', () {
+    for (final (size, text) in const [
+      (Size(390, 844), 1.0),
+      (Size(320, 568), 1.0),
+      (Size(320, 568), 2.0),
+      (Size(844, 390), 1.0),
+    ]) {
+      testWidgets('both runs stay in view and are readable at $size × $text', (
+        tester,
+      ) async {
+        tester.platformDispatcher.textScaleFactorTestValue = text;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        final controller = await _controller(_Weekly(used: 1));
+        await _openWeekly(tester, controller);
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        for (final key in ['weekly-ranked', 'weekly-training']) {
+          final button = find.byKey(ValueKey(key));
+          expect(button.hitTestable(), findsOneWidget);
+          expect(tester.getRect(button).bottom, lessThanOrEqualTo(size.height));
+        }
+        final style = tester
+            .widget<FilledButton>(find.byKey(const ValueKey('weekly-ranked')))
+            .style!;
+        expect(
+          StageTheme.contrast(
+            style.foregroundColor!.resolve({})!,
+            style.backgroundColor!.resolve({})!,
+          ),
+          greaterThanOrEqualTo(4.5),
+        );
+      });
+    }
+
     testWidgets('with attempts left: the week, the ranking and both runs', (
       tester,
     ) async {
@@ -746,7 +782,10 @@ void main() {
       final games = await pumpGame(tester, controller);
       final card = find.byKey(const ValueKey('runner-weekly'));
       expect(
-        find.descendant(of: card, matching: find.textContaining('Versuch 2')),
+        find.descendant(
+          of: card,
+          matching: find.textContaining('2 Versuche offen'),
+        ),
         findsOneWidget,
       );
       await tester.ensureVisible(card);
@@ -830,7 +869,7 @@ void main() {
         weekly.calls.where((c) => c == 'GET leaderboard?period=month').length,
         monthlyBefore + 1,
       );
-      expect(find.text('Neuer persönlicher Bestwert!'), findsNothing);
+      expect(find.textContaining('Neuer Bestwert'), findsNothing);
       expect(find.text('Neuer Wochen- und persönlicher Bestwert!'), findsNothing);
     });
 
@@ -850,7 +889,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
       await untilCurtain(tester);
 
-      expect(find.text('Neuer persönlicher Bestwert!'), findsOneWidget);
+      expect(find.textContaining('Neuer Bestwert'), findsOneWidget);
     });
 
     testWidgets('a ranked weekly run celebrates passing the all-time best '
