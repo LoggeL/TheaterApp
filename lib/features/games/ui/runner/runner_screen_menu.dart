@@ -423,7 +423,8 @@ extension _RunnerMenu on _StageRunnerScreenState {
           controller,
           preferences: _menu,
           monthShown: monthShown,
-          monthly: _monthly,
+          // Moved by the last run: the page loads it itself.
+          monthly: _due.contains(_Load.monthly) ? null : _monthly,
           board: _board,
           collectionShown: _collectionShown,
           collection: _collection,

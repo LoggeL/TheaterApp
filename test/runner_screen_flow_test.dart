@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
@@ -10,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:theater_app/app/theme/stage_theme.dart';
 import 'package:theater_app/core/app_controller.dart';
 import 'package:theater_app/core/models.dart';
+import 'package:theater_app/features/games/data/score_outbox.dart';
 import 'package:theater_app/features/games/domain/stage_runner.dart';
 import 'package:theater_app/features/games/ui/stage_runner_screen.dart';
 import 'package:theater_app/features/games/ui/stage_runner_sound.dart';
@@ -395,5 +397,140 @@ void main() {
     expect(_key('runner-wardrobe-retry'), findsNothing);
     expect(server.calls.where((c) => c == 'wardrobe'), hasLength(3));
     await tester.pumpWidget(const SizedBox());
+  });
+
+  group('after a run', () {
+    const features = [
+      'stageRunner',
+      'runnerMonthlyLeaderboard',
+      'runnerWeekly',
+      'runnerUnlocks',
+    ];
+    const quiet = StageRunnerScreen.quietBeforeLoads;
+    const later = ['monthly', 'wardrobe'];
+
+    testWidgets('the points go first, the menu’s cards follow one after the '
+        'other once nobody touches the page', (tester) async {
+      final server = _Server(features: features);
+      await _open(tester, server);
+      server.calls.clear();
+      await _start(tester);
+      final replies = <Completer<http.Response>>[];
+      server.answer = (call) {
+        if (!later.contains(call)) return null;
+        replies.add(Completer());
+        return replies.last.future;
+      };
+      await _untilResult(tester);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(server.calls, ['rounds', 'scores']);
+
+      // A finger on the page: nothing, however long it stays, nor right
+      // after it.
+      final finger = await tester.startGesture(const Offset(200, 300));
+      await tester.pump(quiet * 3);
+      await finger.up();
+      await tester.pump(quiet ~/ 2);
+      expect(server.calls, ['rounds', 'scores']);
+
+      await tester.pump(quiet);
+      expect(server.calls, ['rounds', 'scores', 'monthly']);
+      await tester.pump(quiet * 2);
+      expect(server.calls, hasLength(3), reason: 'one at a time');
+      replies.single.complete(jsonResponse(_board()));
+      await tester.pump();
+      await tester.pump();
+      expect(server.calls, ['rounds', 'scores', ...later]);
+      replies.last.complete(jsonResponse(_wardrobe()));
+      await tester.pumpAndSettle();
+      await tester.pump(quiet * 3);
+      expect(server.calls, hasLength(4));
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a quick "Nochmal" is not disturbed; its result brings what '
+        'was left', (tester) async {
+      final server = _Server(features: features);
+      final page = await _open(tester, server);
+      server.calls.clear();
+      await _start(tester);
+      await _untilResult(tester);
+      await tester.pump(quiet ~/ 2);
+      await tester.tap(find.text('Nochmal'));
+      await tester.pump();
+      page.runs.last.invincible = true;
+      for (var i = 0; i < 30; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(server.calls, ['rounds', 'scores', 'rounds']);
+      page.runs.last.invincible = false;
+      // Without a connection for this one, the first run still counts.
+      server.answer = (call) => call == 'scores'
+          ? Future.error(http.ClientException('offline'))
+          : null;
+      await _untilResult(tester);
+      await tester.pump(quiet);
+      await tester.pumpAndSettle();
+      expect(server.calls, ['rounds', 'scores', 'rounds', 'scores', ...later]);
+      expect(runnerScoreOutbox(page.controller).waiting, 1);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('the opened wardrobe loads itself, not twice', (tester) async {
+      final server = _Server(features: features);
+      await _open(tester, server);
+      await _start(tester);
+      await _untilResult(tester);
+      server.calls.clear();
+      await tester.tap(_key('runner-wardrobe'));
+      await tester.pumpAndSettle();
+      expect(server.calls.where((c) => c == 'wardrobe'), hasLength(1));
+      await tester.pump(quiet * 3);
+      expect(server.calls, isNot(contains('monthly')), reason: 'covered');
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.pump(quiet * 2);
+      await tester.pumpAndSettle();
+      expect(server.calls.where((c) => c == 'wardrobe'), hasLength(1));
+      expect(server.calls, contains('monthly'));
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('points cut off by leaving the app are sent again on return, '
+        'also once the next run plays', (tester) async {
+      final server = _Server();
+      final page = await _open(tester, server);
+      final outbox = runnerScoreOutbox(page.controller);
+      final sending = <Completer<http.Response>>[];
+      server.answer = (call) {
+        if (call != 'scores' || sending.isNotEmpty) return null;
+        sending.add(Completer());
+        return sending.last.future;
+      };
+      await _start(tester);
+      await _untilResult(tester);
+      expect(server.calls.where((c) => c == 'scores'), hasLength(1));
+
+      await tester.tap(find.text('Nochmal'));
+      await tester.pump();
+      page.runs.last.invincible = true;
+      _lifecycle(tester, const [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]);
+      await tester.pump();
+      expect(outbox.waiting, 0, reason: 'still under way');
+      // Only now the request turns out to be dead.
+      sending.single.completeError(http.ClientException('connection lost'));
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+      expect(server.calls.where((c) => c == 'scores'), hasLength(2));
+      expect(outbox.waiting, 0);
+      expect(outbox.lastResult, isNotNull);
+      await tester.pumpWidget(const SizedBox());
+    });
   });
 }

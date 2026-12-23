@@ -15,7 +15,6 @@ import 'package:theater_app/features/games/data/runner_menu_preferences.dart';
 import 'package:theater_app/features/games/data/weekly_api.dart';
 import 'package:theater_app/features/games/domain/runner_ghost.dart';
 import 'package:theater_app/features/games/domain/stage_runner.dart';
-import 'package:theater_app/features/games/games.dart';
 import 'package:theater_app/features/games/ui/runner_menu.dart';
 import 'package:theater_app/features/games/ui/runner_news.dart';
 import 'package:theater_app/features/games/ui/runner_weekly.dart';
@@ -24,7 +23,7 @@ import 'package:theater_app/features/games/ui/stage_runner_ghosts.dart';
 import 'package:theater_app/features/games/ui/stage_runner_look.dart'
     show WardrobePictures;
 import 'package:theater_app/features/games/ui/stage_runner_screen.dart'
-    show stageLayout;
+    show StageRunnerScreen, stageLayout;
 import 'package:theater_app/features/games/ui/stage_runner_sound.dart';
 
 import 'app_controller_test.dart' show TestServer, jsonResponse, signIn;
@@ -857,6 +856,9 @@ void main() {
         find.text('Neuer Wochen- und persönlicher Bestwert!'),
         findsOneWidget,
       );
+      // The list follows once the result has been left alone for a moment.
+      await tester.pump(StageRunnerScreen.quietBeforeLoads);
+      await tester.pumpAndSettle();
       expect(
         weekly.calls.where((c) => c == 'GET leaderboard?period=month').length,
         monthlyBefore + 1,
@@ -865,6 +867,8 @@ void main() {
       // A training run does not refresh the monthly leaderboard or claim a record.
       await _tapKey(tester, 'runner-weekly-train');
       await untilCurtain(tester);
+      await tester.pump(StageRunnerScreen.quietBeforeLoads * 2);
+      await tester.pumpAndSettle();
       expect(
         weekly.calls.where((c) => c == 'GET leaderboard?period=month').length,
         monthlyBefore + 1,

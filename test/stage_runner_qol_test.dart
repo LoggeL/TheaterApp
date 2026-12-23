@@ -1110,6 +1110,9 @@ void main() {
 
         await _runUntilFinished(tester);
         await tester.pumpAndSettle();
+        expect(wardrobeLoads, 1, reason: 'the result shows undisturbed');
+        await tester.pump(StageRunnerScreen.quietBeforeLoads);
+        await tester.pumpAndSettle();
 
         // _finish refreshed the wardrobe.
         expect(wardrobeLoads, greaterThanOrEqualTo(2));

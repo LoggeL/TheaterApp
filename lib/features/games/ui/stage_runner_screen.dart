@@ -78,6 +78,10 @@ Future<void> openStageRunner(BuildContext context, AppController controller) =>
 
 enum _Phase { intro, playing, finished }
 
+/// What a run may have moved besides its own result, in the order the menu
+/// shows it.
+enum _Load { weekly, monthly, wardrobe }
+
 /// Whether the screen is a phone's: its shorter side below
 /// [Breakpoints.compact] (600 logical pixels, Material's "compact" window
 /// class). Turned sideways a large phone is wider than [Breakpoints.rail],
@@ -132,6 +136,11 @@ class StageRunnerScreen extends StatefulWidget {
   @visibleForTesting
   static Duration resumeCountdownStep = const Duration(milliseconds: 500);
 
+  /// How long nobody touches the result before the menu's cards below it are
+  /// loaded again.
+  @visibleForTesting
+  static const quietBeforeLoads = Duration(seconds: 1);
+
   @override
   State<StageRunnerScreen> createState() => _StageRunnerScreenState();
 }
@@ -163,6 +172,7 @@ class _StageRunnerScreenState extends State<StageRunnerScreen>
       widget.menuPreferences ?? RunnerMenuPreferences();
   late final RunnerScoreOutbox _outbox = runnerScoreOutbox(controller);
   RoundResult? _seenOutboxResult;
+  int _seenWaiting = 0;
 
   bool get _sceneryMotion =>
       _motion.ready && _motion.sceneryMotion && !_systemReducedMotion;
@@ -297,6 +307,7 @@ class _StageRunnerScreenState extends State<StageRunnerScreen>
   void initState() {
     super.initState();
     _ticker = createTicker(_tick);
+    _seenWaiting = _outbox.waiting;
     _outbox.addListener(_outboxChanged);
     _lifecycle = AppLifecycleListener(
       // Control Center, a call or another app in front: the run waits for a
@@ -308,9 +319,7 @@ class _StageRunnerScreenState extends State<StageRunnerScreen>
         if (_sound case final RunnerMusic music) music.pauseMusic();
       },
       onShow: () {
-        if (_ranked && _outbox.waiting > 0) {
-          unawaited(_retryOutbox(silent: true));
-        }
+        if (_ranked) unawaited(_retryOutbox(silent: true, woken: true));
         if (_wardrobeFailed && _phase != _Phase.playing) {
           unawaited(_loadWardrobe());
         }
@@ -353,6 +362,9 @@ class _StageRunnerScreenState extends State<StageRunnerScreen>
       await _retryOutbox(silent: true);
     }
     if (!mounted) return;
+    _due
+      ..remove(_Load.monthly)
+      ..remove(_Load.weekly);
     unawaited(_loadBoard());
     if (_monthShown) unawaited(_loadMonthly());
     if (_weeklyShown) unawaited(_loadWeekly());
@@ -363,6 +375,9 @@ class _StageRunnerScreenState extends State<StageRunnerScreen>
     final latest = _outbox.lastResult;
     final applyResult = latest != null && !identical(latest, _seenOutboxResult);
     if (applyResult) _seenOutboxResult = latest;
+    // One that had waited arrived, whoever sent it.
+    if (_outbox.waiting < _seenWaiting) _loadSoon();
+    _seenWaiting = _outbox.waiting;
     setState(() {
       if (applyResult && _phase != _Phase.playing) {
         _board = latest.leaderboard;
@@ -380,9 +395,9 @@ class _StageRunnerScreenState extends State<StageRunnerScreen>
     });
   }
 
-  Future<void> _retryOutbox({bool silent = false}) async {
-    if (_outbox.waiting == 0) return;
-    final sent = await _outbox.retry();
+  Future<void> _retryOutbox({bool silent = false, bool woken = false}) async {
+    if (!woken && _outbox.waiting == 0) return;
+    final sent = await (woken ? _outbox.wake() : _outbox.retry());
     if (!mounted) return;
     if (sent > 0) {
       final latest = _outbox.lastResult;
@@ -402,9 +417,6 @@ class _StageRunnerScreenState extends State<StageRunnerScreen>
           _saveError = null;
         }
       });
-      if (_monthShown) unawaited(_loadMonthly());
-      if (_weeklyShown) unawaited(_loadWeekly());
-      if (_dressable) unawaited(_refreshWardrobe());
       if (!silent) {
         showDone(
           context,
@@ -419,6 +431,65 @@ class _StageRunnerScreenState extends State<StageRunnerScreen>
         'Gerade keine Verbindung. Die gespeicherten Läufe bleiben in der Warteschlange.',
       );
     }
+  }
+
+  /// What is still to load once the page rests, see [_loadSoon].
+  final _due = <_Load>{};
+  Timer? _quiet;
+  bool _loadingDue = false;
+  int _fingers = 0, _touches = 0;
+
+  /// A run was counted: this week, this month's list and the wardrobe may
+  /// have changed. They are loaded one after the other once nobody has
+  /// touched the page for [StageRunnerScreen.quietBeforeLoads], so neither
+  /// the result's first pictures nor the next run wait for them; what a next
+  /// run leaves open follows after it.
+  void _loadSoon({bool weekly = true, bool monthly = true}) {
+    if (weekly && _weeklyShown) _due.add(_Load.weekly);
+    if (monthly && monthlyBoardAvailable(controller)) _due.add(_Load.monthly);
+    if (_dressable) _due.add(_Load.wardrobe);
+    _restQuiet();
+  }
+
+  void _restQuiet() {
+    _quiet?.cancel();
+    _quiet = null;
+    if (!mounted ||
+        _due.isEmpty ||
+        _loadingDue ||
+        _fingers > 0 ||
+        _phase == _Phase.playing) {
+      return;
+    }
+    _quiet = Timer(StageRunnerScreen.quietBeforeLoads, _loadDue);
+  }
+
+  void _touched(int fingers) {
+    _fingers = max(0, _fingers + fingers);
+    _touches++;
+    _restQuiet();
+  }
+
+  Future<void> _loadDue() async {
+    _quiet = null;
+    // A page in front loads for itself; the menu's cards can wait.
+    if (ModalRoute.of(context)?.isCurrent == false) return _restQuiet();
+    final touches = _touches;
+    _loadingDue = true;
+    while (_due.isNotEmpty &&
+        touches == _touches &&
+        mounted &&
+        _phase != _Phase.playing) {
+      final next = _Load.values.firstWhere(_due.contains);
+      _due.remove(next);
+      await switch (next) {
+        _Load.weekly => _loadWeekly(),
+        _Load.monthly => _loadMonthly(),
+        _Load.wardrobe => _refreshWardrobe(),
+      };
+    }
+    _loadingDue = false;
+    _restQuiet();
   }
 
   /// Shows the newest entry of "Neu im Bühnenlauf" not seen on this device,
@@ -550,10 +621,11 @@ class _StageRunnerScreenState extends State<StageRunnerScreen>
   /// crates and progress are already present when opening the wardrobe.
   Future<void> _refreshWardrobe() async {
     if (!_dressable) return;
+    final worn = _wardrobe;
     try {
       final w = await loadWardrobe(controller);
-      if (!mounted) return;
-      final worn = _wardrobe;
+      // Something newer meanwhile: worn or opened in the wardrobe itself.
+      if (!mounted || !identical(worn, _wardrobe)) return;
       setState(() => _wardrobe = w);
       if (worn == null || outfitOf(w) != outfitOf(worn)) {
         unawaited(_dress());
@@ -641,6 +713,7 @@ class _StageRunnerScreenState extends State<StageRunnerScreen>
       onChanged: (w) {
         if (!mounted) return;
         changed = true;
+        _due.remove(_Load.wardrobe);
         setState(() {
           _wardrobe = w;
           if (_progress != null) _progress = w.progress;
@@ -662,6 +735,7 @@ class _StageRunnerScreenState extends State<StageRunnerScreen>
   @override
   void dispose() {
     _countdownTimer?.cancel();
+    _quiet?.cancel();
     _rehearsal.dispose();
     _outbox.removeListener(_outboxChanged);
     // Left during a run: the rest of the app gets the usual bar back. Only
@@ -782,6 +856,7 @@ class _StageRunnerScreenState extends State<StageRunnerScreen>
       // Keep lastWeek intact until the weekly screen itself marks it seen
       // (explicit close or opening the weekly crate).
       onLoaded: (week) {
+        _due.remove(_Load.weekly);
         if (mounted) setState(() => _weekly = week);
       },
     );
@@ -790,6 +865,7 @@ class _StageRunnerScreenState extends State<StageRunnerScreen>
       _play(play);
     } else if (_phase != _Phase.playing) {
       // A reward dismissed or claimed there updates the menu entry.
+      _due.remove(_Load.weekly);
       unawaited(_loadWeekly());
     }
   }
@@ -868,6 +944,9 @@ class _StageRunnerScreenState extends State<StageRunnerScreen>
     _countdownTimer?.cancel();
     _countdownTimer = null;
     _rehearsal.stop();
+    _quiet?.cancel();
+    _quiet = null;
+    _fingers = 0;
     _resumeCountdown = 0;
     _saveError = null;
     _unrankedOffline = false;
@@ -1237,10 +1316,10 @@ class _StageRunnerScreenState extends State<StageRunnerScreen>
       if (run != _run) {
         // Counted while the next run plays: its list is the newest so far.
         if (_phase == _Phase.playing) _board = result.leaderboard;
-        if ((weekly == null || weekly.ranked) &&
-            monthlyBoardAvailable(controller)) {
-          unawaited(_loadMonthly());
-        }
+        _loadSoon(
+          weekly: weekly != null,
+          monthly: weekly == null || weekly.ranked,
+        );
         return;
       }
       // Ranked weekly runs count for both the weekly and normal rankings;
@@ -1269,12 +1348,10 @@ class _StageRunnerScreenState extends State<StageRunnerScreen>
       });
       // The run may have moved the own place in this month's list, in this
       // week's, or both, and may have earned crates/progress for the wardrobe.
-      if (weekly != null) unawaited(_loadWeekly());
-      if ((weekly == null || weekly.ranked) &&
-          monthlyBoardAvailable(controller)) {
-        unawaited(_loadMonthly());
-      }
-      if (_dressable) unawaited(_refreshWardrobe());
+      _loadSoon(
+        weekly: weekly != null,
+        monthly: weekly == null || weekly.ranked,
+      );
     } catch (e) {
       if (kDebugMode) debugPrint('Bühnenlauf: Ergebnis nicht gesendet: $e');
       if (mounted && run == _run) {
@@ -1285,6 +1362,8 @@ class _StageRunnerScreenState extends State<StageRunnerScreen>
       }
     } finally {
       if (mounted && run == _run) setState(() => _saving = false);
+      // Also without a connection: what an earlier run left to load.
+      _restQuiet();
     }
   }
 
@@ -1359,6 +1438,7 @@ class _StageRunnerScreenState extends State<StageRunnerScreen>
       _paused = false;
       _resumeCountdown = 0;
     });
+    _restQuiet();
   }
 
   /// Pauses an active run and asks before abandoning it (mobile back swipe,
@@ -1454,7 +1534,14 @@ class _StageRunnerScreenState extends State<StageRunnerScreen>
       ),
       body: AnnotatedRegion(
         value: playing ? runnerBarsPlaying : runnerBarsDefault,
-        child: playing ? _stage(context) : _rehearsing(context),
+        child: playing
+            ? _stage(context)
+            : Listener(
+                onPointerDown: (_) => _touched(1),
+                onPointerUp: (_) => _touched(-1),
+                onPointerCancel: (_) => _touched(-1),
+                child: _rehearsing(context),
+              ),
       ),
     );
     final guarded = DiscardGuard(
