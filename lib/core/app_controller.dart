@@ -74,6 +74,11 @@ class AppController extends ChangeNotifier {
   /// the server answers it with 403 `access` once it is gone.
   static const accessCheckInterval = Duration(minutes: 15);
 
+  /// How long a change the server confirmed waits for the snapshot that
+  /// follows, to be shown and stored in one go. Until then it is shown as
+  /// still to be sent.
+  static const settleDelay = Duration(milliseconds: 600);
+
   /// A device token this account registered within this period is not sent
   /// again when push is restored at a start.
   static const deviceRegistrationInterval = Duration(hours: 24);
@@ -218,6 +223,8 @@ class AppController extends ChangeNotifier {
   final DateTime Function() _clock;
   Future<void> _writeTail = Future.value();
   Future<void>? _refreshTask, _drainTask;
+  _Acknowledged? _acknowledged;
+  Timer? _settleTimer;
 
   /// The first sync after a cache-first start; it waits for Firebase, and
   /// refreshes started meanwhile join it.
@@ -602,6 +609,7 @@ class AppController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     ++_generation;
+    _settleTimer?.cancel();
     _api.close();
     _firstSyncPending.dispose();
     super.dispose();

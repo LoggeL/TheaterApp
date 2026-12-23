@@ -123,8 +123,181 @@ Future<void> signIn(
   );
 }
 
+/// Counts what is written, and fails from [failFrom] on.
+class RecordingStore extends MemoryLocalStore {
+  int writes = 0;
+  int? failFrom;
+  JsonMap? state;
+
+  @override
+  Future<void> write(String account, String key, JsonMap value) async {
+    if (key != 'state') return super.write(account, key, value);
+    if (writes >= (failFrom ?? 1 << 30)) throw StateError('disk full');
+    writes++;
+    state = cloneJson(value);
+    await super.write(account, key, value);
+  }
+
+  List<Object?> get outbox => [
+    for (final e in jsonList(state?['outbox'])) jsonMap(e)['id'],
+  ];
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  group(
+    'a confirmed change is shown and stored with the snapshot after it',
+    () {
+      late TestServer server;
+      late RecordingStore store;
+      late AppController c;
+
+      /// What the listeners saw: the answer and the number of waiting changes.
+      late List<(String, int)> shown;
+
+      /// Holds the snapshots after the sign-in.
+      Completer<http.Response>? gate;
+
+      Future<void> start() async {
+        server = TestServer();
+        store = RecordingStore();
+        gate = null;
+        c = server.controller(store: store);
+        addTearDown(c.dispose);
+        await signIn(c);
+        server.override = (request) =>
+            request.url.path.contains('/snapshot') ? gate?.future : null;
+        store.writes = 0;
+        shown = [];
+        c.addListener(
+          () => shown.add((
+            c.events.firstWhere((e) => e.id == 'demo-rehearsal').response,
+            c.pendingCount,
+          )),
+        );
+      }
+
+      test('one answer is shown as waiting, then as sent', () async {
+        await start();
+        final version = c.dataVersion;
+        // The server's own fields change with it, too.
+        server.data['members'] = [
+          ...jsonList(server.data['members']),
+          {'id': 77, 'name': 'Neu'},
+        ];
+        await c.respond('demo-rehearsal', 'yes');
+        expect(shown, [('yes', 1), ('yes', 0)]);
+        expect(store.writes, 2);
+        expect(c.dataVersion - version, 2);
+        expect(store.outbox, isEmpty);
+        expect(c.members.map((m) => m.id), contains(77));
+      });
+
+      testWidgets('a slow snapshot does not hold up "sent"', (tester) async {
+        await start();
+        gate = Completer();
+        final change = c.respond('demo-rehearsal', 'yes');
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(shown, [('yes', 1)]);
+        expect(store.outbox, hasLength(1));
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(shown, [('yes', 1), ('yes', 0)]);
+        expect(store.outbox, isEmpty);
+        gate!.complete(jsonResponse(server.data));
+        expect(await change, ActionOutcome.synced);
+        expect(c.pendingCount, 0);
+      });
+
+      test('stopped before that, the same key is sent again', () async {
+        await start();
+        gate = Completer();
+        unawaited(c.respond('demo-rehearsal', 'yes'));
+        while (server.actionKeys.isEmpty || c.pendingCount > 0) {
+          await Future<void>.delayed(Duration.zero);
+        }
+        expect(store.outbox, server.actionKeys);
+        final restarted = server.controller(store: store);
+        addTearDown(restarted.dispose);
+        gate = null;
+        await signIn(restarted);
+        await restarted.refresh();
+        expect(restarted.pendingCount, 0);
+        expect(server.actionKeys, hasLength(2));
+        expect(server.actionKeys.toSet(), hasLength(1));
+      });
+
+      test('without the snapshot the change still counts as sent', () async {
+        await start();
+        server.override = (request) => request.url.path.contains('/snapshot')
+            ? Future.value(jsonResponse({'error': 'kaputt'}, 500))
+            : null;
+        expect(await c.respond('demo-rehearsal', 'yes'), ActionOutcome.synced);
+        expect(shown.last, ('yes', 0));
+        expect(store.outbox, isEmpty);
+        expect(
+          jsonMap(
+            jsonMap(store.state!['snapshot'])['attendanceByEvent'],
+          )['demo-rehearsal'],
+          'yes',
+        );
+        expect(c.isOffline, isTrue);
+      });
+
+      test('changes that waited offline are confirmed in one go', () async {
+        await start();
+        server.offline = true;
+        await c.respond('demo-rehearsal', 'yes');
+        await c.addAbsence(fixedNow, fixedNow, 'A');
+        await c.respond('demo-rehearsal', 'no', reason: 'Krank');
+        expect(c.pendingCount, 3);
+        server.offline = false;
+        shown.clear();
+        store.writes = 0;
+        await c.refresh(silent: true);
+        // The error of the failed attempts goes first.
+        expect(shown, [('no', 3), ('no', 0)]);
+        expect(store.writes, 1);
+        expect(server.actionKeys.toSet(), hasLength(3));
+      });
+
+      test('what cannot be stored stays waiting with its key', () async {
+        await start();
+        store.failFrom = 1;
+        expect(await c.respond('demo-rehearsal', 'yes'), ActionOutcome.queued);
+        expect(c.pendingCount, 1);
+        expect(c.outbox.single.id, server.actionKeys.single);
+        expect(c.error, contains('Serverbestätigung'));
+        expect(shown.last, ('yes', 1));
+        expect(store.outbox, server.actionKeys);
+        store.failFrom = null;
+        await c.refresh();
+        expect(c.pendingCount, 0);
+        expect(c.error, isNull);
+        expect(server.actionKeys, hasLength(2));
+        expect(server.actionKeys.toSet(), hasLength(1));
+        expect(store.outbox, isEmpty);
+      });
+
+      test('an absence is known by the server\'s id once it is sent', () async {
+        await start();
+        server.override = (request) {
+          if (request.url.path.contains('/actions')) {
+            server.data['absences'] = [
+              {
+                'id': 'server-created-absence',
+                'from': '2026-09-13',
+                'to': '2026-09-13',
+              },
+            ];
+          }
+          return null;
+        };
+        await c.addAbsence(DateTime(2026, 9, 13), DateTime(2026, 9, 13), 'Weg');
+        expect(c.absences.single.id, 'server-created-absence');
+      });
+    },
+  );
 
   test(
     'offline change survives restart and keeps one idempotency key until acknowledged',

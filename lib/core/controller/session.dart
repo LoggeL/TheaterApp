@@ -693,6 +693,7 @@ extension SessionController on AppController {
       await _write(() => _store.clearAccount(_account!));
       if (!_current(generation)) return;
       _baseSnapshot = {'user': next.toJson()};
+      _forgetAcknowledged();
       _outbox.clear();
       _scripts.clear();
       _preferences.clear();
@@ -899,6 +900,7 @@ extension SessionController on AppController {
     _productionRecordsView = const [];
     _memberRecordsView = const [];
     _personRolesView = const [];
+    _forgetAcknowledged();
     _outbox.clear();
     _scripts.clear();
     _preferences.clear();

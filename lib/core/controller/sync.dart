@@ -4,6 +4,10 @@ part of '../app_controller.dart';
 /// changes the server had confirmed by then.
 typedef _EarlySnapshot = ({int version, Future<JsonMap> answer});
 
+/// Changes the server confirmed that are neither shown as sent nor stored
+/// yet, oldest first, with the snapshot from before them.
+typedef _Acknowledged = ({JsonMap base, List<PendingAction> actions});
+
 /// The outbox: queueing, draining, retrying and the snapshot refresh.
 extension SyncController on AppController {
   /// Queues [body] and sends it right away when possible. Throws when the
@@ -134,6 +138,7 @@ extension SyncController on AppController {
     if (_current(generation) && !_isOffline) {
       await refresh(silent: _error == null);
     }
+    await _settle(generation);
     return action.id;
   }
 
@@ -172,23 +177,18 @@ extension SyncController on AppController {
         _results[action.id] = result;
         _trim(_results);
         _isOffline = false;
-        try {
-          await _persistCore(generation);
-        } catch (_) {
-          // The original pending record is still durable. Keep the same key in
-          // memory, too: retrying an acknowledged request is safe server-side.
-          if (_current(generation)) {
-            _baseSnapshot = previousSnapshot;
-            _results.remove(action.id);
-            _outbox.insert(0, action);
-            _error =
-                'Die Serverbestätigung konnte lokal nicht gespeichert werden. Die Änderung bleibt zur sicheren Wiederholung vorgemerkt.';
-            _isOffline = true;
-            _rebuild();
-            _notify();
-          }
-          return;
-        }
+        // The refresh after every send shows and stores it with the snapshot,
+        // in one go. A slow one does not hold it up for long.
+        final earlier = _acknowledged;
+        _acknowledged = (
+          base: earlier?.base ?? previousSnapshot,
+          actions: [...?earlier?.actions, action],
+        );
+        _settleTimer ??= Timer(
+          AppController.settleDelay,
+          () => unawaited(_settle(_generation)),
+        );
+        continue;
       } catch (error) {
         if (!_current(generation)) return;
         _error = _message(error);
@@ -204,6 +204,7 @@ extension SyncController on AppController {
             ),
           );
           await _persistCore(generation);
+          _forgetAcknowledged();
           _rebuild();
           _notify();
           return;
@@ -220,6 +221,7 @@ extension SyncController on AppController {
           _trim(_rejections);
           await _persistCore(generation);
           if (_current(generation)) {
+            _forgetAcknowledged();
             _rebuild();
             _notify();
           }
@@ -274,9 +276,55 @@ extension SyncController on AppController {
         await _persistCore(generation);
       }
       if (_current(generation)) {
+        _forgetAcknowledged();
         _rebuild();
         _notify();
       }
+    }
+  }
+
+  void _forgetAcknowledged() {
+    _acknowledged = null;
+    _settleTimer?.cancel();
+    _settleTimer = null;
+  }
+
+  /// Shows and stores what the server confirmed, unless a refresh already
+  /// did. Until then the stored outbox still holds the change; sent again
+  /// with the same key after a restart, the server only repeats its answer.
+  Future<void> _settle(int generation) async {
+    if (!_current(generation) || _acknowledged == null) return;
+    await _storeAcknowledged(generation);
+    if (!_current(generation)) return;
+    _rebuild();
+    _notify();
+  }
+
+  /// Stores the state with the changes the server confirmed. Returns false
+  /// when that failed: they are pending again, as in the stored copy, and
+  /// keep their keys, so sending them again is safe server-side.
+  Future<bool> _storeAcknowledged(int generation) async {
+    final acknowledged = _acknowledged;
+    _forgetAcknowledged();
+    try {
+      await _persistCore(generation);
+      return true;
+    } catch (_) {
+      if (acknowledged == null) rethrow;
+      if (!_current(generation)) return false;
+      _baseSnapshot = {
+        ...acknowledged.base,
+        // The access check updates it on its own.
+        if (_baseSnapshot.containsKey('user')) 'user': _baseSnapshot['user'],
+      };
+      for (final action in acknowledged.actions) {
+        _results.remove(action.id);
+      }
+      _outbox.insertAll(0, acknowledged.actions);
+      _error =
+          'Die Serverbestätigung konnte lokal nicht gespeichert werden. Die Änderung bleibt zur sicheren Wiederholung vorgemerkt.';
+      _isOffline = true;
+      return false;
     }
   }
 
@@ -307,6 +355,7 @@ extension SyncController on AppController {
     _notify();
     await _drain(generation);
     if (_current(generation) && !_isOffline) await refresh();
+    await _settle(generation);
   }
 
   Future<void> discardAction(String id) async {
@@ -463,7 +512,11 @@ extension SyncController on AppController {
         snapshot['productions'] = jsonList(_baseSnapshot['productions']);
       }
       final unchanged =
-          silent && !_isOffline && _sameSnapshot(snapshot, _baseSnapshot);
+          silent &&
+          !_isOffline &&
+          _acknowledged == null &&
+          _sameSnapshot(snapshot, _baseSnapshot);
+      final lastSync = _lastSync;
       _baseSnapshot = snapshot;
       _lastSync = _clock();
       _isOffline = false;
@@ -474,7 +527,12 @@ extension SyncController on AppController {
         return;
       }
       _rebuild();
-      await _persistCore(generation);
+      if (!await _storeAcknowledged(generation)) {
+        if (!_current(generation)) return;
+        _lastSync = lastSync;
+        _rebuild();
+        return;
+      }
       if (_identity != null && hasAccess && _current(generation)) {
         try {
           await _storeFirebaseUser(generation, _user!);
@@ -504,6 +562,12 @@ extension SyncController on AppController {
         }
       }
     } finally {
+      // Without a snapshot the confirmed changes are still to be shown.
+      if (_current(generation) && _acknowledged != null) {
+        await _storeAcknowledged(generation);
+        if (_current(generation)) _rebuild();
+        quietEnd = false;
+      }
       if (_current(generation)) {
         if (!silent) _busyCount = max(0, _busyCount - 1);
         _refreshing = false;
