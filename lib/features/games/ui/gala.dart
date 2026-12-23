@@ -8,6 +8,7 @@ import '../../../app/theme/stage_theme.dart';
 import '../../../app/theme/stage_tokens.dart';
 import '../../../core/app_controller.dart';
 import '../data/wardrobe_api.dart';
+import '../domain/amounts.dart';
 import 'crate_choice.dart';
 import 'crate_opening.dart';
 import 'ensemble_card.dart' show CurtainPainter;
@@ -46,7 +47,7 @@ String galaPrizeText(GalaOwnPrize? own) {
     'climber' =>
       'Aufsteiger des Monats! Von ${_number.format(own.previous ?? 0)} auf $points Punkte: ${galaCratesText(own.crates)}.',
     'applause' =>
-      'Applaus für Platz ${own.rank}! ${_number.format(own.gage)} Gage sind auf deinem Konto.',
+      'Applaus für Platz ${own.rank}! ${gageText(own.gage)} sind auf deinem Konto.',
     _ =>
       'Platz ${own.rank} mit $points Punkten: ${own.trophy?.title ?? 'Maske'} und ${galaCratesText(own.crates)}.',
   };

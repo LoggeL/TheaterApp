@@ -218,10 +218,10 @@ void main() {
     });
 
     test('the settings show whole percents', () {
-      expect(runnerVolumeText(0), '0 %');
-      expect(runnerVolumeText(.85), '85 %');
-      expect(runnerVolumeText(1), '100 %');
-      expect(runnerVolumeText(.333), '33 %');
+      expect(runnerVolumeText(0), '0\u00A0%');
+      expect(runnerVolumeText(.85), '85\u00A0%');
+      expect(runnerVolumeText(1), '100\u00A0%');
+      expect(runnerVolumeText(.333), '33\u00A0%');
     });
   });
 
@@ -542,16 +542,16 @@ void main() {
       expect(find.text('Spieleinstellungen'), findsOneWidget);
       expect(find.text('Ton'), findsOneWidget);
       expect(find.text('Bewegung'), findsOneWidget);
-      expect(_percent(tester, 'music'), '100 %');
-      expect(_percent(tester, 'effects'), '100 %');
+      expect(_percent(tester, 'music'), '100\u00A0%');
+      expect(_percent(tester, 'effects'), '100\u00A0%');
 
       final handle = tester.ensureSemantics();
       expect(
         tester.getSemantics(find.byKey(const ValueKey('runner-volume-music'))),
         isSemantics(
           label: 'Musik',
-          value: '100 %',
-          decreasedValue: '95 %',
+          value: '100\u00A0%',
+          decreasedValue: '95\u00A0%',
           isSlider: true,
           isEnabled: true,
           hasIncreaseAction: true,
@@ -562,7 +562,7 @@ void main() {
         tester.getSemantics(
           find.byKey(const ValueKey('runner-volume-effects')),
         ),
-        isSemantics(label: 'Effekte', value: '100 %', isSlider: true),
+        isSemantics(label: 'Effekte', value: '100\u00A0%', isSlider: true),
       );
       // Turned down by a screen reader: one step of 5 %.
       final music = tester.getSemantics(
@@ -571,7 +571,7 @@ void main() {
       music.owner!.performAction(music.id, SemanticsAction.decrease);
       await tester.pumpAndSettle();
       expect(sound.musicSet.last, closeTo(.95, 1e-9));
-      expect(_percent(tester, 'music'), '95 %');
+      expect(_percent(tester, 'music'), '95\u00A0%');
       handle.dispose();
     });
 
@@ -681,7 +681,7 @@ void main() {
         const Offset(-400, 0),
       );
       await tester.pump();
-      expect(_percent(tester, 'effects'), '0 %');
+      expect(_percent(tester, 'effects'), '0\u00A0%');
       expect(game!.time, time);
       // At 0 % the drag's last previews stay silent.
       expect(log.where((e) => e.endsWith(' resume')).length, lessThan(3));

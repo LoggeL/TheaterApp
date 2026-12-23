@@ -617,7 +617,7 @@ extension _CratesTab on _WardrobeScreenState {
         if (_dupes && catalog.dupes.shinyPerRun > 0)
           Text(
             'Jeder abgeschlossene Lauf erhöht die Glanzchance der angelegten Skins um '
-            '${shineRateText(catalog.dupes.shinyPerRun)} Prozentpunkte auf höchstens 100 %. '
+            '${shineRateText(catalog.dupes.shinyPerRun)} Prozentpunkte auf höchstens ${percentText(100)}. '
             'Der Bonus gilt, wenn du denselben Skin wieder ziehst. '
             'Frühere Läufe zählen, soweit die Figur gespeichert wurde.',
             key: const ValueKey('wardrobe-odds-skin-runs'),
@@ -634,7 +634,7 @@ final _percentWhole = NumberFormat('0', 'de');
 String _percent(double share) {
   final p = share * 100;
   final decimal = p < 10 || (p - p.round()).abs() >= .05;
-  return '${(decimal ? _percentOneDecimal : _percentWhole).format(p)} %';
+  return percentText((decimal ? _percentOneDecimal : _percentWhole).format(p));
 }
 
 WardrobeRarity _rarity(Wardrobe w, String id) =>

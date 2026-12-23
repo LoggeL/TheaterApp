@@ -500,12 +500,12 @@ void main() {
         expect(find.text('Welche Kiste?'), findsOneWidget);
         // The Zufallskiste shines more; a complete set says so; a locked one tells why.
         expect(find.text('mehr Glanz'), findsOneWidget);
-        expect(find.text('0/6 · Glanz 5 %'), findsOneWidget);
+        expect(find.text('0/6 · Glanz 5\u00A0%'), findsOneWidget);
         expect(
           find.byKey(const ValueKey('crate-target-complete-tech')),
           findsOneWidget,
         );
-        expect(find.text('2/2 · komplett · Glanz 3 %'), findsOneWidget);
+        expect(find.text('2/2 · komplett · Glanz 3\u00A0%'), findsOneWidget);
         expect(find.text('Bringt jetzt Glanz oder Gage.'), findsOneWidget);
         expect(
           tester

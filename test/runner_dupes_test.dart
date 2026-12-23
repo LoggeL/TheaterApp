@@ -423,7 +423,7 @@ void main() {
 
     test('outcomes name what a duplicate brought', () {
       CrateOutcome o(JsonMap json) => CrateOutcome.fromJson(json);
-      expect(o({'type': 'gage', 'gage': 40}).line, 'Duplikat → +40 Gage');
+      expect(o({'type': 'gage', 'gage': 40}).line, 'Duplikat → +40\u00A0Gage');
       expect(
         o({
           'type': 'variant',
@@ -568,7 +568,7 @@ void main() {
       expect(
         find.descendant(
           of: find.byKey(const ValueKey('wardrobe-gage-action')),
-          matching: find.text('420 Gage'),
+          matching: find.text('420\u00A0Gage'),
         ),
         findsOneWidget,
       );
@@ -580,13 +580,13 @@ void main() {
       await _settle(tester);
       expect(
         tester.widget<Text>(find.byKey(const ValueKey('wardrobe-gage'))).data,
-        '420 Gage',
+        '420\u00A0Gage',
       );
       await tester.tap(
         find.byKey(const PageStorageKey('wardrobe-crate-details')),
       );
       await _settle(tester);
-      expect(find.text('Glanz: 3,0 %'), findsOneWidget);
+      expect(find.text('Glanz: 3,0\u00A0%'), findsOneWidget);
       await tester.tap(
         find.byKey(const PageStorageKey('wardrobe-ensemble-section')),
       );
@@ -611,7 +611,7 @@ void main() {
       // A missing pink item: ten pink duplicates.
       await tester.tap(find.byKey(const ValueKey('wardrobe-p1')));
       await _settle(tester);
-      expect(find.text('Gezielt holen · 400 Gage'), findsOneWidget);
+      expect(find.text('Gezielt holen · 400\u00A0Gage'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('wardrobe-buy')));
       await _settle(tester);
       await tester.tap(find.byKey(const ValueKey('deal-confirm')));
@@ -619,7 +619,7 @@ void main() {
       expect(calls.where((c) => c.startsWith('POST buy')), [
         'POST buy {"itemId":"p1"}',
       ]);
-      expect(find.text('Gekauft für 400 Gage'), findsOneWidget);
+      expect(find.text('Gekauft für 400\u00A0Gage'), findsOneWidget);
       await tester.tap(find.text('Fertig'));
       await _settle(tester);
 
@@ -655,7 +655,7 @@ void main() {
         tester
             .widget<Text>(find.byKey(const ValueKey('wardrobe-buy-missing')))
             .data,
-        'Gezielt holen kostet 400 Gage – dir fehlen noch 280 Gage. Gage gibt es für Duplikate.',
+        'Gezielt holen kostet 400\u00A0Gage – dir fehlen noch 280\u00A0Gage. Gage gibt es für Duplikate.',
       );
       await tester.pumpWidget(const SizedBox());
     });
@@ -695,7 +695,7 @@ void main() {
       expect(find.text('Tauschvertrag unterschreiben?'), findsOneWidget);
       expect(
         find.text(
-          '50 Gage gegen ein zufälliges Pink-Teil, das dir noch fehlt. Danach bleiben 70 Gage.',
+          '50\u00A0Gage gegen ein zufälliges Pink-Teil, das dir noch fehlt. Danach bleiben 70\u00A0Gage.',
         ),
         findsOneWidget,
       );
@@ -704,7 +704,10 @@ void main() {
       expect(bodies, [
         {'rarity': 'hellblau'},
       ]);
-      expect(find.text('Aus dem Tauschvertrag (−50 Gage)'), findsOneWidget);
+      expect(
+        find.text('Aus dem Tauschvertrag (−50\u00A0Gage)'),
+        findsOneWidget,
+      );
       await tester.pumpWidget(const SizedBox());
     });
 
@@ -918,7 +921,7 @@ void main() {
         'gage': 40,
         'duplicate': true,
       }, 'p1');
-      _expectOutcome('Duplikat', '+40 Gage');
+      _expectOutcome('Duplikat', '+40\u00A0Gage');
       expect(find.byKey(const ValueKey('crate-shine')), findsNothing);
       // Complete or not, with duplicates the next crate opens.
       expect(find.text('Nächste Kiste (1)'), findsOneWidget);

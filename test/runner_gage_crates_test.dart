@@ -189,7 +189,7 @@ void main() {
   testWidgets('the offer shows the price from the server', (tester) async {
     await _open(tester, _wardrobeJson(price: 250, gage: 300));
     expect(
-      find.descendant(of: _buy, matching: find.text('250 Gage')),
+      find.descendant(of: _buy, matching: find.text('250\u00A0Gage')),
       findsOneWidget,
     );
     expect(find.text('Noch zu teuer'), findsNothing);
@@ -208,7 +208,7 @@ void main() {
     expect(_buy, findsNothing);
     final missing = find.byKey(const ValueKey('wardrobe-buy-crate-missing'));
     expect(
-      find.descendant(of: missing, matching: find.text('noch 40 Gage')),
+      find.descendant(of: missing, matching: find.text('noch 40\u00A0Gage')),
       findsOneWidget,
     );
     expect(find.text('Noch zu teuer'), findsOneWidget);
@@ -226,7 +226,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Kiste kaufen?'), findsOneWidget);
     expect(
-      find.text('Eine Kiste für 50 Gage. Danach bleiben 80 Gage.'),
+      find.text('Eine Kiste für 50\u00A0Gage. Danach bleiben 80\u00A0Gage.'),
       findsOneWidget,
     );
     expect(opened, isEmpty);
@@ -264,7 +264,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('crate-target-tech')));
     await tester.pumpAndSettle();
     expect(
-      find.text('Technik-Kiste für 50 Gage. Danach bleiben 80 Gage.'),
+      find.text('Technik-Kiste für 50\u00A0Gage. Danach bleiben 80\u00A0Gage.'),
       findsOneWidget,
     );
     await tester.tap(find.byKey(const ValueKey('deal-confirm')));

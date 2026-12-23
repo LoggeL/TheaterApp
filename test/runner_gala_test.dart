@@ -294,7 +294,7 @@ void main() {
         galaPrizeText(
           const GalaOwnPrize(rank: 6, score: 10, prize: 'applause', gage: 50),
         ),
-        'Applaus für Platz 6! 50 Gage sind auf deinem Konto.',
+        'Applaus für Platz 6! 50\u00A0Gage sind auf deinem Konto.',
       );
       expect(galaPrizeText(null), contains('nicht auf der Liste'));
       expect(galaMonthText('2026-10'), 'Oktober 2026');

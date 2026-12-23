@@ -5,6 +5,7 @@ import '../../../app/theme/stage_theme.dart';
 import '../../../app/theme/stage_tokens.dart';
 import '../../../shared/widgets.dart' show SpotlightCard, SpotlightTone;
 import '../data/weekly_api.dart' show WeeklyTrophies, WeeklyTrophy;
+import '../domain/amounts.dart';
 import '../domain/berlin_time.dart';
 import 'runner/menu_parts.dart';
 import 'runner/runner_result.dart';
@@ -323,7 +324,7 @@ String weeklyRewardText(
 }) => [
   'Letzte Woche: Platz $rank',
   ?trophy?.title,
-  if (gage > 0) '+${_number.format(gage)} Gage',
+  if (gage > 0) '+${gageText(gage)}',
   if (crates > 0) weeklyCratesText(crates),
 ].join(' · ');
 

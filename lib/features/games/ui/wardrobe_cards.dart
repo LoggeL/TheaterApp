@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 import '../../../app/theme/stage_theme.dart';
 import '../../../core/app_controller.dart';
 import '../data/wardrobe_api.dart';
+import '../domain/amounts.dart';
 import '../domain/stage_runner.dart';
 import '../domain/wardrobe_filter.dart' show uniqueProgressOf;
 import 'stage_runner_art.dart';
@@ -37,7 +38,7 @@ String? skinRunHint(Wardrobe w, WardrobeItem item) {
   final played = runs == 1 ? '1 Lauf' : '$runs Läufe';
   if (w.isShiny(item)) return '$played mit diesem Skin angerechnet';
   final chance = shineRateText(w.shineChanceFor(item));
-  return '$played mit diesem Skin angerechnet. Bei einem Duplikat aus der Zufallskiste beträgt die Glanzchance $chance %.';
+  return '$played mit diesem Skin angerechnet. Bei einem Duplikat aus der Zufallskiste beträgt die Glanzchance ${percentText(chance)}.';
 }
 
 String uniqueUnlockText(UniqueFigureProgress? progress, WardrobeItem item) {
@@ -778,7 +779,7 @@ class WardrobeCard extends StatelessWidget {
                               right: 5,
                               bottom: 4,
                               child: _CardBadge(
-                                '$buyPrice G',
+                                '$buyPrice${nbsp}G',
                                 key: ValueKey('card-price-${item.id}'),
                                 color: affordable
                                     ? StageTheme.orangeDeep

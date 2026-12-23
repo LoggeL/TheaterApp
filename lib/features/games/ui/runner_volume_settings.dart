@@ -3,11 +3,12 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../domain/amounts.dart';
 import 'stage_runner_sound.dart';
 
 /// A volume share as the settings show it: "80 %".
 String runnerVolumeText(double share) =>
-    '${(share.clamp(0.0, 1.0) * 100).round()} %';
+    percentText((share.clamp(0.0, 1.0) * 100).round());
 
 /// "Ton" in the game's settings: the volumes of the music and the effects
 /// ([RunnerVolumes]), from 0 to 100 % in steps of 5. The music changes as

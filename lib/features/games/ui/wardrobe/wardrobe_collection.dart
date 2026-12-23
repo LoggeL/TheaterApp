@@ -10,13 +10,13 @@ import '../../../../core/app_controller.dart';
 import '../../../../shared/layout/content_width.dart';
 import '../../data/wardrobe_api.dart';
 import '../../data/wardrobe_preferences.dart';
+import '../../domain/amounts.dart';
 import '../../domain/wardrobe_filter.dart';
 import '../stage_runner_art.dart';
 import '../wardrobe_cards.dart';
 import '../wardrobe_overview.dart';
 import 'flat_box.dart';
 import 'wardrobe_filter_sheet.dart';
-import 'wardrobe_texts.dart';
 
 /// The collection: what is worn per kind, the search with its filters, and
 /// the cards in groups that open and close. The [filter] lives outside, so

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../app/theme/stage_theme.dart';
 import '../../../../app/theme/stage_tokens.dart';
+import '../../domain/amounts.dart';
 
 /// The small parts the Bühnenlauf menu and the result of a run are made of.
 /// They paint a few plain shapes again and again: no clip, no shadow, no
@@ -131,7 +132,7 @@ class RunnerBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Semantics(
-    value: '${(value.clamp(0, 1) * 100).round()} %',
+    value: percentText((value.clamp(0, 1) * 100).round()),
     child: CustomPaint(
       size: Size(double.infinity, height),
       painter: _BarPainter(

@@ -92,6 +92,3 @@ String ensembleReachedText(EnsembleMilestone m) {
       ? 'Ensemble-Ziel erreicht: $what! Eine Ensemble-Kiste wartet in der Garderobe.'
       : 'Ensemble-Ziel erreicht – freigeschaltet: $what! Eine Ensemble-Kiste wartet in der Garderobe.';
 }
-
-/// "Gage" with a figure, "1 Gage".
-String gageText(int gage) => '${_number.format(gage)} Gage';

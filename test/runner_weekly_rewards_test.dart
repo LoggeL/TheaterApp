@@ -214,11 +214,11 @@ void main() {
     test('last week’s banner names everything it brought', () {
       expect(
         weeklyRewardText(2, 50, trophy: WeeklyTrophy.silver, crates: 1),
-        'Letzte Woche: Platz 2 · Silber-Pokal · +50 Gage · 1 Wochenkiste',
+        'Letzte Woche: Platz 2 · Silber-Pokal · +50\u00A0Gage · 1 Wochenkiste',
       );
       expect(
         weeklyRewardText(1, 100, trophy: WeeklyTrophy.gold, crates: 1),
-        'Letzte Woche: Platz 1 · Gold-Pokal · +100 Gage · 1 Wochenkiste',
+        'Letzte Woche: Platz 1 · Gold-Pokal · +100\u00A0Gage · 1 Wochenkiste',
       );
       expect(
         weeklyRewardText(7, 0, crates: 1),
@@ -226,10 +226,10 @@ void main() {
       );
       expect(
         weeklyRewardText(3, 25, trophy: WeeklyTrophy.bronze, crates: 2),
-        'Letzte Woche: Platz 3 · Bronze-Pokal · +25 Gage · 2 Wochenkisten',
+        'Letzte Woche: Platz 3 · Bronze-Pokal · +25\u00A0Gage · 2 Wochenkisten',
       );
       // As an older server tells it.
-      expect(weeklyRewardText(2, 20), 'Letzte Woche: Platz 2 · +20 Gage');
+      expect(weeklyRewardText(2, 20), 'Letzte Woche: Platz 2 · +20\u00A0Gage');
     });
 
     test('the Pokale count the best first', () {
@@ -351,7 +351,7 @@ void main() {
       final calls = await open(tester, week: _week(lastWeek: _silver));
       expect(
         find.text(
-          'Letzte Woche: Platz 2 · Silber-Pokal · +50 Gage · 1 Wochenkiste',
+          'Letzte Woche: Platz 2 · Silber-Pokal · +50\u00A0Gage · 1 Wochenkiste',
         ),
         findsOneWidget,
       );

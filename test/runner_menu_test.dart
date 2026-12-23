@@ -466,7 +466,7 @@ void main() {
       expect(find.text('Vorhang auf'), findsOneWidget);
       // Four of six figures and the other items: 4 of 6 collectible.
       expect(find.text('4 von 6'), findsOneWidget);
-      expect(find.text('1.250 Gage'), findsOneWidget);
+      expect(find.text('1.250\u00A0Gage'), findsOneWidget);
       expect(find.text('2 Kisten bereit'), findsOneWidget);
       expect(find.text('Nächste Kiste: noch 1.200 m'), findsOneWidget);
       expect(find.text('Ensemble: noch 6,6 km bis zur Kiste'), findsOneWidget);

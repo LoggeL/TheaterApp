@@ -1208,7 +1208,7 @@ void main() {
         find.text('2.900 m gelaufen · noch 1.200 m bis zur nächsten Kiste'),
         findsOneWidget,
       );
-      expect(find.text('Gold: 2,5 %'), findsOneWidget);
+      expect(find.text('Gold: 2,5\u00A0%'), findsOneWidget);
       expect(find.text('Legacy: gesperrt'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('wardrobe-tab-collection')));
       await tester.pump();

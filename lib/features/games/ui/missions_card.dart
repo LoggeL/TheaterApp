@@ -14,6 +14,7 @@ import '../data/missions_api.dart';
 import '../data/runner_menu_preferences.dart';
 import '../data/stage_calendar_api.dart';
 import '../data/wardrobe_api.dart';
+import '../domain/amounts.dart';
 import 'figure_detail.dart';
 import 'runner/menu_parts.dart';
 import 'runner_menu.dart' show berlinWallClock;
@@ -462,7 +463,8 @@ class _DailyMissionsCardState extends State<DailyMissionsCard> {
       _attachCalendarFeeds();
     }
     final nextCal = widget.missions?.stageCalendar;
-    if (nextCal != null && !identical(nextCal, oldWidget.missions?.stageCalendar)) {
+    if (nextCal != null &&
+        !identical(nextCal, oldWidget.missions?.stageCalendar)) {
       _liveCalendar = nextCal;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) recordStageCalendar(widget.controller, nextCal);
@@ -847,7 +849,7 @@ class _MissionDetails extends StatelessWidget {
           ),
           if (!day.allDone && day.dailyReward?.summary == null)
             Text(
-              'Alle drei an einem Tag: eine Missionskiste dazu${day.shinyChance > 0 ? ' (ab $shiny % Glanzchance)' : ''}.',
+              'Alle drei an einem Tag: eine Missionskiste dazu${day.shinyChance > 0 ? ' (ab ${percentText(shiny)} Glanzchance)' : ''}.',
               style: style,
             ),
           if (onReroll != null)

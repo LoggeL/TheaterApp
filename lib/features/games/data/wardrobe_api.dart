@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show ValueNotifier, VoidCallback;
 
 import '../../../core/app_controller.dart';
 import '../../../core/models.dart';
+import '../domain/amounts.dart';
 import '../domain/stage_runner.dart';
 import 'game_features.dart';
 import 'missions_api.dart';
@@ -2222,14 +2223,14 @@ class CrateOutcome {
 
   /// The line under the won card for a duplicate; null for a new item.
   String? get line => switch (type) {
-    'gage' => 'Duplikat → +$gage Gage',
+    'gage' => 'Duplikat → +${gageText(gage)}',
     'variant' => switch (variantRole) {
       final r? => 'Neue Rolle: ${[r.role, ?r.production].join(' · ')}',
       null => 'Neue Rolle: ${variantName ?? ''}',
     },
     'shine' => 'Duplikat → jetzt in Glanz!',
-    'trade' => 'Aus dem Tauschvertrag (−$cost Gage)',
-    'buy' => 'Gekauft für $cost Gage',
+    'trade' => 'Aus dem Tauschvertrag (−${gageText(cost)})',
+    'buy' => 'Gekauft für ${gageText(cost)}',
     _ => null,
   };
 
