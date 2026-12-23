@@ -5,13 +5,14 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../../../app/deferred_part.dart';
 import '../../../core/app_controller.dart';
 import '../../../core/models.dart';
 import '../../../shared/feedback.dart';
 import '../../../shared/layout/content_width.dart';
 import '../../../shared/widgets.dart';
 import '../../polls/ui/widgets/linked_text.dart';
-import '../data/form_pdf_exporter.dart';
+import '../data/form_pdf_exporter.dart' deferred as pdf;
 import '../data/forms_api.dart';
 import 'widgets/signature_pad.dart';
 
@@ -19,6 +20,9 @@ import 'widgets/signature_pad.dart';
 final _day = DateFormat('dd.MM.yyyy');
 final _dayTime = DateFormat('dd.MM.yyyy, HH:mm');
 final _isoDay = DateFormat('yyyy-MM-dd');
+
+/// The PDF tools are only needed here and load on first use.
+final _pdf = DeferredPart(pdf.loadLibrary);
 
 /// Announces changed answers to the parts that depend on them (the action
 /// bar, the guard against leaving), so typing or signing does not rebuild
@@ -240,7 +244,8 @@ class _FormResponseScreenState extends State<FormResponseScreen> {
     if (_form == null || !_sameAccount) return;
     setState(() => _busy = true);
     try {
-      await exportFormPdf(
+      if (!await _pdf.ensure(context) || !_sameAccount) return;
+      await pdf.exportFormPdf(
         form: _form!,
         submission: _submission,
         answers: _answers,

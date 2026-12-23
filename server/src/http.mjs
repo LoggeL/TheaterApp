@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import { createHash, randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { resolve, extname, sep } from 'node:path';
 import { AppError } from './theater.mjs';
@@ -14,7 +15,10 @@ import { createPasswordResetLink } from './password-reset.mjs';
 
 // Content-addressed web files from tool/version-web.mjs never change under their name.
 // Entry points (index.html, workers, manifests) and unhashed files must stay revalidated.
-const hashedWebFile = /^\/(?:main\.[a-f0-9]{16}\.dart\.(?:js|mjs|wasm)|(?:flutter_bootstrap|pwa|shader-warmup)\.[a-f0-9]{16}\.js|shader-seed\.[a-f0-9]{16}\.json|(?:icons\/)?[\w-]+\.[a-f0-9]{16}\.png|web-(?:renderer|assets)\/[a-f0-9]{16}\/.+)$/;
+const hashedWebFile = /^\/(?:main\.[a-f0-9]{16}\.(?:dart\.(?:js|mjs|wasm)|part\.js)|(?:flutter_bootstrap|pwa|shader-warmup)\.[a-f0-9]{16}\.js|shader-seed\.[a-f0-9]{16}\.json|(?:icons\/)?[\w-]+\.[a-f0-9]{16}\.png|web-(?:renderer|assets)\/[a-f0-9]{16}\/.+)$/;
+// Files the installed app loads on demand and does not keep offline. It starts from its own cache and may be one
+// version behind (web/theater-service-worker.js), so an address this build no longer has gets today's file.
+const onDemandFile = /^\/web-assets\/[a-f0-9]{16}\/(assets\/assets\/games\/[\w-]+\/[\w-]+\.\w+)$/;
 
 // `botCheck` (see bot-check.mjs) answers the public knowledge question before sign-in and
 // evaluates its proof and the form's bot trap (`botTrap`) when an account is created;
@@ -89,6 +93,8 @@ export function createHttpServer({ theater: defaultTheater, verifyToken, deleteI
           if (!requested.startsWith(root + sep) && requested !== root) throw new AppError(404, 'Nicht gefunden.');
           let file = requested;
           const fallback = () => {
+            const current = path.match(onDemandFile)?.[1];
+            if (current && existsSync(resolve(root, current))) return resolve(root, current);
             if (extname(path) || /^\/(?:api|assets|icons|canvaskit|web-assets|web-renderer)(?:\/|$)/.test(path)) throw new AppError(404, 'Nicht gefunden.');
             return resolve(root, 'index.html');
           };
@@ -97,7 +103,7 @@ export function createHttpServer({ theater: defaultTheater, verifyToken, deleteI
           const content = await readFile(file);
           const manifest = /\/manifest(?:\.[a-f0-9]{16})?\.json$/.test(file);
           if (path === '/theater-service-worker.js') res.setHeader('Service-Worker-Allowed', '/');
-          const cache = file === requested && hashedWebFile.test(path) ? 'public, max-age=31536000, immutable' : ['.html', '.js', '.mjs', '.json'].includes(extname(file)) ? 'private, no-store, max-age=0, must-revalidate' : 'public, max-age=3600';
+          const cache = file === requested && hashedWebFile.test(path) ? 'public, max-age=31536000, immutable' : (file !== requested && extname(path)) || ['.html', '.js', '.mjs', '.json'].includes(extname(file)) ? 'private, no-store, max-age=0, must-revalidate' : 'public, max-age=3600';
           res.writeHead(200, { 'Content-Type': manifest ? 'application/manifest+json; charset=utf-8' : types[extname(file)] ?? 'application/octet-stream', 'Content-Length': content.length, 'Cache-Control': cache }); res.end(req.method === 'HEAD' ? undefined : content); return;
         }
         throw new AppError(404, 'Nicht gefunden.');

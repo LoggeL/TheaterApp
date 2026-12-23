@@ -7,8 +7,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:theater_app/app/theme/stage_theme.dart';
 import 'package:theater_app/core/app_controller.dart';
 import 'package:theater_app/features/games/data/runner_menu_preferences.dart';
-import 'package:theater_app/features/games/games.dart';
 import 'package:theater_app/features/games/ui/runner_news.dart';
+import 'package:theater_app/features/games/ui/stage_runner_screen.dart'
+    show StageRunnerScreen;
 import 'package:theater_app/features/games/ui/stage_runner_sound.dart';
 
 import 'app_controller_test.dart' show TestServer, jsonResponse, signIn;

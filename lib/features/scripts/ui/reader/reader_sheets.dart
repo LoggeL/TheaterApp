@@ -281,6 +281,7 @@ extension _ReaderSheets on _ScriptReaderScreenState {
   Future<void> _exportPdf() async {
     final doc = _document;
     if (doc == null || _printing) return;
+    _pdf.prepare();
     final full = await showModalBottomSheet<bool>(
       context: context,
       showDragHandle: true,
@@ -308,7 +309,8 @@ extension _ReaderSheets on _ScriptReaderScreenState {
         ),
       ),
     );
-    if (full == null || !mounted) return;
+    if (full == null || !mounted || !await _pdf.ensure(context)) return;
+    if (!mounted || _printing) return;
     _update(() => _printing = true);
     final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
     messenger.showSnackBar(
@@ -319,7 +321,7 @@ extension _ReaderSheets on _ScriptReaderScreenState {
     );
     final names = roleNames(_roles, doc.roles);
     try {
-      await exportScriptPdf(
+      await pdf.exportScriptPdf(
         title: _title,
         entries: full
             ? readerEntries(doc, doc.cues.where(isReadableCue))

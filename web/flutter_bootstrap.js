@@ -134,22 +134,45 @@
     }
   }
 
+  // The web plugin of google_sign_in asks for Google's script as soon as it is registered, before Dart's main().
+  // On the web the app signs in with Firebase's window instead (lib/core/identity.dart) and never uses that
+  // script, so the plugin's one request is left out. A test holds that nothing on the web needs it.
+  const head = typeof document !== 'undefined' && document.head;
+  if (head && typeof head.appendChild === 'function') {
+    const {appendChild} = head;
+    head.appendChild = function (node) {
+      if (!node || node.src !== 'https://accounts.google.com/gsi/client') return appendChild.call(this, node);
+      delete head.appendChild;
+      return node;
+    };
+  }
+
   // Safari blocks the page while Metal compiles a shader program the app draws with for the first time.
   // A worker compiles the known ones ahead of that, and programs it did not know are kept for the next
   // start (web/shader-warmup.js, docs/shader-warmup.md). Only for WebKit, which runs the CanvasKit build.
   // `window.theaterShaders` holds this session's numbers for the performance telemetry.
   const gl2 = window.WebGL2RenderingContext && window.WebGL2RenderingContext.prototype;
   if (nav.vendor === 'Apple Computer, Inc.' && gl2 && window.OffscreenCanvas && window.Worker) {
-    const FLAG = 'theaterShaderWarmup', LIST = 'shader-seed.json';
+    const FLAG = 'theaterShaderWarmup', FAILS = 'theaterShaderFails', LIST = 'shader-seed.json', WORKER = 'shader-warmup.js';
     const now = () => performance.now();
     const store = (key, value) => { try { value === null ? localStorage.removeItem(key) : localStorage.setItem(key, value); } catch (_) {} };
     // 'off': switched off on this device; 'skip': the last session lost its graphics context;
     // 'running': the last session ended in the foreground while warming, so it may have crashed.
     let flag = null;
     try { flag = localStorage.getItem(FLAG); } catch (_) {}
-    const allowed = flag === null, off = flag === 'off';
-    if (!allowed && !off) store(FLAG, flag = null);
     const engine = (_flutter.buildConfig || {}).engineRevision || '';
+    // Crashes and lost contexts while warming. After the second one without a complete run in between, the device
+    // stays without the warm-up until the engine, the list or the worker changes (their names carry a hash).
+    const edition = [engine, LIST, WORKER].join(' ');
+    let fails = 0;
+    try {
+      const saved = JSON.parse(localStorage.getItem(FAILS));
+      if (saved && saved.v === edition) fails = saved.n;
+    } catch (_) {}
+    const failed = () => store(FAILS, JSON.stringify({v: edition, n: ++fails}));
+    if (flag === 'running') failed();
+    const off = flag === 'off' || fails >= 2, allowed = !off && flag === null;
+    if (flag !== null && flag !== 'off') store(FLAG, flag = null);
     const stats = window.theaterShaders = {
       state: allowed ? 'start' : off ? 'off' : 'skipped',
       programs: 0, waitMs: 0, maxWaitMs: 0, lastAt: 0,
@@ -170,11 +193,13 @@
     };
     const lost = () => {
       stats.contextsLost++;
+      if (off) return;
+      if (allowed && worker) failed();
       stop('lost');
-      if (!off) store(FLAG, flag = 'skip');
+      store(FLAG, flag = 'skip');
     };
     const spawn = message => {
-      const next = new Worker('shader-warmup.js');
+      const next = new Worker(WORKER);
       next.onerror = () => { if (worker === next) stop('error'); else next.terminate(); };
       next.postMessage(message);
       return next;
@@ -252,7 +277,7 @@
             if (!warm) stop(stats.state);
             break;
           case 'start': stats.warmed = data.programs; stats.startMs = data.ms; stats.state = 'rest'; break;
-          case 'done': stats.warmed += data.programs; stats.restMs = data.ms; stop('done'); break;
+          case 'done': stats.warmed += data.programs; stats.restMs = data.ms; stop('done'); store(FAILS, null); break;
           case 'lost': lost(); break;
           // With an empty list or without the browser features nothing of this stays active.
           case 'off': case 'unsupported': unhook(data.type); break;
@@ -283,6 +308,55 @@
       window.addEventListener('pagehide', () => mark(false));
     } catch (_) { stop('error'); }
   }
+
+  // Flutter does not recover from a lost WebGL context (docs/shader-warmup.md): the picture stays empty or frozen.
+  // Then a notice next to Flutter's own view offers to load the page again. It never does that by itself, there may
+  // be something half typed in. A context that comes back, a surface Flutter replaced and a page in the background
+  // do not count.
+  const GRACE_MS = 3000, interrupted = new Map();
+  let newest = null, graceTimer = 0, notice = null;
+  const contextHidden = () => document.visibilityState === 'hidden';
+  // Only a surface in the page has a place there; of the others Flutter draws with the newest.
+  const inUse = canvas => 'isConnected' in canvas ? canvas.isConnected : canvas === newest;
+  const showNotice = () => {
+    notice = document.createElement('div');
+    notice.id = 'theater-interrupted';
+    notice.innerHTML = '<div role="alertdialog" aria-modal="true" aria-labelledby="theater-interrupted-text">' +
+      '<p id="theater-interrupted-text">Die Anzeige wurde unterbrochen.</p><button type="button">Neu laden</button></div>';
+    const button = notice.querySelector('button');
+    button.addEventListener('click', () => { button.disabled = true; window.location.reload(); });
+    document.body.append(notice);
+    button.focus();
+  };
+  const checkLost = () => {
+    graceTimer = 0;
+    if (notice || contextHidden()) return;
+    for (const [canvas, gl] of interrupted) if (gl.isContextLost() && inUse(canvas)) return showNotice();
+    interrupted.clear();
+  };
+  const awaitContext = () => {
+    if (graceTimer) clearTimeout(graceTimer);
+    graceTimer = interrupted.size && !notice && !contextHidden() ? setTimeout(checkLost, GRACE_MS) : 0;
+  };
+  for (const type of [window.HTMLCanvasElement, window.OffscreenCanvas]) {
+    const surface = type && type.prototype;
+    if (!surface || typeof surface.getContext !== 'function') continue;
+    const {getContext} = surface, seen = new WeakSet();
+    surface.getContext = function (kind, ...options) {
+      const gl = getContext.call(this, kind, ...options);
+      if (gl && /^webgl/.test(kind) && !seen.has(this)) {
+        seen.add(this);
+        if (!('isConnected' in this)) newest = this;
+        this.addEventListener('webglcontextlost', () => { interrupted.set(this, gl); awaitContext(); });
+        this.addEventListener('webglcontextrestored', () => {
+          interrupted.delete(this);
+          if (notice && !interrupted.size) { notice.remove(); notice = null; }
+        });
+      }
+      return gl;
+    };
+  }
+  if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('visibilitychange', awaitContext);
 
   // Serve the renderer with the app so the offline cache includes it.
   // Cap overlay WebGL surfaces on mobile/WebKit to stay well within Safari's WebGL context limit.

@@ -12,6 +12,8 @@ import 'package:theater_app/data/local_store.dart';
 import 'package:theater_app/features/admin/admin.dart';
 import 'package:theater_app/features/events/events.dart';
 import 'package:theater_app/features/games/games.dart';
+import 'package:theater_app/features/games/ui/stage_runner_screen.dart'
+    show StageRunnerScreen;
 import 'package:theater_app/features/me/me.dart';
 import 'package:theater_app/features/messages/messages.dart';
 import 'package:theater_app/features/polls/polls.dart';

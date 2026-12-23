@@ -15,7 +15,7 @@ import 'package:theater_app/features/games/games.dart';
 import 'package:theater_app/features/games/ui/runner_menu.dart'
     show RunnerRankRow, RunnerRankingScreen, rankingExcerpt;
 import 'package:theater_app/features/games/ui/stage_runner_screen.dart'
-    show runnerCoversRail;
+    show StageRunnerScreen, runnerCoversRail;
 import 'package:theater_app/features/games/ui/stage_runner_sound.dart';
 
 import 'app_controller_test.dart' show TestServer, jsonResponse, signIn;

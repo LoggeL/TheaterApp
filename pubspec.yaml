@@ -50,8 +50,6 @@ flutter:
       # Only the faces the app uses; the web app loads every listed face before its first frame.
       # w600 and w800 resolve to Bold and Black, italic text uses the regular weight.
       fonts:
-        - asset: assets/fonts/roboto/Roboto-Light.ttf
-          weight: 300
         - asset: assets/fonts/roboto/Roboto-Regular.ttf
           weight: 400
         - asset: assets/fonts/roboto/Roboto-Medium.ttf

@@ -6,6 +6,8 @@ import 'package:theater_app/app/shell/app_section.dart';
 import 'package:theater_app/core/app_controller.dart';
 import 'package:theater_app/core/models.dart';
 import 'package:theater_app/features/games/games.dart';
+import 'package:theater_app/features/games/ui/stage_runner_screen.dart'
+    show StageRunnerScreen;
 import 'package:theater_app/features/sync/sync.dart';
 import 'package:theater_app/main.dart';
 import 'package:theater_app/shared/navigation.dart';

@@ -2,15 +2,19 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 
+import '../../../app/deferred_part.dart';
 import '../../../core/app_controller.dart';
 import '../../../core/models.dart';
 import '../../../shared/feedback.dart';
 import '../../../shared/layout/content_width.dart';
 import '../../../shared/navigation.dart';
 import '../../../shared/widgets.dart';
-import '../data/form_pdf_exporter.dart';
+import '../data/form_pdf_exporter.dart' deferred as pdf;
 import '../data/forms_api.dart';
 import 'form_response_screen.dart';
+
+/// The PDF tools are only needed here and load on first use.
+final _pdf = DeferredPart(pdf.loadLibrary);
 
 class FormSubmissionsScreen extends StatefulWidget {
   const FormSubmissionsScreen({
@@ -190,7 +194,8 @@ class _SubmissionReceiptScreenState extends State<_SubmissionReceiptScreen> {
     if (!_allowed) return;
     setState(() => _busy = true);
     try {
-      await exportFormPdf(
+      if (!await _pdf.ensure(context) || !_allowed) return;
+      await pdf.exportFormPdf(
         form: jsonMap(_submission!['form']),
         submission: _submission,
       );

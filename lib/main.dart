@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
-import 'package:intl/date_symbol_data_local.dart';
 
+import 'app/german_localizations.dart';
 import 'app/perf_screens.dart';
 import 'app/theater_app.dart';
 import 'core/app_controller.dart';
@@ -28,6 +28,6 @@ Future<void> main() async {
   PerfTelemetry.instance
     ..screenNames = perfScreenNames
     ..start(uplink: ControllerPerfUplink(controller));
-  await initializeDateFormatting('de');
+  initializeGermanDates();
   runApp(TheaterApp(controller: controller));
 }
