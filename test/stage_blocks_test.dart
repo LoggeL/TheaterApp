@@ -372,6 +372,20 @@ void main() {
     );
   });
 
+  testWidgets('one button fills the bar of a phone, not that of a window', (
+    tester,
+  ) async {
+    Widget bar() => BottomActionBar(
+      action: FilledButton(onPressed: () {}, child: const Text('Speichern')),
+    );
+    final button = find.byType(FilledButton);
+    await pumpBlock(tester, bar(), width: 430);
+    expect(tester.getTopLeft(button).dx, StageSpace.pageForWidth(430));
+    expect(tester.getTopRight(button).dx, 430 - StageSpace.pageForWidth(430));
+    await pumpBlock(tester, bar(), width: 1280);
+    expect(tester.getSize(button).width, 320);
+  });
+
   for (final brightness in Brightness.values) {
     test('block colours reach WCAG AA in ${brightness.name} mode', () {
       void check(Color fg, Color bg, String what, [double minimum = 4.5]) =>

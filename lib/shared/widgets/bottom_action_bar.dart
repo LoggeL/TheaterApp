@@ -101,14 +101,18 @@ class BottomActionBar extends StatelessWidget {
       );
     }
     if (message == null) {
+      final fill = constraints.maxWidth < Breakpoints.compact;
       return Row(
         mainAxisAlignment: MainAxisAlignment.end,
         children: [
           for (final (i, button) in buttons.indexed) ...[
             if (i > 0) const SizedBox(width: StageSpace.m),
-            Flexible(
-              child: SizedBox(width: _maxButtonWidth, child: button),
-            ),
+            if (fill)
+              Expanded(child: button)
+            else
+              Flexible(
+                child: SizedBox(width: _maxButtonWidth, child: button),
+              ),
           ],
         ],
       );
