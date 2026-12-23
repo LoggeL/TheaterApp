@@ -212,8 +212,8 @@ void main() {
     expect(find.text('Probenleitung'), findsOneWidget);
     expect(find.text('Zuletzt geändert von Robin Spielmann'), findsOneWidget);
     for (final label in [
-      'Rückmeldungen ansehen',
-      'Anwesenheit erfassen',
+      'Rückmeldungen',
+      'Anwesenheit',
       'Szenen planen',
     ]) {
       expect(find.text(label), findsOneWidget, reason: label);

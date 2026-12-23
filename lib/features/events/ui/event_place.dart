@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../app/theme/stage_tokens.dart';
 import '../../../shared/feedback.dart';
 import '../domain/event_places.dart';
+import 'event_facts.dart';
 
 /// Opens one address outside the app; false when nothing could take it.
 typedef UriOpener = Future<bool> Function(Uri uri);
@@ -50,19 +52,13 @@ class EventPlaceRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final primary = Theme.of(context).colorScheme.primary;
-    const bold = TextStyle(fontWeight: FontWeight.w600);
     if (place.trim().isEmpty) {
-      return Row(
-        children: [
-          Icon(Icons.location_on_outlined, size: 21, color: primary),
-          const SizedBox(width: 14),
-          const Expanded(
-            child: Text('Ort wird noch bekannt gegeben', style: bold),
-          ),
-        ],
+      return const EventFact(
+        Icons.location_on_outlined,
+        'Ort wird noch bekannt gegeben',
       );
     }
+    final scheme = Theme.of(context).colorScheme;
     return Row(
       children: [
         Expanded(
@@ -70,33 +66,32 @@ class EventPlaceRow extends StatelessWidget {
             message: 'Auf der Karte zeigen',
             child: InkWell(
               key: const ValueKey('event-place'),
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: StageRadius.controlAll,
               onTap: () => openPlaceOnMap(context, place),
               onLongPress: () => copyPlace(context, place),
-              child: Row(
-                children: [
-                  Icon(Icons.location_on_outlined, size: 21, color: primary),
-                  const SizedBox(width: 14),
-                  Expanded(
+              child: EventFact(
+                Icons.location_on_outlined,
+                place,
+                trailing: Padding(
+                  padding: EdgeInsets.only(
+                    left: StageText.isLarge(context) ? 0 : StageSpace.s,
+                  ),
+                  // The place itself names the button for screen readers.
+                  child: ExcludeSemantics(
                     child: Text(
-                      place,
-                      style: bold.copyWith(
-                        decoration: TextDecoration.underline,
-                        decorationColor: primary.withValues(alpha: .5),
-                      ),
+                      'Route',
+                      style: StageText.chip.copyWith(color: scheme.primary),
                     ),
                   ),
-                  const SizedBox(width: 6),
-                  Icon(Icons.map_outlined, size: 18, color: primary),
-                ],
+                ),
               ),
             ),
           ),
         ),
         IconButton(
           tooltip: 'Adresse kopieren',
-          visualDensity: VisualDensity.compact,
           onPressed: () => copyPlace(context, place),
+          color: scheme.onSurfaceVariant,
           icon: const Icon(Icons.copy_outlined, size: 18),
         ),
       ],

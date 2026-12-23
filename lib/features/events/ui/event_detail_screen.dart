@@ -5,23 +5,18 @@ import '../../../app/shell/app_section.dart';
 import '../../../core/app_controller.dart';
 import '../../../core/models.dart';
 import '../../../shared/feedback.dart';
+import '../../../shared/layout/breakpoints.dart';
 import '../../../shared/navigation.dart';
-import '../../../shared/widgets/empty_state.dart';
-import '../../../shared/widgets/first_sync_placeholder.dart';
-import '../../../shared/widgets/page_header.dart';
-import '../../../shared/widgets/state_pill.dart';
+import '../../../shared/widgets.dart';
 import '../../../shared/widgets/visible_listenable_builder.dart';
-import '../../rehearsal/ui/attendance_screen.dart';
-import '../../rehearsal/ui/responses_screen.dart';
-import '../../rehearsal/ui/scene_planner_screen.dart';
 import '../../scripts/ui/script_reader_screen.dart';
 import '../../slots/ui/slot_event_notice.dart';
-import '../admin/event_cancel.dart';
 import '../admin/event_editor_screen.dart';
 import '../data/ics_export.dart';
 import '../domain/event_dates.dart';
-import '../domain/event_format.dart';
-import 'event_place.dart';
+import 'build_on_change.dart';
+import 'event_facts.dart';
+import 'event_lead_section.dart';
 import 'event_style.dart';
 import 'rsvp/rsvp_actions.dart';
 import 'rsvp/rsvp_panel.dart';
@@ -69,72 +64,108 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
     });
   }
 
+  // The frame follows only what its bar shows; the content listens itself.
   @override
   Widget build(BuildContext context) => VisibleListenableBuilder(
     listenable: controller,
     builder: (context, _) {
       final event = controller.eventById(widget.eventId);
       if (_declinePending && event != null) _offerDecline(event);
-      if (event == null) {
-        return DesktopRouteFrame(
+      return BuildOnChange(
+        on: (
+          event == null,
+          event?.fromSlotPool,
+          event?.startsAt == null,
+          controller.user?.canManageEvents,
+        ),
+        builder: (context) => DesktopRouteFrame(
           controller: controller,
           selectedIndex: AppSection.schedule.index,
-          child: Scaffold(
-            appBar: AppBar(title: const Text('Termin')),
-            body: FirstSyncPlaceholder(
-              controller: controller,
-              child: const EmptyState(
-                icon: Icons.event_busy,
-                title: 'Termin nicht verfügbar',
-                message:
-                    'Der Termin wurde entfernt oder ist für dein Konto nicht sichtbar.',
-              ),
-            ),
-          ),
-        );
-      }
-      return DesktopRouteFrame(
-        controller: controller,
-        selectedIndex: AppSection.schedule.index,
-        child: Scaffold(
-          appBar: AppBar(
-            title: const Text('Termin'),
-            actions: [
-              if (controller.user?.canManageEvents == true)
-                IconButton(
-                  tooltip: event.fromSlotPool
-                      ? 'Im Terminfinder öffnen'
-                      : 'Termin bearbeiten',
-                  onPressed: () async {
-                    final route = Navigator.of(context);
-                    final result = await editEvent(context, controller, event);
-                    // A deleted event leaves nothing to show here.
-                    if (result == EventEditorResult.deleted) route.pop();
-                  },
-                  icon: Icon(
-                    event.fromSlotPool
-                        ? Icons.edit_calendar_outlined
-                        : Icons.edit_outlined,
-                  ),
-                ),
-              IconButton(
-                tooltip: 'In Kalender übernehmen',
-                onPressed: event.startsAt == null
-                    ? null
-                    : () =>
-                          runAction(context, () => exportEvent(context, event)),
-                icon: const Icon(Icons.ios_share),
-              ),
-            ],
-          ),
-          body: EventDetailContent(controller: controller, event: event),
+          child: event == null ? _missing() : _page(event),
         ),
       );
     },
   );
+
+  Widget _missing() => Scaffold(
+    appBar: AppBar(title: const Text('Termin')),
+    body: FirstSyncPlaceholder(
+      controller: controller,
+      child: const EmptyState(
+        icon: Icons.event_busy,
+        title: 'Termin nicht verfügbar',
+        message:
+            'Der Termin wurde entfernt oder ist für dein Konto nicht sichtbar.',
+      ),
+    ),
+  );
+
+  Widget _page(TheaterEvent event) => Scaffold(
+    appBar: AppBar(
+      title: const Text('Termin'),
+      actions: [
+        ..._EventActions.of(
+          controller,
+          event,
+          // A deleted event leaves nothing to show here.
+          onDeleted: () => Navigator.of(context).pop(),
+        ),
+        const SizedBox(width: StageSpace.xs),
+      ],
+    ),
+    body: VisibleListenableBuilder(
+      listenable: controller,
+      // Kept for the moment in which a deleted event closes the page.
+      builder: (context, _) => EventDetailContent(
+        controller: controller,
+        event: controller.eventById(widget.eventId) ?? event,
+      ),
+    ),
+  );
 }
 
-/// The same event controls used by the route and desktop selection.
+/// Editing (for those who may) and the calendar export: in the app bar of
+/// the page, beside the title where the event stands next to the list.
+abstract final class _EventActions {
+  static List<Widget> of(
+    AppController controller,
+    TheaterEvent event, {
+    VoidCallback? onDeleted,
+  }) {
+    TheaterEvent current() => controller.eventById(event.id) ?? event;
+    return [
+      if (controller.user?.canManageEvents == true)
+        Builder(
+          builder: (context) => IconButton(
+            tooltip: event.fromSlotPool
+                ? 'Im Terminfinder öffnen'
+                : 'Termin bearbeiten',
+            onPressed: () async {
+              final result = await editEvent(context, controller, current());
+              if (result == EventEditorResult.deleted) onDeleted?.call();
+            },
+            icon: Icon(
+              event.fromSlotPool
+                  ? Icons.edit_calendar_outlined
+                  : Icons.edit_outlined,
+            ),
+          ),
+        ),
+      Builder(
+        builder: (context) => IconButton(
+          tooltip: 'In Kalender übernehmen',
+          onPressed: event.startsAt == null
+              ? null
+              : () => runAction(context, () => exportEvent(context, current())),
+          icon: const Icon(Icons.ios_share),
+        ),
+      ),
+    ];
+  }
+}
+
+/// The same event controls used by the route and desktop selection. Every
+/// part is built again only when something it shows has changed.
 class EventDetailContent extends StatelessWidget {
   const EventDetailContent({
     super.key,
@@ -144,283 +175,286 @@ class EventDetailContent extends StatelessWidget {
   });
   final AppController controller;
   final TheaterEvent event;
+
+  /// Beside the list, without an app bar of its own.
   final bool embedded;
 
-  /// Who is invited; shown for every event, also for ensembles only.
-  String get _audience {
+  @override
+  Widget build(BuildContext context) {
+    final now = controller.now;
+    // What the running clock changes, as far as the page shows it.
+    final phase = (
+      eventIsPast(event, now),
+      eventMarker(event, now),
+      controller.canRespondTo(event),
+      controller.canDecline(event),
+      now.year,
+    );
+    return BuildOnChange(
+      on: (
+        event,
+        embedded,
+        controller.dataVersion,
+        controller.user,
+        controller.scripts[event.productionId],
+        phase,
+      ),
+      builder: _content,
+    );
+  }
+
+  Widget _content(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final margin = embedded ? StageSpace.xl : StageSpace.page(context);
+      final free = constraints.maxWidth - Breakpoints.readableWidth;
+      final side = free > 0 ? free / 2 + margin : margin;
+      return ListView(
+        primary: false,
+        padding: EdgeInsets.fromLTRB(side, StageSpace.s, side, StageSpace.xxl),
+        children: [
+          if (event.cancelled) _cancelled(),
+          _head(),
+          const SizedBox(height: StageSpace.l),
+          _facts(),
+          ..._response(),
+          if (event.description.isNotEmpty) ...[
+            const SectionHead('Beschreibung'),
+            _Description(event.description),
+          ],
+          if (event.productionId != null) _script(),
+          if (controller.user?.canManageEvents == true)
+            EventLeadSection(controller: controller, event: event),
+        ],
+      );
+    },
+  );
+
+  /// Says that the event is called off, with the reason if one was given
+  /// and, for those managing events, who called it off.
+  Widget _cancelled() {
+    final by =
+        controller.user?.canManageEvents == true && event.cancelledBy != null
+        ? controller.memberById(event.cancelledBy!)?.name
+        : null;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: StageSpace.l),
+      child: NoticeBar(
+        'Dieser Termin ist abgesagt',
+        key: const ValueKey('event-cancelled-notice'),
+        tone: NoticeTone.error,
+        icon: Icons.event_busy_outlined,
+        detail: [
+          if (event.cancelReason.isNotEmpty) 'Grund: ${event.cancelReason}',
+          'Eine Rückmeldung ist nicht mehr nötig.',
+          if (by != null) 'Abgesagt von $by',
+        ].join('\n'),
+      ),
+    );
+  }
+
+  Widget _head() {
+    final now = controller.now;
+    final marker = eventMarker(event, now), past = eventIsPast(event, now);
+    return BuildOnChange(
+      on: (
+        event.title,
+        event.kind,
+        event.cancelled,
+        event.inSeries,
+        event.addressedToMe,
+        event.autoAccept,
+        event.fromSlotPool,
+        event.startsAt == null,
+        marker,
+        past,
+        embedded,
+        controller.user?.canManageEvents,
+      ),
+      builder: (context) {
+        final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+        final title = Semantics(
+          header: true,
+          child: Text(
+            event.title,
+            style: cancelledTitle(
+              event,
+              StageText.detail.copyWith(
+                color: event.cancelled
+                    ? muted
+                    : Theme.of(context).colorScheme.onSurface,
+              ),
+            ),
+          ),
+        );
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (embedded)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: StageSpace.s),
+                      child: title,
+                    ),
+                  ),
+                  ..._EventActions.of(controller, event),
+                ],
+              )
+            else
+              title,
+            const SizedBox(height: StageSpace.s),
+            Wrap(
+              spacing: StageSpace.s,
+              runSpacing: StageSpace.s,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (event.cancelled) const CancelledPill(),
+                EventKindPill(event.kind),
+                if (marker != null) EventMarker(marker),
+                if (event.inSeries)
+                  Tooltip(
+                    message: 'Serientermin',
+                    child: StatePill('Serie', color: muted, icon: Icons.repeat),
+                  ),
+                if (past)
+                  StatePill('Vorbei', color: muted, icon: Icons.history),
+                if (!event.addressedToMe) const NotInvitedPill(),
+                if (event.autoAccept && !event.fromSlotPool)
+                  StatePill(
+                    'Alle gelten als zugesagt',
+                    color: muted,
+                    icon: Icons.how_to_reg_outlined,
+                  ),
+              ],
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _facts() {
+    final when = eventWhen(event, controller.now);
+    // Who is invited; shown for every event, also for ensembles only.
     final label = controller.audienceLabel(
       event.roleIds,
       event.personIds,
       event.productionIds,
     );
-    return 'Für ${label == 'Alle' ? 'alle' : label}';
+    final audience = 'Für ${label == 'Alle' ? 'alle' : label}';
+    return BuildOnChange(
+      on: (when, event.place, audience),
+      builder: (_) =>
+          EventFacts(when: when, place: event.place, audience: audience),
+    );
   }
 
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      final side = constraints.maxWidth > 840
-          ? (constraints.maxWidth - 840) / 2 + 24
-          : 24.0;
-      final now = controller.now;
-      final marker = eventMarker(event, now);
-      final muted = Theme.of(context).colorScheme.onSurfaceVariant;
-      final user = controller.user;
-      final manager = user?.canManageEvents == true;
-      final editor = event.lastEditedBy == null
-          ? null
-          : controller.memberById(event.lastEditedBy!)?.name;
-      final gap = SizedBox(height: embedded ? 10 : 17);
-      return ListView(
-        primary: false,
-        padding: EdgeInsets.fromLTRB(side, 16, side, 36),
-        children: [
-          Eyebrow(eventDate(event)),
-          const SizedBox(height: 12),
-          Text(
-            event.title,
-            style: cancelledTitle(
-              event,
-              embedded
-                  ? Theme.of(context).textTheme.headlineMedium
-                  : Theme.of(context).textTheme.headlineLarge,
-            ),
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              if (event.cancelled) const CancelledPill(),
-              EventKindPill(event.kind),
-              if (marker != null) EventMarker(marker),
-              if (event.inSeries)
-                Tooltip(
-                  message: 'Serientermin',
-                  child: StatePill('Serie', color: muted, icon: Icons.repeat),
-                ),
-              if (eventIsPast(event, now))
-                StatePill('Vorbei', color: muted, icon: Icons.history),
-              if (!event.addressedToMe) const NotInvitedPill(),
-              if (event.autoAccept && !event.fromSlotPool)
-                StatePill(
-                  'Alle gelten als zugesagt',
-                  color: muted,
-                  icon: Icons.how_to_reg_outlined,
-                ),
-            ],
-          ),
-          SizedBox(height: embedded ? 16 : 24),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(19),
-              child: Column(
-                children: [
-                  _DetailMeta(Icons.calendar_today_outlined, eventDate(event)),
-                  gap,
-                  _DetailMeta(Icons.schedule, eventTime(event)),
-                  gap,
-                  EventPlaceRow(event.place),
-                  gap,
-                  _DetailMeta(Icons.group_outlined, _audience),
-                ],
-              ),
-            ),
-          ),
-          SizedBox(height: embedded ? 16 : 24),
-          if (event.cancelled)
-            _CancelledNotice(
-              event: event,
-              by: manager && event.cancelledBy != null
-                  ? controller.memberById(event.cancelledBy!)?.name
-                  : null,
-            )
-          else if (event.fromSlotPool)
-            SlotEventNotice(controller: controller, event: event)
-          else if (!event.addressedToMe)
-            Card(
-              child: ListTile(
-                leading: const Icon(Icons.person_off_outlined),
-                title: const Text('Du bist nicht eingeladen'),
-                subtitle: Text(
-                  user?.isAdmin == true
-                      ? 'Der Termin richtet sich an andere. Du siehst ihn, weil du Admin bist.'
-                      : 'Der Termin richtet sich an andere. Du siehst ihn, weil du Termine verwaltest.',
-                ),
-              ),
-            )
-          else
-            RsvpPanel(
-              key: ValueKey(event.id),
-              controller: controller,
-              event: event,
-            ),
-          if (event.declineReason.isNotEmpty && !event.fromSlotPool)
-            Padding(
-              padding: const EdgeInsets.only(top: 10),
-              child: Text('Dein Absagegrund: ${event.declineReason}'),
-            ),
-          if (event.description.isNotEmpty) ...[
-            const SectionTitle('Beschreibung'),
-            SelectableText(event.description),
-          ],
-          if (event.productionId != null) ...[
-            const SectionTitle('Für diese Probe'),
-            Card(
-              child: ListTile(
-                contentPadding: const EdgeInsets.all(18),
-                leading: const Icon(Icons.menu_book_outlined),
-                title: const Text('Zum Drehbuch'),
-                subtitle: Text(
-                  event.sceneIds.isEmpty
-                      ? 'Die verknüpfte Produktion öffnen'
-                      : 'Szenen ${event.sceneIds.join(', ')}',
-                ),
-                trailing: const Icon(Icons.arrow_forward),
-                onTap: () => openPage(
-                  context,
-                  ScriptReaderScreen(
-                    controller: controller,
-                    productionId: event.productionId!,
-                    initialSceneId: event.sceneIds.firstOrNull,
-                  ),
-                ),
-              ),
+  List<Widget> _response() {
+    if (event.cancelled) return const [];
+    if (event.fromSlotPool) {
+      return [
+        const SizedBox(height: StageSpace.xl),
+        SlotEventNotice(controller: controller, event: event),
+      ];
+    }
+    if (!event.addressedToMe) {
+      return [
+        const SizedBox(height: StageSpace.l),
+        RowSheet(
+          children: [
+            SheetRow(
+              icon: Icons.person_off_outlined,
+              title: 'Du bist nicht eingeladen',
+              subtitle: controller.user?.isAdmin == true
+                  ? 'Der Termin richtet sich an andere. Du siehst ihn, weil du Admin bist.'
+                  : 'Der Termin richtet sich an andere. Du siehst ihn, weil du Termine verwaltest.',
             ),
           ],
-          if (manager) ...[
-            const SectionTitle('Probenleitung'),
-            // Several people may plan events; who changed it last helps to ask.
-            if (editor != null)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: Text(
-                  'Zuletzt geändert von $editor',
-                  style: TextStyle(color: muted),
-                ),
-              ),
-            // The route offers editing in its app bar; inline it heads here.
-            if (embedded) ...[
-              FilledButton.tonalIcon(
-                onPressed: () => editEvent(context, controller, event),
-                icon: Icon(
-                  event.fromSlotPool
-                      ? Icons.edit_calendar_outlined
-                      : Icons.edit_outlined,
-                ),
-                label: Text(
-                  event.fromSlotPool ? 'Im Terminfinder öffnen' : 'Bearbeiten',
-                ),
-              ),
-              const SizedBox(height: 12),
-            ],
-            OutlinedButton.icon(
-              onPressed: () => openPage(
-                context,
-                ResponsesAdminScreen(controller: controller, event: event),
-              ),
-              icon: const Icon(Icons.people_outline),
-              label: const Text('Rückmeldungen ansehen'),
-            ),
-            // Nobody attends a cancelled event.
-            if (!event.cancelled) ...[
-              const SizedBox(height: 12),
-              OutlinedButton.icon(
-                onPressed: () => openPage(
-                  context,
-                  AttendanceEditorScreen(controller: controller, event: event),
-                ),
-                icon: const Icon(Icons.fact_check_outlined),
-                label: const Text('Anwesenheit erfassen'),
-              ),
-            ],
-            const SizedBox(height: 12),
-            OutlinedButton.icon(
-              onPressed: () => openPage(
-                context,
-                ScenePlannerScreen(controller: controller, event: event),
-              ),
-              icon: const Icon(Icons.link),
-              label: const Text('Szenen planen'),
-            ),
-            if (canCancelEvent(controller, event)) ...[
-              const SizedBox(height: 12),
-              OutlinedButton.icon(
-                key: const ValueKey('event-cancel'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: Theme.of(context).colorScheme.error,
-                ),
-                onPressed: () => cancelEvent(context, controller, event),
-                icon: const Icon(Icons.event_busy_outlined),
-                label: const Text('Termin absagen'),
-              ),
-            ] else if (canUncancelEvent(controller, event)) ...[
-              const SizedBox(height: 12),
-              OutlinedButton.icon(
-                key: const ValueKey('event-uncancel'),
-                onPressed: () => uncancelEvent(context, controller, event),
-                icon: const Icon(Icons.event_available_outlined),
-                label: const Text('Absage zurücknehmen'),
-              ),
-            ],
-          ],
-          // The route has the export in its app bar.
-          if (embedded) ...[
-            const SizedBox(height: 16),
-            OutlinedButton.icon(
-              onPressed: event.startsAt == null
-                  ? null
-                  : () => runAction(context, () => exportEvent(context, event)),
-              icon: const Icon(Icons.calendar_month_outlined),
-              label: const Text('In Kalender übernehmen'),
-            ),
-          ],
-        ],
-      );
-    },
-  );
-}
+        ),
+      ];
+    }
+    return [
+      BuildOnChange(
+        key: ValueKey(event.id),
+        on: (
+          event.title,
+          event.startsAt,
+          event.endsAt,
+          event.locked,
+          event.response,
+          event.declineReason,
+          event.expectedArrivalAt,
+          event.autoAccept,
+          event.implicitYes,
+          controller.canRespondTo(event),
+          controller.canDecline(event),
+          controller.responsePending(event.id),
+        ),
+        builder: (_) => Padding(
+          padding: const EdgeInsets.only(top: StageSpace.xl),
+          child: RsvpPanel(controller: controller, event: event),
+        ),
+      ),
+    ];
+  }
 
-/// Says that the event is called off, with the reason if one was given and,
-/// for those managing events, who called it off.
-class _CancelledNotice extends StatelessWidget {
-  const _CancelledNotice({required this.event, this.by});
-  final TheaterEvent event;
-  final String? by;
-  @override
-  Widget build(BuildContext context) {
-    final error = Theme.of(context).colorScheme.error;
-    return Card(
-      key: const ValueKey('event-cancelled-notice'),
-      child: ListTile(
-        contentPadding: const EdgeInsets.fromLTRB(18, 10, 18, 10),
-        leading: Icon(Icons.event_busy_outlined, color: error),
-        title: const Text('Dieser Termin ist abgesagt'),
-        subtitle: Text(
-          [
-            if (event.cancelReason.isNotEmpty) 'Grund: ${event.cancelReason}',
-            'Eine Rückmeldung ist nicht mehr nötig.',
-            if (by != null) 'Abgesagt von $by',
-          ].join('\n'),
+  Widget _script() {
+    final subtitle = _scriptLine();
+    return Padding(
+      padding: const EdgeInsets.only(top: StageSpace.xl),
+      child: BuildOnChange(
+        on: (event.productionId, event.sceneIds.firstOrNull, subtitle),
+        builder: (context) => RowSheet(
+          children: [
+            SheetRow(
+              icon: Icons.menu_book_outlined,
+              title: 'Zum Drehbuch',
+              subtitle: subtitle,
+              onTap: () => openPage(
+                context,
+                ScriptReaderScreen(
+                  controller: controller,
+                  productionId: event.productionId!,
+                  initialSceneId: event.sceneIds.firstOrNull,
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
+
+  /// The piece and the planned scenes, by name once the script is there.
+  String _scriptLine() {
+    final id = event.productionId!, scenes = event.sceneIds;
+    final title = controller.productionById(id)?.title;
+    String? first;
+    if (scenes.isNotEmpty) {
+      for (final scene in controller.scripts[id]?.scenes ?? const []) {
+        if (scene.id == scenes.first) first = scene.title;
+      }
+    }
+    final part = scenes.isEmpty
+        ? null
+        : [
+            Fmt.count(scenes.length, 'Szene', 'Szenen'),
+            if (first != null && first.isNotEmpty)
+              scenes.length == 1 ? '„$first“' : 'ab „$first“',
+          ].join(' ');
+    return [title ?? 'Die verknüpfte Produktion öffnen', ?part].join(' · ');
+  }
 }
 
-class _DetailMeta extends StatelessWidget {
-  const _DetailMeta(this.icon, this.text);
-  final IconData icon;
+/// The text members may want to copy from.
+class _Description extends StatelessWidget {
+  const _Description(this.text);
   final String text;
   @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Icon(icon, size: 21, color: Theme.of(context).colorScheme.primary),
-      const SizedBox(width: 14),
-      Expanded(
-        child: Text(text, style: const TextStyle(fontWeight: FontWeight.w600)),
-      ),
-    ],
+  Widget build(BuildContext context) => SelectableText(
+    text,
+    style: Theme.of(context).textTheme.bodyLarge?.copyWith(height: 1.45),
   );
 }

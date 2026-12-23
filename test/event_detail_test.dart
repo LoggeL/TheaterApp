@@ -141,10 +141,12 @@ void main() {
 
     controller = await open(tester, server, 'b');
     expect(find.text('Für alle'), findsOneWidget);
-    // The date heads the page instead of the theater's name.
-    final event = controller.events.firstWhere((e) => e.id == 'b');
-    expect(find.text(eventDate(event).toUpperCase()), findsOneWidget);
-    expect(find.text('KOLPINGTHEATER RAMSEN'), findsNothing);
+    // Date and time stand once, in one line.
+    expect(
+      find.text('Dienstag, 15. September · 12:00–14:00\u00a0Uhr'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('15. September'), findsOneWidget);
     // The description follows the response.
     expect(find.text('Beschreibung'), findsOneWidget);
     expect(
@@ -197,17 +199,21 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    final edit = find.widgetWithText(FilledButton, 'Bearbeiten');
+    // Beside the title, as in the app bar of the page.
+    final detail = find.byType(EventDetailContent);
+    final edit = find.descendant(
+      of: detail,
+      matching: find.byTooltip('Termin bearbeiten'),
+    );
     expect(edit, findsOneWidget);
     expect(
-      tester.getTopLeft(find.text('Probenleitung')).dy,
-      lessThan(tester.getTopLeft(edit).dy),
+      find.descendant(
+        of: detail,
+        matching: find.byTooltip('In Kalender übernehmen'),
+      ),
+      findsOneWidget,
     );
-    expect(
-      tester.getTopLeft(edit).dy,
-      lessThan(tester.getTopLeft(find.text('Rückmeldungen ansehen')).dy),
-    );
-    expect(find.text('In Kalender übernehmen'), findsOneWidget);
+    expect(find.text('Probenleitung'), findsOneWidget);
     await tester.ensureVisible(edit);
     await tester.pumpAndSettle();
     await tester.tap(edit);
@@ -262,6 +268,68 @@ void main() {
     expect(find.text('Du bist nicht eingeladen'), findsOneWidget);
     expect(find.text('Nicht eingeladen'), findsOneWidget);
     expect(find.byType(RsvpPanel), findsNothing);
+    await finish(tester, controller);
+  });
+
+  testWidgets('the Probenleitung sees the numbers behind its rows', (
+    tester,
+  ) async {
+    final server = TestServer()
+      ..data['events'] = [
+        _event('a', extra: {'cancelledAt': null}),
+        _event('b'),
+      ]
+      ..data['members'] = [
+        for (var i = 1; i <= 6; i++)
+          {'id': i, 'name': 'Person $i', 'active': i != 6},
+      ]
+      ..data['memberAttendanceByEvent'] = {
+        // Person 6 is no longer active and does not count.
+        'a': {'1': 'yes', '2': 'yes', '3': 'late', '4': 'no', '6': 'yes'},
+      }
+      ..data['checkinsByEvent'] = {
+        'a': {'1': true, '2': true, '3': false},
+      };
+    var controller = await open(tester, server, 'a');
+    expect(
+      find.text('2 dabei · 1 später · 1 abgesagt · 1 offen'),
+      findsOneWidget,
+    );
+    expect(find.text('2 da · 1 gefehlt · 2 offen'), findsOneWidget);
+    expect(find.text('Noch keine Szenen'), findsOneWidget);
+    await finish(tester, controller);
+
+    controller = await open(tester, server, 'b');
+    expect(find.text('0 dabei · 5 offen'), findsOneWidget);
+    expect(find.text('Noch nicht erfasst'), findsOneWidget);
+    await finish(tester, controller);
+  });
+
+  testWidgets('long texts fit at twice the text size', (tester) async {
+    final server = TestServer()
+      ..data['events'] = [
+        _event(
+          'mit einem ziemlich langen Titel für Hauptprobe und Generalprobe',
+          extra: {
+            'place':
+                'Kolpinghaus Ramsen, Großer Saal, Musterstraße 12, 67305 '
+                'Ramsen, Eingang über den Hof',
+            'productionId': DemoData.mainProductionId,
+            'sceneIds': ['1', '2'],
+          },
+        ),
+      ];
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final controller = await open(
+      tester,
+      server,
+      'mit einem ziemlich langen Titel für Hauptprobe und Generalprobe',
+    );
+    await tester.binding.setSurfaceSize(const Size(320, 4000));
+    await tester.pumpAndSettle();
+    expect(find.text('Zum Drehbuch'), findsOneWidget);
+    expect(find.text('Rückmeldungen'), findsOneWidget);
     await finish(tester, controller);
   });
 }
