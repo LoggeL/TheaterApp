@@ -54,7 +54,7 @@ void main() {
   final play = DemoData.mainProductionId;
 
   group('event', () {
-    final save = find.widgetWithText(FilledButton, 'Termin speichern');
+    final save = find.byKey(EditorPage.save);
 
     testWidgets('new', (tester) async {
       final s = server(features: ['autoAccept']);
@@ -127,7 +127,7 @@ void main() {
   });
 
   group('poll', () {
-    final save = find.widgetWithText(FilledButton, 'Speichern');
+    final save = find.byKey(EditorPage.save);
 
     testWidgets('new', (tester) async {
       final s = server(features: ['pollPush', 'pollMultiSelect']);
@@ -447,10 +447,15 @@ Future<void> enterField(WidgetTester tester, String label, String text) async {
   await tester.pump();
 }
 
-/// Whether the save button with this [label] can be pressed.
-bool canSave(WidgetTester tester, String label) =>
+/// Whether the save button can be pressed; it has this [label] unless it
+/// names the people it informs.
+bool canSave(WidgetTester tester, [String? label]) =>
     tester
-        .widget<FilledButton>(find.widgetWithText(FilledButton, label))
+        .widget<FilledButton>(
+          label == null
+              ? find.byKey(EditorPage.save)
+              : find.widgetWithText(FilledButton, label),
+        )
         .onPressed !=
     null;
 

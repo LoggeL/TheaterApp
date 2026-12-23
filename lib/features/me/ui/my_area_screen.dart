@@ -189,52 +189,55 @@ class _MyAreaScreenState extends State<MyAreaScreen> {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final side = StageSpace.pageForWidth(constraints.maxWidth);
-      return RefreshIndicator(
-        onRefresh: () => refreshWithFeedback(context, controller),
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.fromLTRB(side, 0, side, StageSpace.xl),
-          children: [
-            const StageHeader('Ich.'),
-            // Phones have no room for the game in the navigation bar: those
-            // who play it often find it here. Wide screens show it in the
-            // rail.
-            if (gameEntryShown(controller) &&
-                MediaQuery.sizeOf(context).width < Breakpoints.rail)
-              Padding(
-                padding: const EdgeInsets.only(bottom: StageSpace.s),
-                child: RowSheet(
+      return StagePage(
+        header: const StageHeader('Ich.'),
+        side: side,
+        child: RefreshIndicator(
+          onRefresh: () => refreshWithFeedback(context, controller),
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: EdgeInsets.fromLTRB(side, 0, side, StageSpace.xl),
+            children: [
+              // Phones have no room for the game in the navigation bar: those
+              // who play it often find it here. Wide screens show it in the
+              // rail.
+              if (gameEntryShown(controller) &&
+                  MediaQuery.sizeOf(context).width < Breakpoints.rail)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: StageSpace.s),
+                  child: RowSheet(
+                    children: [
+                      SheetRow(
+                        key: const ValueKey('game-entry'),
+                        icon: gameEntryIcon,
+                        title: gameEntryLabel,
+                        subtitle: 'Weiterspielen',
+                        onTap: () => openStageRunner(context, controller),
+                      ),
+                    ],
+                  ),
+                ),
+              VisibleListenableBuilder(
+                listenable: controller,
+                builder: (context, _) => Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    SheetRow(
-                      key: const ValueKey('game-entry'),
-                      icon: gameEntryIcon,
-                      title: gameEntryLabel,
-                      subtitle: 'Weiterspielen',
-                      onTap: () => openStageRunner(context, controller),
-                    ),
+                    _ProfileHead(controller: controller),
+                    const SizedBox(height: StageSpace.l),
+                    ResponsiveGroups(children: _groups(context)),
                   ],
                 ),
               ),
-            VisibleListenableBuilder(
-              listenable: controller,
-              builder: (context, _) => Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _ProfileHead(controller: controller),
-                  const SizedBox(height: StageSpace.l),
-                  ResponsiveGroups(children: _groups(context)),
-                ],
+              const SizedBox(height: StageSpace.xl),
+              Center(
+                child: VersionLink(
+                  controller: controller,
+                  label: '${Brand.name} · $appVersionLabel\n${Brand.subtitle}',
+                  style: StageText.note.copyWith(height: 1.5),
+                ),
               ),
-            ),
-            const SizedBox(height: StageSpace.xl),
-            Center(
-              child: VersionLink(
-                controller: controller,
-                label: '${Brand.name} · $appVersionLabel\n${Brand.subtitle}',
-                style: StageText.note.copyWith(height: 1.5),
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       );
     },
@@ -295,14 +298,7 @@ class _ProfileHead extends StatelessWidget {
                     if (user?.isAdmin == true)
                       const Padding(
                         padding: EdgeInsets.only(top: StageSpace.s),
-                        child: WholeWords(
-                          texts: [('Administration', StageText.small)],
-                          inset: 20,
-                          child: StatePill(
-                            'Administration',
-                            color: StageTheme.violet,
-                          ),
-                        ),
+                        child: StatePill('Admin', color: StageTheme.violet),
                       )
                     else if (user?.canManageEvents == true)
                       const Padding(

@@ -321,7 +321,7 @@ class _AccountsAdminScreenState extends State<AccountsAdminScreen> {
   }
 
   String _section(AccessEntry e) => e.inactive
-      ? 'Nicht aktiv'
+      ? 'Inaktiv'
       : e.unassigned
       ? 'Konten ohne Person'
       : 'Personen';

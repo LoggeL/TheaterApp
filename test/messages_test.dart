@@ -93,7 +93,7 @@ void main() {
       expect(find.text('1 ungelesene Mitteilung'), findsOneWidget);
       expect(find.text('Heute'), findsOneWidget);
       expect(find.text('Früher'), findsOneWidget);
-      await tester.tap(find.text('Neu'));
+      await tester.tap(find.text('Ungelesen'));
       await tester.pumpAndSettle();
       expect(find.text('Kostümprobe'), findsOneWidget);
       expect(find.text('Sommerfest'), findsNothing);

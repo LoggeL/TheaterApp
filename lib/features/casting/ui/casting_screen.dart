@@ -189,7 +189,7 @@ class _CastingScreenState extends State<CastingScreen> {
       if (cast.dutiesOf(m.id).isNotEmpty)
         'Hier: ${cast.dutiesOf(m.id).join(', ')}',
       if (m.roleIds.isNotEmpty) _controller.roleNames(m.roleIds),
-      if (!m.active) 'Nicht aktiv',
+      if (!m.active) 'Inaktiv',
     ].join(' · '),
   );
 
@@ -523,7 +523,7 @@ class _CastingScreenState extends State<CastingScreen> {
     leading: _avatar(personId),
     title: _name(personId),
     subtitle: _member(personId)?.active == false
-        ? '$subtitle · Nicht aktiv'
+        ? '$subtitle · Inaktiv'
         : subtitle,
     onTap: onTap,
     trailing: IconButton(

@@ -123,6 +123,36 @@ void main() {
     await _close(tester, controller);
   });
 
+  testWidgets('the way into the script names all scenes of the rehearsal', (
+    tester,
+  ) async {
+    final server = _server([
+      _event(
+        'next',
+        'Szenenprobe',
+        fixedNow.add(const Duration(days: 1)),
+        more: {
+          'productionId': DemoData.mainProductionId,
+          'sceneIds': ['4', '1', '3'],
+        },
+      ),
+    ]);
+    final controller = _controller(server, _Clock());
+    await signIn(controller);
+    await _pump(tester, controller);
+    expect(find.text('Drehbuch · Szenen 1, 3, 4'), findsOneWidget);
+    await tester.tap(find.text('Drehbuch · Szenen 1, 3, 4'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(
+      tester
+          .widget<ScriptReaderScreen>(find.byType(ScriptReaderScreen))
+          .initialSceneId,
+      '1',
+    );
+    await _close(tester, controller);
+  });
+
   testWidgets('offline the last known state stays and can be answered', (
     tester,
   ) async {
@@ -285,9 +315,13 @@ void main() {
     await signIn(controller);
     await _pump(tester, controller);
     expect(find.text('Zu erledigen 4', findRichText: true), findsOneWidget);
-    expect(find.text('2 neue Mitteilungen'), findsOneWidget);
+    expect(find.text('2 ungelesene Mitteilungen'), findsOneWidget);
     expect(find.text('Titel a · Titel b'), findsOneWidget);
-    expect(find.text('2 offene Formulare'), findsOneWidget);
+    // It leads to the forms, not to the whole list.
+    await tester.tap(find.text('2 offene Formulare'));
+    await tester.pumpAndSettle();
+    expect(find.text('Formular c'), findsOneWidget);
+    expect(find.text('Titel a'), findsNothing);
     await _close(tester, controller);
   });
 

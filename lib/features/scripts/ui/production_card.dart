@@ -8,6 +8,7 @@ import '../../../shared/widgets.dart';
 import '../../casting/ui/production_overview_screen.dart';
 import '../data/learn_preferences.dart';
 import '../data/reader_preferences.dart';
+import '../domain/scene_numbers.dart';
 import '../domain/script_roles.dart';
 import 'line_learning_screen.dart';
 import 'script_reader_screen.dart';
@@ -28,15 +29,11 @@ Future<void> openScript(
   ),
 );
 
-final _numbered = RegExp(r'^[1-9]\d*\w?$');
-
 /// The short name of a scene, 'Szene 4'; titles are too long for a button.
-/// Imported scripts carry the scene's number as its id. Null for any other
-/// id as long as [document] is not on this device.
+/// Null as long as its number is not known, see [sceneNumber].
 String? sceneName(ScriptDocument? document, String sceneId) {
-  if (_numbered.hasMatch(sceneId)) return 'Szene $sceneId';
-  final scene = document?.scenes.where((s) => s.id == sceneId).firstOrNull;
-  return scene == null ? null : 'Szene ${scene.ordinal + 1}';
+  final number = sceneNumber(document, sceneId);
+  return number == null ? null : 'Szene $number';
 }
 
 /// The scene of the last looked-up line: a script has thousands of them.

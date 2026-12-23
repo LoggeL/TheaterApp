@@ -256,7 +256,7 @@ class _Album extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
+                    WholeText(
                       textValue(gallery['title']),
                       style: StageText.rowStrong.copyWith(
                         color: scheme.onSurface,

@@ -253,7 +253,7 @@ void main() {
     // Opens with the roles nobody plays yet; archived plays stay out.
     expect(find.byType(ScriptRolesScreen), findsOneWidget);
     expect(find.text('Sommerstück'), findsOneWidget);
-    expect(find.text('Besetzung offen · Skript: Robin'), findsOneWidget);
+    expect(find.text('Besetzung offen · Drehbuch: Robin'), findsOneWidget);
     expect(find.text('Ohne Einzelbesetzung'), findsOneWidget);
     expect(find.text('Graf'), findsNothing);
     expect(find.text('Geist'), findsNothing);

@@ -4,6 +4,7 @@ import '../../app/theme/stage_theme.dart';
 import '../../app/theme/stage_tokens.dart';
 import '../../core/app_controller.dart';
 import '../feedback.dart';
+import '../format.dart';
 import '../layout/breakpoints.dart';
 import 'admin_page.dart';
 import 'bottom_action_bar.dart';
@@ -119,6 +120,7 @@ class EditorPage extends StatelessWidget {
     this.listenable,
     required this.status,
     required this.saveLabel,
+    this.informs,
     this.saveKey,
     required this.onSave,
     required this.children,
@@ -137,6 +139,10 @@ class EditorPage extends StatelessWidget {
 
   /// E.g. "Termin speichern".
   final String saveLabel;
+
+  /// How many people get a push once this is saved. The button says so, as
+  /// nothing else asks; it keeps [saveLabel] as long as there are none.
+  final int Function()? informs;
   final Key? saveKey;
 
   /// Called only while [EditorStatus.canSave]; closing the page afterwards
@@ -153,6 +159,9 @@ class EditorPage extends StatelessWidget {
 
   static const double _asideWidth = 330;
 
+  /// The button in the bar, whatever it says.
+  static const save = ValueKey('editor-save');
+
   @override
   Widget build(BuildContext context) {
     final page = AdminScaffold(
@@ -162,7 +171,7 @@ class EditorPage extends StatelessWidget {
       allowed: allowed,
       actions: actions,
       body: _body,
-      bottomBar: _follow((_) => _bar(status())),
+      bottomBar: _follow((_) => _bar(context, status())),
     );
     return _follow(
       (child) => DiscardGuard(dirty: status().dirty, child: child),
@@ -185,17 +194,29 @@ class EditorPage extends StatelessWidget {
     if (status().canSave) onSave();
   }
 
-  Widget _bar(EditorStatus status) => BottomActionBar(
+  String _label(BuildContext context) {
+    final people = informs?.call() ?? 0;
+    if (people == 0) return saveLabel;
+    // In large text the bar would take too much from the fields.
+    return people > 1 && StageText.isLarge(context)
+        ? 'Speichern und $people informieren'
+        : 'Speichern und ${Fmt.count(people, 'Person', 'Personen')} informieren';
+  }
+
+  Widget _bar(BuildContext context, EditorStatus status) => BottomActionBar(
     message: status._text,
     detail: status._detail,
     icon: status._icon,
     onMessageTap: status._detail == null ? null : status._gap!._show,
     maxWidth: aside == null ? Breakpoints.readablePage : Breakpoints.widePage,
     action: FilledButton(
-      key: saveKey,
+      key: saveKey ?? EditorPage.save,
       onPressed: status.canSave ? _save : null,
       child: Text(
-        status.error != null && !status.saving ? 'Erneut versuchen' : saveLabel,
+        status.error != null && !status.saving
+            ? 'Erneut versuchen'
+            : _label(context),
+        textAlign: TextAlign.center,
       ),
     ),
   );

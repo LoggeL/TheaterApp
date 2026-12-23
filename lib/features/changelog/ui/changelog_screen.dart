@@ -193,22 +193,34 @@ class _Entry extends StatelessWidget {
                 entry.date,
                 style: StageText.note.copyWith(color: scheme.onSurfaceVariant),
               ),
-              for (final item in entry.items)
-                Padding(
-                  padding: const EdgeInsets.only(top: StageSpace.s),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      ExcludeSemantics(
-                        child: Text(
-                          '•  ',
-                          style: TextStyle(color: scheme.primary),
+              WholeWords(
+                texts: [
+                  for (final item in entry.items)
+                    (item, DefaultTextStyle.of(context).style),
+                ],
+                // The bullet.
+                inset: 2 * StageSpace.l,
+                child: Column(
+                  children: [
+                    for (final item in entry.items)
+                      Padding(
+                        padding: const EdgeInsets.only(top: StageSpace.s),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            ExcludeSemantics(
+                              child: Text(
+                                '•  ',
+                                style: TextStyle(color: scheme.primary),
+                              ),
+                            ),
+                            Expanded(child: Text(item)),
+                          ],
                         ),
                       ),
-                      Expanded(child: Text(item)),
-                    ],
-                  ),
+                  ],
                 ),
+              ),
             ],
           ),
         ),

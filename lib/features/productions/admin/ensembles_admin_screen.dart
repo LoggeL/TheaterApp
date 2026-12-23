@@ -413,7 +413,7 @@ class _EnsemblesAdminScreenState extends State<EnsemblesAdminScreen> {
   }
 
   String _inactive(int id, String text) =>
-      _member(id)?.active == false ? '$text · Nicht aktiv' : text;
+      _member(id)?.active == false ? '$text · Inaktiv' : text;
 
   Widget _byHandRow(ProductionCast cast, EnsembleMembership m) => SheetRow(
     key: ValueKey('ensemble-member-${m.personId}'),

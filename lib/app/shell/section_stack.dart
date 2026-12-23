@@ -101,6 +101,41 @@ class _SectionSlotState extends State<SectionSlot> {
   }
 }
 
+/// Brings the list of the section shown below [context] back to its start.
+/// From far down it jumps most of the way: nobody can read what passes, and
+/// every row on it would have to be built.
+void scrollSectionToStart(BuildContext context) {
+  ScrollPosition? list;
+  void visit(Element element) {
+    if (list != null) return;
+    final widget = element.widget;
+    if (widget is SectionSlot && !widget.active) return;
+    if (element is StatefulElement) {
+      final state = element.state;
+      if (state is ScrollableState && state.position.axis == Axis.vertical) {
+        list = state.position;
+        return;
+      }
+    }
+    element.visitChildren(visit);
+  }
+
+  context.visitChildElements(visit);
+  final position = list;
+  if (position == null || position.pixels <= position.minScrollExtent) return;
+  if (MediaQuery.disableAnimationsOf(context)) {
+    position.jumpTo(position.minScrollExtent);
+    return;
+  }
+  final near = position.minScrollExtent + position.viewportDimension;
+  if (position.pixels > near) position.jumpTo(near);
+  position.animateTo(
+    position.minScrollExtent,
+    duration: const Duration(milliseconds: 250),
+    curve: Curves.easeOutCubic,
+  );
+}
+
 /// Holds back changes of the window while [child] is hidden (its
 /// [TickerMode] is off): the keyboard opening above it would otherwise
 /// build every page and section below anew, step by step.

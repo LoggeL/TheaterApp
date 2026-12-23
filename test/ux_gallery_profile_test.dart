@@ -483,7 +483,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Nur für Administration sichtbar'), findsNothing);
+    expect(find.text('Nicht freigegeben'), findsNothing);
     await tester.tap(find.byTooltip('Album verwalten'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Freigabe beenden'));
@@ -501,7 +501,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(changes.single, {'published': false, 'version': 3});
     expect(find.textContaining('Freigabe beendet'), findsOneWidget);
-    expect(find.text('Nur für Administration sichtbar'), findsOneWidget);
+    expect(find.text('Nicht freigegeben'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     controller.dispose();

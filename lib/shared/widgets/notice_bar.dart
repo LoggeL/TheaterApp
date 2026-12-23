@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../app/theme/stage_theme.dart';
 import '../../app/theme/stage_tokens.dart';
+import 'whole_words.dart';
 
 enum NoticeTone {
   /// Something for the member to do or know.
@@ -93,7 +94,7 @@ class NoticeBar extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
+                  WholeText(
                     text,
                     style: StageText.button.copyWith(
                       color: foreground,
@@ -101,7 +102,7 @@ class NoticeBar extends StatelessWidget {
                     ),
                   ),
                   if (detail != null)
-                    Text(
+                    WholeText(
                       detail!,
                       style: StageText.note.copyWith(color: foreground),
                     ),

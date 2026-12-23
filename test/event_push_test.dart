@@ -5,6 +5,7 @@ import 'package:theater_app/app/theme/stage_theme.dart';
 import 'package:theater_app/core/app_controller.dart';
 import 'package:theater_app/core/models.dart';
 import 'package:theater_app/features/events/events.dart';
+import 'package:theater_app/shared/widgets.dart';
 
 import 'app_controller_test.dart' show TestServer, jsonResponse, signIn;
 import 'editor_requests_test.dart' show detailValue, openDetail;
@@ -61,7 +62,7 @@ void main() {
   }
 
   Future<JsonMap> save(WidgetTester tester, TestServer server) async {
-    final save = find.text('Termin speichern');
+    final save = find.byKey(EditorPage.save);
     await scrollTo(tester, save);
     await tester.tap(save);
     await tester.pump();
@@ -103,7 +104,7 @@ void main() {
           )
         : null;
     await tester.enterText(find.widgetWithText(TextField, 'Titel'), 'Fotos');
-    final save = find.text('Termin speichern');
+    final save = find.byKey(EditorPage.save);
     await scrollTo(tester, save);
     await tester.tap(save);
     await tester.pumpAndSettle();

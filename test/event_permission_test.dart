@@ -13,6 +13,7 @@ import 'package:theater_app/features/rehearsal/rehearsal.dart';
 import 'package:theater_app/features/settings/settings.dart';
 import 'package:theater_app/features/slots/slots.dart';
 import 'package:theater_app/main.dart';
+import 'package:theater_app/shared/widgets.dart';
 
 import 'app_controller_test.dart'
     show TestServer, fixedNow, jsonResponse, signIn;
@@ -292,7 +293,7 @@ void main() {
       find.widgetWithText(TextField, 'Titel'),
       'Probe neu',
     );
-    final save = find.text('Termin speichern');
+    final save = find.byKey(EditorPage.save);
     await tester.ensureVisible(save);
     await tester.pumpAndSettle();
     await tester.tap(save);
@@ -371,7 +372,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Termine verwalten'), findsOneWidget);
-    expect(find.text('Administration'), findsNothing);
+    expect(find.text('Admin'), findsNothing);
 
     await tester.pumpWidget(
       MaterialApp(

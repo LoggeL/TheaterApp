@@ -24,12 +24,8 @@ class ProductionsScreen extends StatelessWidget {
     TickerMode.valuesOf(context);
     return VisibleListenableBuilder(
       listenable: controller,
-      builder: (context, _) => RefreshIndicator(
-        onRefresh: () => refreshWithFeedback(context, controller),
-        child: LayoutBuilder(
-          builder: (context, constraints) =>
-              _page(context, constraints.maxWidth),
-        ),
+      builder: (context, _) => LayoutBuilder(
+        builder: (context, constraints) => _page(context, constraints.maxWidth),
       ),
     );
   }
@@ -66,39 +62,44 @@ class ProductionsScreen extends StatelessWidget {
       StageSpace.pageForWidth(width),
       (width - maxWidth) / 2,
     );
-    return ListView(
-      key: const PageStorageKey('productions'),
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: EdgeInsets.fromLTRB(side, 0, side, StageSpace.xxl),
-      children: [
-        const StageHeader('Drehbücher.'),
-        const SizedBox(height: StageSpace.s),
-        if (twoColumns)
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(flex: 6, child: card),
-              const SizedBox(width: StageSpace.xl),
-              Expanded(
-                flex: 5,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const SectionHead('Weitere Stücke', top: 0),
-                    RowSheet(children: rows),
-                  ],
-                ),
-              ),
+    return StagePage(
+      header: const StageHeader('Drehbücher.'),
+      side: side,
+      child: RefreshIndicator(
+        onRefresh: () => refreshWithFeedback(context, controller),
+        child: ListView(
+          key: const PageStorageKey('productions'),
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: EdgeInsets.fromLTRB(side, 0, side, StageSpace.xxl),
+          children: [
+            if (twoColumns)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(flex: 6, child: card),
+                  const SizedBox(width: StageSpace.xl),
+                  Expanded(
+                    flex: 5,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const SectionHead('Weitere Stücke', top: 0),
+                        RowSheet(children: rows),
+                      ],
+                    ),
+                  ),
+                ],
+              )
+            else ...[
+              card ?? _empty(context, archived),
+              if (rows.isNotEmpty) ...[
+                const SectionHead('Weitere Stücke'),
+                RowSheet(children: rows),
+              ],
             ],
-          )
-        else ...[
-          card ?? _empty(context, archived),
-          if (rows.isNotEmpty) ...[
-            const SectionHead('Weitere Stücke'),
-            RowSheet(children: rows),
           ],
-        ],
-      ],
+        ),
+      ),
     );
   }
 

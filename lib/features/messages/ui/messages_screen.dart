@@ -63,7 +63,7 @@ class MessagesScreen extends StatefulWidget {
   });
   final AppController controller;
 
-  /// The tab's header and filters, in place of the page's own app bar.
+  /// The tab's summary and filters; the tab has its own header above.
   final Widget? head;
 
   /// What the tab shows; the polls have a list of their own.
@@ -76,7 +76,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
   /// So many of the open tasks show at once; the messages stay in reach.
   static const _shownTasks = 4;
 
-  PostFilter _ownFilter = PostFilter.all;
+  late PostFilter _ownFilter = widget.filter;
   bool _allTasks = false;
 
   @override

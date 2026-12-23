@@ -60,7 +60,7 @@ class _CommunicationScreenState extends State<CommunicationScreen> {
             ListTile(
               leading: const Icon(Icons.edit_outlined),
               title: const Text('Mitteilung'),
-              subtitle: const Text('Bleibt im Reiter zum Nachlesen'),
+              subtitle: const Text('Bleibt im Reiter „Post“ zum Nachlesen'),
               onTap: () =>
                   Navigator.pop(context, MessageComposerScreen(controller: c)),
             ),
@@ -93,63 +93,86 @@ class _CommunicationScreenState extends State<CommunicationScreen> {
     final c = widget.controller, filter = _filter.value;
     return Kept(
       value: (c, filter),
-      builder: (_) {
-        final head = _PostHead(
+      builder: (context) {
+        final filters = _PostFilters(
           controller: c,
           filter: filter,
           onFilter: (value) => _filter.value = value,
-          onCreate: _create,
         );
-        return filter == PostFilter.polls
-            ? PollsScreen(controller: c, head: head)
-            : MessagesScreen(controller: c, filter: filter, head: head);
+        return StagePage(
+          header: _PostHeader(controller: c, onCreate: _create),
+          side: listMargin(context),
+          child: filter == PostFilter.polls
+              ? PollsScreen(controller: c, head: filters)
+              : MessagesScreen(controller: c, filter: filter, head: filters),
+        );
       },
     );
   }
 }
 
-/// Title, summary, what admins can create, and the one row of filters.
-class _PostHead extends StatelessWidget {
-  const _PostHead({
-    required this.controller,
-    required this.filter,
-    required this.onFilter,
-    required this.onCreate,
-  });
+/// The title and what admins can create.
+class _PostHeader extends StatelessWidget {
+  const _PostHeader({required this.controller, required this.onCreate});
   final AppController controller;
-  final PostFilter filter;
-  final ValueChanged<PostFilter> onFilter;
   final VoidCallback onCreate;
 
   @override
   Widget build(BuildContext context) => PollUpdates(
     controller: controller,
     builder: (context, _) {
+      final messages = PostDigest.of(controller).messages;
+      final unread = messages.unread > 0, admin = messages.admin;
+      return Kept(
+        value: (unread, admin),
+        builder: (context) => StageHeader(
+          'Post.',
+          actions: [
+            if (unread) ReadAllButton(controller: controller),
+            if (admin)
+              IconButton(
+                tooltip: 'Neu erstellen',
+                onPressed: onCreate,
+                icon: const Icon(Icons.add),
+              ),
+          ],
+        ),
+      );
+    },
+  );
+}
+
+/// How much is waiting, and the one row of filters.
+class _PostFilters extends StatelessWidget {
+  const _PostFilters({
+    required this.controller,
+    required this.filter,
+    required this.onFilter,
+  });
+  final AppController controller;
+  final PostFilter filter;
+  final ValueChanged<PostFilter> onFilter;
+
+  @override
+  Widget build(BuildContext context) => PollUpdates(
+    controller: controller,
+    builder: (context, _) {
       final digest = PostDigest.of(controller);
-      final messages = digest.messages;
+      final messages = digest.messages, summary = digest.summary;
       return Kept(
         value: (digest, filter),
         builder: (context) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            StageHeader(
-              'Post.',
-              subtitle: digest.summary,
-              actions: [
-                if (messages.unread > 0) ReadAllButton(controller: controller),
-                if (messages.admin)
-                  IconButton(
-                    tooltip: 'Neu erstellen',
-                    onPressed: onCreate,
-                    icon: const Icon(Icons.add),
-                  ),
-              ],
-            ),
-            const SizedBox(height: StageSpace.s),
+            StageSubtitle(summary),
             FilterChips(
               options: [
                 const FilterOption(PostFilter.all, 'Alle'),
-                FilterOption(PostFilter.unread, 'Neu', count: messages.unread),
+                FilterOption(
+                  PostFilter.unread,
+                  'Ungelesen',
+                  count: messages.unread,
+                ),
                 FilterOption(
                   PostFilter.polls,
                   'Abstimmungen',

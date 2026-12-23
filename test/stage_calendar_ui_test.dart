@@ -18,6 +18,8 @@ import 'package:theater_app/features/games/ui/stage_runner_look.dart';
 import 'package:theater_app/features/games/ui/wardrobe_cards.dart';
 
 import 'app_controller_test.dart' show TestServer, signIn;
+import 'page_quality.dart';
+import 'probentag_fixture.dart' show loadRoboto, stageApp;
 
 Future<AppController> _signedInController() async {
   final server = TestServer();
@@ -1399,5 +1401,33 @@ void main() {
         }
       },
     );
+  });
+
+  group('measured', () {
+    setUpAll(loadRoboto);
+    for (final ended in [false, true]) {
+      testPage('the ${ended ? 'ended' : 'running'} calendar', (
+        tester,
+        brightness,
+      ) async {
+        final controller = await _signedInController();
+        await tester.pumpWidget(
+          stageApp(
+            StageCalendarScreen(
+              calendar: StageCalendar.fromJson(
+                _sampleCalendarJson(ended: ended),
+              )!,
+              controller: controller,
+              wardrobe: _sampleWardrobe(),
+              onOpenMissions: () {},
+              onOpenFigure: (_) {},
+              onOpenRules: () {},
+            ),
+            brightness: brightness,
+          ),
+        );
+        return () {};
+      });
+    }
   });
 }

@@ -529,9 +529,6 @@ class _AdminSkinViewerScreenState extends State<AdminSkinViewerScreen> {
                 alignment: Alignment.centerLeft,
                 child: SegmentedButton<_Sort>(
                   showSelectedIcon: false,
-                  style: const ButtonStyle(
-                    visualDensity: VisualDensity.compact,
-                  ),
                   segments: [
                     for (final sort in _Sort.values)
                       ButtonSegment(

@@ -124,9 +124,18 @@ class SectionTitle extends StatelessWidget {
 /// A page title whose closing full stop takes the accent colour. The text
 /// stays the plain [title].
 class _DotTitle extends StatelessWidget {
-  const _DotTitle(this.title, {this.maxLines});
+  const _DotTitle(this.title, {this.maxLines, this.scale});
   final String title;
   final int? maxLines;
+
+  /// Instead of [scaleOf], where the title has to fit.
+  final double? scale;
+
+  /// Three times the body size already: enlarged further it would no longer
+  /// fit one word per line on a phone.
+  static double scaleOf(BuildContext context) =>
+      MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.5).scale(10) /
+      10;
 
   @override
   Widget build(BuildContext context) {
@@ -148,9 +157,7 @@ class _DotTitle extends StatelessWidget {
         style: StageText.page.copyWith(color: scheme.onSurface),
         maxLines: maxLines,
         overflow: maxLines == null ? null : TextOverflow.ellipsis,
-        // Three times the body size already: enlarged further it would no
-        // longer fit one word per line on a phone.
-        textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.5),
+        textScaler: TextScaler.linear(scale ?? scaleOf(context)),
       ),
     );
   }
@@ -232,26 +239,72 @@ class StageHeaderScope extends InheritedWidget {
       actions != oldWidget.actions;
 }
 
-/// The one head of a main section, 60 high: logo, title with the orange full
-/// stop, an optional [subtitle] and up to three [actions] of 44 (use
+/// A main section: its [header], a [StageHeader], stays in place and [child]
+/// scrolls below it. The list ends at the header instead of running on
+/// beneath it and the status bar, so nothing has to cover it, and scrolling
+/// neither builds nor paints the header.
+class StagePage extends StatelessWidget {
+  const StagePage({
+    super.key,
+    required this.header,
+    required this.side,
+    required this.child,
+  });
+  final Widget header;
+
+  /// The side margin of the page, for the header; [child] brings its own.
+  final double side;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      // Its own layer: a [LayoutBuilder] around the page lays it out with
+      // every frame the list builds something in.
+      RepaintBoundary(
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: side),
+          child: header,
+        ),
+      ),
+      Expanded(
+        child: MediaQuery.removePadding(
+          context: context,
+          removeTop: true,
+          child: RepaintBoundary(child: child),
+        ),
+      ),
+    ],
+  );
+}
+
+/// The one head of a main section, above its list on a [StagePage]: logo,
+/// title with the orange full stop and up to three [actions] of 44 (use
 /// [IconButton]s). The shell's own actions follow from [StageHeaderScope].
+///
+/// It always takes room from the list, so it stays one line of
+/// [compactHeight] on phones: a longer title is set smaller, and only where
+/// that would hurt it moves below the buttons. What may scroll away, such as
+/// a date, is a [StageSubtitle] at the top of the list.
 ///
 /// Brings the inset for the status bar itself, so it needs no app bar and no
 /// [SafeArea] above it. Side margins are the page's.
 class StageHeader extends StatelessWidget {
-  const StageHeader(
-    this.title, {
-    super.key,
-    this.subtitle,
-    this.actions = const [],
-  });
+  const StageHeader(this.title, {super.key, this.actions = const []});
   final String title;
-  final String? subtitle;
   final List<Widget> actions;
 
   static const double logoSize = 30;
+
+  /// Beside the logo on the rail.
   static const double height = 60;
+  static const double compactHeight = 52;
   static const double _actionSize = 44;
+  static const double _logoRoom = logoSize + StageSpace.m;
+
+  /// The title is never set smaller than this part of its size.
+  static const double _smallest = .7;
 
   @override
   Widget build(BuildContext context) {
@@ -261,18 +314,6 @@ class StageHeader extends StatelessWidget {
     final logo = scope?.showLogo == false
         ? null
         : scope?.logo ?? const BrandLogo(size: logoSize);
-    final text = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _DotTitle(title, maxLines: 2),
-        if (subtitle != null)
-          Text(
-            subtitle!,
-            style: StageText.note.copyWith(color: scheme.onSurfaceVariant),
-          ),
-      ],
-    );
     final bar = IconButtonTheme(
       data: IconButtonThemeData(
         style: IconButton.styleFrom(
@@ -285,26 +326,33 @@ class StageHeader extends StatelessWidget {
       ),
       child: Row(mainAxisSize: MainAxisSize.min, children: buttons),
     );
+    final wanted = _DotTitle.scaleOf(context);
+    final line = WholeWords.lineWidth(context, title, StageText.page);
     return Padding(
       padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: height),
+        constraints: BoxConstraints(
+          minHeight: logo == null ? height : compactHeight,
+        ),
         child: LayoutBuilder(
           builder: (context, constraints) {
+            Widget text(double width) => _DotTitle(
+              title,
+              maxLines: 2,
+              scale: (width / line).clamp(wanted * _smallest, wanted),
+            );
             final room =
                 constraints.maxWidth -
-                (logo == null ? 0 : logoSize + StageSpace.m) -
+                (logo == null ? 0 : _logoRoom) -
                 buttons.length * _actionSize;
-            // With large text on a small phone the title gets its own line
-            // instead of breaking inside a word.
-            if (buttons.isNotEmpty && room < _longestWord(context)) {
+            if (buttons.isNotEmpty && room < line * wanted * _smallest) {
               return Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(children: [?logo, const Spacer(), bar]),
-                  text,
-                  const SizedBox(height: StageSpace.s),
+                  text(constraints.maxWidth),
+                  const SizedBox(height: StageSpace.xs),
                 ],
               );
             }
@@ -317,7 +365,7 @@ class StageHeader extends StatelessWidget {
                     logo,
                     const SizedBox(width: StageSpace.m),
                   ],
-                  Expanded(child: text),
+                  Expanded(child: text(room)),
                   bar,
                 ],
               ),
@@ -327,17 +375,31 @@ class StageHeader extends StatelessWidget {
       ),
     );
   }
+}
 
-  /// Rough width of the title's longest word; measuring would lay the text
-  /// out twice.
-  double _longestWord(BuildContext context) {
-    var longest = 0;
-    for (final word in title.split(' ')) {
-      if (word.length > longest) longest = word.length;
-    }
-    final size = MediaQuery.textScalerOf(
-      context,
-    ).clamp(maxScaleFactor: 1.5).scale(StageText.page.fontSize!);
-    return longest * size * .56;
-  }
+/// One quiet line below a [StageHeader], in line with its title. It is the
+/// first thing of the list and scrolls away with it.
+class StageSubtitle extends StatelessWidget {
+  const StageSubtitle(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsetsDirectional.only(
+      // In large text the title often starts at the edge, and the line needs
+      // the width.
+      start:
+          StageHeaderScope.maybeOf(context)?.showLogo == false ||
+              StageText.isLarge(context)
+          ? 0
+          : StageHeader._logoRoom,
+      bottom: StageSpace.s,
+    ),
+    child: Text(
+      text,
+      style: StageText.note.copyWith(
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
+      ),
+    ),
+  );
 }

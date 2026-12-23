@@ -12,7 +12,9 @@ import '../../../shared/navigation.dart';
 import '../../../shared/widgets.dart';
 import '../../events/events.dart';
 import '../../messages/ui/messages_screen.dart';
+import '../../messages/ui/post_filter.dart';
 import '../../polls/ui/polls_screen.dart';
+import '../../scripts/domain/scene_numbers.dart';
 import '../../scripts/ui/production_card.dart';
 import '../../slots/ui/slot_format.dart';
 import '../domain/today_digest.dart';
@@ -32,6 +34,7 @@ class TodayScreen extends StatefulWidget {
     required this.onPlan,
     required this.onScripts,
     this.onMessages,
+    this.onForms,
     this.onPolls,
   });
   final AppController controller;
@@ -39,6 +42,10 @@ class TodayScreen extends StatefulWidget {
 
   /// Switches to the messages tab; without it the list opens as a page.
   final VoidCallback? onMessages;
+
+  /// Switches to the open forms in the messages tab; without it the list
+  /// opens as a page.
+  final VoidCallback? onForms;
 
   /// Switches to the polls in the messages tab; without it the list opens
   /// as a page.
@@ -99,6 +106,13 @@ class _TodayScreenState extends State<TodayScreen> {
       ? widget.onMessages!()
       : openPage(context, MessagesScreen(controller: _controller));
 
+  void _openForms() => widget.onForms != null
+      ? widget.onForms!()
+      : openPage(
+          context,
+          MessagesScreen(controller: _controller, filter: PostFilter.forms),
+        );
+
   void _openPolls() => widget.onPolls != null
       ? widget.onPolls!()
       : openPage(context, PollsScreen(controller: _controller));
@@ -120,13 +134,10 @@ class _TodayScreenState extends State<TodayScreen> {
 
     final day = now.toLocal();
     final name = _controller.user?.firstName ?? '';
-    final header = _header(
-      [name, day.year, day.month, day.day],
-      () => StageHeader(
-        name.isEmpty ? 'Hallo.' : 'Hallo, $name.',
-        subtitle: Fmt.weekdayDate.format(day),
-      ),
-    );
+    final header = _header([
+      name,
+    ], () => StageHeader(name.isEmpty ? 'Hallo.' : 'Hallo, $name.'));
+    final date = Fmt.weekdayDate.format(day);
 
     // On a new device there is nothing to show before the first sync.
     if (_controller.lastSync == null && !_controller.isDemo) {
@@ -137,9 +148,10 @@ class _TodayScreenState extends State<TodayScreen> {
           _controller.busy;
       if (error != null || waiting) {
         return _shown = _page(
-          [header, error],
+          [header, date, error],
           () => _layout(
             header,
+            date,
             top: error == null
                 ? const LoadingRows()
                 : LoadError(
@@ -169,9 +181,10 @@ class _TodayScreenState extends State<TodayScreen> {
           );
     final install = !_controller.isDemo;
     return _shown = _page(
-      [header, top, tasks, later, install],
+      [header, date, top, tasks, later, install],
       () => _layout(
         header,
+        date,
         top: top,
         tasks: tasks,
         later: later,
@@ -261,14 +274,14 @@ class _TodayScreenState extends State<TodayScreen> {
     );
   }
 
-  /// What the way into the script says: the scene to rehearse, else where
+  /// What the way into the script says: the scenes to rehearse, else where
   /// the person stopped reading.
   String _scriptLabel(TodayDigest digest, Production production) {
-    final sceneId = digest.scriptSceneId;
-    if (sceneId != null) {
-      final scene = sceneName(_controller.scripts[production.id], sceneId);
-      return scene == null ? 'Drehbuch öffnen' : 'Drehbuch ab $scene';
-    }
+    final scenes = scenesLabel(
+      _controller.scripts[production.id],
+      digest.scriptEvent?.sceneIds ?? const [],
+    );
+    if (scenes != null) return 'Drehbuch · $scenes';
     final label = readLabel(
       _controller,
       production.id,
@@ -339,6 +352,7 @@ class _TodayScreenState extends State<TodayScreen> {
         controller: _controller,
         onPlan: () => widget.onPlan(),
         onMessages: _openMessages,
+        onForms: _openForms,
         onPolls: _openPolls,
         onMultiVote: (id) => setState(() => _pinnedPoll = id),
         onPollDone: () => setState(() => _pinnedPoll = null),
@@ -349,71 +363,70 @@ class _TodayScreenState extends State<TodayScreen> {
   /// The parts below each other; in wide windows the events on the left and
   /// the tasks beside them.
   Widget _layout(
-    Widget header, {
+    Widget header,
+    String date, {
     required Widget top,
     Widget? tasks,
     Widget? later,
     bool install = false,
-  }) => RefreshIndicator(
-    onRefresh: () => refreshWithFeedback(context, _controller),
-    child: LayoutBuilder(
-      builder: (context, constraints) {
-        final width = constraints.maxWidth;
-        final wide =
-            tasks != null &&
-            width >= Breakpoints.todayTwoColumn &&
-            MediaQuery.textScalerOf(context).scale(20) <= 27;
-        final maxWidth = wide
-            ? Breakpoints.wideWidth
-            : Breakpoints.readableWidth;
-        final side = math.max(
-          StageSpace.pageForWidth(width),
-          (width - maxWidth) / 2,
-        );
-        final events = [top, ?later];
-        final rest = [
-          ?tasks,
-          if (install) const PwaInstallCard(homeHint: true),
-        ];
-        return ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.fromLTRB(side, 0, side, StageSpace.xxl),
-          children: [
-            header,
-            const SizedBox(height: StageSpace.s),
-            if (wide)
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    flex: 6,
-                    child: Column(
-                      key: const ValueKey('today-primary-column'),
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: events,
+  }) => LayoutBuilder(
+    builder: (context, constraints) {
+      final width = constraints.maxWidth;
+      final wide =
+          tasks != null &&
+          width >= Breakpoints.todayTwoColumn &&
+          MediaQuery.textScalerOf(context).scale(20) <= 27;
+      final maxWidth = wide ? Breakpoints.wideWidth : Breakpoints.readableWidth;
+      final side = math.max(
+        StageSpace.pageForWidth(width),
+        (width - maxWidth) / 2,
+      );
+      final events = [top, ?later];
+      final rest = [?tasks, if (install) const PwaInstallCard(homeHint: true)];
+      return StagePage(
+        header: header,
+        side: side,
+        child: RefreshIndicator(
+          onRefresh: () => refreshWithFeedback(context, _controller),
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: EdgeInsets.fromLTRB(side, 0, side, StageSpace.xxl),
+            children: [
+              StageSubtitle(date),
+              if (wide)
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      flex: 6,
+                      child: Column(
+                        key: const ValueKey('today-primary-column'),
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: events,
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: StageSpace.xl),
-                  Expanded(
-                    flex: 5,
-                    child: Column(
-                      key: const ValueKey('today-secondary-column'),
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: rest,
+                    const SizedBox(width: StageSpace.xl),
+                    Expanded(
+                      flex: 5,
+                      child: Column(
+                        key: const ValueKey('today-secondary-column'),
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: rest,
+                      ),
                     ),
-                  ),
-                ],
-              )
-            else ...[
-              top,
-              if (tasks != null) const SizedBox(height: StageSpace.xl),
-              ...rest,
-              ?later,
+                  ],
+                )
+              else ...[
+                top,
+                if (tasks != null) const SizedBox(height: StageSpace.xl),
+                ...rest,
+                ?later,
+              ],
             ],
-          ],
-        );
-      },
-    ),
+          ),
+        ),
+      );
+    },
   );
 }
 

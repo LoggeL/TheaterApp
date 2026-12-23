@@ -1024,7 +1024,12 @@ void main() {
       if (row.entry.personId == 4) continue;
       expect(top(find.byWidget(row)), lessThan(top(kim)));
     }
-    expect(top(find.text('Nicht aktiv')), lessThan(top(kim)));
+    // The filter above the list has the same name.
+    expect(top(find.text('Inaktiv').last), lessThan(top(kim)));
+    expect(
+      top(find.text('Inaktiv').last),
+      greaterThan(top(find.byType(TextField))),
+    );
     await tester.enterText(find.byType(TextField), 'Kim');
     await tester.pumpAndSettle();
     expect(_rows, findsOneWidget);

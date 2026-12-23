@@ -4,6 +4,7 @@ import '../../events/domain/event_selectors.dart';
 import '../../messages/domain/message_selectors.dart' as messages;
 import '../../polls/domain/poll_selectors.dart' as polls;
 import '../../scripts/domain/current_production.dart';
+import '../../scripts/domain/scene_numbers.dart';
 import '../../slots/domain/slot_pool.dart';
 
 class _TodayDigestCache {
@@ -127,7 +128,10 @@ class TodayDigest {
     }
     final toVote = polls.pollsToVote(controller);
     final (production, scriptEvent) = _script(controller, next);
-    final scene = scriptEvent?.sceneIds.firstOrNull;
+    final scene = scenesInOrder(
+      controller.scripts[production?.id],
+      scriptEvent?.sceneIds ?? const [],
+    ).firstOrNull;
     final user = controller.user;
     final unread = <JsonMap>[];
     final openForms = <JsonMap>[];

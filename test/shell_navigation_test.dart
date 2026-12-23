@@ -244,6 +244,40 @@ void main() {
     await finish(tester, c);
   });
 
+  testWidgets('the forms on Heute lead to the forms in Post', (tester) async {
+    setWidth(tester, 390);
+    final server = memberServer();
+    server.data['messages'] = [
+      for (final id in ['a', 'b', 'c'])
+        <String, dynamic>{
+          'id': id,
+          'title': 'Titel $id',
+          'body': 'Text',
+          'audience': 'all',
+          'createdAt': '2026-09-12T08:00:00Z',
+          if (id != 'c') 'form': {'title': 'Formular $id'},
+        },
+    ];
+    final c = server.controller();
+    await signIn(c);
+    await tester.pumpWidget(
+      TheaterApp(controller: c, enableDeviceServices: false),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('today-forms')));
+    await tester.pumpAndSettle();
+    expect(
+      AppNavigationScope.selectionOf(shellContext(tester))!.value,
+      AppSection.messages.index,
+    );
+    expect(postFilterOf(c).value, PostFilter.forms);
+    // The tab itself shows everything again.
+    await tester.tap(find.text('Alle'));
+    await tester.pumpAndSettle();
+    expect(postFilterOf(c).value, PostFilter.all);
+    await finish(tester, c);
+  });
+
   for (final width in [320.0, 390.0, 600.0, 899.0]) {
     testWidgets('phones at ${width.toInt()}px show five labelled tabs', (
       tester,

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../app/theme/stage_tokens.dart';
 import '../layout/breakpoints.dart';
+import 'whole_words.dart';
 
 /// Side margin that centers a column of at most [maxWidth] on a page that is
 /// [width] wide. Unlike `pagePadding` it goes by the page, not by the window:
@@ -117,6 +118,6 @@ class SheetText extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.all(StageSpace.l),
-    child: Text(text, style: Theme.of(context).textTheme.bodyMedium),
+    child: WholeText(text, style: Theme.of(context).textTheme.bodyMedium!),
   );
 }

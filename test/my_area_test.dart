@@ -126,7 +126,7 @@ void main() {
       expect(find.text(title), findsOneWidget, reason: title);
     }
     // Reachable elsewhere: the Admin section, Mitteilungen and Termine.
-    expect(find.text('Administration'), findsOneWidget); // only the role pill
+    expect(find.text('Admin'), findsOneWidget); // only the role pill
     expect(find.text('Abstimmungen'), findsNothing);
     expect(find.text('Terminfinder'), findsNothing);
     // Sign-in by password without Firebase: no provider management.

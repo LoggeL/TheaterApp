@@ -276,7 +276,8 @@ abstract final class StageTheme {
       ),
       segmentedButtonTheme: SegmentedButtonThemeData(
         style: ButtonStyle(
-          visualDensity: VisualDensity.compact,
+          // Narrow for three labels on a phone, but 44 high to the finger.
+          visualDensity: const VisualDensity(horizontal: -2, vertical: -1),
           textStyle: WidgetStatePropertyAll(
             base.textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
           ),

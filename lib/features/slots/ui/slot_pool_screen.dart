@@ -58,9 +58,10 @@ class _SlotPoolScreenState extends State<SlotPoolScreen> {
         ActionOutcome.synced => doneWith?.call(result.data) ?? done,
       };
       if (mounted && text != null) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(text)));
+        // One person after the other: only the last one is news.
+        ScaffoldMessenger.of(context)
+          ..clearSnackBars()
+          ..showSnackBar(SnackBar(content: Text(text)));
       }
       return true;
     } catch (e) {
@@ -133,9 +134,8 @@ class _SlotPoolScreenState extends State<SlotPoolScreen> {
         'slotId': slot.id,
       },
       queued: member.name,
-      doneWith: (data) => data?['pushQueued'] == true
-          ? '${member.name} eingetragen: ${slotLabel(slot)}${_notified(data)}'
-          : null,
+      doneWith: (data) =>
+          '${member.name} eingetragen: ${slotLabel(slot)}${_notified(data)}',
     );
   }
 
@@ -271,9 +271,7 @@ class _SlotPoolScreenState extends State<SlotPoolScreen> {
         'slotId': null,
       },
       queued: 'Änderung',
-      doneWith: (data) => data?['pushQueued'] == true
-          ? '${person.name} entfernt · benachrichtigt'
-          : null,
+      doneWith: (data) => '${person.name} entfernt${_notified(data)}',
     );
   }
 

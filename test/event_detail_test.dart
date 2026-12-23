@@ -6,6 +6,7 @@ import 'package:theater_app/core/app_controller.dart';
 import 'package:theater_app/core/models.dart';
 import 'package:theater_app/data/demo_data.dart';
 import 'package:theater_app/features/events/events.dart';
+import 'package:theater_app/features/scripts/scripts.dart';
 
 import 'app_controller_test.dart' show TestServer, fixedNow, signIn;
 
@@ -321,6 +322,51 @@ void main() {
     expect(find.text('0 dabei · 5 offen'), findsOneWidget);
     expect(find.text('Noch nicht erfasst'), findsOneWidget);
     await finish(tester, controller);
+  });
+
+  testWidgets('the page names the scenes that are rehearsed', (tester) async {
+    JsonMap rehearsal(String id, List<String> scenes) => _event(
+      id,
+      extra: {'productionId': DemoData.mainProductionId, 'sceneIds': scenes},
+    );
+    final server = _MemberServer()
+      ..data['events'] = [
+        // In the order they were ticked, with a gap.
+        rehearsal('gap', ['4', '1', '3']),
+        rehearsal('one', ['2']),
+        rehearsal('all', ['1', '2', '3', '4']),
+        rehearsal('none', []),
+      ];
+    for (final (id, line) in [
+      ('gap', 'Szenen 1, 3, 4 · Wenn das Licht angeht'),
+      ('one', 'Szene 2 · Wenn das Licht angeht'),
+      ('all', 'Szenen 1–4 · Wenn das Licht angeht'),
+      ('none', 'Wenn das Licht angeht'),
+    ]) {
+      final controller = await open(tester, server, id);
+      expect(find.text(line), findsOneWidget, reason: id);
+      if (id == 'gap') {
+        // The script opens where the rehearsal begins, not at the first tick.
+        await tester.tap(find.text('Zum Drehbuch'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(
+          tester
+              .widget<ScriptReaderScreen>(find.byType(ScriptReaderScreen))
+              .initialSceneId,
+          '1',
+        );
+      }
+      if (id == 'one') {
+        await controller.loadScript(DemoData.mainProductionId);
+        await tester.pump();
+        expect(
+          find.text('Szene 2 „Hinter dem Vorhang“ · Wenn das Licht angeht'),
+          findsOneWidget,
+        );
+      }
+      await finish(tester, controller);
+    }
   });
 
   testWidgets('long texts fit at twice the text size', (tester) async {

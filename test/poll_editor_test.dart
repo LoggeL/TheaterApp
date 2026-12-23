@@ -57,22 +57,22 @@ void main() {
     expect(find.text('Noch fehlt: Antwort 1'), findsOneWidget);
     await enterField(tester, 'Antwort 1', 'Freitag');
     await enterField(tester, 'Antwort 2', 'Samstag');
-    expect(canSave(tester, 'Speichern'), isTrue);
+    expect(canSave(tester), isTrue);
     expect(detailValue(tester, 'Push'), 'An, 5 Personen');
 
     await tester.tap(find.text('Auswahl'));
     await tester.pumpAndSettle();
     // Three empty lists would let everyone vote.
     expect(find.text('Noch fehlt: Teilnehmende'), findsOneWidget);
-    expect(canSave(tester, 'Speichern'), isFalse);
-    await tester.tap(find.text('Speichern'));
+    expect(canSave(tester), isFalse);
+    await tester.tap(find.byKey(EditorPage.save));
     await tester.pumpAndSettle();
     expect(s.actionBodies, isEmpty);
 
     await chooseAudience(tester, ['Technik']);
     expect(find.textContaining('Erreicht 1 Person'), findsOneWidget);
     expect(detailValue(tester, 'Push'), 'An, 1 Person');
-    await tester.tap(find.text('Speichern'));
+    await tester.tap(find.byKey(EditorPage.save));
     await tester.pumpAndSettle();
     expect(s.actionBodies.single['roleIds'], ['role-3']);
     await close(tester, c);
@@ -99,7 +99,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Keine Änderungen'), findsOneWidget);
     await enterField(tester, 'Frage', 'Was essen wir?');
-    await tester.tap(find.text('Speichern'));
+    await tester.tap(find.byKey(EditorPage.save));
     await tester.pumpAndSettle();
     final body = s.actionBodies.single;
     expect(
@@ -150,7 +150,7 @@ void main() {
     await tester.tap(find.byTooltip('Antwort entfernen').last);
     await tester.pumpAndSettle();
     s.actionStatus = 409;
-    await tester.tap(find.text('Speichern'));
+    await tester.tap(find.byKey(EditorPage.save));
     await tester.pumpAndSettle();
     expect(find.text('Termin inzwischen gesperrt'), findsOneWidget);
     expect(find.byType(PollEditorScreen), findsOneWidget);

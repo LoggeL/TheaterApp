@@ -13,7 +13,7 @@ class PollsScreen extends StatelessWidget {
   const PollsScreen({super.key, required this.controller, this.head});
   final AppController controller;
 
-  /// The tab's header and filters, in place of the page's own app bar.
+  /// The tab's summary and filters; the tab has its own header above.
   final Widget? head;
 
   @override

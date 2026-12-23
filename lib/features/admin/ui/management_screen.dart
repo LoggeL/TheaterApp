@@ -54,55 +54,60 @@ class ManagementScreen extends StatelessWidget {
       final digest = AdminDigest.of(controller);
       final card = NextEventCard(controller: controller, digest: digest);
       final tasks = AdminTaskList(controller: controller, tasks: digest.tasks);
+      // Phones name the section in the app bar already.
+      final headed =
+          embedded && MediaQuery.sizeOf(context).width >= Breakpoints.rail;
+      final page = RefreshIndicator(
+        onRefresh: () => refreshWithFeedback(context, controller),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: EdgeInsets.fromLTRB(side, 0, side, StageSpace.xxl),
+          children: [
+            if (!headed) const SizedBox(height: StageSpace.s),
+            if (columns)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [card, tasks],
+                    ),
+                  ),
+                  const SizedBox(width: StageSpace.xl),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        ..._create(context, top: 0),
+                        _areas(context, digest),
+                      ],
+                    ),
+                  ),
+                ],
+              )
+            else ...[
+              card,
+              tasks,
+              ..._create(context),
+              _areas(context, digest),
+            ],
+          ],
+        ),
+      );
       return Align(
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
           constraints: BoxConstraints(
             maxWidth: columns ? Breakpoints.widePage : Breakpoints.readablePage,
           ),
-          child: RefreshIndicator(
-            onRefresh: () => refreshWithFeedback(context, controller),
-            child: ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: EdgeInsets.fromLTRB(side, 0, side, StageSpace.xxl),
-              children: [
-                // Phones name the section in the app bar already.
-                if (embedded &&
-                    MediaQuery.sizeOf(context).width >= Breakpoints.rail)
-                  const StageHeader('Admin.')
-                else
-                  const SizedBox(height: StageSpace.s),
-                if (columns)
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [card, tasks],
-                        ),
-                      ),
-                      const SizedBox(width: StageSpace.xl),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            ..._create(context, top: 0),
-                            _areas(context, digest),
-                          ],
-                        ),
-                      ),
-                    ],
-                  )
-                else ...[
-                  card,
-                  tasks,
-                  ..._create(context),
-                  _areas(context, digest),
-                ],
-              ],
-            ),
-          ),
+          child: headed
+              ? StagePage(
+                  header: const StageHeader('Admin.'),
+                  side: side,
+                  child: page,
+                )
+              : page,
         ),
       );
     },

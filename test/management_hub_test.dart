@@ -95,6 +95,22 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('the card tells automatic yeses from answers', (tester) async {
+    final server = ensembleServer();
+    final next = (server.data['events'] as List)[1] as JsonMap;
+    await _pumpHub(tester, server);
+    expect(find.textContaining('automatisch'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+
+    next['autoAccept'] = true;
+    server.data['implicitAttendanceByEvent'] = {
+      'naechste': [7, 17, 27],
+    };
+    await _pumpHub(tester, server);
+    expect(find.text('davon 3 automatisch dabei'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final waiting in [0, 1]) {
     testWidgets('the access tile with $waiting waiting registrations', (
       tester,

@@ -269,6 +269,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Kim Kulisse'));
     await tester.pumpAndSettle();
+    expect(find.textContaining('Kim Kulisse eingetragen: '), findsOneWidget);
     expect(server.actionBodies.last, {
       'action': 'slot.assign',
       'poolId': 'pool-1',
@@ -282,6 +283,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Entfernen'));
     await tester.pumpAndSettle();
+    // Said even when the server sends no push.
+    expect(find.text('Sam Vorhang entfernt'), findsOneWidget);
     expect(server.actionBodies.last, {
       'action': 'slot.assign',
       'poolId': 'pool-1',
