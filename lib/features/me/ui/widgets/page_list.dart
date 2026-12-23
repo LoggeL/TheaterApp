@@ -46,3 +46,32 @@ class PageList extends StatelessWidget {
     },
   );
 }
+
+/// One or two quiet lines below the block they explain.
+class PageNote extends StatelessWidget {
+  const PageNote(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(2, StageSpace.s, 2, 0),
+    child: Text(
+      text,
+      style: StageText.note.copyWith(
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
+      ),
+    ),
+  );
+}
+
+/// Running text as an entry of a `RowSheet`.
+class SheetText extends StatelessWidget {
+  const SheetText(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.all(StageSpace.l),
+    child: Text(text, style: Theme.of(context).textTheme.bodyMedium),
+  );
+}

@@ -264,7 +264,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Kalender-Link nicht geladen'), findsOneWidget);
       expect(find.textContaining('nicht eingerichtet'), findsOneWidget);
-      await tester.tap(find.text('Erneut laden'));
+      await tester.tap(find.text('Erneut versuchen'));
       await tester.pumpAndSettle();
       expect(requests, hasLength(2));
       await finish(tester, controller);

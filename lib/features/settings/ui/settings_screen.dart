@@ -286,15 +286,7 @@ class _ThemeChoice extends StatelessWidget {
           () => controller.setPreference('themeMode', value.single),
         ),
       ),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(2, StageSpace.s, 2, 0),
-        child: Text(
-          '„System“ folgt der Einstellung deines Geräts.',
-          style: StageText.note.copyWith(
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
-        ),
-      ),
+      const PageNote('„System“ folgt der Einstellung deines Geräts.'),
     ],
   );
 }

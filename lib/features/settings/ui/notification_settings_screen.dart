@@ -159,16 +159,6 @@ class _NotificationSettingsScreenState
     ),
   );
 
-  Widget _hint(String text) => Padding(
-    padding: const EdgeInsets.fromLTRB(2, StageSpace.s, 2, 0),
-    child: Text(
-      text,
-      style: StageText.note.copyWith(
-        color: Theme.of(context).colorScheme.onSurfaceVariant,
-      ),
-    ),
-  );
-
   @override
   Widget build(BuildContext context) => VisibleListenableBuilder(
     listenable: controller,
@@ -255,7 +245,7 @@ class _NotificationSettingsScreenState
               ],
             ),
             if (controller.isDemo)
-              _hint(
+              const PageNote(
                 'In der Demo werden deine Einstellungen nur lokal gespeichert. Es werden keine Benachrichtigungen versendet.',
               ),
             const SectionHead('Erinnere mich'),
@@ -351,7 +341,7 @@ class _NotificationSettingsScreenState
                   ),
                 ],
               ]),
-              _hint(
+              const PageNote(
                 'Gilt für alle deine Geräte. Die Freischaltung deines Zugangs und Test-Pushes kommen immer.',
               ),
             ],
