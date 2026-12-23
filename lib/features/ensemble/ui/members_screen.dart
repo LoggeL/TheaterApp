@@ -63,11 +63,11 @@ class _MembersScreenState extends State<MembersScreen> {
     ),
     body: VisibleListenableBuilder(
       listenable: controller,
-      builder: (context, _) => LayoutBuilder(builder: _list),
+      builder: (context, _) => _list(context),
     ),
   );
 
-  Widget _list(BuildContext context, BoxConstraints constraints) {
+  Widget _list(BuildContext context) {
     final active = [
       for (final m in controller.members)
         if (m.active) m,
@@ -85,14 +85,11 @@ class _MembersScreenState extends State<MembersScreen> {
                 .contains(query))
           m,
     ];
-    final side = pageSide(constraints.maxWidth);
-    final inset = EdgeInsets.symmetric(horizontal: side);
-    return CustomScrollView(
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      slivers: [
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: inset + const EdgeInsets.only(top: StageSpace.s),
+    return PageSlivers(
+      slivers: (margin) => [
+        SliverPadding(
+          padding: margin,
+          sliver: SliverToBoxAdapter(
             child: SearchField(
               controller: _search,
               hint: 'Name oder Rolle suchen',
@@ -104,7 +101,7 @@ class _MembersScreenState extends State<MembersScreen> {
           SliverToBoxAdapter(
             child: FilterChips<String?>(
               scroll: true,
-              padding: inset + const EdgeInsets.only(top: StageSpace.s),
+              padding: margin + const EdgeInsets.only(top: StageSpace.s),
               options: filters,
               selected: role,
               onSelected: (value) => setState(() => _role = value),
@@ -123,15 +120,10 @@ class _MembersScreenState extends State<MembersScreen> {
           )
         else
           SliverRowSheet.builder(
-            padding: inset,
+            padding: margin,
             itemCount: members.length,
             itemBuilder: (context, i) => _member(members[i]),
           ),
-        SliverToBoxAdapter(
-          child: SizedBox(
-            height: StageSpace.xxl + MediaQuery.paddingOf(context).bottom,
-          ),
-        ),
       ],
     );
   }
