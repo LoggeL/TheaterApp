@@ -417,7 +417,10 @@ void main() {
         );
 
         expect(tester.takeException(), isNull);
-        expect(find.byKey(const ValueKey('stage-calendar-screen')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('stage-calendar-screen')),
+          findsOneWidget,
+        );
         expect(
           find.byKey(const ValueKey('stage-calendar-progress-summary')),
           findsOneWidget,
@@ -435,7 +438,7 @@ void main() {
         expect(
           find.descendant(
             of: find.byKey(const ValueKey('calendar-door-1')),
-            matching: find.byIcon(Icons.check_rounded),
+            matching: find.byIcon(Icons.check_circle_rounded),
           ),
           findsOneWidget,
         );
@@ -465,7 +468,10 @@ void main() {
           findsOneWidget,
         );
         expect(
-          find.descendant(of: todayTile, matching: find.byIcon(Icons.flag_rounded)),
+          find.descendant(
+            of: todayTile,
+            matching: find.byIcon(Icons.flag_rounded),
+          ),
           findsOneWidget,
         );
         expect(
@@ -473,7 +479,10 @@ void main() {
           findsOneWidget,
         );
         expect(
-          find.descendant(of: todayTile, matching: find.byType(WardrobeItemArt)),
+          find.descendant(
+            of: todayTile,
+            matching: find.byType(WardrobeItemArt),
+          ),
           findsNothing,
         );
 
@@ -482,7 +491,10 @@ void main() {
         await tester.ensureVisible(lockedTile);
         await tester.pump();
         expect(
-          find.descendant(of: lockedTile, matching: find.byIcon(Icons.lock_rounded)),
+          find.descendant(
+            of: lockedTile,
+            matching: find.byIcon(Icons.lock_rounded),
+          ),
           findsOneWidget,
         );
         expect(find.textContaining('SPOILER_SECRET_NAME'), findsNothing);
@@ -651,7 +663,10 @@ void main() {
         );
         final todayTile = find.byKey(const ValueKey('calendar-door-6'));
         expect(
-          find.descendant(of: todayTile, matching: find.byType(WardrobeItemArt)),
+          find.descendant(
+            of: todayTile,
+            matching: find.byType(WardrobeItemArt),
+          ),
           findsOneWidget,
         );
         expect(
@@ -798,12 +813,39 @@ void main() {
         expect(y7, greaterThan(y1 + 100));
 
         // Verify wide content stays balanced (centered <= 1080px).
-        final gridSize = tester.getSize(
-          find.byKey(const ValueKey('stage-calendar-grid')),
+        final first = tester.getRect(
+          find.byKey(const ValueKey('calendar-door-1')),
         );
-        expect(gridSize.width, lessThanOrEqualTo(1080));
+        final last = tester.getRect(
+          find.byKey(const ValueKey('calendar-door-6')),
+        );
+        expect(last.right - first.left, lessThanOrEqualTo(1080));
+        expect(first.left, closeTo(1200 - last.right, 1.0));
       },
     );
+
+    testWidgets('only the doors near the screen are built', (tester) async {
+      final controller = await _signedInController();
+      await _pumpFramed(
+        tester,
+        StageCalendarScreen(
+          calendar: StageCalendar.fromJson(_sampleCalendarJson())!,
+          controller: controller,
+          wardrobe: _sampleWardrobe(),
+        ),
+        size: const Size(390, 600),
+      );
+      expect(find.byKey(const ValueKey('calendar-door-1')), findsOneWidget);
+      expect(find.byKey(const ValueKey('calendar-door-24')), findsNothing);
+      await tester.dragUntilVisible(
+        find.byKey(const ValueKey('calendar-door-24')),
+        find.byKey(const ValueKey('stage-calendar-scroll')),
+        const Offset(0, -300),
+      );
+      await tester.pump();
+      expect(find.byKey(const ValueKey('calendar-door-24')), findsOneWidget);
+      expect(find.byKey(const ValueKey('calendar-door-1')), findsNothing);
+    });
 
     testWidgets(
       'StageCalendarEntryCard shows progress, today cue (earnable, collected, ended) and opens cleanly',
@@ -1155,7 +1197,11 @@ void main() {
         // 3. Detail sheet checks: today earnable, today collected, missed,
         // future locked, and collected with detailTitle == displayName.
         final earnableCalendar = StageCalendar.fromJson(
-          _sampleCalendarJson(totalDays: 10, todayDay: 6, todayCollected: false),
+          _sampleCalendarJson(
+            totalDays: 10,
+            todayDay: 6,
+            todayCollected: false,
+          ),
         )!;
         final todayEarnableDoor = earnableCalendar.doors[5];
         await _pumpFramed(
@@ -1232,7 +1278,10 @@ void main() {
 
         // Collected door whose detailTitle equals displayName does not duplicate
         // the figure headline in metadata.
-        final matchingTitleJson = _sampleCalendarJson(totalDays: 4, todayDay: 3);
+        final matchingTitleJson = _sampleCalendarJson(
+          totalDays: 4,
+          todayDay: 3,
+        );
         final matchingDoors = (matchingTitleJson['doors'] as List)
             .cast<Map<String, Object?>>();
         matchingDoors[0]['detailTitle'] = 'Elena als Johanna · Ritterin';
@@ -1296,7 +1345,11 @@ void main() {
         final controller = await _signedInController();
         final wardrobe = _sampleWardrobe();
         final earnableCalendar = StageCalendar.fromJson(
-          _sampleCalendarJson(totalDays: 12, todayDay: 6, todayCollected: false),
+          _sampleCalendarJson(
+            totalDays: 12,
+            todayDay: 6,
+            todayCollected: false,
+          ),
         )!;
         final collectedCalendar = StageCalendar.fromJson(
           _sampleCalendarJson(totalDays: 12, todayDay: 6, todayCollected: true),
@@ -1367,7 +1420,10 @@ void main() {
               (earnableCalendar, earnableCalendar.doors[1]), // missed
               (earnableCalendar, earnableCalendar.doors[5]), // today_earnable
               (earnableCalendar, earnableCalendar.doors[7]), // future_locked
-              (collectedCalendar, collectedCalendar.doors[5]), // today_collected
+              (
+                collectedCalendar,
+                collectedCalendar.doors[5],
+              ), // today_collected
             ]) {
               await _pumpFramed(
                 tester,
