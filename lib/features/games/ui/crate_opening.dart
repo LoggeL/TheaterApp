@@ -2,12 +2,12 @@ import 'dart:async';
 import 'dart:math';
 import 'dart:ui' as ui;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:intl/intl.dart' show NumberFormat;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../app/theme/stage_tokens.dart';
 import '../../../core/app_controller.dart';
 import '../../../core/telemetry/perf_telemetry.dart';
 import '../../../shared/feedback.dart';
@@ -16,6 +16,7 @@ import '../data/wardrobe_api.dart';
 import '../domain/crate_reel.dart';
 import 'crate_animation.dart';
 import 'crate_choice.dart' show chooseCrateTarget;
+import 'crate_painters.dart';
 import 'event_crates_card.dart';
 import 'stage_runner_art.dart';
 import 'stage_runner_look.dart';
@@ -43,9 +44,9 @@ Future<Wardrobe?> showCrateOpening(
   CrateTarget? target,
   Future<CrateTarget?> Function(Wardrobe wardrobe)? chooseTarget,
 }) {
+  // Opaque: the wardrobe below would otherwise be painted in every frame of
+  // the animation, hidden behind the dark stage.
   final route = PageRouteBuilder<Wardrobe>(
-    opaque: false,
-    barrierColor: Colors.black87,
     pageBuilder: (context, _, _) => CrateOpeningPage(
       controller: controller,
       wardrobe: wardrobe,
@@ -61,12 +62,37 @@ Future<Wardrobe?> showCrateOpening(
       packGoal: packGoal,
       target: target,
       chooseTarget: chooseTarget,
+      paintsStage: false,
     ),
     transitionsBuilder: (context, animation, _, child) =>
-        FadeTransition(opacity: animation, child: child),
+        _StageFade(animation: animation, child: child),
   );
   PerfTelemetry.nameRouteAs(route, 'CrateOpening');
   return Navigator.of(context).push(route);
+}
+
+/// The stage goes dark (and light again) behind the page: a coloured area
+/// whose colour changes, instead of a layer that is faded as a whole.
+class _StageFade extends StatelessWidget {
+  const _StageFade({required this.animation, required this.child});
+  final Animation<double> animation;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: animation,
+    child: child,
+    builder: (context, child) => ColoredBox(
+      color: crateStage.withValues(
+        alpha: Curves.easeOutCubic.transform(animation.value),
+      ),
+      // On the way out only the stage is left to fade.
+      child: Offstage(
+        offstage: animation.status == AnimationStatus.reverse,
+        child: child,
+      ),
+    ),
+  );
 }
 
 enum _Phase { opening, unboxing, spinning, revealed, failed }
@@ -93,8 +119,13 @@ class CrateOpeningPage extends StatefulWidget {
     this.packGoal,
     this.target,
     this.chooseTarget,
+    this.paintsStage = true,
   });
   final AppController controller;
+
+  /// Paints the dark stage below itself; the route of [showCrateOpening]
+  /// does so instead, because there it fades in and out.
+  final bool paintsStage;
 
   /// A crate of the own runs aimed at a play or the Technik-Kiste, or the
   /// Zufallskiste (`runnerCrateTargets`): it opens with its own animation.
@@ -145,6 +176,8 @@ class CrateOpeningPage extends StatefulWidget {
 class _CrateOpeningPageState extends State<CrateOpeningPage>
     with TickerProviderStateMixin {
   late final Ticker _ticker = createTicker(_tick);
+
+  /// The light behind the won card: one round, then it stands still.
   late final AnimationController _glow = AnimationController(
     vsync: this,
     duration: const Duration(seconds: 6),
@@ -153,7 +186,6 @@ class _CrateOpeningPageState extends State<CrateOpeningPage>
     vsync: this,
     duration: const Duration(milliseconds: 900),
   );
-  late final Listenable _revealAnim = Listenable.merge([_glow, _pop]);
   late final CurvedAnimation _elasticPop = CurvedAnimation(
     parent: _pop,
     curve: Curves.elasticOut,
@@ -684,8 +716,8 @@ class _CrateOpeningPageState extends State<CrateOpeningPage>
     key: const ValueKey('crate-fast-open'),
     onPressed: _toggleFastOpen,
     style: TextButton.styleFrom(
-      foregroundColor: _fastOpen ? const Color(0xFFFFD86B) : Colors.white60,
-      visualDensity: VisualDensity.compact,
+      foregroundColor: _fastOpen ? const Color(0xFFFFD86B) : Colors.white70,
+      minimumSize: const Size(48, 48),
     ),
     icon: Icon(_fastOpen ? Icons.bolt : Icons.bolt_outlined, size: 18),
     label: Text(_fastOpen ? 'Schnell öffnen: An' : 'Schnell öffnen'),
@@ -732,10 +764,10 @@ class _CrateOpeningPageState extends State<CrateOpeningPage>
     setState(() => _phase = _Phase.revealed);
     if (reduced) {
       _pop.value = 1;
-      _glow.value = 0;
+      _glow.value = 1;
     } else {
       _pop.forward(from: 0);
-      _glow.repeat();
+      _glow.forward(from: 0);
     }
   }
 
@@ -770,7 +802,7 @@ class _CrateOpeningPageState extends State<CrateOpeningPage>
       if (!didPop) _skip();
     },
     child: Scaffold(
-      backgroundColor: const Color(0xF2101412),
+      backgroundColor: widget.paintsStage ? crateStage : Colors.transparent,
       body: SafeArea(
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
@@ -780,6 +812,7 @@ class _CrateOpeningPageState extends State<CrateOpeningPage>
             _Phase.unboxing => _unboxing(context, true),
             _Phase.opening => _opening(context),
             _Phase.failed => _failed(context),
+            _Phase.revealed => _revealView(context, _result!),
             _ => _stage(context),
           },
         ),
@@ -788,30 +821,34 @@ class _CrateOpeningPageState extends State<CrateOpeningPage>
   );
 
   Widget _opening(BuildContext context) => Center(
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _ShakingCrate(vsync: this),
-        const SizedBox(height: 24),
-        Text(
-          _packGoal != null
-              ? 'Die Set-Kiste geht auf …'
-              : _gala
-              ? 'Die Gala-Kiste geht auf …'
-              : _weekly
-              ? 'Die Wochenkiste geht auf …'
-              : _event
-              ? 'Die Termin-Kiste geht auf …'
-              : _mission
-              ? 'Die Missionskiste geht auf …'
-              : _ensemble
-              ? 'Die Ensemble-Kiste geht auf …'
-              : 'Die Kostümkiste geht auf …',
-          style: const TextStyle(color: Colors.white70, fontSize: 16),
-        ),
-        const SizedBox(height: 16),
-        _fastOpenToggle(),
-      ],
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.all(StageSpace.l),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _ShakingCrate(vsync: this),
+          const SizedBox(height: 24),
+          Text(
+            _packGoal != null
+                ? 'Die Set-Kiste geht auf …'
+                : _gala
+                ? 'Die Gala-Kiste geht auf …'
+                : _weekly
+                ? 'Die Wochenkiste geht auf …'
+                : _event
+                ? 'Die Termin-Kiste geht auf …'
+                : _mission
+                ? 'Die Missionskiste geht auf …'
+                : _ensemble
+                ? 'Die Ensemble-Kiste geht auf …'
+                : 'Die Kostümkiste geht auf …',
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Colors.white70, fontSize: 16),
+          ),
+          const SizedBox(height: 16),
+          _fastOpenToggle(),
+        ],
+      ),
     ),
   );
 
@@ -821,54 +858,68 @@ class _CrateOpeningPageState extends State<CrateOpeningPage>
     final target = _look!;
     final quick = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     final size = min(220.0, MediaQuery.sizeOf(context).shortestSide * .5);
-    return Stack(
+    return Column(
       children: [
-        Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              CrateUnboxing(
-                key: ValueKey('crate-unboxing-${target.id}'),
-                target: target,
-                controller: widget.controller,
-                art: widget.art,
-                opening: opening,
-                quick: quick,
-                size: size,
-                onOpened: () {
-                  if (_pending case final pending?) _spin(pending);
-                },
-              ),
-              Text(
-                _packGoal != null
-                    ? 'Die Set-Kiste geht auf …'
-                    : '${_crateName(target)} geht auf …',
-                style: const TextStyle(color: Colors.white70, fontSize: 16),
-              ),
-            ],
-          ),
-        ),
-        Positioned(
-          left: 16,
-          right: 16,
-          bottom: 16,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (opening)
-                const Text(
-                  'Antippen zum Überspringen',
-                  key: ValueKey('crate-skip-hint'),
-                  style: TextStyle(color: Colors.white38),
+        Expanded(
+          child: Container(
+            // As wide as the page, or everything would stand on its left.
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: StageSpace.l),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                // Lying down with large text the crate makes room.
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: CrateUnboxing(
+                      key: ValueKey('crate-unboxing-${target.id}'),
+                      target: target,
+                      controller: widget.controller,
+                      art: widget.art,
+                      opening: opening,
+                      quick: quick,
+                      size: size,
+                      onOpened: () {
+                        if (_pending case final pending?) _spin(pending);
+                      },
+                    ),
+                  ),
                 ),
-              const SizedBox(height: 4),
-              _fastOpenToggle(),
-            ],
+                Text(
+                  _packGoal != null
+                      ? 'Die Set-Kiste geht auf …'
+                      : '${_crateName(target)} geht auf …',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.white70, fontSize: 16),
+                ),
+              ],
+            ),
           ),
         ),
+        // Its room is kept while the server draws: nothing moves then.
+        Visibility(
+          visible: opening,
+          maintainSize: true,
+          maintainAnimation: true,
+          maintainState: true,
+          child: _skipHint,
+        ),
+        _fastOpenToggle(),
+        const SizedBox(height: StageSpace.s),
       ],
     );
   }
+
+  static const _skipHint = Padding(
+    padding: EdgeInsets.symmetric(horizontal: StageSpace.l),
+    child: Text(
+      'Antippen zum Überspringen',
+      key: ValueKey('crate-skip-hint'),
+      textAlign: TextAlign.center,
+      style: TextStyle(color: Colors.white60),
+    ),
+  );
 
   /// "Die Zufallskiste", "Die Technik-Kiste", "Die Kiste „Creepshow“".
   static String _crateName(CrateTarget t) => t.kind == CrateTargetKind.play
@@ -876,7 +927,7 @@ class _CrateOpeningPageState extends State<CrateOpeningPage>
       : 'Die ${t.name}';
 
   Widget _failed(BuildContext context) => Center(
-    child: Padding(
+    child: SingleChildScrollView(
       padding: const EdgeInsets.all(24),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -895,6 +946,8 @@ class _CrateOpeningPageState extends State<CrateOpeningPage>
           const SizedBox(height: 20),
           Wrap(
             spacing: 12,
+            runSpacing: StageSpace.s,
+            alignment: WrapAlignment.center,
             children: [
               FilledButton(
                 onPressed: _start,
@@ -910,81 +963,72 @@ class _CrateOpeningPageState extends State<CrateOpeningPage>
 
   Widget _stage(BuildContext context) {
     final result = _result!;
-    final revealed = _phase == _Phase.revealed;
-    return LayoutBuilder(
-      builder: (context, box) {
-        final cardWidth = (box.maxWidth / 5.2).clamp(92.0, 150.0);
-        return Stack(
-          children: [
-            Column(
-              children: [
-                const SizedBox(height: 16),
-                Text(
-                  revealed
-                      ? 'Aus der Kiste:'
-                      : _packGoal != null
-                      ? 'Set-Kiste · ${result.outcome.packName ?? _packGoal!.name}'
-                      : _gala
-                      ? 'Gala-Kiste'
-                      : _weekly
-                      ? 'Wochenkiste'
-                      : _event
-                      ? eventCrateTitle(result.outcome.event ?? _eventCrate)
-                      : _mission
-                      ? 'Missionskiste'
-                      : _ensemble
-                      ? 'Ensemble-Kiste'
-                      : _target?.title ?? 'Kostümkiste',
-                  style: const TextStyle(
-                    color: Colors.white70,
-                    fontSize: 15,
-                    letterSpacing: 1.2,
-                  ),
-                ),
-                const Spacer(),
-                SizedBox(
+    return Column(
+      children: [
+        const SizedBox(height: StageSpace.l),
+        _stageTitle(
+          _packGoal != null
+              ? 'Set-Kiste · ${result.outcome.packName ?? _packGoal!.name}'
+              : _gala
+              ? 'Gala-Kiste'
+              : _weekly
+              ? 'Wochenkiste'
+              : _event
+              ? eventCrateTitle(result.outcome.event ?? _eventCrate)
+              : _mission
+              ? 'Missionskiste'
+              : _ensemble
+              ? 'Ensemble-Kiste'
+              : _target?.title ?? 'Kostümkiste',
+        ),
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final cardWidth = min(
+                (box.maxWidth / 5.2).clamp(92.0, 150.0),
+                (box.maxHeight - 40) / 1.25,
+              );
+              return Center(
+                child: SizedBox(
                   height: cardWidth * 1.25 + 40,
                   child: RepaintBoundary(
                     child: CustomPaint(
                       key: const ValueKey('crate-reel'),
                       size: Size.infinite,
-                      painter: _ReelPainter(
+                      painter: CrateReelPainter(
                         result.reel,
                         _wardrobe.catalog,
                         widget.art,
                         _position,
                         cardWidth,
-                        dim: revealed,
                         pictures: _pictures,
                       ),
                     ),
                   ),
                 ),
-                const Spacer(),
-                if (!revealed)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 16),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Text(
-                          'Antippen zum Überspringen',
-                          key: ValueKey('crate-skip-hint'),
-                          style: TextStyle(color: Colors.white38),
-                        ),
-                        const SizedBox(height: 4),
-                        _fastOpenToggle(),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
-            if (revealed) Positioned.fill(child: _revealView(context, result)),
-          ],
-        );
-      },
+              );
+            },
+          ),
+        ),
+        _skipHint,
+        _fastOpenToggle(),
+        const SizedBox(height: StageSpace.s),
+      ],
     );
   }
+
+  Widget _stageTitle(String text) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: StageSpace.l),
+    child: Text(
+      text,
+      textAlign: TextAlign.center,
+      style: const TextStyle(
+        color: Colors.white70,
+        fontSize: 15,
+        letterSpacing: 1.2,
+      ),
+    ),
+  );
 
   Widget _revealView(BuildContext context, CrateOpening result) {
     final item = result.item;
@@ -1052,11 +1096,10 @@ class _CrateOpeningPageState extends State<CrateOpeningPage>
           child: IgnorePointer(
             child: RepaintBoundary(
               child: CustomPaint(
-                painter: _GlowPainter(
+                painter: CrateGlowPainter(
                   colors,
                   _glow,
                   _pop,
-                  _revealAnim,
                   jackpot: jackpot,
                 ),
               ),
@@ -1071,49 +1114,39 @@ class _CrateOpeningPageState extends State<CrateOpeningPage>
               if (shine)
                 ScaleTransition(
                   scale: _elasticPop,
-                  child: RepaintBoundary(
-                    child: AnimatedBuilder(
-                      animation: _glow,
-                      builder: (context, _) {
-                        // Direct foreground shader avoids ShaderMask's per-frame
-                        // offscreen saveLayer FBO on CanvasKit/iOS WebGL.
-                        final paint = Paint()
-                          ..shader = LinearGradient(
-                            colors: const [
-                              Color(0xFFFFD86B),
-                              Color(0xFFFFFFFF),
-                              Color(0xFFB8F1FF),
-                              Color(0xFFFFC2F0),
-                              Color(0xFFFFD86B),
-                            ],
-                            transform: GradientRotation(_glow.value * 2 * pi),
-                            tileMode: TileMode.mirror,
-                          ).createShader(const Rect.fromLTWH(0, 0, 260, 56));
-                        return Text(
-                          'GLANZ!',
-                          key: const ValueKey('crate-shine'),
-                          style: TextStyle(
-                            foreground: paint,
-                            fontSize: 44,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 6,
-                            shadows: kIsWeb
-                                ? const [
-                                    Shadow(
-                                      color: Color(0x88FFE7A3),
-                                      offset: Offset(0, 2),
-                                    ),
-                                  ]
-                                : const [
-                                    Shadow(
-                                      color: Color(0xFFFFE7A3),
-                                      blurRadius: 28,
-                                    ),
-                                  ],
-                          ),
-                        );
-                      },
+                  child: const Text.rich(
+                    // A colour per letter: a gradient through the text would be a
+                    // shader of its own.
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: 'G',
+                          style: TextStyle(color: Color(0xFFFFD86B)),
+                        ),
+                        TextSpan(
+                          text: 'L',
+                          style: TextStyle(color: Color(0xFFFFECB5)),
+                        ),
+                        TextSpan(
+                          text: 'A',
+                          style: TextStyle(color: Color(0xFFFFFFFF)),
+                        ),
+                        TextSpan(
+                          text: 'N',
+                          style: TextStyle(color: Color(0xFFB8F1FF)),
+                        ),
+                        TextSpan(
+                          text: 'Z',
+                          style: TextStyle(color: Color(0xFFFFC2F0)),
+                        ),
+                        TextSpan(
+                          text: '!',
+                          style: TextStyle(color: Color(0xFFFFD86B)),
+                        ),
+                      ],
                     ),
+                    key: ValueKey('crate-shine'),
+                    style: _wonTitle,
                   ),
                 )
               else if (jackpot)
@@ -1127,12 +1160,6 @@ class _CrateOpeningPageState extends State<CrateOpeningPage>
                         fontSize: 40,
                         fontWeight: FontWeight.w900,
                         letterSpacing: 4,
-                        shadows: [
-                          Shadow(
-                            color: rarity.color,
-                            blurRadius: kIsWeb ? 8 : 24,
-                          ),
-                        ],
                       ),
                     ),
                   ),
@@ -1334,6 +1361,13 @@ class _CrateOpeningPageState extends State<CrateOpeningPage>
       ],
     );
   }
+
+  static const _wonTitle = TextStyle(
+    fontSize: 42,
+    height: 1.15,
+    fontWeight: FontWeight.w900,
+    letterSpacing: 5,
+  );
 }
 
 /// The closed crate wobbling while the server draws.
@@ -1377,271 +1411,4 @@ class _ShakingCrateState extends State<_ShakingCrate> {
       child: const Icon(Icons.inventory_2, size: 96, color: Color(0xFFB07A45)),
     ),
   );
-}
-
-class _ReelCardStyle {
-  _ReelCardStyle(this.antique, this.ground, this.bar, this.name);
-  final bool antique;
-  final Paint ground, bar;
-  final TextPainter name;
-}
-
-/// The reel: cards side by side, the marker in the middle. Everything is
-/// laid out once; a frame only moves the cards.
-class _ReelPainter extends CustomPainter {
-  _ReelPainter(
-    this.items,
-    this.catalog,
-    this.art,
-    this.position,
-    this.cardWidth, {
-    this.dim = false,
-    this.pictures = const {},
-  }) : super(repaint: position);
-
-  /// Pictures by path, held by the opening (see [paintItemArt]).
-  final Map<String, ui.Image> pictures;
-  final List<WardrobeItem> items;
-  final WardrobeCatalog catalog;
-  final RunnerArt? art;
-  final ValueListenable<double> position;
-  final double cardWidth;
-  final bool dim;
-
-  static const _gap = 8.0;
-  static const _cardRadius = Radius.circular(10);
-  final _styles = <String, _ReelCardStyle>{};
-  final _bars = <String, Paint>{};
-  final _grounds = <String, Paint>{};
-  static final _ink = Paint()..color = wardrobeInk;
-  static final _antiqueInk = Paint()..color = const Color(0xFF2A2117);
-  static final _marker = Paint()
-    ..color = const Color(0xFFFFE7A3)
-    ..strokeWidth = 3;
-  static final _shade = Paint()..color = const Color(0xD0000000);
-  static final _markerPath = Path();
-
-  Size? _fadeSize;
-  late Rect _leftFadeRect, _rightFadeRect;
-  late Paint _leftFadePaint, _rightFadePaint;
-
-  _ReelCardStyle _styleFor(WardrobeItem item, double h) =>
-      _styles[item.id] ??= () {
-        final colors = rarityColors(catalog, item);
-        final antique = catalog.rarityOf(item).antique;
-        final key = colors.map((c) => c.toARGB32()).join(',');
-        final ground = _grounds[key] ??= Paint()
-          ..shader = LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Colors.transparent, colors.first.withValues(alpha: .38)],
-          ).createShader(Rect.fromLTWH(0, 0, cardWidth, h));
-        final bar = _bars[key] ??= colors.length == 1
-            ? (Paint()..color = colors.first)
-            : (Paint()
-                ..shader = rarityGradient(
-                  colors,
-                ).createShader(Rect.fromLTWH(0, h - 7, cardWidth, 7)));
-        final name = TextPainter(
-          text: TextSpan(
-            text: item.name,
-            style: TextStyle(
-              // On the web the bundled font avoids loading fallback fonts.
-              fontFamily: kIsWeb ? 'Roboto' : null,
-              color: Colors.white,
-              fontSize: cardWidth * .11,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          maxLines: 1,
-          ellipsis: '…',
-          textDirection: TextDirection.ltr,
-        )..layout(maxWidth: cardWidth - 12);
-        return _ReelCardStyle(antique, ground, bar, name);
-      }();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final pitch = cardWidth + _gap, h = cardWidth * 1.25;
-    final top = (size.height - h) / 2, center = size.width / 2;
-    final p = position.value;
-    final first = max(0, (p - center / pitch - 1).floor());
-    final last = min(items.length - 1, (p + center / pitch + 1).ceil());
-    final localCard = RRect.fromLTRBR(0, 0, cardWidth, h, _cardRadius);
-    final artRect = Rect.fromLTWH(8, 8, cardWidth - 16, h * .66);
-    final barRRect = RRect.fromRectAndCorners(
-      Rect.fromLTWH(0, h - 7, cardWidth, 7),
-      bottomLeft: _cardRadius,
-      bottomRight: _cardRadius,
-    );
-    final nameOffset = Offset(6, h * .72);
-    for (var i = first; i <= last; i++) {
-      final item = items[i];
-      final style = _styleFor(item, h);
-      final left = center + (i - p) * pitch - cardWidth / 2;
-      canvas.save();
-      canvas.translate(left, top);
-      // Draw rounded card directly without per-card clipRRect stencil passes.
-      canvas.drawRRect(localCard, style.antique ? _antiqueInk : _ink);
-      canvas.drawRRect(localCard, style.ground);
-      paintItemArt(
-        canvas,
-        artRect,
-        item,
-        art,
-        antique: style.antique,
-        portrait: pictures[item.thumb ?? item.portrait],
-        lowQuality: kIsWeb,
-      );
-      style.name.paint(canvas, nameOffset);
-      canvas.drawRRect(barRRect, style.bar);
-      canvas.restore();
-    }
-    // Edges fade into the dark, so the eye stays on the marker.
-    if (_fadeSize != size) {
-      _fadeSize = size;
-      final fade = size.width * .18;
-      _leftFadeRect = Rect.fromLTWH(0, 0, fade, size.height);
-      _rightFadeRect = Rect.fromLTWH(size.width - fade, 0, fade, size.height);
-      _leftFadePaint = Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.centerLeft,
-          end: Alignment.centerRight,
-          colors: [Color(0xF2101412), Color(0x00101412)],
-        ).createShader(_leftFadeRect);
-      _rightFadePaint = Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.centerRight,
-          end: Alignment.centerLeft,
-          colors: [Color(0xF2101412), Color(0x00101412)],
-        ).createShader(_rightFadeRect);
-    }
-    canvas.drawRect(_leftFadeRect, _leftFadePaint);
-    canvas.drawRect(_rightFadeRect, _rightFadePaint);
-    // Behind the won card the reel only sets the scene: dark enough for the
-    // title and rarity in front, and without the marker running through them.
-    if (dim) {
-      canvas.drawRect(Offset.zero & size, _shade);
-      return;
-    }
-    final topY = top - 14, bottomY = top + h + 14;
-    canvas.drawLine(Offset(center, topY), Offset(center, bottomY), _marker);
-    _markerPath
-      ..reset()
-      ..moveTo(center - 9, topY)
-      ..lineTo(center + 9, topY)
-      ..lineTo(center, topY + 11)
-      ..close()
-      ..moveTo(center - 9, bottomY)
-      ..lineTo(center + 9, bottomY)
-      ..lineTo(center, bottomY - 11)
-      ..close();
-    canvas.drawPath(_markerPath, _marker);
-  }
-
-  @override
-  bool shouldRepaint(_ReelPainter old) =>
-      old.items != items ||
-      old.art != art ||
-      old.cardWidth != cardWidth ||
-      old.dim != dim;
-}
-
-/// The shine behind the won card: turning rays in the rarity colours; the
-/// rarest rarity gets more of them and a burst of sparks.
-class _GlowPainter extends CustomPainter {
-  _GlowPainter(
-    this.colors,
-    this.turn,
-    this.pop,
-    Listenable repaint, {
-    this.jackpot = false,
-  }) : super(repaint: repaint);
-  final List<Color> colors;
-  final Animation<double> turn, pop;
-  final bool jackpot;
-
-  static final _rayPath = Path();
-  static final _rayPaint = Paint();
-  static final _sparkPaint = Paint();
-  static final _sparks = () {
-    final random = Random(7);
-    return [
-      for (var i = 0; i < 60; i++)
-        () {
-          final a = random.nextDouble() * 2 * pi;
-          return (
-            cos(a),
-            sin(a),
-            .25 + random.nextDouble() * .55,
-            2.0 + random.nextDouble() * 3.0,
-          );
-        }(),
-    ];
-  }();
-
-  final _haloPaint = Paint();
-  Size? _haloSize;
-  double _haloRadius = -1;
-  Color? _haloColor;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final p = pop.value;
-    final c = Offset(size.width / 2, size.height * .42);
-    final r =
-        size.longestSide * (jackpot ? .75 : .5) * Curves.easeOut.transform(p);
-    if (r <= 0) return;
-    if (_haloSize != size ||
-        (_haloRadius - r).abs() > .5 ||
-        _haloColor != colors.first) {
-      _haloSize = size;
-      _haloRadius = r;
-      _haloColor = colors.first;
-      _haloPaint.shader = RadialGradient(
-        colors: [
-          colors.first.withValues(alpha: jackpot ? .55 : .4),
-          colors.first.withValues(alpha: 0),
-        ],
-      ).createShader(Rect.fromCircle(center: c, radius: r));
-    }
-    canvas.drawCircle(c, r, _haloPaint);
-    final rays = jackpot ? 18 : 10;
-    final baseAngle = turn.value * 2 * pi;
-    final step = 2 * pi / rays;
-    for (var i = 0; i < rays; i++) {
-      final a = baseAngle + i * step;
-      final color = colors[i % colors.length];
-      _rayPath
-        ..reset()
-        ..moveTo(c.dx, c.dy)
-        ..lineTo(c.dx + cos(a - .06) * r, c.dy + sin(a - .06) * r)
-        ..lineTo(c.dx + cos(a + .06) * r, c.dy + sin(a + .06) * r)
-        ..close();
-      _rayPaint.color = color.withValues(alpha: .16);
-      canvas.drawPath(_rayPath, _rayPaint);
-    }
-    if (!jackpot) return;
-    // Sparks fly out once and fall.
-    final shortest = size.shortestSide;
-    final dropY = 120 * p * p;
-    final alpha = 1 - p * .7;
-    final primarySpark = colors.first.withValues(alpha: alpha);
-    final whiteSpark = Colors.white.withValues(alpha: alpha);
-    final radiusScale = 1 - p * .6;
-    for (var i = 0; i < _sparks.length; i++) {
-      final (ca, sa, speed, radius) = _sparks[i];
-      final d = shortest * speed * p;
-      _sparkPaint.color = i.isEven ? primarySpark : whiteSpark;
-      canvas.drawCircle(
-        Offset(c.dx + ca * d, c.dy + sa * d + dropY),
-        radius * radiusScale,
-        _sparkPaint,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_GlowPainter old) =>
-      old.colors != colors || old.jackpot != jackpot;
 }

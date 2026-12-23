@@ -560,10 +560,12 @@ void main() {
           find.byKey(const ValueKey('crate-unboxing-random')),
           findsOneWidget,
         );
-        // A tap skips the animation to the reel.
+        // A tap skips the animation and the reel, which is not drawn any more
+        // behind the result.
         await tester.tapAt(const Offset(400, 300));
         await tester.pump();
-        expect(find.byKey(const ValueKey('crate-reel')), findsOneWidget);
+        expect(find.byKey(const ValueKey('crate-won')), findsOneWidget);
+        expect(find.byKey(const ValueKey('crate-reel')), findsNothing);
         await tester.pumpWidget(const SizedBox());
       },
     );
