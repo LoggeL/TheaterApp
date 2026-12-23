@@ -40,6 +40,7 @@ extension _ReaderAnnotations on _ScriptReaderScreenState {
         };
       }
     });
+    _marks.changed();
     await _saveNotes();
     if (!mounted || result.isNotEmpty || previous == null) return;
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
@@ -54,6 +55,7 @@ extension _ReaderAnnotations on _ScriptReaderScreenState {
   void _restoreNote(String cueId, Object? note) {
     if (!mounted) return;
     _update(() => _notes[cueId] = note);
+    _marks.changed();
     _saveNotes();
   }
 
@@ -81,6 +83,7 @@ extension _ReaderAnnotations on _ScriptReaderScreenState {
           void delete(String id) {
             update(() => deleted = MapEntry(id, _notes[id]));
             _update(() => _notes.remove(id));
+            _marks.changed();
             _saveNotes();
           }
 

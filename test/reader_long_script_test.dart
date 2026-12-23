@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:theater_app/app/theme/stage_theme.dart';
@@ -63,13 +65,37 @@ JsonMap longScript({String revision = 'long', int skip = 0}) => {
 void main() {
   late TestServer server;
   late JsonMap script;
+  String? focusCueId;
+  var sequence = 1;
+  List<JsonMap> comments = const [];
 
   setUp(() {
     script = longScript();
     server = TestServer();
-    server.override = (request) => request.url.path.endsWith('/script/')
-        ? Future.value(jsonResponse(script))
-        : null;
+    focusCueId = null;
+    sequence = 1;
+    comments = const [];
+    server.override = (request) {
+      final path = request.url.path;
+      if (path.endsWith('/script/')) return Future.value(jsonResponse(script));
+      if (path.endsWith('/comments/')) {
+        return Future.value(jsonResponse({'comments': comments}));
+      }
+      if (!path.endsWith('/focus/')) return null;
+      if (request.method != 'GET') {
+        focusCueId = jsonMap(jsonDecode(request.body))['cueId'] as String?;
+        sequence++;
+      }
+      return Future.value(
+        jsonResponse({
+          'productionId': _id,
+          'revision': 'long',
+          'cueId': focusCueId,
+          'sequence': sequence,
+          'canDirect': true,
+        }),
+      );
+    };
   });
 
   Future<AppController> signedIn(
@@ -116,6 +142,8 @@ void main() {
       tester.pumpWidget(const SizedBox.shrink());
 
   Finder cue(int i) => find.byKey(ValueKey('c$i'));
+  Finder card(int i) =>
+      find.byWidgetPredicate((w) => w is CueCard && w.cue.id == 'c$i');
   double top(WidgetTester tester, int i) => tester.getTopLeft(cue(i)).dy;
   Object? place(AppController controller) =>
       controller.preferences['reader.$_id.lastCueId'];
@@ -200,9 +228,7 @@ void main() {
       await close(tester);
     });
 
-    testWidgets('with large text, sideways and on a desktop', (
-      tester,
-    ) async {
+    testWidgets('with large text, sideways and on a desktop', (tester) async {
       for (final (size, scale) in const [
         (Size(390, 844), 1.6),
         (Size(844, 390), 1.0),
@@ -264,5 +290,129 @@ void main() {
     expect(find.text('Neue Fassung geladen'), findsOneWidget);
     expect(find.byKey(ValueKey(reading)), findsOneWidget);
     await close(tester);
+  });
+
+  group('rebuilds', () {
+    /// The elements and the cue cards rebuilt while [act] runs.
+    Future<({int elements, Set<String> cards})> rebuilt(
+      WidgetTester tester,
+      Future<void> Function() act,
+    ) async {
+      var elements = 0;
+      final cards = <String>{};
+      debugOnRebuildDirtyWidget = (element, builtBefore) {
+        elements++;
+        if (element.widget case final CueCard card) cards.add(card.cue.id);
+      };
+      try {
+        await act();
+        await tester.pumpAndSettle();
+      } finally {
+        debugOnRebuildDirtyWidget = null;
+      }
+      return (elements: elements, cards: cards);
+    }
+
+    Future<void> live(WidgetTester tester, String switchTitle) async {
+      await tester.tap(find.byTooltip('Weitere Aktionen'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Gemeinsamer Fokus'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(switchTitle));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Zurück zum Stück'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('following without news touches nothing', (tester) async {
+      final controller = await signedIn(tester, reader: {'lastCueId': 'c100'});
+      focusCueId = 'c900';
+      await tester.pumpWidget(app(controller));
+      await tester.pumpAndSettle();
+      await live(tester, 'Der Regie folgen');
+      expect(find.text('Du folgst dem gemeinsamen Fokus'), findsOneWidget);
+      expect(tester.widget<CueCard>(card(900)).active, isTrue);
+
+      final idle = await rebuilt(
+        tester,
+        () => tester.pump(const Duration(seconds: 9)),
+      );
+      expect(idle.elements, 0);
+
+      // The next cue: the old and the new one change, no other text.
+      focusCueId = 'c901';
+      sequence++;
+      final moved = await rebuilt(
+        tester,
+        () => tester.pump(const Duration(seconds: 3)),
+      );
+      expect(moved.cards, containsAll(['c900', 'c901']));
+      expect(moved.cards, isNot(contains('c902')));
+      expect(tester.widget<CueCard>(card(900)).active, isFalse);
+      expect(tester.widget<CueCard>(card(901)).active, isTrue);
+
+      // Lost and found again: the banner says so, the text stays.
+      server.override = (request) => request.url.path.endsWith('/focus/')
+          ? Future.value(jsonResponse({'error': 'weg'}, 503))
+          : null;
+      final lost = await rebuilt(
+        tester,
+        () => tester.pump(const Duration(seconds: 3)),
+      );
+      expect(lost.cards, isEmpty);
+      expect(find.textContaining('zurzeit nicht erreichbar'), findsOneWidget);
+      await close(tester);
+    });
+
+    testWidgets('directing marks and shares the tapped cue', (tester) async {
+      final controller = await signedIn(tester, reader: {'lastCueId': 'c900'});
+      await tester.pumpWidget(app(controller));
+      await tester.pumpAndSettle();
+      await live(tester, 'Regie übernehmen');
+      await tester.tap(cue(901));
+      await tester.pumpAndSettle();
+      expect(focusCueId, 'c901');
+      expect(tester.widget<CueCard>(card(901)).active, isTrue);
+      await close(tester);
+    });
+
+    testWidgets('a tap leaves the other cues alone', (tester) async {
+      final controller = await signedIn(
+        tester,
+        reader: {
+          'lastCueId': 'c900',
+          'assignedRoles': false,
+          'roles': ['VIKTORIA'],
+          'mode': 'practice',
+        },
+      );
+      await tester.pumpWidget(app(controller));
+      await tester.pumpAndSettle();
+      final own = tester
+          .widgetList<CueCard>(find.byType(CueCard))
+          .firstWhere((c) => c.hidden)
+          .cue;
+      final shown = await rebuilt(
+        tester,
+        () => tester.tap(find.byKey(ValueKey(own.id))),
+      );
+      expect(shown.cards, {own.id});
+      expect(find.text(own.text), findsOneWidget);
+      expect(place(controller), own.id);
+      await close(tester);
+    });
+
+    testWidgets('comments arriving late touch only their cues', (tester) async {
+      comments = [
+        for (var i = 0; i < 2; i++)
+          {'id': 'k$i', 'cueId': 'c901', 'text': 'Lauter', 'authorName': 'A'},
+      ];
+      final controller = await signedIn(tester, reader: {'lastCueId': 'c900'});
+      await tester.pumpWidget(app(controller));
+      final late = await rebuilt(tester, () async {});
+      expect(tester.widget<CueCard>(card(901)).commentCount, 2);
+      expect(late.cards, {'c901'});
+      await close(tester);
+    });
   });
 }

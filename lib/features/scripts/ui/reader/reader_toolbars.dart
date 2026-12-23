@@ -292,33 +292,45 @@ extension _ReaderToolbars on _ScriptReaderScreenState {
     ),
   );
 
-  Widget _buildLiveBanner(BuildContext context) => Material(
-    color: readerAccent.withValues(alpha: 0.12),
-    child: ListTile(
-      dense: true,
-      visualDensity: VisualDensity.compact,
-      leading: Icon(
-        _live.directing ? Icons.cell_tower : Icons.sync,
-        color: readerAccentText(context),
-        size: 19,
-      ),
-      title: Text(
-        _live.error ??
-            (widget.controller.isDemo
-                ? 'Demo-Fokus · nur dieses Gerät'
-                : _live.directing
-                ? 'Du führst · Text antippen, um den Fokus zu teilen'
-                : _live.focus?.cueId == null
-                ? 'Warte auf den gemeinsamen Fokus'
-                : 'Du folgst dem gemeinsamen Fokus'),
-        style: const TextStyle(fontSize: 12),
-      ),
-      trailing: IconButton(
-        tooltip: 'Fokus beenden',
-        icon: const Icon(Icons.close, size: 19),
-        onPressed: _live.stop,
-      ),
+  Widget _buildLiveBanner() => WatchBuilder(
+    listenable: _live,
+    select: () => (
+      active: _live.active,
+      directing: _live.directing,
+      waiting: _live.focus?.cueId == null,
+      error: _live.error,
     ),
+    builder: (context, live) {
+      if (!live.active) return const SizedBox.shrink();
+      return Material(
+        color: readerAccent.withValues(alpha: 0.12),
+        child: ListTile(
+          dense: true,
+          visualDensity: VisualDensity.compact,
+          leading: Icon(
+            live.directing ? Icons.cell_tower : Icons.sync,
+            color: readerAccentText(context),
+            size: 19,
+          ),
+          title: Text(
+            live.error ??
+                (widget.controller.isDemo
+                    ? 'Demo-Fokus · nur dieses Gerät'
+                    : live.directing
+                    ? 'Du führst · Text antippen, um den Fokus zu teilen'
+                    : live.waiting
+                    ? 'Warte auf den gemeinsamen Fokus'
+                    : 'Du folgst dem gemeinsamen Fokus'),
+            style: const TextStyle(fontSize: 12),
+          ),
+          trailing: IconButton(
+            tooltip: 'Fokus beenden',
+            icon: const Icon(Icons.close, size: 19),
+            onPressed: _live.stop,
+          ),
+        ),
+      );
+    },
   );
 
   /// A one-time hint on phones, where the cue actions hide behind a long

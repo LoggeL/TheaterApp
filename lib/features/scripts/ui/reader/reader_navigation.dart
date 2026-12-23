@@ -158,7 +158,7 @@ extension _ReaderNavigation on _ScriptReaderScreenState {
     final sceneId = _document!.cues
         .firstWhere((cue) => cue.id == cueId)
         .sceneId;
-    _update(() => _activeCueId = cueId);
+    _activeCueId = cueId;
     _scene.value = (id: sceneId, label: _scene.value.label);
     await _scrollTo(index, alignment: 0.08, animate: animate);
     _pendingCueId = null;

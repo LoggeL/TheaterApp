@@ -49,9 +49,29 @@ extension _ReaderText on _ScriptReaderScreenState {
         ),
       );
     }
-    final desktop = _desktopReader(context, MediaQuery.sizeOf(context).width);
+    return _buildList(
+      desktop: _desktopReader(context, MediaQuery.sizeOf(context).width),
+    );
+  }
+
+  /// The same list as long as nothing it shows changed: a bar, a banner or a
+  /// setting that rebuilds the reader leaves the text alone. What changes on
+  /// single cues comes through [_cardChanges].
+  Widget _buildList({required bool desktop}) {
+    final inputs = (
+      entries: _entries,
+      cast: _cast,
+      actorNames: _showActorNames,
+      fontScale: _fontScale * (_stage ? 1.2 : 1),
+      stage: _stage,
+      desktop: desktop,
+      query: _searchController.text.trim(),
+    );
+    if (_list case (final built, final list) when built == inputs) return list;
     final start = _listStart;
-    return ScrollablePositionedList.builder(
+    // Rows are kept, so that a jump does not rebuild the ones in view.
+    final rows = <int, Widget>{};
+    final list = ScrollablePositionedList.builder(
       initialScrollIndex: start.index,
       initialAlignment: start.alignment,
       itemScrollController: _itemScroll,
@@ -59,54 +79,72 @@ extension _ReaderText on _ScriptReaderScreenState {
       itemCount: _entries.length,
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 36),
       minCacheExtent: 600,
-      itemBuilder: (context, index) {
-        final entry = _entries[index];
-        if (entry.scene != null) {
-          return SceneHeading(
-            key: ValueKey('scene-${entry.scene!.id}'),
-            scene: entry.scene!,
-            silent: _cast.isSilent(entry.scene!.id),
-          );
-        }
-        final cue = entry.cue!;
-        final own = _own(cue);
-        return CueCard(
-          key: ValueKey(cue.id),
-          cue: cue,
-          speakerLabel: _showActorNames ? _cast.speakerLabel(cue) : null,
-          own:
-              own ||
-              _cast.silentCueIds.contains(cue.id) ||
-              _cast.directionCueIds.contains(cue.id),
-          hidden:
-              _mode == ReaderMode.practice &&
-              own &&
-              !_revealed.contains(cue.id),
-          hasNote: _notes.containsKey(cue.id),
-          commentCount: _comments.countFor(cue.id),
-          active: cue.id == _live.activeCueId,
-          bookmarked: _bookmarks.contains(cue.id),
-          fontScale: _fontScale * (_stage ? 1.2 : 1),
-          dark: _stage,
-          query: _searchController.text.trim(),
-          showActionsButton: desktop,
-          onTap: () {
-            _update(() {
-              _activeCueId = cue.id;
-              if (_mode == ReaderMode.practice && _own(cue)) {
-                if (!_revealed.add(cue.id)) _revealed.remove(cue.id);
-              }
-            });
-            _pendingCueId = null;
-            _saveLastCue(cue.id);
-            if (_live.directing) _live.publish(cue.id);
-          },
-          onBookmark: () => _toggleBookmark(cue.id),
-          onActions: () => _showCueActions(cue),
-          onNote: () => _editNote(cue),
-          onComments: () => _showComments(cue),
-        );
-      },
+      itemBuilder: (context, index) =>
+          rows[index] ??= _buildEntry(inputs.entries[index], inputs),
     );
+    _list = (inputs, list);
+    return list;
+  }
+
+  Widget _buildEntry(ReaderEntry entry, _ListInputs inputs) {
+    if (entry.scene case final scene?) {
+      return SceneHeading(
+        key: ValueKey('scene-${scene.id}'),
+        scene: scene,
+        silent: _cast.isSilent(scene.id),
+      );
+    }
+    final cue = entry.cue!;
+    final own = _own(cue);
+    final marked =
+        own ||
+        _cast.silentCueIds.contains(cue.id) ||
+        _cast.directionCueIds.contains(cue.id);
+    final speaker = inputs.actorNames ? _cast.speakerLabel(cue) : null;
+    return WatchBuilder(
+      key: ValueKey(cue.id),
+      listenable: _cardChanges,
+      select: () => _marksOf(cue, own: own),
+      builder: (context, marks) => CueCard(
+        cue: cue,
+        speakerLabel: speaker,
+        own: marked,
+        hidden: marks.hidden,
+        hasNote: marks.hasNote,
+        commentCount: marks.comments,
+        active: marks.active,
+        bookmarked: marks.bookmarked,
+        fontScale: inputs.fontScale,
+        dark: inputs.stage,
+        query: inputs.query,
+        showActionsButton: inputs.desktop,
+        onTap: () => _tapCue(cue),
+        onBookmark: () => _toggleBookmark(cue.id),
+        onActions: () => _showCueActions(cue),
+        onNote: () => _editNote(cue),
+        onComments: () => _showComments(cue),
+      ),
+    );
+  }
+
+  _CueMarks _marksOf(ScriptCue cue, {required bool own}) => (
+    active: cue.id == _live.activeCueId,
+    hidden: own && _mode == ReaderMode.practice && !_revealed.contains(cue.id),
+    bookmarked: _bookmarks.contains(cue.id),
+    hasNote: _notes.containsKey(cue.id),
+    comments: _commentCounts[cue.id] ??= _comments.countFor(cue.id),
+  );
+
+  /// Remembers [cue] as the current place, uncovers it when learning and
+  /// shares it when directing.
+  void _tapCue(ScriptCue cue) {
+    _activeCueId = cue.id;
+    if (_mode == ReaderMode.practice && _own(cue)) {
+      if (!_revealed.add(cue.id)) _revealed.remove(cue.id);
+      _marks.changed();
+    }
+    _pendingCueId = null;
+    _saveLastCue(cue.id);
+    if (_live.directing) _live.publish(cue.id);
   }
 }

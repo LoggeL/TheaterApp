@@ -30,6 +30,7 @@ import 'widgets/cue_card.dart';
 import 'widgets/reader_sheet_frame.dart';
 import 'widgets/reader_style.dart';
 import 'widgets/scene_heading.dart';
+import 'widgets/watch_builder.dart';
 
 part 'reader/reader_annotations.dart';
 part 'reader/reader_app_bar.dart';
@@ -67,6 +68,32 @@ typedef _ViewFilters = ({
 /// The scene shown in the title bar (and highlighted on desktops).
 typedef _VisibleScene = ({String? id, String label});
 
+/// What the list was built from; see [_ReaderText._buildList].
+typedef _ListInputs = ({
+  List<ReaderEntry> entries,
+  ReaderCast cast,
+  bool actorNames,
+  double fontScale,
+  bool stage,
+  bool desktop,
+  String query,
+});
+
+/// What can change on a cue without the rest of the text: only the cards
+/// concerned rebuild.
+typedef _CueMarks = ({
+  bool active,
+  bool hidden,
+  bool bookmarked,
+  bool hasNote,
+  int comments,
+});
+
+/// A bookmark, a note or an uncovered line changed.
+class _MarksNotifier extends ChangeNotifier {
+  void changed() => notifyListeners();
+}
+
 /// The reader's stage theme per app theme, derived once.
 final _stageThemes = Expando<ThemeData>('stage reader theme');
 
@@ -100,6 +127,14 @@ class _ScriptReaderScreenState extends State<ScriptReaderScreen>
   Set<String> _roles = {};
   late ReaderCast _cast;
   final Set<String> _revealed = {};
+  final _marks = _MarksNotifier();
+
+  /// Everything a cue card watches (see [_CueMarks]).
+  late final Listenable _cardChanges;
+
+  /// Comments per cue, counted once per state of [_comments].
+  final Map<String, int> _commentCounts = {};
+  (_ListInputs, Widget)? _list;
   Set<String> _categories = {'direction'};
   Map<String, int> _categoryContext = {};
   JsonMap _notes = {};
@@ -179,11 +214,12 @@ class _ScriptReaderScreenState extends State<ScriptReaderScreen>
       revision: () => _document?.revision,
       onFollow: _followFocus,
       onPublishFailed: _notice,
-    )..addListener(_rebuild);
+    );
     _comments = CommentsRepository(
       controller: widget.controller,
       productionId: widget.productionId,
-    )..addListener(_rebuild);
+    )..addListener(_commentCounts.clear);
+    _cardChanges = Listenable.merge([_marks, _live, _comments]);
     _positions.itemPositions.addListener(_onPositionsChanged);
     _readerId = widget.controller.user?.id;
     _stamp = widget.controller.scriptStamp(widget.productionId);
@@ -217,15 +253,12 @@ class _ScriptReaderScreenState extends State<ScriptReaderScreen>
     _searchTimer?.cancel();
     _live.dispose();
     _comments.dispose();
+    _marks.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _positions.itemPositions.removeListener(_onPositionsChanged);
     _searchController.dispose();
     _searchFocus.dispose();
     super.dispose();
-  }
-
-  void _rebuild() {
-    if (mounted) setState(() {});
   }
 
   /// A sync while the reader is open can bring a new revision or version
@@ -251,8 +284,8 @@ class _ScriptReaderScreenState extends State<ScriptReaderScreen>
   Future<void> _followFocus(String? cueId) async {
     if (cueId != null) {
       await _jumpToCue(cueId);
-    } else if (mounted) {
-      setState(() => _activeCueId = null);
+    } else {
+      _activeCueId = null;
     }
   }
 
@@ -411,6 +444,7 @@ class _ScriptReaderScreenState extends State<ScriptReaderScreen>
     setState(() {
       if (!_bookmarks.add(cueId)) _bookmarks.remove(cueId);
     });
+    _marks.changed();
     _preference('bookmarks', _bookmarks.toList(), notify: false);
   }
 
@@ -496,7 +530,7 @@ class _ScriptReaderScreenState extends State<ScriptReaderScreen>
                   children: [
                     if (_searching) _buildSearch(context),
                     if (_document != null) _buildToolbar(context),
-                    if (_live.active) _buildLiveBanner(context),
+                    _buildLiveBanner(),
                     if (_document != null &&
                         !_hintDismissed &&
                         widget.controller.preferences[ReaderPreferences

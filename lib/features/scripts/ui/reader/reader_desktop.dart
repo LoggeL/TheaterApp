@@ -29,9 +29,6 @@ extension _ReaderDesktop on _ScriptReaderScreenState {
         );
       }
       final document = _document!;
-      final focus = document.cues
-          .where((c) => c.id == _live.focus?.cueId)
-          .firstOrNull;
       // The side columns follow the visible scene on their own; scrolling
       // into the next scene does not rebuild the text column.
       return Row(
@@ -143,40 +140,7 @@ extension _ReaderDesktop on _ScriptReaderScreenState {
                         child: const Text('Alle Notizen öffnen'),
                       ),
                     ]),
-                    _sideCard(context, 'Gemeinsamer Fokus', [
-                      Text(
-                        focus == null
-                            ? 'Keine aktuelle Textstelle geteilt.'
-                            : [
-                                sceneTitle(document, focus.sceneId),
-                                if (focus.role.isNotEmpty) focus.role,
-                              ].join(' · '),
-                      ),
-                      if (focus != null) ...[
-                        const SizedBox(height: 8),
-                        Text(
-                          focus.text,
-                          maxLines: 6,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        TextButton(
-                          onPressed: () => _jumpToCue(focus.id),
-                          child: const Text('Zur Textstelle'),
-                        ),
-                      ],
-                      const SizedBox(height: 12),
-                      OutlinedButton.icon(
-                        onPressed: _showLive,
-                        icon: const Icon(Icons.cell_tower, size: 18),
-                        label: Text(
-                          _live.directing
-                              ? 'Du führst'
-                              : _live.following
-                              ? 'Du folgst'
-                              : 'Sitzung öffnen',
-                        ),
-                      ),
-                    ]),
+                    _buildFocusCard(document),
                   ],
                 );
               },
@@ -184,6 +148,51 @@ extension _ReaderDesktop on _ScriptReaderScreenState {
           ),
         ],
       );
+    },
+  );
+
+  /// The shared cue; rebuilds only when the live focus really changed.
+  Widget _buildFocusCard(ScriptDocument document) => WatchBuilder(
+    listenable: _live,
+    select: () => (
+      cueId: _live.focus?.cueId,
+      directing: _live.directing,
+      following: _live.following,
+    ),
+    builder: (context, live) {
+      final focus = live.cueId == null
+          ? null
+          : document.cues.where((c) => c.id == live.cueId).firstOrNull;
+      return _sideCard(context, 'Gemeinsamer Fokus', [
+        Text(
+          focus == null
+              ? 'Keine aktuelle Textstelle geteilt.'
+              : [
+                  sceneTitle(document, focus.sceneId),
+                  if (focus.role.isNotEmpty) focus.role,
+                ].join(' · '),
+        ),
+        if (focus != null) ...[
+          const SizedBox(height: 8),
+          Text(focus.text, maxLines: 6, overflow: TextOverflow.ellipsis),
+          TextButton(
+            onPressed: () => _jumpToCue(focus.id),
+            child: const Text('Zur Textstelle'),
+          ),
+        ],
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          onPressed: _showLive,
+          icon: const Icon(Icons.cell_tower, size: 18),
+          label: Text(
+            live.directing
+                ? 'Du führst'
+                : live.following
+                ? 'Du folgst'
+                : 'Sitzung öffnen',
+          ),
+        ),
+      ]);
     },
   );
 }
