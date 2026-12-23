@@ -209,21 +209,18 @@ void main() {
 
   group('ranking card', () {
     testWidgets('shows the month headline and an empty month', (tester) async {
+      final (controller, _) = await _server();
+      final menu = RunnerMenuPreferences();
+      addTearDown(menu.dispose);
       await _pump(
         tester,
-        Scaffold(
-          body: RunnerRankingCard(
-            view: RunnerBoardView.month,
-            onView: (_) {},
-            monthShown: true,
-            monthly: Leaderboard.fromJson({
-              ..._october,
-              'top': [],
-              'own': null,
-            }),
-            board: Leaderboard.fromJson(_allTime),
-            now: DateTime.parse('2026-10-29T11:00:00Z'),
-          ),
+        RunnerRankingScreen(
+          controller: controller,
+          preferences: menu,
+          monthShown: true,
+          monthly: Leaderboard.fromJson({..._october, 'top': [], 'own': null}),
+          board: Leaderboard.fromJson(_allTime),
+          now: DateTime.parse('2026-10-29T11:00:00Z'),
         ),
       );
       expect(find.text('Oktober 2026 · noch 3 Tage'), findsOneWidget);
@@ -258,6 +255,24 @@ void main() {
         calls.where((u) => u.queryParameters['period'] == 'month'),
         hasLength(1),
       );
+      // The menu shows the month in a few rows: the first place and the own
+      // one with its neighbour. Place 11 is beyond the first ten.
+      expect(menu.board, RunnerBoardView.month);
+      expect(find.text('Oktober · alle'), findsOneWidget);
+      expect(find.text('Monat 1'), findsOneWidget);
+      expect(find.text('Monat 2'), findsNothing);
+      expect(find.text('Monat 10'), findsOneWidget);
+      expect(find.text('Person 1'), findsNothing);
+      expect(_own('Testmitglied'), findsOneWidget);
+      expect(_own('120'), findsOneWidget);
+      // The hero: the best of all time with this month's place.
+      expect(find.text('Bestwert 830 · Platz 11 im Monat'), findsOneWidget);
+
+      // The whole lists are a tap away, without asking the server again.
+      final asked = calls.length;
+      await tester.tap(find.byKey(const ValueKey('ranking-all')));
+      await tester.pumpAndSettle();
+      expect(calls, hasLength(asked));
       // Three parts in this order, the month chosen.
       final x = [
         for (final t in ['Monat', 'Allzeit', 'Sammlung'])
@@ -265,17 +280,9 @@ void main() {
       ];
       expect(x[0], lessThan(x[1]));
       expect(x[1], lessThan(x[2]));
-      expect(menu.board, RunnerBoardView.month);
       expect(find.textContaining('Oktober 2026'), findsOneWidget);
-      expect(find.text('Monat 1'), findsOneWidget);
-      expect(find.text('Person 1'), findsNothing);
-      // Place 11 is beyond the first ten, yet the own row shows highlighted.
+      expect(find.text('Monat 2'), findsOneWidget);
       expect(_own('Testmitglied'), findsOneWidget);
-      expect(_own('120'), findsOneWidget);
-      // "Dein Stand": the best of all time with this month's place.
-      expect(find.text('830'), findsOneWidget);
-      expect(find.text('Platz 11 diesen Monat'), findsOneWidget);
-      expect(find.text('Platz 12 von 14'), findsNothing);
 
       await tester.tap(_inSwitch('Allzeit'));
       await tester.pump();
@@ -290,6 +297,11 @@ void main() {
       await tester.pump();
       expect(menu.board, RunnerBoardView.collection);
       expect(find.text('2/6'), findsOneWidget);
+
+      // Back in the menu, the ranking chosen last stays.
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('Sammlung · alle'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     });
 
@@ -301,12 +313,15 @@ void main() {
         tester,
         StageRunnerScreen(controller: controller, sound: _Sound()),
       );
+      expect(find.text('Punkte · alle'), findsOneWidget);
+      expect(find.text('Person 1'), findsOneWidget);
+      expect(find.text('Bestwert 830 · Platz 12 von 14'), findsOneWidget);
+      expect(find.text('kaputt'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('ranking-all')));
+      await tester.pumpAndSettle();
       expect(_inSwitch('Monat'), findsNothing);
       expect(_inSwitch('Punkte'), findsOneWidget);
       expect(_inSwitch('Sammlung'), findsOneWidget);
-      expect(find.text('Person 1'), findsOneWidget);
-      expect(find.text('Platz 12 von 14'), findsOneWidget);
-      expect(find.text('kaputt'), findsNothing);
       await tester.pumpWidget(const SizedBox());
     });
 
@@ -325,10 +340,13 @@ void main() {
         calls.where((u) => u.queryParameters.containsKey('period')),
         isEmpty,
       );
+      expect(find.text('Punkte · alle'), findsOneWidget);
+      expect(find.text('Person 1'), findsOneWidget);
+      expect(find.text('Bestwert 830 · Platz 12 von 14'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('ranking-all')));
+      await tester.pumpAndSettle();
       expect(_inSwitch('Monat'), findsNothing);
       expect(_inSwitch('Punkte'), findsOneWidget);
-      expect(find.text('Person 1'), findsOneWidget);
-      expect(find.text('Platz 12 von 14'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     });
   });

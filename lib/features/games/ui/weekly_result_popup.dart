@@ -1,10 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../../../core/app_controller.dart';
 import '../../../core/models.dart';
 import '../data/weekly_api.dart';
+
+final _number = NumberFormat.decimalPattern('de');
 
 /// App-wide inbox, owned by the signed-in shell rather than the weekly page.
 /// Never interrupts a pushed page (especially a run) or another dialog.
@@ -171,9 +174,9 @@ class _ResultDialogState extends State<_ResultDialog> {
             children: [
               Text('Woche ${r.week}'),
               const SizedBox(height: 12),
-              Text('Platz ${r.rank} · ${r.score} Punkte'),
+              Text('Platz ${r.rank} · ${_number.format(r.score)} Punkte'),
               if (r.trophy case final trophy?) Text(trophy.title),
-              if (r.gage > 0) Text('+${r.gage} Gage'),
+              if (r.gage > 0) Text('+${_number.format(r.gage)} Gage'),
               if (r.crates > 0)
                 Text(
                   '${r.crates} ${r.crates == 1 ? 'Wochenkiste' : 'Wochenkisten'}',

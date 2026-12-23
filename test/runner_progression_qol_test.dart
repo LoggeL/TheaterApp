@@ -708,7 +708,7 @@ void main() {
         );
         await tester.pump(const Duration(milliseconds: 100));
         expect(find.byKey(const ValueKey('missions-reset')), findsOneWidget);
-        expect(find.text('Reset: noch 5 Std. 15 Min.'), findsOneWidget);
+        expect(find.text('noch 5 Std.'), findsOneWidget);
         expect(find.byKey(const ValueKey('missions-retry')), findsOneWidget);
 
         // Retry recovers cleanly.
@@ -716,6 +716,12 @@ void main() {
         await tester.tap(find.byKey(const ValueKey('missions-retry')));
         await tester.pumpAndSettle();
         expect(find.byKey(const ValueKey('missions-retry')), findsNothing);
+        // How each one counts is a tap away.
+        expect(find.byKey(const ValueKey('mission-scope-easy')), findsNothing);
+        for (final slot in ['easy', 'medium', 'hard']) {
+          await tester.tap(find.byKey(ValueKey('mission-$slot')));
+          await tester.pumpAndSettle();
+        }
         expect(find.text('In einem Lauf · Bester: 120 m'), findsOneWidget);
         expect(find.text('Heute gesamt'), findsOneWidget);
         expect(find.text('In einem Lauf'), findsOneWidget);

@@ -5,12 +5,15 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter/material.dart';
 
 import '../../../app/theme/stage_theme.dart';
+import '../../../app/theme/stage_tokens.dart';
 import '../data/wardrobe_api.dart' show NextDrop, nextDropClock;
+import 'runner/menu_parts.dart';
 
 /// The countdown to the next content drop ([NextDrop]): a card at the top of
 /// the game menu ([NextDropCard]) and a line in the wardrobe header
-/// ([NextDropLine]). Both count every second while they are visible and ask
-/// for a fresh wardrobe ([DropDue]) when the countdown reaches zero.
+/// ([NextDropLine]). Both count by the minute while they are visible, every
+/// second in the last hour, and ask for a fresh wardrobe ([DropDue]) when the
+/// countdown reaches zero.
 
 /// [remaining] as "HH:MM:SS", rounded up to the second so the last second
 /// shows "00:00:01" and zero is the start itself; nothing below zero.
@@ -24,6 +27,18 @@ String dropCountdown(Duration remaining) {
   return '${two(seconds ~/ 3600)}:${two(seconds ~/ 60 % 60)}:${two(seconds % 60)}';
 }
 
+/// The last stretch, counted in seconds; before it a minute is near enough.
+const _countsSeconds = Duration(hours: 1);
+
+/// "5 Std. 12 Min.", rounded up to the minute.
+String _hoursText(Duration remaining) {
+  final minutes =
+      (remaining.inMicroseconds + Duration.microsecondsPerMinute - 1) ~/
+      Duration.microsecondsPerMinute;
+  final rest = minutes % 60;
+  return '${minutes ~/ 60} Std.${rest > 0 ? ' $rest Min.' : ''}';
+}
+
 /// What the countdown says [remaining] before [drop]: the time left while
 /// there is some, then whether the drop is there or still on its way (a pack
 /// waiting for its pictures, `ready: false`).
@@ -31,21 +46,26 @@ String dropText(NextDrop drop, Duration remaining) {
   final name = drop.name.trim();
   final named = name.isEmpty ? '' : ' · $name';
   if (remaining > Duration.zero) {
-    return 'Neue Kostüme in ${dropCountdown(remaining)}$named';
+    final left = remaining > _countsSeconds
+        ? _hoursText(remaining)
+        : dropCountdown(remaining);
+    return 'Neue Kostüme in $left$named';
   }
   return drop.ready
       ? 'Neue Kostüme sind da$named'
       : 'Gleich soll es so weit sein …';
 }
 
-/// How long to wait from [remaining] until the shown second changes: the
-/// fraction to the next whole second, at most one second.
+/// How long to wait from [remaining] until the shown time changes: the
+/// fraction to the next whole second, or minute while more than an hour is
+/// left.
 Duration dropTickDelay(Duration remaining) {
   if (remaining <= Duration.zero) return const Duration(seconds: 1);
-  final rest = remaining.inMicroseconds % Duration.microsecondsPerSecond;
-  return Duration(
-    microseconds: rest == 0 ? Duration.microsecondsPerSecond : rest,
-  );
+  final step = remaining > _countsSeconds
+      ? Duration.microsecondsPerMinute
+      : Duration.microsecondsPerSecond;
+  final rest = remaining.inMicroseconds % step;
+  return Duration(microseconds: rest == 0 ? step : rest);
 }
 
 /// Asked when a countdown reaches zero: brings a fresh wardrobe and says
@@ -58,7 +78,7 @@ typedef DropDue = Future<bool> Function();
 /// scrolled out of view) still asks once one shows it again.
 final _dueAsked = Expando<bool>('nextDropDue');
 
-/// Rebuilds [builder] once a second while [drop] counts down and calls
+/// Rebuilds [builder] whenever the shown time of [drop] changes and calls
 /// [onDue] when it is due: at zero on screen, or as soon as it shows when
 /// zero passed unseen. Only for a reply from before the start
 /// ([NextDrop.countsDown]): one that came after it is fresh. A failed
@@ -120,7 +140,7 @@ class _NextDropTickerState extends State<NextDropTicker> {
   }
 
   // Called while the route above changes, maybe during a build: no state
-  // here, the next tick (within a second) shows the time of then.
+  // here, the next tick shows the time of then.
   void _tickingChanged() => _schedule();
 
   void _schedule() {
@@ -196,7 +216,7 @@ class _NextDropTickerState extends State<NextDropTicker> {
 
 const _tabular = [FontFeature.tabularFigures()];
 
-/// The card at the top of the game menu while a drop is less than a day
+/// The line below the hero of the game menu while a drop is less than a day
 /// away.
 class NextDropCard extends StatelessWidget {
   const NextDropCard({
@@ -215,43 +235,22 @@ class NextDropCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final body = Padding(
-      padding: const EdgeInsets.fromLTRB(20, 14, 16, 14),
-      child: Row(
-        children: [
-          const Icon(Icons.checkroom, color: StageTheme.orange),
-          const SizedBox(width: 14),
-          Expanded(
-            child: NextDropTicker(
-              drop: drop,
-              onDue: onDue,
-              clock: clock,
-              builder: (context, text, _) => Text(
-                text,
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  fontFeatures: _tabular,
-                ),
-              ),
-            ),
-          ),
-          if (onTap != null) ...[
-            const SizedBox(width: 8),
-            Icon(Icons.chevron_right, color: theme.hintColor),
-          ],
-        ],
-      ),
-    );
-    return Card(
+    return Material(
       key: const ValueKey('runner-next-drop'),
-      clipBehavior: onTap == null ? null : Clip.antiAlias,
-      child: onTap == null
-          ? body
-          : InkWell(
-              key: const ValueKey('runner-next-drop-tap'),
-              onTap: onTap,
-              child: body,
-            ),
+      color: theme.cardTheme.color ?? theme.colorScheme.surface,
+      borderRadius: StageRadius.sheetAll,
+      child: NextDropTicker(
+        drop: drop,
+        onDue: onDue,
+        clock: clock,
+        builder: (context, text, _) => MenuRow(
+          key: onTap == null ? null : const ValueKey('runner-next-drop-tap'),
+          icon: Icons.schedule,
+          strong: true,
+          title: text,
+          onTap: onTap,
+        ),
+      ),
     );
   }
 }

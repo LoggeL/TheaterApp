@@ -1705,7 +1705,7 @@ void main() {
         'course': 2,
       });
       expect(find.text('Der Vorhang fällt!'), findsOneWidget);
-      expect(find.text('Neuer persönlicher Bestwert!'), findsOneWidget);
+      expect(find.textContaining('Neuer Bestwert'), findsOneWidget);
       expect(find.text('Testmitglied'), findsOneWidget);
       expect(sound.played, containsAllInOrder([RunnerSfx.whoosh]));
       expect(
