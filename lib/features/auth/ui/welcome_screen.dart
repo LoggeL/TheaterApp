@@ -5,8 +5,8 @@ import '../../../app/platform/pwa_install_card.dart';
 import '../../../app/theme/stage_theme.dart';
 import '../../../core/app_controller.dart';
 import '../../../data/api_client.dart';
-import '../../../shared/widgets/brand_logo.dart';
-import '../../../shared/widgets/page_header.dart';
+import '../../../shared/widgets.dart';
+import 'auth_scaffold.dart';
 
 class WelcomeScreen extends StatefulWidget {
   const WelcomeScreen({super.key, required this.controller});
@@ -75,22 +75,15 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 520),
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(26, 28, 26, 32),
+            padding: const EdgeInsets.all(StageSpace.xl),
             children: [
-              const Row(
-                children: [
-                  BrandLogo(size: 35),
-                  SizedBox(width: 12),
-                  Expanded(child: Eyebrow('Kolpingtheater Ramsen')),
-                ],
-              ),
-              const SizedBox(height: 28),
+              const AuthBrand(),
+              const SizedBox(height: StageSpace.xl),
               Container(
                 constraints: BoxConstraints(minHeight: _showLogin ? 120 : 240),
-                clipBehavior: Clip.antiAlias,
-                decoration: BoxDecoration(
+                decoration: const BoxDecoration(
                   color: StageTheme.ink,
-                  borderRadius: BorderRadius.circular(32),
+                  borderRadius: StageRadius.spotlightAll,
                 ),
                 child: Stack(
                   alignment: Alignment.bottomLeft,
@@ -99,39 +92,29 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                       child: CustomPaint(painter: _SpotlightPainter()),
                     ),
                     Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            _showLogin ? 'Anmelden' : 'Kolpingtheater\nRamsen',
-                            style: TextStyle(
-                              fontSize: _showLogin ? 24 : 38,
-                              height: 1.08,
-                              fontWeight: FontWeight.w800,
-                              color: Colors.white,
-                              letterSpacing: -1.3,
-                            ),
-                          ),
-                        ],
+                      padding: const EdgeInsets.all(StageSpace.xl),
+                      child: Text(
+                        _showLogin ? 'Anmelden' : 'Kolpingtheater\nRamsen',
+                        style: _showLogin
+                            ? StageText.detail.copyWith(color: Colors.white)
+                            : StageText.page.copyWith(
+                                fontSize: 38,
+                                height: 1.08,
+                                color: Colors.white,
+                              ),
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 26),
-              Text(
+              const SizedBox(height: StageSpace.xl),
+              AuthTitle(
                 Brand.name,
-                style: Theme.of(context).textTheme.headlineLarge,
-              ),
-              const SizedBox(height: 8),
-              Text(
                 _showLogin
                     ? 'Melde dich mit deinem bestehenden Theaterkonto an.'
                     : 'Termine, Drehbücher und Mitteilungen.',
-                style: Theme.of(context).textTheme.bodyLarge,
               ),
-              const SizedBox(height: 26),
+              const SizedBox(height: StageSpace.xl),
               if (_showLogin)
                 Form(
                   key: _form,
@@ -155,7 +138,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                           }
                         },
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: StageSpace.l),
                       AutofillGroup(
                         child: Column(
                           children: [
@@ -175,7 +158,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                                   ? null
                                   : 'Bitte deine E-Mail eingeben.',
                             ),
-                            const SizedBox(height: 14),
+                            const SizedBox(height: StageSpace.l),
                             TextFormField(
                               controller: _password,
                               obscureText: _obscure,
@@ -205,7 +188,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                           ],
                         ),
                       ),
-                      const SizedBox(height: 18),
+                      const SizedBox(height: StageSpace.l),
                       SizedBox(
                         width: double.infinity,
                         child: FilledButton(
@@ -215,7 +198,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                           ),
                         ),
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: StageSpace.s),
                       Text(
                         'Dein Konto legt die Theaterverwaltung an. Wende dich bei einem vergessenen Passwort an eure Administration.',
                         style: Theme.of(context).textTheme.bodySmall,
@@ -232,23 +215,15 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                     label: const Text('Mit Theaterkonto anmelden'),
                   ),
                 ),
-              if (_error != null || widget.controller.error != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 14),
-                  child: Text(
-                    _error ?? widget.controller.error ?? '',
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                  ),
-                ),
-              const SizedBox(height: 12),
+              if (_error ?? widget.controller.error case final error?)
+                AuthNotice(error),
+              const SizedBox(height: StageSpace.m),
               OutlinedButton.icon(
                 onPressed: _working ? null : _demo,
                 icon: const Icon(Icons.play_circle_outline),
                 label: const Text('App mit Beispieldaten ausprobieren'),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: StageSpace.l),
               Text(
                 'Die Demo arbeitet lokal mit erfundenen Terminen und Texten.',
                 textAlign: TextAlign.center,
@@ -263,34 +238,28 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   );
 }
 
+/// Two beams of light, cut to the corners of the panel as shapes: a clip
+/// would need a layer of its own.
 class _SpotlightPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
-    final p = Paint();
-    p.color = const Color(0xFF8C492E).withValues(alpha: .38);
-    canvas.drawPath(
+    final panel = Path()
+      ..addRRect(StageRadius.spotlightAll.toRRect(Offset.zero & size));
+    Path beam(double top, double left, double right) => Path.combine(
+      PathOperation.intersect,
+      panel,
       Path()
-        ..moveTo(size.width * .73, -20)
-        ..lineTo(size.width * .16, size.height)
-        ..lineTo(size.width * 1.2, size.height)
+        ..moveTo(size.width * top, -20)
+        ..lineTo(size.width * left, size.height)
+        ..lineTo(size.width * right, size.height)
         ..close(),
-      p,
     );
-    p.color = const Color(0xFFFFB57D).withValues(alpha: .13);
-    canvas.drawPath(
-      Path()
-        ..moveTo(size.width * .76, -20)
-        ..lineTo(size.width * .4, size.height)
-        ..lineTo(size.width * 1.03, size.height)
-        ..close(),
-      p,
-    );
-    p.color = const Color(0xFFFFBF87);
-    canvas.drawCircle(Offset(size.width * .75, 25), 12, p);
-    p.color = Colors.white.withValues(alpha: .05);
-    for (var x = 0.0; x < size.width; x += 22) {
-      canvas.drawRect(Rect.fromLTWH(x, 0, 1, size.height), p);
-    }
+    final paint = Paint()..color = const Color(0x618C492E);
+    canvas.drawPath(beam(.73, .16, 1.2), paint);
+    paint.color = const Color(0x21FFB57D);
+    canvas.drawPath(beam(.76, .4, 1.03), paint);
+    paint.color = const Color(0xFFFFBF87);
+    canvas.drawCircle(Offset(size.width * .75, 25), 12, paint);
   }
 
   @override

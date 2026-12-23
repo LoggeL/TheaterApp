@@ -31,9 +31,11 @@ import 'package:theater_app/features/games/ui/stage_runner_screen.dart'
 import 'package:theater_app/features/games/ui/stage_runner_sound.dart';
 import 'package:theater_app/features/me/me.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:theater_app/app/shell/app_navigation.dart';
 import 'package:theater_app/app/shell/app_shell.dart';
 import 'package:theater_app/shared/navigation.dart';
 import 'package:theater_app/shared/widgets/brand_logo.dart';
+import 'package:theater_app/shared/widgets/page_header.dart';
 
 import 'app_controller_test.dart'
     show TestServer, fixedNow, jsonResponse, signIn;
@@ -2090,7 +2092,7 @@ void main() {
 
   group('header logo', () {
     Finder logo() => find.descendant(
-      of: find.byType(AppBar),
+      of: find.byType(StageHeader),
       matching: find.byType(BrandLogo),
     );
     Matrix4 hop(WidgetTester tester) => tester
@@ -2164,7 +2166,9 @@ void main() {
       await tester.pump(const Duration(milliseconds: 30));
       await tester.tap(find.text('Termine').last);
       await tester.pumpAndSettle();
-      final bar = tester.widget<NavigationBar>(find.byType(NavigationBar));
+      final bar = tester.widget<AppNavigationBar>(
+        find.byType(AppNavigationBar),
+      );
       expect(bar.selectedIndex, 1);
       expect(find.byType(StageRunnerScreen), findsNothing);
       await finish(tester, c);
@@ -2200,7 +2204,7 @@ void main() {
       expect(
         tester.getSemantics(
           find.descendant(
-            of: find.byType(AppBar),
+            of: find.byType(StageHeader),
             matching: find.bySemanticsLabel('Kolpingtheater Ramsen'),
           ),
         ),

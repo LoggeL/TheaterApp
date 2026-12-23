@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:theater_app/app/shell/app_navigation.dart';
 import 'package:theater_app/core/app_controller.dart';
 import 'package:theater_app/core/models.dart';
 import 'package:theater_app/features/admin/admin.dart';
@@ -102,8 +103,8 @@ void main() {
         expect(find.text('Admin'), findsOneWidget);
         await tester.tap(find.text('Admin'));
       } else {
-        // Phones keep five tabs; Admin opens from the app bar.
-        expect(find.byType(NavigationDestination), findsNWidgets(5));
+        // Phones keep five tabs; Admin opens from the page's head.
+        expect(find.byType(AppNavigationBarItem), findsNWidgets(5));
         expect(find.text('Admin'), findsNothing);
         await tester.tap(find.byTooltip('Admin'));
       }

@@ -43,7 +43,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('today-next-open')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('desktop-route-frame')), findsOneWidget);
-    await selectSection(tester, 'Skript');
+    await selectSection(tester, 'Drehbuch');
     expect(find.text('Drehbücher.'), findsOneWidget);
     await tester.tap(
       find.byKey(
@@ -88,7 +88,7 @@ void main() {
     tester.platformDispatcher.clearTextScaleFactorTestValue();
     await tester.pumpAndSettle();
     expect(find.byType(AppNavigationRail), findsNothing);
-    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.byType(AppNavigationBar), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     controller.dispose();

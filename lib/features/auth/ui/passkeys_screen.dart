@@ -5,6 +5,10 @@ import '../../../core/app_controller.dart';
 import '../../../core/identity.dart';
 import '../../../data/api_client.dart';
 import '../../../shared/feedback.dart';
+import '../../../shared/layout/breakpoints.dart';
+import '../../../shared/layout/content_width.dart';
+import '../../../shared/widgets.dart';
+import 'auth_scaffold.dart';
 import 'sign_in_providers.dart';
 
 class PasskeysScreen extends StatefulWidget {
@@ -140,71 +144,72 @@ class _PasskeysScreenState extends State<PasskeysScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Passkeys')),
-    body: ListView(
-      padding: const EdgeInsets.all(22),
-      children: [
-        const Icon(Icons.key_outlined, size: 40),
-        const SizedBox(height: 16),
-        Text(
-          'Anmelden mit deinem Gerät',
-          style: Theme.of(context).textTheme.headlineSmall,
+    body: ContentWidth(
+      maxWidth: Breakpoints.readableWidth,
+      child: ListView(
+        padding: EdgeInsets.fromLTRB(
+          StageSpace.page(context),
+          StageSpace.s,
+          StageSpace.page(context),
+          StageSpace.xl,
         ),
-        const SizedBox(height: 12),
-        const Text(
-          'Mit einem Passkey bestätigst du die Anmeldung per Fingerabdruck, Gesichtserkennung oder Gerätesperre. Dein Passwort bleibt als weitere Anmeldeart erhalten, falls du eines eingerichtet hast.',
-        ),
-        const SizedBox(height: 12),
-        const Text(
-          'Verlierst du den Zugriff auf deinen Passkey, nutze eine andere verknüpfte Anmeldeart. Über "Passwort vergessen" kannst du ein bestehendes Passwort zurücksetzen.',
-        ),
-        const SizedBox(height: 24),
-        if (_loading || _busy) const LinearProgressIndicator(),
-        if (!_loading && _error == null && _keys.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 20),
-            child: Text('Du hast noch keinen Passkey hinterlegt.'),
+        children: [
+          const Text(
+            'Mit einem Passkey bestätigst du die Anmeldung per Fingerabdruck, Gesichtserkennung oder Gerätesperre. Dein Passwort bleibt als weitere Anmeldeart erhalten, falls du eines eingerichtet hast.',
           ),
-        for (final key in _keys)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Card(
-              child: ListTile(
-                leading: const Icon(Icons.key_outlined),
-                title: Text(key['name'] as String),
-                subtitle: Text(_subtitle(key)),
-                trailing: IconButton(
-                  tooltip: '${key['name']} entfernen',
-                  onPressed: _busy ? null : () => _remove(key),
-                  icon: const Icon(Icons.delete_outline),
+          const SizedBox(height: StageSpace.m),
+          Text(
+            'Verlierst du den Zugriff auf deinen Passkey, nutze eine andere verknüpfte Anmeldeart. Über "Passwort vergessen" kannst du ein bestehendes Passwort zurücksetzen.',
+            style: StageText.note.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: StageSpace.xl),
+          if (_loading || _busy)
+            const Padding(
+              padding: EdgeInsets.only(bottom: StageSpace.m),
+              child: LinearProgressIndicator(),
+            ),
+          if (!_loading && _error == null && _keys.isEmpty)
+            const Text('Du hast noch keinen Passkey hinterlegt.'),
+          RowSheet(
+            children: [
+              for (final key in _keys)
+                SheetRow(
+                  icon: Icons.key_outlined,
+                  title: key['name'] as String,
+                  subtitle: _subtitle(key),
+                  trailing: IconButton(
+                    tooltip: '${key['name']} entfernen',
+                    onPressed: _busy ? null : () => _remove(key),
+                    icon: const Icon(Icons.delete_outline),
+                  ),
                 ),
+            ],
+          ),
+          if (!_loading && !_available && _error == null)
+            const Padding(
+              padding: EdgeInsets.only(top: StageSpace.l),
+              child: Text(
+                'Auf diesem Gerät oder dieser App-Adresse lassen sich derzeit keine Passkeys erstellen. Deine hinterlegten Passkeys kannst du hier weiterhin verwalten.',
               ),
             ),
-          ),
-        if (!_loading && _available && _keys.length < 10)
-          FilledButton.icon(
-            onPressed: _busy ? null : _add,
-            icon: const Icon(Icons.add),
-            label: const Text('Passkey hinzufügen'),
-          ),
-        if (!_loading && !_available && _error == null)
-          const Text(
-            'Auf diesem Gerät oder dieser App-Adresse lassen sich derzeit keine Passkeys erstellen. Deine hinterlegten Passkeys kannst du hier weiterhin verwalten.',
-          ),
-        if (_error != null) ...[
-          const SizedBox(height: 16),
-          Semantics(
-            liveRegion: true,
-            child: Text(
-              _error!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
+          if (_error case final error?) AuthNotice(error),
+          if (_error != null)
+            TextButton(
+              onPressed: _busy ? null : _load,
+              child: const Text('Erneut laden'),
             ),
-          ),
-          TextButton(
-            onPressed: _busy ? null : _load,
-            child: const Text('Erneut laden'),
-          ),
+          if (!_loading && _available && _keys.length < 10) ...[
+            const SizedBox(height: StageSpace.l),
+            FilledButton.icon(
+              onPressed: _busy ? null : _add,
+              icon: const Icon(Icons.add),
+              label: const Text('Passkey hinzufügen'),
+            ),
+          ],
         ],
-      ],
+      ),
     ),
   );
 }
@@ -315,7 +320,7 @@ class _ConfirmIdentityDialogState extends State<_ConfirmIdentityDialog> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const Text('Bestätige dein Konto, bevor du seine Passkeys änderst.'),
-          const SizedBox(height: 18),
+          const SizedBox(height: StageSpace.l),
           if (providers.contains('password')) ...[
             TextField(
               controller: _password,
@@ -338,7 +343,7 @@ class _ConfirmIdentityDialogState extends State<_ConfirmIdentityDialog> {
               ),
               onSubmitted: (_) => _confirm(),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: StageSpace.m),
             FilledButton(
               onPressed: _busy ? null : () => _confirm(),
               child: const Text('Bestätigen'),
@@ -348,7 +353,7 @@ class _ConfirmIdentityDialogState extends State<_ConfirmIdentityDialog> {
             (p) => p != 'password' && providerNames.containsKey(p),
           ))
             Padding(
-              padding: const EdgeInsets.only(top: 12),
+              padding: const EdgeInsets.only(top: StageSpace.m),
               child: OutlinedButton.icon(
                 onPressed: _busy ? null : () => _confirm(provider: p),
                 icon: Icon(providerIcon(p)),
@@ -357,20 +362,10 @@ class _ConfirmIdentityDialogState extends State<_ConfirmIdentityDialog> {
             ),
           if (_busy)
             const Padding(
-              padding: EdgeInsets.only(top: 16),
+              padding: EdgeInsets.only(top: StageSpace.l),
               child: LinearProgressIndicator(),
             ),
-          if (_error != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 16),
-              child: Semantics(
-                liveRegion: true,
-                child: Text(
-                  _error!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
-              ),
-            ),
+          if (_error case final error?) AuthNotice(error),
         ],
       ),
       actions: [

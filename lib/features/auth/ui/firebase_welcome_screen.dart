@@ -5,7 +5,7 @@ import '../../../core/app_controller.dart';
 import '../../../core/identity.dart';
 import '../../../data/api_client.dart';
 import '../../../shared/feedback.dart';
-import '../../../shared/widgets/privacy_links.dart';
+import '../../../shared/widgets.dart';
 import 'auth_scaffold.dart';
 import 'bot_trap.dart';
 import 'sign_in_providers.dart';
@@ -129,49 +129,8 @@ class _FirebaseWelcomeScreenState extends State<FirebaseWelcomeScreen>
     });
   }
 
-  /// Error or info text in a tonal box that screen readers announce.
-  Widget _notice(String text, {bool error = false}) {
-    final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      child: Semantics(
-        liveRegion: true,
-        child: Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: error ? scheme.errorContainer : scheme.secondaryContainer,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(
-                error ? Icons.error_outline : Icons.info_outline,
-                size: 20,
-                color: error
-                    ? scheme.onErrorContainer
-                    : scheme.onSecondaryContainer,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  text,
-                  style: TextStyle(
-                    color: error
-                        ? scheme.onErrorContainer
-                        : scheme.onSecondaryContainer,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _provider(String provider) => Padding(
-    padding: const EdgeInsets.only(bottom: 12),
+    padding: const EdgeInsets.only(bottom: StageSpace.m),
     child: OutlinedButton.icon(
       onPressed: _busy
           ? null
@@ -186,8 +145,47 @@ class _FirebaseWelcomeScreenState extends State<FirebaseWelcomeScreen>
       ),
     ),
   );
+
+  Future<void> _otherProviders(List<String> others) =>
+      showModalBottomSheet<void>(
+        context: context,
+        showDragHandle: true,
+        isScrollControlled: true,
+        builder: (sheet) => SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(
+              StageSpace.l,
+              0,
+              StageSpace.l,
+              StageSpace.l,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SectionHead('Weitere Anmeldearten', top: 0),
+                RowSheet(
+                  children: [
+                    for (final p in others)
+                      SheetRow(
+                        icon: providerIcon(p),
+                        title: providerNames[p]!,
+                        onTap: () {
+                          Navigator.pop(sheet);
+                          _run(() => widget.controller.loginWithProvider(p));
+                        },
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final providers = FirebaseConfiguration.providers
         .split(',')
         .where(providerNames.containsKey)
@@ -202,24 +200,17 @@ class _FirebaseWelcomeScreenState extends State<FirebaseWelcomeScreen>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
+              AuthTitle(
                 _register ? 'Konto erstellen' : 'Willkommen zurück',
-                style: Theme.of(context).textTheme.headlineLarge,
-              ),
-              const SizedBox(height: 10),
-              Text(
                 _register
                     ? 'Dein Zugang zum Kolpingtheater Ramsen.'
                     : 'Melde dich an. Dein Ensemble wartet auf dich.',
-                style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
               ),
               if (!_register &&
                   _lastProvider.isNotEmpty &&
                   providerNames.containsKey(_lastProvider))
                 Padding(
-                  padding: const EdgeInsets.only(top: 10),
+                  padding: const EdgeInsets.only(top: StageSpace.s),
                   child: Row(
                     key: const ValueKey('last-sign-in-hint'),
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -227,26 +218,24 @@ class _FirebaseWelcomeScreenState extends State<FirebaseWelcomeScreen>
                       Icon(
                         providerIcon(_lastProvider),
                         size: 18,
-                        color: Theme.of(context).colorScheme.primary,
+                        color: theme.colorScheme.primary,
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: StageSpace.s),
                       Expanded(
                         child: Text(
                           'Zuletzt angemeldet mit ${providerNames[_lastProvider]}',
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(
-                                color: Theme.of(context).colorScheme.primary,
-                                fontWeight: FontWeight.w600,
-                              ),
+                          style: StageText.chip.copyWith(
+                            color: theme.colorScheme.primary,
+                          ),
                         ),
                       ),
                     ],
                   ),
                 ),
-              const SizedBox(height: 28),
+              const SizedBox(height: StageSpace.xl),
               if (!_register && _passkeysAvailable)
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
+                  padding: const EdgeInsets.only(bottom: StageSpace.m),
                   child: FilledButton.tonalIcon(
                     onPressed: _busy
                         ? null
@@ -257,7 +246,7 @@ class _FirebaseWelcomeScreenState extends State<FirebaseWelcomeScreen>
                 )
               else if (!_register && _passkeyCheckFailed)
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
+                  padding: const EdgeInsets.only(bottom: StageSpace.m),
                   child: Align(
                     alignment: Alignment.centerLeft,
                     child: TextButton.icon(
@@ -278,64 +267,12 @@ class _FirebaseWelcomeScreenState extends State<FirebaseWelcomeScreen>
               if (providers.contains('apple.com')) _provider('apple.com'),
               if (others.isNotEmpty)
                 TextButton(
-                  onPressed: _busy
-                      ? null
-                      : () => showModalBottomSheet<void>(
-                          context: context,
-                          builder: (sheet) => SafeArea(
-                            child: Padding(
-                              padding: const EdgeInsets.all(24),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    'Weitere Anmeldearten',
-                                    style: Theme.of(
-                                      context,
-                                    ).textTheme.titleLarge,
-                                  ),
-                                  const SizedBox(height: 20),
-                                  for (final p in others)
-                                    ListTile(
-                                      leading: Icon(providerIcon(p)),
-                                      title: Text(providerNames[p]!),
-                                      trailing: const Icon(Icons.chevron_right),
-                                      onTap: () {
-                                        Navigator.pop(sheet);
-                                        _run(
-                                          () => widget.controller
-                                              .loginWithProvider(p),
-                                        );
-                                      },
-                                    ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
+                  onPressed: _busy ? null : () => _otherProviders(others),
                   child: const Text('Weitere Anmeldearten'),
                 ),
               if (providers.any((p) => p != 'password') ||
                   (!_register && (_passkeysAvailable || _passkeyCheckFailed)))
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 16),
-                  child: Row(
-                    children: [
-                      Expanded(child: Divider()),
-                      Flexible(
-                        flex: 3,
-                        child: Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 12),
-                          child: Text(
-                            'oder per E-Mail',
-                            textAlign: TextAlign.center,
-                          ),
-                        ),
-                      ),
-                      Expanded(child: Divider()),
-                    ],
-                  ),
-                ),
+                const _OrByEmail(),
               if (_register) ...[
                 TextFormField(
                   controller: _name,
@@ -356,7 +293,7 @@ class _FirebaseWelcomeScreenState extends State<FirebaseWelcomeScreen>
                       ? null
                       : 'Bitte deinen Namen eingeben.',
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: StageSpace.l),
               ],
               TextFormField(
                 controller: _email,
@@ -375,7 +312,7 @@ class _FirebaseWelcomeScreenState extends State<FirebaseWelcomeScreen>
                     ? null
                     : 'Bitte eine gültige E-Mail-Adresse eingeben.',
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: StageSpace.l),
               TextFormField(
                 controller: _password,
                 obscureText: _hidden,
@@ -420,27 +357,27 @@ class _FirebaseWelcomeScreenState extends State<FirebaseWelcomeScreen>
                   ),
                 ),
               if (_error != null || widget.controller.error != null)
-                _notice(_error ?? widget.controller.error!, error: true),
-              const SizedBox(height: 18),
+                AuthNotice(_error ?? widget.controller.error!),
+              const SizedBox(height: StageSpace.l),
               FilledButton(
                 onPressed: _busy ? null : _submit,
-                child: _busy
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : Text(_register ? 'Konto erstellen' : 'Anmelden'),
+                child: BusyLabel(
+                  _register ? 'Konto erstellen' : 'Anmelden',
+                  busy: _busy,
+                ),
               ),
               if (_register)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 18),
+                Padding(
+                  padding: const EdgeInsets.only(top: StageSpace.m),
                   child: Text(
                     'Die Theaterleitung gibt dein Konto anschließend frei.',
                     textAlign: TextAlign.center,
+                    style: StageText.note.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
-              const SizedBox(height: 18),
+              const SizedBox(height: StageSpace.l),
               TextButton(
                 onPressed: _busy
                     ? null
@@ -470,6 +407,38 @@ class _FirebaseWelcomeScreenState extends State<FirebaseWelcomeScreen>
       ),
     );
   }
+}
+
+/// The line between the buttons of the providers and the form.
+class _OrByEmail extends StatelessWidget {
+  const _OrByEmail();
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: StageSpace.l),
+    child: LayoutBuilder(
+      builder: (context, constraints) => Row(
+        children: [
+          const Expanded(child: Divider()),
+          // Very large text wraps, so that some line is left on both sides.
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: constraints.maxWidth * .8),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: StageSpace.m),
+              child: Text(
+                'oder per E-Mail',
+                textAlign: TextAlign.center,
+                style: StageText.note.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ),
+          const Expanded(child: Divider()),
+        ],
+      ),
+    ),
+  );
 }
 
 /// Asks for the address to send the reset link to; owns its controller.
@@ -512,7 +481,7 @@ class _ResetPasswordDialogState extends State<_ResetPasswordDialog> {
             'Wir schicken dir einen Link, mit dem du ein neues Passwort '
             'festlegen kannst.',
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: StageSpace.l),
           TextFormField(
             controller: _email,
             autofocus: widget.email.isEmpty,

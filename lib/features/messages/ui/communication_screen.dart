@@ -17,16 +17,8 @@ import 'widgets/post_digest.dart';
 /// one place. What still waits for an answer comes first, then the messages;
 /// a filter shows one kind with everything that is done.
 class CommunicationScreen extends StatefulWidget {
-  const CommunicationScreen({
-    super.key,
-    required this.controller,
-    this.showPolls,
-  });
+  const CommunicationScreen({super.key, required this.controller});
   final AppController controller;
-
-  /// The shell's switch for links from elsewhere: true opens the polls, false
-  /// leaves them. Follows the filter chosen here.
-  final ValueNotifier<bool>? showPolls;
   @override
   State<CommunicationScreen> createState() => _CommunicationScreenState();
 }
@@ -37,45 +29,24 @@ class _CommunicationScreenState extends State<CommunicationScreen> {
   @override
   void initState() {
     super.initState();
-    _listen();
+    _filter.addListener(_changed);
   }
 
   @override
   void didUpdateWidget(CommunicationScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.showPolls == widget.showPolls &&
-        oldWidget.controller == widget.controller) {
-      return;
-    }
-    oldWidget.showPolls?.removeListener(_followShell);
+    if (oldWidget.controller == widget.controller) return;
     _filter.removeListener(_changed);
-    _filter = postFilterOf(widget.controller);
-    _listen();
+    _filter = postFilterOf(widget.controller)..addListener(_changed);
   }
 
   @override
   void dispose() {
-    widget.showPolls?.removeListener(_followShell);
     _filter.removeListener(_changed);
     super.dispose();
   }
 
-  void _listen() {
-    _followShell();
-    widget.showPolls?.addListener(_followShell);
-    _filter.addListener(_changed);
-  }
-
-  void _followShell() {
-    final polls = widget.showPolls?.value;
-    if (polls == null || polls == (_filter.value == PostFilter.polls)) return;
-    _filter.value = polls ? PostFilter.polls : PostFilter.all;
-  }
-
-  void _changed() {
-    widget.showPolls?.value = _filter.value == PostFilter.polls;
-    setState(() {});
-  }
+  void _changed() => setState(() {});
 
   /// One entry point for everything admins can send to the ensemble.
   Future<void> _create() async {

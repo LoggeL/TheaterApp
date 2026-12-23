@@ -31,8 +31,10 @@ void _screen(WidgetTester tester, double width, double textScale) {
   addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 }
 
-Finder _inBar(String label) =>
-    find.descendant(of: find.byType(NavigationBar), matching: find.text(label));
+Finder _inBar(String label) => find.descendant(
+  of: find.byType(AppNavigationBar),
+  matching: find.text(label),
+);
 
 void main() {
   setUpAll(() async {
@@ -40,7 +42,7 @@ void main() {
     await _loadRoboto();
   });
 
-  const labels = ['Heute', 'Termine', 'Skript', 'Post', 'Ich'];
+  const labels = ['Heute', 'Termine', 'Drehbuch', 'Post', 'Ich'];
 
   for (final width in [320.0, 360.0]) {
     for (final scale in [1.0, 1.5, 2.0]) {
@@ -69,54 +71,72 @@ void main() {
     }
   }
 
-  testWidgets('short tab labels keep the full section name for screen '
-      'readers and in the tooltip', (tester) async {
+  testWidgets('screen readers hear the tab, what waits there and its place', (
+    tester,
+  ) async {
     _screen(tester, 390, 1);
     final semantics = tester.ensureSemantics();
-    final c = TestServer().controller();
+    final server = TestServer();
+    server.data['messages'] = [
+      {'id': 'm1', 'title': 'Kostüme', 'read': false},
+    ];
+    server.data['polls'] = <dynamic>[];
+    final c = server.controller();
     await signIn(c);
     await tester.pumpWidget(
       TheaterApp(controller: c, enableDeviceServices: false),
     );
     await tester.pumpAndSettle();
-    for (final (label, name) in [
-      ('Skript', 'Drehbücher'),
-      ('Post', 'Mitteilungen'),
-      ('Ich', 'Mein Bereich'),
-    ]) {
-      final node = tester.getSemantics(_inBar(label));
-      // Voice control finds the visible word; the tooltip adds the full name.
-      expect(node.label, startsWith(label));
-      expect(node.tooltip, name);
-      expect(find.byTooltip(RegExp('^$name')), findsOneWidget);
-    }
-    // Where label and name are the same, nothing is added.
-    expect(tester.getSemantics(_inBar('Heute')).tooltip, isEmpty);
+    expect(
+      tester.getSemantics(_inBar('Post')),
+      isSemantics(
+        label: 'Post\n1 ungelesen\nTab 4 von 5',
+        isSelected: false,
+        isFocusable: true,
+        hasTapAction: true,
+      ),
+    );
+    expect(tester.getSemantics(_inBar('Post')).role, SemanticsRole.tab);
+    // A long press names what the badge counts.
+    expect(find.byTooltip('1 ungelesen'), findsOneWidget);
+    // Nothing waits: the label alone.
+    expect(
+      tester.getSemantics(_inBar('Heute')),
+      isSemantics(label: 'Heute\nTab 1 von 5', isSelected: true),
+    );
     semantics.dispose();
     await tester.pumpWidget(const SizedBox());
     c.dispose();
   });
 
-  testWidgets('the rail keeps labels on one line with the full name', (
+  testWidgets('the rail keeps labels on one line and says what waits', (
     tester,
   ) async {
     _screen(tester, 1000, 1.3);
     final semantics = tester.ensureSemantics();
-    final c = TestServer().controller();
+    final server = TestServer();
+    server.data['messages'] = [
+      {'id': 'm1', 'title': 'Kostüme', 'read': false},
+    ];
+    server.data['polls'] = <dynamic>[];
+    final c = server.controller();
     await signIn(c);
     await tester.pumpWidget(
       TheaterApp(controller: c, enableDeviceServices: false),
     );
     await tester.pumpAndSettle();
-    final skript = find.descendant(
+    Finder rail(String label) => find.descendant(
       of: find.byType(AppNavigationRail),
-      matching: find.text('Skript'),
+      matching: find.text(label),
     );
-    final paragraph = tester.renderObject<RenderParagraph>(skript);
+    final paragraph = tester.renderObject<RenderParagraph>(rail('Drehbuch'));
     expect(paragraph.maxLines, 1);
     expect(paragraph.didExceedMaxLines, isFalse);
-    expect(tester.getSemantics(skript).tooltip, 'Drehbücher');
-    expect(find.byTooltip('Drehbücher'), findsOneWidget);
+    expect(
+      tester.getSemantics(rail('Post')).label,
+      allOf(contains('Post'), contains('1 ungelesen')),
+    );
+    expect(find.byTooltip('1 ungelesen'), findsOneWidget);
     semantics.dispose();
     await tester.pumpWidget(const SizedBox());
     c.dispose();
@@ -135,10 +155,7 @@ void main() {
             onDestinationSelected: (_) {},
             destinations: [
               for (final label in ['Heute', 'Termine', long, 'Post', 'Ich'])
-                NavigationDestination(
-                  icon: const Icon(Icons.star),
-                  label: label,
-                ),
+                AppDestination(label, Icons.star, Icons.star),
             ],
           ),
         ),
