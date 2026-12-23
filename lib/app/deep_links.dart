@@ -32,6 +32,9 @@ class DeepLinkRouter {
   final bool Function() isMounted;
   AppTarget? _pendingTarget;
 
+  /// The play [_findPlay] looks for, unless another target came since.
+  AppTarget? _sought;
+
   /// Time since the router (and thus the app) started.
   final _age = Stopwatch()..start();
   bool _handledAny = false;
@@ -69,7 +72,37 @@ class DeepLinkRouter {
     pending.addListener(ended);
   }
 
+  /// Right after signing in the plays are still on their way, and a new one
+  /// may have come since: an unknown play is looked for once. If there is
+  /// none (any more), or the member may not see it, the list opens.
+  Future<void> _findPlay(AppTarget target) async {
+    _sought = target;
+    try {
+      await controller.refresh(silent: true);
+    } catch (_) {
+      // What the device knows decides.
+    }
+    if (!isMounted() || !identical(_sought, target)) return;
+    if (!controller.hasAccess || controller.productionById(target.id) != null) {
+      return handle(target);
+    }
+    _sought = null;
+    if (navigator.currentState == null) return;
+    _handledAny = true;
+    _showSection(AppSection.scripts);
+    messenger.currentState?.showSnackBar(
+      SnackBar(
+        content: Text(
+          controller.isOffline
+              ? 'Ohne Verbindung ist dieses Stück nicht zu finden.'
+              : 'Dieses Stück gibt es nicht (mehr).',
+        ),
+      ),
+    );
+  }
+
   void handle(AppTarget target) {
+    _sought = null;
     if (!controller.hasAccess ||
         controller.user!.mustChangePassword ||
         navigator.currentState == null) {
@@ -82,6 +115,11 @@ class DeepLinkRouter {
       return;
     }
     _pendingTarget = null;
+    if (target.kind == 'productions' &&
+        controller.productionById(target.id) == null) {
+      unawaited(_findPlay(target));
+      return;
+    }
     final checkinEvent = target.intent == 'checkin'
         ? controller.events.where((e) => e.id == target.id).firstOrNull
         : null;
@@ -152,18 +190,14 @@ class DeepLinkRouter {
     // and the page's do not share one frame on a busy startup.
     final launch = !_handledAny && _age.elapsed < launchWindow;
     _handledAny = true;
-    // One target at a time: the page opens above its section's start. A
-    // page with unsaved input stays below the target instead.
     final context = navigator.currentContext!;
-    final state = navigator.currentState!;
     // Back from the page, Post shows what the target is part of.
     if (target.kind == 'polls') {
       postFilterOf(controller).value = PostFilter.polls;
     } else if (target.kind == 'messages') {
       postFilterOf(controller).value = PostFilter.all;
     }
-    selectSection(context, section);
-    if (!hasUnsavedChanges(state)) state.popUntil((route) => route.isFirst);
+    _showSection(section);
     if (!launch) {
       openPage(context, page);
       return;
@@ -174,6 +208,14 @@ class DeepLinkRouter {
         openPage(state.context, page, animate: false);
       }
     });
+  }
+
+  /// One target at a time: its page opens above its section's start. A page
+  /// with unsaved input stays below the target instead.
+  void _showSection(AppSection section) {
+    selectSection(navigator.currentContext!, section);
+    final state = navigator.currentState!;
+    if (!hasUnsavedChanges(state)) state.popUntil((route) => route.isFirst);
   }
 
   Future<void> _respondToTarget(AppTarget target) async {

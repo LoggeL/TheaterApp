@@ -280,6 +280,7 @@ class _TodayScreenState extends State<TodayScreen> {
     final scenes = scenesLabel(
       _controller.scripts[production.id],
       digest.scriptEvent?.sceneIds ?? const [],
+      numbers: production.sceneNumbers,
     );
     if (scenes != null) return 'Drehbuch · $scenes';
     final label = readLabel(

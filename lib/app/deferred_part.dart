@@ -24,9 +24,10 @@ class DeferredPart {
   bool get ready => _ready;
 
   /// Loads the part ahead of its use, without a word if that fails.
-  void prepare() => _load().ignore();
+  void prepare() => load().ignore();
 
-  Future<void> _load() => _loading ??= () async {
+  /// Loads the part for work without a page.
+  Future<void> load() => _loading ??= () async {
     try {
       await _loadLibrary();
       if (!_ready) onReady?.call();
@@ -45,7 +46,7 @@ class DeferredPart {
     if (_waiting) return false;
     _waiting = true;
     try {
-      await _load()
+      await load()
           .catchError((Object _) {})
           .timeout(patience, onTimeout: () {});
       if (!context.mounted) return false;
@@ -80,7 +81,7 @@ class _LoadDialogState extends State<_LoadDialog> {
 
   Future<void> _wait() async {
     try {
-      await widget.part._load();
+      await widget.part.load();
       if (mounted) Navigator.pop(context, true);
     } catch (_) {
       if (mounted) setState(() => _failed = true);

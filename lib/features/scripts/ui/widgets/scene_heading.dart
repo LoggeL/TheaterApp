@@ -28,7 +28,7 @@ class SceneHeading extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'SZENE ${scene.id}',
+              'SZENE ${scene.shownNumber}',
               style: TextStyle(
                 fontSize: 11,
                 letterSpacing: 1.5,

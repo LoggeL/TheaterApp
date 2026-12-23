@@ -8,10 +8,13 @@ import '../../../shared/widgets.dart';
 import '../../casting/ui/production_overview_screen.dart';
 import '../data/learn_preferences.dart';
 import '../data/reader_preferences.dart';
+import '../data/script_writing.dart';
 import '../domain/scene_numbers.dart';
 import '../domain/script_roles.dart';
 import 'line_learning_screen.dart';
+import 'open_editor.dart';
 import 'script_reader_screen.dart';
+import 'writing_actions.dart';
 
 /// Opens the script of [productionId], at [sceneId] or where the person
 /// stopped reading.
@@ -91,6 +94,10 @@ class ProductionCard extends StatelessWidget {
           controller.preferences[LearnPreferences.key(id, 'roles')],
         ).isNotEmpty;
     final cached = controller.scripts.containsKey(id);
+    // Those who write see how far the script is; to everybody else it is a
+    // play without one.
+    final begun = controller.canEditScript(id) && production.isUnpublished;
+    final missing = controller.canStartScript(id);
     final outlined = OutlinedButton.styleFrom(
       foregroundColor: Colors.white,
       side: const BorderSide(color: SpotlightCard.outline),
@@ -121,6 +128,8 @@ class ProductionCard extends StatelessWidget {
       ),
       child: const Text('Besetzung', textAlign: TextAlign.center),
     );
+    final unreadable = begun || missing;
+    void write() => writeScript(context, controller, id);
     return SpotlightCard(
       tone: SpotlightTone.brown,
       eyebrow: switch (roles.length) {
@@ -132,10 +141,17 @@ class ProductionCard extends StatelessWidget {
       subtitle: [
         if (production.subtitle.isNotEmpty) production.subtitle,
         [
-          if (cached)
+          if (begun)
+            'Drehbuch noch nicht veröffentlicht'
+          else if (missing)
+            'Noch kein Drehbuch'
+          else if (cached)
             'Auf diesem Gerät gespeichert'
           else if (controller.isOffline)
-            'Nur online verfügbar'
+            // The editor keeps a copy of its own.
+            controller.canEditScript(id)
+                ? 'Lesen nur online möglich'
+                : 'Nur online verfügbar'
           else
             'Wird beim Öffnen gespeichert',
           // Many subtitles already say it: „Komödie in 18 Szenen“.
@@ -149,18 +165,34 @@ class ProductionCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           FilledButton.icon(
-            key: ValueKey('production-read.$id'),
+            key: ValueKey(
+              unreadable ? 'production-edit.$id' : 'production-read.$id',
+            ),
             style: FilledButton.styleFrom(
               backgroundColor: StageTheme.orangeDeep,
               foregroundColor: Colors.white,
               minimumSize: const Size(0, 48),
             ),
-            onPressed: () => openScript(context, controller, id),
-            icon: const Icon(Icons.menu_book_outlined, size: 20),
-            label: Text(readLabel(controller, id), textAlign: TextAlign.center),
+            onPressed: unreadable
+                ? write
+                : () => openScript(context, controller, id),
+            icon: Icon(
+              unreadable ? Icons.edit_outlined : Icons.menu_book_outlined,
+              size: 20,
+            ),
+            label: Text(
+              missing
+                  ? 'Drehbuch schreiben'
+                  : begun
+                  ? 'Bearbeiten'
+                  : readLabel(controller, id),
+              textAlign: TextAlign.center,
+            ),
           ),
           const SizedBox(height: StageSpace.s),
-          if (StageText.isLarge(context)) ...[
+          if (unreadable)
+            cast
+          else if (StageText.isLarge(context)) ...[
             learn,
             const SizedBox(height: StageSpace.s),
             cast,
@@ -175,8 +207,61 @@ class ProductionCard extends StatelessWidget {
                 ],
               ),
             ),
+          if (!unreadable && controller.canEditScript(id)) ...[
+            const SizedBox(height: StageSpace.s),
+            OutlinedButton.icon(
+              key: ValueKey('production-edit.$id'),
+              style: outlined,
+              onPressed: write,
+              icon: const Icon(Icons.edit_outlined, size: 20),
+              label: const Text('Bearbeiten', textAlign: TextAlign.center),
+            ),
+          ],
         ],
       ),
+    );
+  }
+}
+
+/// A script nobody has published so far: opens in the editor.
+class DraftRow extends StatelessWidget {
+  const DraftRow({
+    super.key,
+    required this.production,
+    required this.controller,
+  });
+  final Production production;
+  final AppController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    const pill = StatePill('Entwurf', color: StageTheme.amber);
+    return SheetRow(
+      icon: Icons.edit_document,
+      title: production.title,
+      subtitle: 'Noch nicht veröffentlicht',
+      stackTrailing: true,
+      trailing: !production.canDeleteScript
+          ? pill
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Flexible(child: pill),
+                PopupMenuButton<VoidCallback>(
+                  key: ValueKey('draft-menu.${production.id}'),
+                  tooltip: 'Entwurf „${production.title}“ verwalten',
+                  onSelected: (action) => action(),
+                  itemBuilder: (_) => [
+                    PopupMenuItem(
+                      value: () =>
+                          deleteDraft(context, controller, production.id),
+                      child: const Text('Entwurf löschen'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+      onTap: () => openScriptEditor(context, controller, production.id),
     );
   }
 }
@@ -193,21 +278,36 @@ class ProductionRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final missing = controller.canStartScript(production.id);
     final roles = _roles(controller, production);
     final cached = controller.scripts.containsKey(production.id);
     final line = [
       if (roles.isNotEmpty) roles.join(', '),
       if (production.sceneCount > 0)
         Fmt.count(production.sceneCount, 'Szene', 'Szenen'),
-      if (cached)
+      if (missing)
+        'Noch kein Drehbuch'
+      else if (cached)
         'gespeichert'
       else if (controller.isOffline)
-        'nur online verfügbar',
+        controller.canEditScript(production.id)
+            ? 'Lesen nur online möglich'
+            : 'nur online verfügbar',
     ].join(' · ');
     return SheetRow(
       icon: Icons.theater_comedy_outlined,
       title: production.title,
       subtitle: line.isEmpty ? null : line,
+      trailing: missing || controller.canEditScript(production.id)
+          ? IconButton(
+              key: ValueKey('production-edit.${production.id}'),
+              tooltip: missing
+                  ? 'Drehbuch zu „${production.title}“ schreiben'
+                  : '„${production.title}“ bearbeiten',
+              icon: const Icon(Icons.edit_outlined),
+              onPressed: () => writeScript(context, controller, production.id),
+            )
+          : null,
       onTap: () => openScript(context, controller, production.id),
     );
   }

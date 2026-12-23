@@ -1,0 +1,598 @@
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart' show Brightness, Color;
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
+
+import '../../../../../app/theme/stage_theme.dart';
+import '../../../../../shared/format.dart';
+import '../../../domain/planning/printouts.dart';
+import '../../../domain/planning/read_through.dart';
+import '../../../domain/planning/scene_plan.dart';
+import '../../../domain/planning/script_timeline.dart';
+import '../../../domain/script_source.dart';
+import '../../line_look.dart';
+import 'print_job.dart';
+import 'typesetter.dart';
+
+/// Sets [job] and opens the print dialog of the system.
+Future<void> printJob(PrintJob job) async {
+  final bytes = await buildPrintout(job);
+  await Printing.layoutPdf(
+    name: job.fileName,
+    format: PdfPageFormat.a4,
+    onLayout: (_) async => bytes,
+  );
+}
+
+/// Sets [job] and hands the file over: a download in browsers, elsewhere the
+/// share sheet.
+Future<void> saveJob(PrintJob job) async {
+  await Printing.sharePdf(
+    bytes: await buildPrintout(job),
+    filename: job.fileName,
+  );
+}
+
+Future<Uint8List> buildPrintout(PrintJob job) async {
+  final played = job.played;
+  final fonts = await PrintFonts.forText([
+    job.title,
+    job.subtitle,
+    for (final r in played.roles) ...[r.name, r.actor],
+    for (final s in played.scenes) ...[s.title, s.setting],
+    for (final b in played.blocks) b.text,
+  ]);
+  final document = pw.Document(
+    title: '${job.title} – ${job.kind.label}',
+    author: 'Kolpingtheater Ramsen',
+  );
+  final printout = _Printout(job, document, Typesetter(fonts, document));
+  switch (job.kind) {
+    case PrintKind.manuscript:
+      printout.manuscript();
+    case PrintKind.parts:
+      printout.parts();
+    case PrintKind.cues:
+      printout.cues();
+  }
+  return document.save();
+}
+
+const _grey = PdfColor.fromInt(0xff5c5c5c);
+const _hairline = PdfColor.fromInt(0xffc9c9c9);
+const _format = PdfPageFormat.a4;
+
+/// Wider on the left, for the holes of a folder.
+const _margin = pw.EdgeInsets.fromLTRB(64, 40, 44, 34);
+final double _width = _format.width - 64 - 44;
+
+/// The pages of one booklet or list, which count from one.
+class _Pages {
+  int? first, last;
+
+  /// What the header of a page says, by its number in the file.
+  final titles = <int, String>{};
+
+  void at(int page, String? title) {
+    first ??= page;
+    last = math.max(last ?? page, page);
+    if (title != null) titles.putIfAbsent(page, () => title);
+  }
+
+  int numberOf(int page) => page - (first ?? page) + 1;
+  int get count => first == null ? 1 : last! - first! + 1;
+}
+
+class _Printout {
+  _Printout(this.job, this.document, this.set);
+  final PrintJob job;
+  final pw.Document document;
+  final Typesetter set;
+  late final _roles = {for (final r in job.played.roles) r.id: r};
+  late final _byScene = () {
+    final blocks = <String, List<SourceBlock>>{};
+    for (final block in job.played.blocks) {
+      if (block.text.trim().isEmpty) continue;
+      if (!job.withCues && block.kind.isCue) continue;
+      (blocks[block.sceneId] ??= []).add(block);
+    }
+    return blocks;
+  }();
+
+  /// The names stand in a column that holds the longest word of them.
+  late final double _names = () {
+    var widest = 0.0;
+    for (final role in job.played.roles) {
+      for (final word in printable(role.name).split(' ')) {
+        widest = math.max(widest, set.widthOf(word, Face.bold, 9.5));
+      }
+    }
+    return (widest + 1).clamp(76.0, 132.0);
+  }();
+  double get _text => _width - _names - 10;
+
+  // ------------------------------------------------------------- pages
+
+  void _add(
+    _Pages pages,
+    List<pw.Widget> children, {
+    required String title,
+    pw.Widget? columns,
+    bool plainFirst = true,
+  }) => document.addPage(
+    pw.MultiPage(
+      maxPages: 2000,
+      pageFormat: _format,
+      margin: _margin,
+      header: (context) {
+        pages.at(context.pageNumber, null);
+        final plain = plainFirst && context.pageNumber == pages.first;
+        return pw.Column(
+          children: [
+            pw.SizedBox(
+              height: 26,
+              child: plain
+                  ? null
+                  : pw.Row(
+                      crossAxisAlignment: pw.CrossAxisAlignment.start,
+                      mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                      children: [
+                        _short(title, _width * .45),
+                        _short(
+                          pages.titles[context.pageNumber] ?? '',
+                          _width * .5,
+                        ),
+                      ],
+                    ),
+            ),
+            if (!plain) ?columns,
+          ],
+        );
+      },
+      footer: (context) => pw.SizedBox(
+        height: 26,
+        child: pw.Row(
+          crossAxisAlignment: pw.CrossAxisAlignment.end,
+          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+          children: [
+            set.single([_small(_draft ?? job.title)]),
+            set.single([
+              _small('${pages.numberOf(context.pageNumber)} / ${pages.count}'),
+            ]),
+          ],
+        ),
+      ),
+      build: (_) => children,
+    ),
+  );
+
+  String? get _draft => switch (job.draft) {
+    final day? => 'Entwurf vom ${Fmt.numericDate.format(day)}',
+    null => null,
+  };
+
+  static Run _small(String text) => Run(text, size: 8.5, color: _grey);
+
+  /// One line that ends with an ellipsis where the room does.
+  pw.Widget _short(String text, double width) {
+    final lines = set.lay([_small(text)], width);
+    if (lines.length == 1) return set.single(lines.first);
+    final cut = set.lay([_small(text)], width - 8).first;
+    return set.single([...cut, _small(' …')]);
+  }
+
+  /// Notes the page [child] ends up on.
+  pw.Widget _placed(pw.Widget child, void Function(int page) on) => pw.Builder(
+    builder: (context) {
+      on(context.pageNumber);
+      return child;
+    },
+  );
+
+  Column _column(List<Run> runs, double width, {double? lead}) =>
+      Column(set.lay(runs, width), width: width, lead: lead);
+
+  List<pw.Widget> _paragraph(List<Run> runs, {double? width}) =>
+      set.rows([_column(runs, width ?? _width)]);
+
+  // ------------------------------------------------------------- parts
+
+  List<pw.Widget> _titleBlock(
+    String title,
+    List<String> lines, {
+    String subtitle = '',
+  }) => [
+    pw.SizedBox(height: 30),
+    for (final line in set.lay([Run(title, face: Face.bold, size: 26)], _width))
+      pw.SizedBox(height: 32, child: set.single(line)),
+    if (subtitle.trim().isNotEmpty)
+      for (final line in set.lay([Run(subtitle.trim(), size: 15)], _width))
+        pw.SizedBox(height: 21, child: set.single(line)),
+    pw.SizedBox(height: 4),
+    for (final line in lines)
+      ..._paragraph([Run(line, size: 11, color: _grey)]),
+  ];
+
+  pw.Widget _section(String title) => pw.Padding(
+    padding: const pw.EdgeInsets.only(top: 26, bottom: 8),
+    child: set.single([Run(title, face: Face.bold, size: 13)]),
+  );
+
+  /// Number, title and place of a scene, kept with what follows. In a table
+  /// ([compact]) all of it takes one line, if it fits.
+  List<pw.Widget> _heading(
+    SourceScene scene,
+    _Pages pages, {
+    void Function(int page)? on,
+    bool compact = false,
+  }) {
+    final title = scene.title.trim(), setting = scene.setting.trim();
+    final label = sceneLabel(scene), name = sceneName(scene);
+    List<pw.Widget> lines(Line runs, double height) => [
+      for (final line in set.lay(runs, _width))
+        pw.SizedBox(height: height, child: set.single(line)),
+    ];
+    final heading = pw.Column(
+      crossAxisAlignment: pw.CrossAxisAlignment.start,
+      children: compact
+          ? [
+              ...lines([
+                Run(name, face: Face.bold, size: 12),
+                if (setting.isNotEmpty)
+                  Run('   $setting', face: Face.italic, size: 10, color: _grey),
+              ], 17),
+              _rule(top: 2, bottom: 4),
+            ]
+          : [
+              if (title.isNotEmpty)
+                ...lines([
+                  Run(label, face: Face.bold, size: 9.5, color: _grey),
+                ], 14),
+              ...lines([
+                Run(title.isEmpty ? label : title, face: Face.bold, size: 16),
+              ], 21),
+              if (setting.isNotEmpty)
+                ...lines([
+                  Run(setting, face: Face.italic, size: 10.5, color: _grey),
+                ], 14),
+              pw.SizedBox(height: 8),
+            ],
+    );
+    return [
+      // Room for the heading and a few lines of the scene.
+      pw.NewPage(freeSpace: compact ? 90 : 150),
+      pw.SizedBox(height: compact ? 16 : 22),
+      _placed(pw.Inseparable(child: heading), (page) {
+        pages.at(page, name);
+        on?.call(page);
+      }),
+    ];
+  }
+
+  pw.Widget _rule({double top = 4, double bottom = 4}) => pw.Container(
+    margin: pw.EdgeInsets.only(top: top, bottom: bottom),
+    height: .5,
+    width: _width,
+    color: _hairline,
+  );
+
+  List<Run> _spoken(String text, {double size = 11}) => [
+    for (final part in _bracketed(text))
+      Run(
+        part.text,
+        size: size,
+        face: part.aside ? Face.italic : Face.regular,
+        color: part.aside ? _grey : PdfColors.black,
+      ),
+  ];
+
+  static final _aside = RegExp(r'\([^()]*\)|\[[^\[\]]*\]');
+
+  static Iterable<SpokenPart> _bracketed(String text) sync* {
+    var from = 0;
+    for (final match in _aside.allMatches(text)) {
+      if (match.start > from) {
+        yield SpokenPart(text.substring(from, match.start), aside: false);
+      }
+      yield SpokenPart(match[0]!, aside: true);
+      from = match.end;
+    }
+    if (from < text.length) {
+      yield SpokenPart(text.substring(from), aside: false);
+    }
+  }
+
+  static PdfColor _ink(BlockKind kind) {
+    final Color color = StageTheme.tintedLabel(
+      kind.color,
+      Brightness.light,
+    ).foreground;
+    return PdfColor.fromInt(color.toARGB32());
+  }
+
+  /// One entry of the script: who or what on the left, the text beside it.
+  List<pw.Widget> _block(SourceBlock block) => switch (block.kind) {
+    BlockKind.dialogue => set.rows([
+      _column(
+        [Run(speakersOf(block, _roles), face: Face.bold, size: 9.5)],
+        _names,
+        lead: 11,
+      ),
+      _column(_spoken(block.text), _text),
+    ]),
+    BlockKind.direction => set.rows([
+      Column(const [], width: _names),
+      _column([
+        Run(block.text, face: Face.italic, size: 11, color: _grey),
+      ], _text),
+    ]),
+    _ => set.rows([
+      _column(
+        [
+          Run(
+            block.kind.label.toUpperCase(),
+            face: Face.bold,
+            size: 8,
+            color: _ink(block.kind),
+          ),
+        ],
+        _names,
+        lead: 10,
+      ),
+      _column([Run(block.text, size: 10, color: _ink(block.kind))], _text),
+    ]),
+  };
+
+  // -------------------------------------------------------- manuscript
+
+  void manuscript() {
+    final played = job.played, pages = _Pages();
+    final starts = <String, int>{};
+    final speaking = <String>{for (final b in played.blocks) ...b.roles};
+    final cast = [
+      for (final r in played.roles)
+        if (speaking.contains(r.id)) r,
+    ];
+    final time = ScriptTimeline.of(played).total;
+    _add(pages, title: job.title, [
+      ..._titleBlock(job.title, [
+        [PrintKind.manuscript.label, ?_draft].join(' · '),
+        if (time > const Duration(minutes: 1)) 'Spielzeit ${aboutTime(time)}',
+      ], subtitle: job.subtitle),
+      if (cast.isNotEmpty) ...[
+        _section('Personen'),
+        for (final role in cast)
+          ...set.rows([
+            _column([Run(role.name, size: 11)], _width * .45),
+            _column([Run(role.actor, size: 11, color: _grey)], _width * .5),
+          ]),
+      ],
+      if (played.scenes.length > 1) ...[
+        _section('Szenen'),
+        for (final scene in played.scenes)
+          // The pages are known once all of them are laid out.
+          pw.DelayedWidget(build: (_) => _contents(scene, starts[scene.id])),
+      ],
+      pw.NewPage(),
+      for (final scene in played.scenes) ...[
+        ..._heading(scene, pages, on: (page) => starts[scene.id] = page),
+        for (final block in _byScene[scene.id] ?? const <SourceBlock>[]) ...[
+          for (final row in _block(block))
+            _placed(row, (page) => pages.at(page, sceneName(scene))),
+          pw.SizedBox(height: block.kind.isCue ? 5 : 6),
+        ],
+        if (_byScene[scene.id] == null)
+          ..._paragraph([
+            const Run('Noch ohne Text.', face: Face.italic, color: _grey),
+          ]),
+      ],
+    ]);
+  }
+
+  pw.Widget _contents(SourceScene scene, int? page) {
+    final lines = set.lay([Run(sceneName(scene), size: 11)], _width - 40);
+    return pw.Row(
+      crossAxisAlignment: pw.CrossAxisAlignment.end,
+      children: [
+        pw.SizedBox(
+          width: _width - 40,
+          child: pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            children: [
+              for (final line in lines)
+                pw.SizedBox(
+                  height: Typesetter.leading,
+                  child: set.single(line),
+                ),
+            ],
+          ),
+        ),
+        pw.SizedBox(
+          width: 40,
+          height: Typesetter.leading,
+          child: pw.Align(
+            alignment: pw.Alignment.topRight,
+            child: set.single([Run('${page ?? ''}', color: _grey)]),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ---------------------------------------------------------- booklets
+
+  void parts() {
+    for (final part in roleParts(job.played, roleIds: job.roleIds)) {
+      final pages = _Pages();
+      _add(pages, title: '${part.role.name} · ${job.title}', [
+        ..._titleBlock(part.role.name, [
+          [job.title, PrintKind.parts.label, ?_draft].join(' · '),
+          '${Fmt.count(part.lines, 'Zeile', 'Zeilen')} in '
+              '${Fmt.count(part.scenes.length, 'Szene', 'Szenen')}',
+        ]),
+        pw.SizedBox(height: 6),
+        for (final scene in part.scenes) ..._partScene(scene, pages),
+      ]);
+      final odd = pages.count.isOdd;
+      if (job.duplex && odd) {
+        document.addPage(
+          pw.Page(
+            pageFormat: _format,
+            // Without anything on it some programs call the page broken.
+            build: (_) => set.single([_small(' ')]),
+          ),
+        );
+      }
+    }
+  }
+
+  List<pw.Widget> _partScene(PartScene part, _Pages pages) {
+    final rows = <pw.Widget>[..._heading(part.scene, pages)];
+    pw.Widget placed(pw.Widget row) =>
+        _placed(row, (page) => pages.at(page, sceneName(part.scene)));
+    if (part.silent) {
+      rows.addAll(
+        _paragraph([
+          const Run('Auf der Bühne, ohne Text.', size: 10, color: _grey),
+        ]),
+      );
+    }
+    pw.Widget? cue;
+    for (final entry in part.entries) {
+      if (entry is PartCue) {
+        rows.add(pw.SizedBox(height: 7));
+        cue = pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: set.rows([
+            _column(
+              [Run(speakersOf(entry.block, _roles), size: 8.5, color: _grey)],
+              _names,
+              lead: 9.5,
+            ),
+            _column([Run(entry.text, size: 9.5, color: _grey)], _text),
+          ]),
+        );
+        continue;
+      }
+      final own = _block(entry.block);
+      if (cue != null) {
+        // The words to wait for never stand on the page before.
+        own[0] = pw.Inseparable(
+          child: pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            children: [cue, own[0]],
+          ),
+        );
+        cue = null;
+      }
+      rows
+        ..addAll(own.map(placed))
+        ..add(pw.SizedBox(height: 4));
+    }
+    return rows;
+  }
+
+  // --------------------------------------------------------- cue sheets
+
+  static const _number = 40.0, _kind = 62.0;
+
+  void cues() {
+    if (!job.apart) return _cues(job.kinds);
+    for (final kind in lineKinds.where((k) => k.isCue)) {
+      if (job.kinds?.contains(kind) ?? true) _cues({kind}, only: kind);
+    }
+  }
+
+  void _cues(Set<BlockKind>? kinds, {BlockKind? only}) {
+    final scenes = cueSheet(job.played, kinds: kinds);
+    if (scenes.isEmpty) return;
+    final count = scenes.fold(0, (sum, s) => sum + s.cues.length);
+    final single = only ?? (kinds?.length == 1 ? kinds!.single : null);
+    final kind = single == null ? _kind : 0.0;
+    final gaps = single == null ? 30 : 20;
+    final wait = (_width - _number - kind - gaps) * .47;
+    final text = _width - _number - kind - gaps - wait;
+    pw.Widget heads() => pw.Container(
+      margin: const pw.EdgeInsets.only(bottom: 4),
+      padding: const pw.EdgeInsets.only(bottom: 3),
+      decoration: const pw.BoxDecoration(
+        border: pw.Border(bottom: pw.BorderSide(color: _hairline, width: .6)),
+      ),
+      child: pw.Row(
+        children: [
+          for (final (name, width) in [
+            ('Nr.', _number),
+            if (single == null) ('Kategorie', kind),
+            ('Stichwort', wait),
+            ('Cue', text),
+          ])
+            pw.Padding(
+              padding: pw.EdgeInsets.only(right: name == 'Cue' ? 0 : 10),
+              child: pw.SizedBox(
+                width: width,
+                child: set.single([_small(name)]),
+              ),
+            ),
+        ],
+      ),
+    );
+    final pages = _Pages();
+    final name = single == null ? 'Cue-Liste' : 'Cue-Liste ${single.label}';
+    _add(pages, title: '${job.title} · $name', columns: heads(), [
+      ..._titleBlock(job.title, [
+        [name, ?_draft].join(' · '),
+        '${Fmt.count(count, 'Cue', 'Cues')} in '
+            '${Fmt.count(scenes.length, 'Szene', 'Szenen')}',
+      ]),
+      pw.SizedBox(height: 16),
+      heads(),
+      for (final scene in scenes) ...[
+        ..._heading(scene.scene, pages, compact: true),
+        for (final cue in scene.cues) ...[
+          for (final row in set.rows([
+            _column([Run(cue.number, face: Face.bold, size: 10.5)], _number),
+            if (single == null)
+              _column(
+                [
+                  Run(
+                    cue.block.kind.label.toUpperCase(),
+                    face: Face.bold,
+                    size: 8,
+                    color: _ink(cue.block.kind),
+                  ),
+                ],
+                kind,
+                lead: 10.5,
+              ),
+            _column(_waitFor(cue), wait, lead: 10.5),
+            _column([Run(cue.block.text, size: 10.5)], text),
+          ]))
+            _placed(row, (page) => pages.at(page, sceneName(scene.scene))),
+          _rule(),
+        ],
+      ],
+    ]);
+  }
+
+  /// What the crew waits for: the end of the line before, or the beginning.
+  List<Run> _waitFor(CueEntry cue) {
+    final after = cue.after;
+    if (after == null) {
+      return const [Run('Am Anfang der Szene', size: 9.5, color: _grey)];
+    }
+    final speaker = speakersOf(after, _roles);
+    return [
+      if (speaker.isNotEmpty)
+        Run('$speaker: ', face: Face.bold, size: 9.5, color: _grey),
+      Run(
+        cueWords(after.text),
+        face: after.kind == BlockKind.direction ? Face.italic : Face.regular,
+        size: 9.5,
+        color: _grey,
+      ),
+    ];
+  }
+}

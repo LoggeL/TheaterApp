@@ -301,6 +301,53 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('"Drehbuch bearbeiten" is on offer where the server knows it', (
+    tester,
+  ) async {
+    final script = find.byKey(const ValueKey('approval-permission-script'));
+    final old = TestServer();
+    old.data['capabilities'] = {
+      'features': ['accountPermissions'],
+    };
+    await _pumpApproval(tester, old, _account('Sam Vorhang'));
+    expect(script, findsNothing);
+
+    final server = TestServer();
+    server.data['capabilities'] = {
+      'features': ['accountPermissions', 'scriptEditor'],
+    };
+    await tester.pumpWidget(const SizedBox());
+    await _pumpApproval(tester, server, _account('Sam Vorhang'));
+    expect(
+      find.text('Drehbücher schreiben, Zeilen und Cues ändern'),
+      findsOneWidget,
+    );
+    for (final right in [
+      script,
+      find.byKey(const ValueKey('approval-permission-events')),
+    ]) {
+      await tester.ensureVisible(right);
+      await tester.tap(right);
+      await tester.pumpAndSettle();
+    }
+    // The bar repeats what is about to be granted.
+    expect(
+      find.descendant(
+        of: find.byType(BottomActionBar),
+        matching: find.text(
+          'Mitglied · Termine verwalten · Drehbuch bearbeiten',
+        ),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(
+      find.widgetWithText(FilledButton, 'Verknüpfen & freigeben'),
+    );
+    await tester.pumpAndSettle();
+    expect(server.actionBodies.last['permissions'], ['events', 'script']);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('the access level is called "Rechte" next to the status', (
     tester,
   ) async {

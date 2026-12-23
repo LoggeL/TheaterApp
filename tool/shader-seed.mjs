@@ -78,9 +78,10 @@ async function main([command, ...rest]) {
   const { walk } = await import('./shader-walk.mjs');
   const password = process.env.DEV_ADMIN_PASSWORD ?? (await readFile(new URL('../server/scripts/dev-seed.mjs', import.meta.url), 'utf8')).match(/DEV_ADMIN_PASSWORD \?\? '([^']+)'/)[1];
   const accounts = Object.fromEntries((option('accounts') ?? 'admin=admin@theater.test').split(',').map(pair => pair.split('=')));
+  accounts.writer ??= 'sam@theater.test';
   // Without a member account the admin sees the member screens as well.
   for (const name of ['member', 'player', 'admin']) accounts[name] ??= accounts.admin ?? accounts.member;
-  const jobs = await walk({ url: option('url') ?? 'http://127.0.0.1:8787', auth: option('auth') ?? '127.0.0.1:9099', accounts, password, only: option('only')?.split(','), variants: Number(option('variants') ?? 5), parallel: Number(option('parallel') ?? 3) });
+  const jobs = await walk({ url: option('url') ?? 'http://127.0.0.1:8787', auth: option('auth') ?? '127.0.0.1:9099', accounts, password, only: option('only')?.split(','), variants: Number(option('variants') ?? 5), parallel: Number(option('parallel') ?? 3), shots: option('shots') });
   const done = jobs.filter(job => job.result.programs), engine = done[0]?.result.engine, known = new Set(), start = [], later = [], fresh = {};
   if (!engine) throw new Error('Nichts aufgenommen.');
   // The start screen in both themes first, then every screen in the order of the walk.

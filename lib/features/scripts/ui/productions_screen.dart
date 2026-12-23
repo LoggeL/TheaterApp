@@ -8,7 +8,10 @@ import '../../../shared/layout/breakpoints.dart';
 import '../../../shared/navigation.dart';
 import '../../../shared/widgets.dart';
 import '../../../shared/widgets/visible_listenable_builder.dart';
+import '../data/script_writing.dart';
 import '../domain/current_production.dart';
+import 'lost_script_screen.dart';
+import 'new_script_screen.dart';
 import 'production_card.dart';
 
 /// The plays with their scripts: the current one large with everything to do
@@ -23,7 +26,7 @@ class ProductionsScreen extends StatelessWidget {
     // build when the page is shown again.
     TickerMode.valuesOf(context);
     return VisibleListenableBuilder(
-      listenable: controller,
+      listenable: Listenable.merge([controller, controller.unsentScripts]),
       builder: (context, _) => LayoutBuilder(
         builder: (context, constraints) => _page(context, constraints.maxWidth),
       ),
@@ -40,9 +43,43 @@ class ProductionsScreen extends StatelessWidget {
             production: current,
             controller: controller,
           );
+    final writes = controller.canEditScripts;
+    // The head of a phone has no room for a button with its name.
+    final wide = MediaQuery.sizeOf(context).width >= Breakpoints.rail;
+    // The current play stays the card, also while its script is begun.
+    final drafts = [
+      for (final production in controller.activeProductions)
+        if (production.isUnpublished)
+          DraftRow(
+            key: ValueKey('draft.${production.id}'),
+            production: production,
+            controller: controller,
+          ),
+      if (writes)
+        for (final id in controller.unsentScripts.value.undecided)
+          if (controller.productionById(id) case final production?)
+            UndecidedTextRow(
+              key: ValueKey('undecided-text.$id'),
+              production: production,
+              controller: controller,
+            ),
+      for (final script in controller.unsentScripts.value.lost.values)
+        LostScriptRow(
+          key: ValueKey('lost-script.${script.productionId}'),
+          script: script,
+          controller: controller,
+        ),
+      if (writes && !wide)
+        SheetRow(
+          key: const ValueKey('new-script'),
+          icon: Icons.add_rounded,
+          title: 'Neues Stück schreiben',
+          onTap: () => writeNewScript(context, controller),
+        ),
+    ];
     final rows = [
       for (final production in controller.activeProductions)
-        if (production.id != current?.id)
+        if (production.id != current?.id && !production.isUnpublished)
           ProductionRow(
             key: ValueKey('production.${production.id}'),
             production: production,
@@ -52,7 +89,7 @@ class ProductionsScreen extends StatelessWidget {
     ];
     final twoColumns =
         card != null &&
-        rows.isNotEmpty &&
+        (rows.isNotEmpty || drafts.isNotEmpty) &&
         width - 2 * StageSpace.xl >= Breakpoints.productionsTwoColumn &&
         !StageText.isLarge(context);
     final maxWidth = twoColumns
@@ -62,8 +99,32 @@ class ProductionsScreen extends StatelessWidget {
       StageSpace.pageForWidth(width),
       (width - maxWidth) / 2,
     );
+    final others = [
+      if (drafts.isNotEmpty) ...[
+        SectionHead('Entwürfe', top: twoColumns ? 0 : StageSpace.xl),
+        RowSheet(children: drafts),
+      ],
+      if (rows.isNotEmpty) ...[
+        SectionHead(
+          'Weitere Stücke',
+          top: twoColumns && drafts.isEmpty ? 0 : StageSpace.xl,
+        ),
+        RowSheet(children: rows),
+      ],
+    ];
     return StagePage(
-      header: const StageHeader('Drehbücher.'),
+      header: StageHeader(
+        'Drehbücher.',
+        actions: [
+          if (writes && wide)
+            FilledButton.icon(
+              key: const ValueKey('new-script'),
+              icon: const Icon(Icons.add_rounded),
+              label: const Text('Neues Stück'),
+              onPressed: () => writeNewScript(context, controller),
+            ),
+        ],
+      ),
       side: side,
       child: RefreshIndicator(
         onRefresh: () => refreshWithFeedback(context, controller),
@@ -82,20 +143,14 @@ class ProductionsScreen extends StatelessWidget {
                     flex: 5,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        const SectionHead('Weitere Stücke', top: 0),
-                        RowSheet(children: rows),
-                      ],
+                      children: others,
                     ),
                   ),
                 ],
               )
             else ...[
               card ?? _empty(context, archived),
-              if (rows.isNotEmpty) ...[
-                const SectionHead('Weitere Stücke'),
-                RowSheet(children: rows),
-              ],
+              ...others,
             ],
           ],
         ),

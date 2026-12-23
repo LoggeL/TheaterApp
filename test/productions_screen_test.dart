@@ -122,6 +122,7 @@ void main() {
     await controller.refresh();
     await _pump(tester, controller);
     expect(_in(_id, 'Nur online verfügbar'), findsOneWidget);
+    expect(find.textContaining('Lesen nur online'), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 

@@ -69,8 +69,7 @@ List<LearnCard> learnCards(
       includeGroups &&
       cue.kind == 'dialogue' &&
       cue.text.trim().isNotEmpty &&
-      cue.roles.isNotEmpty &&
-      cue.roles.every(isGroupSpeaker);
+      _isGroupLine(cue);
   final cards = <LearnCard>[];
   for (var index = 0; index < cues.length; index++) {
     final cue = cues[index];
@@ -103,12 +102,12 @@ List<LearnCard> learnCards(
 }
 
 /// Whether the script has group lines ("ALLE") worth a switch.
-bool hasGroupLines(ScriptDocument document) => document.cues.any(
-  (cue) =>
-      cue.kind == 'dialogue' &&
-      cue.roles.isNotEmpty &&
-      cue.roles.every(isGroupSpeaker),
-);
+bool hasGroupLines(ScriptDocument document) =>
+    document.cues.any((cue) => cue.kind == 'dialogue' && _isGroupLine(cue));
+
+/// Goes by the names of the speakers: their ids need not say anything.
+bool _isGroupLine(ScriptCue cue) =>
+    cue.role.isNotEmpty && cue.role.split(' & ').every(isGroupSpeaker);
 
 /// The first-letter hint: every word shrinks to its first letter, the
 /// punctuation stays ("Das würde mich freuen." → "D w m f.").

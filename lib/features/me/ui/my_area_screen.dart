@@ -97,9 +97,7 @@ class _MyAreaScreenState extends State<MyAreaScreen> {
   /// step further, in the settings.
   List<TileGroup> _groups(BuildContext context) {
     final active = controller.members.where((m) => m.active).length;
-    final unsent = controller.isDemo
-        ? null
-        : remainingChanges(controller.pendingCount, controller.failedCount);
+    final unsent = controller.isDemo ? null : unsentWork(controller);
     return [
       TileGroup(
         title: 'Für mich',
@@ -218,7 +216,10 @@ class _MyAreaScreenState extends State<MyAreaScreen> {
                   ),
                 ),
               VisibleListenableBuilder(
-                listenable: controller,
+                listenable: Listenable.merge([
+                  controller,
+                  controller.unsentScripts,
+                ]),
                 builder: (context, _) => Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [

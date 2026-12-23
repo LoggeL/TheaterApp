@@ -29,6 +29,10 @@ class _GalleryEditorState extends State<GalleryEditor> {
     _production = g['productionId'] as String?;
   }
 
+  /// Nobody else sees a draft, so no album can belong to it.
+  Iterable<Production> get _plays =>
+      widget.controller.productions.where((p) => !p.scriptDraft);
+
   /// Any field differs from what was saved.
   bool get _dirty {
     final g = widget.gallery ?? {};
@@ -124,15 +128,14 @@ class _GalleryEditorState extends State<GalleryEditor> {
             ),
           ),
           DropdownButtonFormField<String>(
-            initialValue:
-                widget.controller.productions.any((p) => p.id == _production)
+            initialValue: _plays.any((p) => p.id == _production)
                 ? _production
                 : null,
             isExpanded: true,
             decoration: const InputDecoration(labelText: 'Stück'),
             items: [
               const DropdownMenuItem(value: '', child: Text('Ohne Zuordnung')),
-              for (final p in widget.controller.productions)
+              for (final p in _plays)
                 DropdownMenuItem(
                   value: p.id,
                   child: Text(p.title, overflow: TextOverflow.ellipsis),

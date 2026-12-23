@@ -84,9 +84,15 @@ class _AccountApprovalScreenState extends State<AccountApprovalScreen> {
   final _chosen = <int>{};
   bool _showLinked = false;
 
-  /// The right "Termine verwalten" for a member (servers with
-  /// `accountPermissions`); admins have it anyway.
-  bool _events = false;
+  /// The rights on offer for a member (none on older servers), and the ones
+  /// switched on; admins have them all anyway.
+  List<String> get _grantable =>
+      grantablePermissions(widget.controller.supports);
+  final _permissions = <String>{};
+  List<String> get _granted => [
+    for (final p in _grantable)
+      if (_permissions.contains(p)) p,
+  ];
   bool _busy = false;
 
   /// Set once the member list is current; the suggestion is chosen then.
@@ -196,9 +202,8 @@ class _AccountApprovalScreenState extends State<AccountApprovalScreen> {
                 'version': widget.account['version'],
                 'personId': _person,
                 'role': _role,
-                if (_role == 'member' &&
-                    widget.controller.supports('accountPermissions'))
-                  'permissions': [if (_events) eventsPermission],
+                if (_role == 'member' && _grantable.isNotEmpty)
+                  'permissions': _granted,
               }
             : {
                 'action': 'account.status',
@@ -378,8 +383,8 @@ class _AccountApprovalScreenState extends State<AccountApprovalScreen> {
         : widget.controller.memberById(_person!);
     final rights = [
       _role == 'admin' ? 'Admin' : 'Mitglied',
-      if (_role == 'member' && _events)
-        accountPermissionLabels[eventsPermission]!.$1,
+      if (_role == 'member')
+        for (final p in _granted) accountPermissionLabels[p]!.$1,
     ].join(' · ');
     return BottomActionBar(
       message: _busy
@@ -456,22 +461,22 @@ class _AccountApprovalScreenState extends State<AccountApprovalScreen> {
                       ],
                       onChanged: (s) => setState(() => _role = s!),
                     ),
-                    if (_role == 'member' &&
-                        widget.controller.supports('accountPermissions'))
-                      SwitchListTile(
-                        key: const ValueKey('approval-permission-events'),
-                        contentPadding: EdgeInsets.zero,
-                        value: _events,
-                        onChanged: _busy
-                            ? null
-                            : (v) => setState(() => _events = v),
-                        title: Text(
-                          accountPermissionLabels[eventsPermission]!.$1,
+                    if (_role == 'member')
+                      for (final p in _grantable)
+                        SwitchListTile(
+                          key: ValueKey('approval-permission-$p'),
+                          contentPadding: EdgeInsets.zero,
+                          value: _permissions.contains(p),
+                          onChanged: _busy
+                              ? null
+                              : (v) => setState(
+                                  () => v
+                                      ? _permissions.add(p)
+                                      : _permissions.remove(p),
+                                ),
+                          title: Text(accountPermissionLabels[p]!.$1),
+                          subtitle: Text(accountPermissionLabels[p]!.$2),
                         ),
-                        subtitle: Text(
-                          accountPermissionLabels[eventsPermission]!.$2,
-                        ),
-                      ),
                     const SizedBox(height: StageSpace.xl),
                     Center(
                       child: TextButton(

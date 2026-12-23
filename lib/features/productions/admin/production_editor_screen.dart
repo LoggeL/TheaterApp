@@ -7,6 +7,9 @@ import '../../../shared/navigation.dart';
 import '../../../shared/widgets.dart';
 import '../../casting/domain/casting.dart';
 import '../../casting/ui/casting_screen.dart';
+import '../../scripts/data/script_writing.dart';
+import '../../scripts/ui/open_editor.dart';
+import '../../scripts/ui/writing_actions.dart';
 import 'ensembles_admin_screen.dart';
 
 /// Creates or edits a production. After creating one, the route pops with
@@ -125,7 +128,10 @@ class _ProductionEditorScreenState extends State<ProductionEditorScreen> {
         ),
       );
       if (!isNew) {
-        await widget.controller.loadScript(textValue(widget.production!['id']));
+        // Nothing to read so far.
+        if (!_script.isUnpublished) {
+          await widget.controller.loadScript(_script.id);
+        }
         if (mounted) {
           Navigator.pop(context);
           confirm();
@@ -179,29 +185,24 @@ class _ProductionEditorScreenState extends State<ProductionEditorScreen> {
       final done = archive
           ? '„$title“ archiviert.'
           : '„$title“ aus dem Archiv zurückgeholt.';
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            outcomeText(
-              outcome,
-              done: done,
-              queued: '$done Wird bei Verbindung gesendet.',
-            ),
-          ),
-          action: archive
-              ? SnackBarAction(
-                  label: 'Rückgängig',
-                  onPressed: () => controller
-                      .setProductionArchived(id, false)
-                      .catchError((Object e) {
-                        messenger.showSnackBar(
-                          SnackBar(content: Text(userMessage(e))),
-                        );
-                        return ActionOutcome.synced;
-                      }),
-                )
-              : null,
-        ),
+      final message = outcomeText(
+        outcome,
+        done: done,
+        queued: '$done Wird bei Verbindung gesendet.',
+      );
+      if (!archive) {
+        messenger.showSnackBar(SnackBar(content: Text(message)));
+        return;
+      }
+      showActionMessage(
+        messenger,
+        message,
+        actionLabel: 'Rückgängig',
+        onAction: () =>
+            controller.setProductionArchived(id, false).catchError((Object e) {
+              messenger.showSnackBar(SnackBar(content: Text(userMessage(e))));
+              return ActionOutcome.synced;
+            }),
       );
     } catch (e) {
       if (mounted) showProblem(context, e);
@@ -291,6 +292,124 @@ class _ProductionEditorScreenState extends State<ProductionEditorScreen> {
     }
   }
 
+  Production get _script => Production.fromJson(_current ?? widget.production!);
+
+  /// Where the script is written; nothing with servers without the editor.
+  Widget? _scriptRow() {
+    if (!widget.controller.canEditScripts) return null;
+    final script = _script;
+    if (script.isAppScript) {
+      return SheetRow(
+        key: const ValueKey('production-editor-script'),
+        icon: Icons.edit_document,
+        title: 'Drehbuch bearbeiten',
+        subtitle: script.isUnpublished
+            ? 'Entwurf, noch nicht veröffentlicht'
+            : 'Ausgabe ${script.scriptEdition}',
+        onTap: _busy
+            ? null
+            : () => openScriptEditor(context, widget.controller, script.id),
+      );
+    }
+    if (script.hasNoScript) {
+      return SheetRow(
+        key: const ValueKey('production-editor-start'),
+        icon: Icons.edit_document,
+        title: 'Drehbuch schreiben',
+        subtitle:
+            'Bis zur ersten Veröffentlichung sehen es nur alle, die '
+            'Drehbücher bearbeiten.',
+        onTap: _busy
+            ? null
+            : () => writeScript(context, widget.controller, script.id),
+      );
+    }
+    if (!script.isLegacyScript || widget.controller.user?.isAdmin != true) {
+      return null;
+    }
+    return SheetRow(
+      key: const ValueKey('production-editor-takeover'),
+      icon: Icons.move_to_inbox_outlined,
+      title: 'In die App übernehmen',
+      subtitle:
+          'Danach wird das Drehbuch hier geschrieben, nicht mehr in der '
+          'Tabelle.',
+      onTap: _busy ? null : _takeOver,
+    );
+  }
+
+  Future<void> _deleteDraft() async {
+    final whole = _script.scriptDraft;
+    setState(() => _busy = true);
+    try {
+      final gone = await deleteDraft(context, widget.controller, _script.id);
+      // The play went with it.
+      if (gone && whole && mounted) Navigator.pop(context);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _takeOver() async {
+    final controller = widget.controller, script = _script;
+    if (controller.isOffline) {
+      showProblem(context, 'Dafür wird eine Verbindung zum Server benötigt.');
+      return;
+    }
+    final confirmed = await confirmAction(
+      context,
+      title: 'Drehbuch in die App übernehmen?',
+      message:
+          'Übernommen wird der zuletzt importierte Stand. Danach wird '
+          '„${script.title}“ nur noch in der App geschrieben: Änderungen in '
+          'der Tabelle kommen nicht mehr an, und ein erneuter Import ist '
+          'nicht möglich.\n\n'
+          'Notizen, Lesezeichen, Kommentare, Besetzung und die Szenen der '
+          'Termine bleiben.\n\n'
+          'Die Übernahme lässt sich nicht zurücknehmen.',
+      confirmLabel: 'Übernehmen',
+      scrollable: true,
+    );
+    if (!confirmed || !mounted) return;
+    setState(() => _busy = true);
+    final before = intValue(_current?['version'] ?? _version);
+    // It may have arrived without an answer, so the page looks either way.
+    Future<void> reload() async {
+      try {
+        await controller.refresh();
+        await controller.loadScript(script.id);
+      } catch (_) {
+        // The next sync brings it; what the server said counts here.
+      }
+    }
+
+    try {
+      final answer = await controller.takeOverScript(script.id);
+      await reload();
+      if (!mounted) return;
+      // The takeover is no other edit of the title.
+      final after = intValue(_current?['version'] ?? _version);
+      if (before == _version) _version = after;
+      final notes = jsonList(answer['notes']).map(jsonMap).toList();
+      if (notes.isEmpty) {
+        showDone(context, 'Drehbuch übernommen.');
+        return;
+      }
+      final open = await showDialog<bool>(
+        context: context,
+        builder: (_) => _TakeoverReport(notes),
+      );
+      if (open == true && mounted) {
+        await openScriptEditor(context, controller, script.id);
+      }
+    } catch (e) {
+      await reload();
+      if (mounted) showProblem(context, e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   /// The production's casting and ensemble, which are saved on their own
   /// pages.
   Widget _links() {
@@ -298,12 +417,14 @@ class _ProductionEditorScreenState extends State<ProductionEditorScreen> {
     final open = cast.roles.length - cast.castCount;
     return RowSheet(
       children: [
+        ?_scriptRow(),
         SheetRow(
           key: const ValueKey('production-editor-casting'),
           icon: Icons.groups_outlined,
           title: 'Besetzung & Team',
           subtitle: cast.roles.isEmpty
               ? 'Regie und Team zuordnen'
+                    '${cast.awaitsRoles ? ' · Rollen nach der ersten Ausgabe' : ''}'
               : '${cast.castCount} von ${cast.roles.length} '
                     '${cast.roles.length == 1 ? 'Rolle' : 'Rollen'} besetzt'
                     '${open > 0 ? ' · $open offen' : ''}',
@@ -347,6 +468,17 @@ class _ProductionEditorScreenState extends State<ProductionEditorScreen> {
           trailing: const SizedBox.shrink(),
           onTap: _busy ? null : _archive,
         ),
+        if (widget.controller.canEditScripts && _script.canDeleteScript)
+          SheetRow(
+            key: const ValueKey('production-editor-delete-draft'),
+            icon: Icons.delete_outline,
+            title: 'Entwurf löschen',
+            subtitle: _script.scriptDraft
+                ? 'Löscht das Stück mit seinem Drehbuch endgültig.'
+                : 'Löscht nur das Drehbuch. Das Stück bleibt.',
+            trailing: const SizedBox.shrink(),
+            onTap: _busy ? null : _deleteDraft,
+          ),
       ],
     );
   }
@@ -405,4 +537,46 @@ class _ProductionEditorScreenState extends State<ProductionEditorScreen> {
       aside: isNew ? null : (context) => [_actions()],
     );
   }
+}
+
+/// What was odd about the script in the table; nothing of it was left out.
+class _TakeoverReport extends StatelessWidget {
+  const _TakeoverReport(this.notes);
+  final List<JsonMap> notes;
+
+  /// The rows of the table a note is about, not more than fit in a line.
+  static String? _rows(JsonMap note) {
+    final rows = jsonList(note['rows']);
+    if (rows.isEmpty) return null;
+    final shown = rows.take(8).join(', ');
+    return '${rows.length == 1 ? 'Tabellenzeile' : 'Tabellenzeilen'} $shown'
+        '${rows.length > 8 ? ' …' : ''}';
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    scrollable: true,
+    title: const Text('Drehbuch übernommen'),
+    content: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text('Das ist dabei aufgefallen. Es ist nichts verloren.'),
+        for (final note in notes) ...[
+          const SizedBox(height: StageSpace.m),
+          Text(textValue(note['text'])),
+          if (_rows(note) case final rows?) Text(rows, style: StageText.note),
+        ],
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context, true),
+        child: const Text('Im Editor öffnen'),
+      ),
+      FilledButton(
+        onPressed: () => Navigator.pop(context, false),
+        child: const Text('Fertig'),
+      ),
+    ],
+  );
 }

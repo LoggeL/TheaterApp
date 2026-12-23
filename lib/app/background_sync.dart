@@ -6,11 +6,14 @@ import '../core/app_controller.dart';
 /// most one automatic refresh in flight. These refreshes are silent: they
 /// never show the progress bar.
 class BackgroundSync {
-  BackgroundSync(this.controller, {required this.isStarting});
+  BackgroundSync(this.controller, {required this.isStarting, this.onSynced});
   final AppController controller;
 
   /// While the app is still starting, automatic refreshes are skipped.
   final bool Function() isStarting;
+
+  /// After each automatic refresh that got through, also without news.
+  final void Function()? onSynced;
   Timer? _syncTimer;
   Future<void>? _automaticRefresh;
 
@@ -39,6 +42,7 @@ class BackgroundSync {
     _automaticRefresh = task;
     try {
       await task;
+      if (!controller.isOffline) onSynced?.call();
     } catch (_) {
       // Retain the current screen when an automatic status check is offline.
       // The next check or the manual refresh can retry it.

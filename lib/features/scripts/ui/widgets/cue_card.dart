@@ -37,6 +37,7 @@ class CueCard extends StatelessWidget {
     required this.onActions,
     required this.onNote,
     required this.onComments,
+    this.changed = false,
     this.hidden = false,
     this.hasNote = false,
     this.commentCount = 0,
@@ -45,6 +46,10 @@ class CueCard extends StatelessWidget {
   final ScriptCue cue;
   final String? speakerLabel;
   final bool own, active, bookmarked, dark, hidden, hasNote, showActionsButton;
+
+  /// New or different in the latest edition: a line at the right margin, as
+  /// revised pages of a script have it.
+  final bool changed;
   final int commentCount;
   final double fontScale;
   final String query;
@@ -107,6 +112,9 @@ class CueCard extends StatelessWidget {
               text,
             ],
           );
+    final Widget child = changed
+        ? Semantics(label: 'In der neuesten Ausgabe geändert', child: content)
+        : content;
     final secondary = theme.colorScheme.secondary;
     final bar = own
         ? readerAccent
@@ -114,22 +122,26 @@ class CueCard extends StatelessWidget {
         ? secondary
         : null;
     final fill = active ? secondary.withValues(alpha: .08) : null;
+    final edge = changed
+        ? theme.colorScheme.onSurfaceVariant.withValues(alpha: .6)
+        : null;
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
       child: showActionsButton
           ? _DesktopCue(
-              mark: CueMark(bar: bar, fill: fill),
+              mark: CueMark(bar: bar, fill: fill, edge: edge),
               onTap: onTap,
               onActions: onActions,
-              child: content,
+              child: child,
             )
           : _TouchCue(
               bar: bar,
               fill: fill,
+              edge: edge,
               pressedFill: theme.colorScheme.onSurface.withValues(alpha: .06),
               onTap: onTap,
               onActions: onActions,
-              child: content,
+              child: child,
             ),
     );
   }
@@ -254,8 +266,11 @@ class _HiddenText extends StatelessWidget {
 /// A coloured edge on the left and a fill behind a row of the script, both
 /// drawn as plain rectangles.
 class CueMark extends Decoration {
-  const CueMark({this.bar, this.fill});
+  const CueMark({this.bar, this.fill, this.edge});
   final Color? bar, fill;
+
+  /// The line at the right margin of a changed cue.
+  final Color? edge;
 
   /// Width of the edge; the text keeps its place without one.
   static const double width = 3;
@@ -270,10 +285,13 @@ class CueMark extends Decoration {
 
   @override
   bool operator ==(Object other) =>
-      other is CueMark && other.bar == bar && other.fill == fill;
+      other is CueMark &&
+      other.bar == bar &&
+      other.fill == fill &&
+      other.edge == edge;
 
   @override
-  int get hashCode => Object.hash(bar, fill);
+  int get hashCode => Object.hash(bar, fill, edge);
 }
 
 class _CueMarkPainter extends BoxPainter {
@@ -292,6 +310,12 @@ class _CueMarkPainter extends BoxPainter {
         Paint()..color = bar,
       );
     }
+    if (mark.edge case final edge?) {
+      canvas.drawRect(
+        offset + Offset(size.width - 2, 0) & Size(2, size.height),
+        Paint()..color = edge,
+      );
+    }
   }
 }
 
@@ -301,12 +325,13 @@ class _TouchCue extends StatefulWidget {
   const _TouchCue({
     required this.bar,
     required this.fill,
+    required this.edge,
     required this.pressedFill,
     required this.onTap,
     required this.onActions,
     required this.child,
   });
-  final Color? bar, fill;
+  final Color? bar, fill, edge;
   final Color pressedFill;
   final VoidCallback onTap, onActions;
   final Widget child;
@@ -359,6 +384,7 @@ class _TouchCueState extends State<_TouchCue> {
       decoration: CueMark(
         bar: widget.bar,
         fill: _pressed ? widget.pressedFill : widget.fill,
+        edge: widget.edge,
       ),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16 + CueMark.width, 7, 12, 9),

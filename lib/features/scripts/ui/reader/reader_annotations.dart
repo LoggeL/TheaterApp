@@ -31,16 +31,24 @@ extension _ReaderAnnotations on _ScriptReaderScreenState {
     await _saveNotes();
     if (!mounted || result.isNotEmpty || previous == null) return;
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    final controller = widget.controller, id = widget.productionId;
     showDone(
       context,
       'Notiz gelöscht',
       actionLabel: 'Rückgängig',
-      onAction: () => _restoreNote(cue.id, previous),
+      onAction: () {
+        if (mounted) return _restoreNote(cue.id, previous);
+        // The reader was closed meanwhile.
+        final key = ReaderPreferences.key(id, 'notes');
+        final notes = jsonMap(controller.preferences[key]);
+        controller
+            .setPreference(key, {...notes, cue.id: previous})
+            .catchError((_) {});
+      },
     );
   }
 
   void _restoreNote(String cueId, Object? note) {
-    if (!mounted) return;
     _update(() => _notes[cueId] = note);
     _marks.changed();
     _saveNotes();
@@ -73,50 +81,68 @@ extension _ReaderAnnotations on _ScriptReaderScreenState {
           title: cue.role.isEmpty ? 'Textstelle' : cue.role,
           subtitle: hidden ? '' : cue.text,
           subtitleMaxLines: 2,
+          header: _document!.isChanged(cue)
+              ? Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: StatePill(
+                    'In Ausgabe ${_document!.edition} geändert',
+                    color: StageTheme.neutralTone.of(
+                      Theme.of(sheet).brightness,
+                    ),
+                    icon: Icons.edit_outlined,
+                  ),
+                )
+              : null,
           child: SingleChildScrollView(
             padding: ReaderSheetFrame.padding,
-            child: RowSheet(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                SheetRow(
-                  icon: Icons.edit_note,
-                  title: _notes.containsKey(cue.id)
-                      ? 'Private Notiz bearbeiten'
-                      : 'Private Notiz',
-                  onTap: then(() => _editNote(cue)),
+                RowSheet(
+                  children: [
+                    SheetRow(
+                      icon: Icons.edit_note,
+                      title: _notes.containsKey(cue.id)
+                          ? 'Private Notiz bearbeiten'
+                          : 'Private Notiz',
+                      onTap: then(() => _editNote(cue)),
+                    ),
+                    SheetRow(
+                      icon: Icons.chat_bubble_outline,
+                      title: 'Kommentare',
+                      subtitle: comments == 0
+                          ? null
+                          : Fmt.count(comments, 'Kommentar', 'Kommentare'),
+                      onTap: then(() => _showComments(cue)),
+                    ),
+                    SheetRow(
+                      icon: bookmarked
+                          ? Icons.bookmark_remove_outlined
+                          : Icons.bookmark_add_outlined,
+                      title: bookmarked
+                          ? 'Lesezeichen entfernen'
+                          : 'Lesezeichen setzen',
+                      trailing: const SizedBox.shrink(),
+                      onTap: then(() => _toggleBookmark(cue.id)),
+                    ),
+                    SheetRow(
+                      icon: Icons.copy_rounded,
+                      title: 'Text kopieren',
+                      trailing: const SizedBox.shrink(),
+                      onTap: then(() {
+                        Clipboard.setData(
+                          ClipboardData(
+                            text:
+                                '${cue.role.isEmpty ? '' : '${cue.role}: '}${cue.text}'
+                                    .trim(),
+                          ),
+                        );
+                        _notice('Text kopiert.');
+                      }),
+                    ),
+                  ],
                 ),
-                SheetRow(
-                  icon: Icons.chat_bubble_outline,
-                  title: 'Kommentare',
-                  subtitle: comments == 0
-                      ? null
-                      : Fmt.count(comments, 'Kommentar', 'Kommentare'),
-                  onTap: then(() => _showComments(cue)),
-                ),
-                SheetRow(
-                  icon: bookmarked
-                      ? Icons.bookmark_remove_outlined
-                      : Icons.bookmark_add_outlined,
-                  title: bookmarked
-                      ? 'Lesezeichen entfernen'
-                      : 'Lesezeichen setzen',
-                  trailing: const SizedBox.shrink(),
-                  onTap: then(() => _toggleBookmark(cue.id)),
-                ),
-                SheetRow(
-                  icon: Icons.copy_rounded,
-                  title: 'Text kopieren',
-                  trailing: const SizedBox.shrink(),
-                  onTap: then(() {
-                    Clipboard.setData(
-                      ClipboardData(
-                        text:
-                            '${cue.role.isEmpty ? '' : '${cue.role}: '}${cue.text}'
-                                .trim(),
-                      ),
-                    );
-                    _notice('Text kopiert.');
-                  }),
-                ),
+                ..._editRows(cue, covered: hidden, then: then),
               ],
             ),
           ),

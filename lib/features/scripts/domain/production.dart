@@ -45,6 +45,11 @@ class Production {
     this.archived = false,
     this.version = 1,
     this.ensemble = const [],
+    this.scriptSource = '',
+    this.scriptEdition,
+    this.scriptDraft = false,
+    this.canDeleteScript = false,
+    this.sceneNumbers = const {},
   });
   final String id, title, subtitle, revision;
   final List<ScriptRole> roles;
@@ -55,6 +60,33 @@ class Production {
 
   /// Cast, directors and crew added by hand; computed by the server.
   final List<int> ensemble;
+
+  /// Where the script is written: `app`, `legacy` (the old script service) or
+  /// empty with servers that do not say.
+  final String scriptSource;
+
+  /// The last published edition of a script written in the app.
+  final int? scriptEdition;
+
+  /// Never published so far; only sent to those who may write it.
+  final bool scriptDraft;
+
+  /// The signed-in member may delete the script, which nobody has published.
+  final bool canDeleteScript;
+
+  /// The numbers of the published scenes whose id is not their number, by id.
+  final Map<String, String> sceneNumbers;
+
+  bool get isAppScript => scriptSource == 'app';
+  bool get isLegacyScript => scriptSource == 'legacy';
+
+  /// Being written, but there is nothing to read so far: a draft, or a script
+  /// begun for a play that was there before. Everybody sees such a play, but
+  /// only those who write scripts are told about the script.
+  bool get isUnpublished => scriptDraft || isAppScript && scriptEdition == null;
+
+  /// With servers that keep the scripts themselves, see [scriptSource].
+  bool get hasNoScript => scriptSource.isEmpty && revision.isEmpty;
 
   static final _yearPattern = RegExp(r'(?:^|\D)((?:19|20)\d{2})(?=\D|$)');
 
@@ -106,6 +138,16 @@ class Production {
     archived: json['archived'] == true,
     version: intValue(json['version'] ?? 1),
     ensemble: jsonList(json['ensemble']).map(intValue).toList(),
+    scriptSource: textValue(json['scriptSource']),
+    scriptEdition: json['scriptEdition'] == null
+        ? null
+        : intValue(json['scriptEdition']),
+    scriptDraft: json['scriptDraft'] == true,
+    canDeleteScript: json['canDelete'] == true,
+    sceneNumbers: {
+      for (final e in jsonMap(json['sceneNumbers']).entries)
+        e.key: textValue(e.value),
+    },
     roles: jsonList(
       json['roles'],
     ).map((e) => ScriptRole.fromJson(readJsonMap(e))).toList(),
@@ -122,6 +164,11 @@ class Production {
     archived: archived,
     version: version,
     ensemble: ensemble,
+    scriptSource: scriptSource,
+    scriptEdition: scriptEdition,
+    scriptDraft: scriptDraft,
+    canDeleteScript: canDeleteScript,
+    sceneNumbers: sceneNumbers,
   );
   JsonMap toJson() => {
     'id': id,
@@ -135,5 +182,10 @@ class Production {
     'archived': archived,
     'version': version,
     'ensemble': ensemble,
+    if (scriptSource.isNotEmpty) 'scriptSource': scriptSource,
+    'scriptEdition': ?scriptEdition,
+    if (scriptDraft) 'scriptDraft': true,
+    if (canDeleteScript) 'canDelete': true,
+    if (sceneNumbers.isNotEmpty) 'sceneNumbers': sceneNumbers,
   };
 }

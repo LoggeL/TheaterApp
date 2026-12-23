@@ -39,8 +39,16 @@ class _CastingScreenState extends State<CastingScreen> {
   int _pending = 0;
   bool _onlyOpen = false;
 
-  AppController get _controller => widget.controller;
-  String get _id => widget.productionId;
+  // Kept, because a change can be undone after the page was closed.
+  late final AppController _controller = widget.controller;
+  late final String _id = widget.productionId;
+  late ScaffoldMessengerState _messenger;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _messenger = ScaffoldMessenger.of(context);
+  }
 
   @override
   void initState() {
@@ -70,11 +78,11 @@ class _CastingScreenState extends State<CastingScreen> {
     String? done,
     List<JsonMap>? undo,
   }) async {
-    setState(() => _pending++);
+    if (mounted) setState(() => _pending++);
     try {
       await _controller.performAction({
         'action': 'production.cast',
-        'id': widget.productionId,
+        'id': _id,
         'changes': changes,
       });
       if (mounted && done != null) {
@@ -86,7 +94,7 @@ class _CastingScreenState extends State<CastingScreen> {
         );
       }
     } catch (e) {
-      if (mounted) showProblem(context, e);
+      _messenger.showSnackBar(SnackBar(content: Text(userMessage(e))));
     } finally {
       if (mounted) setState(() => _pending--);
     }
@@ -308,10 +316,17 @@ class _CastingScreenState extends State<CastingScreen> {
                   ),
                   const SizedBox(height: StageSpace.s),
                   if (total == 0)
-                    const Text(
-                      'Noch keine Rollen – sie erscheinen nach dem '
-                      'Drehbuchimport. Regie und Team lassen sich schon '
-                      'zuordnen.',
+                    Text(
+                      '${view.cast.awaitsRoles
+                          ? 'Das Drehbuch wird gerade geschrieben. Rollen lassen '
+                                'sich besetzen, sobald es zum ersten Mal '
+                                'veröffentlicht ist.'
+                          : _controller.supports('scriptEditor')
+                          ? 'Noch keine Rollen – sie kommen mit dem Drehbuch.'
+                          : 'Noch keine Rollen – sie erscheinen nach dem '
+                                'Drehbuchimport.'} '
+                      'Regie und Team lassen sich schon zuordnen.',
+                      key: const ValueKey('casting-no-roles'),
                     )
                   else ...[
                     Text(

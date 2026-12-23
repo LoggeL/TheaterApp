@@ -143,6 +143,7 @@ extension _ReaderNavigation on _ScriptReaderScreenState {
       message,
       actionLabel: 'Rückgängig',
       onAction: () => _restoreView(before),
+      forPage: true,
     );
   }
 

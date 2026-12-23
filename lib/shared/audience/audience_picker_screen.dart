@@ -178,7 +178,8 @@ class _AudiencePickerScreenState extends State<AudiencePickerScreen> {
   // The page keeps showing what it was opened with: a sync in the meantime
   // must not move rows below a finger.
   late final List<Production> _allPlays = [
-    ...widget.controller.activeProductions,
+    // Nobody else sees a draft, so it is no audience either.
+    ...widget.controller.activeProductions.where((p) => !p.scriptDraft),
     // Archived ones only while they are still selected.
     ...widget.controller.archivedProductions.where(
       (p) => _plays.contains(p.id),

@@ -171,39 +171,42 @@ class _AppShellState extends State<AppShell> {
                 ],
                 Expanded(
                   key: const ValueKey('shell-sections'),
-                  child: RailInset(
-                    width: wide ? AppNavigationRail.widthOf(context) : 0,
-                    child: Stack(
-                      children: [
-                        Positioned.fill(
-                          child: _ShellHead(
-                            controller: c,
-                            wide: wide,
-                            onAdmin: _openAdmin,
-                            child: QuietMediaQuery(
-                              // The bar below covers the inset, the scaffold
-                              // makes room for the keyboard.
-                              removeBottom: true,
-                              // Level with the logo on the rail.
-                              addTop: wide ? StageSpace.m : 0,
-                              child: Focus(
-                                canRequestFocus: false,
-                                skipTraversal: true,
-                                onFocusChange: (focused) =>
-                                    setState(() => _focused = focused),
-                                child: _ShellSections(
-                                  key: _sectionsKey,
-                                  controller: c,
-                                  selection: _selection,
-                                  wide: wide,
-                                  sections: _sections,
+                  // As in [DesktopRouteFrame].
+                  child: FocusTraversalGroup(
+                    child: RailInset(
+                      width: wide ? AppNavigationRail.widthOf(context) : 0,
+                      child: Stack(
+                        children: [
+                          Positioned.fill(
+                            child: _ShellHead(
+                              controller: c,
+                              wide: wide,
+                              onAdmin: _openAdmin,
+                              child: QuietMediaQuery(
+                                // The bar below covers the inset, the scaffold
+                                // makes room for the keyboard.
+                                removeBottom: true,
+                                // Level with the logo on the rail.
+                                addTop: wide ? StageSpace.m : 0,
+                                child: Focus(
+                                  canRequestFocus: false,
+                                  skipTraversal: true,
+                                  onFocusChange: (focused) =>
+                                      setState(() => _focused = focused),
+                                  child: _ShellSections(
+                                    key: _sectionsKey,
+                                    controller: c,
+                                    selection: _selection,
+                                    wide: wide,
+                                    sections: _sections,
+                                  ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                        _BusyLine(controller: c),
-                      ],
+                          _BusyLine(controller: c),
+                        ],
+                      ),
                     ),
                   ),
                 ),

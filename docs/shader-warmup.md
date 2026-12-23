@@ -10,6 +10,8 @@ Zeichnet die App in Safari eine Form zum ersten Mal, übersetzt das System dafü
 | `web/shader-check.html` | Prüfseite für ein echtes Gerät |
 | `tool/shader-seed.mjs` | nimmt die Liste auf und prüft sie |
 
+> **Wirkt nur auf dem Mac.** Flutter zeichnet in Safari auf iPhone und iPad mit WebGL 1 (`_workAroundBug91333` in `browser_detection.dart` der Engine 83675ed2), Liste, Worker und Zählung kennen nur WebGL 2. Mit nachgestelltem iPhone (`navigator.platform`) wärmte der Worker am 23.12.2026 alle 125 Programme, die Seite nutzte keines davon und zählte `programs: 0`. Auf einem echten Gerät ist das noch nicht geprüft; die Telemetrie zeigt es an iPhones mit `warmed` über 0 und `programs` gleich 0. Eine Liste für diese Geräte bräuchte eine eigene Aufnahme mit WebGL 1.
+
 ## Ablauf
 
 1. Nur WebKit (Safari und alle iOS-Browser, dort läuft CanvasKit), nur mit `OffscreenCanvas`, WebGL 2 und `KHR_parallel_shader_compile`. Fehlt etwas, startet die App wie ohne Vorwärmen.
@@ -39,11 +41,14 @@ node tool/shader-seed.mjs check && flutter test test/shader_seed_test.dart
 |---|---|
 | `--url` | Adresse des lokalen Stands, sonst `http://127.0.0.1:8787`. Andere Rechner lehnt das Werkzeug ab. |
 | `--auth` | Auth-Emulator, sonst `127.0.0.1:9099` |
-| `--accounts member=…,player=…,admin=…` | Konten im Emulator, sonst überall `admin@theater.test` |
-| `--only name,name`, `--variants 1`, `--parallel 3` | einzelne Bildschirme und weniger Kombinationen zum Ausprobieren, gleichzeitige Seiten (sonst 3) |
+| `--accounts member=…,player=…,admin=…,writer=…` | Konten im Emulator, sonst `sam@theater.test` für die Drehbuchseiten (`writer`) und `admin@theater.test` für alles andere |
+| `--only name,editor*`, `--variants 1`, `--parallel 3` | einzelne Bildschirme (`*` am Ende: alle, die so beginnen) und weniger Kombinationen zum Ausprobieren, gleichzeitige Seiten (sonst 3) |
 | `--out datei.json` | schreibt woandershin statt nach `web/shader-seed.json` |
+| `--shots ordner` | legt von jedem Bildschirm ein Foto ab. Vor einer Aufnahme ansehen: Ein Schritt kann danebengehen, ohne dass ein Ziel fehlt. |
 
 Am Ende nennt das Werkzeug je Bildschirm die Zahl neuer Programme und Ziele, die es nicht gefunden hat. Nach geänderten Beschriftungen dort in `SCREENS` (`tool/shader-walk.mjs`) die neue ergänzen. Je mehr Inhalte der lokale Stand hat, desto vollständiger die Liste. `node tool/shader-seed.mjs add datei.json` hängt die Programme einer anderen Aufnahme an, zum Beispiel einer mit `--only` und `--out`. So lässt sich ein einzelner Bildschirm nachholen. Zwei vollständige Aufnahmen unterscheiden sich um einzelne seltene Programme; eine zweite anzuhängen schließt diese Lücken. Vor jeder Aufnahme die Beispieldaten zurücksetzen, sie verbraucht einen Teil davon.
+
+Die Drehbuchseiten (`stueck-neu`, `editor…`, `zeile-…`, `cue-eintragen`) nimmt das Werkzeug schmal in zwei und mit der Endung `-breit` am Schreibtisch in drei Kombinationen auf. Die Tastenleiste über der Bildschirmtastatur fehlt, sie erscheint nur auf iPhone, iPad und Android. Nur diese Seiten nachholen: `record --only 'stueck-neu*,editor*,zeile-*,cue-*' --out editor.json`, danach `add editor.json`.
 
 ## Abschalten
 

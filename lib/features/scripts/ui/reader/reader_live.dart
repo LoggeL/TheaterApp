@@ -16,7 +16,7 @@ extension _ReaderLive on _ScriptReaderScreenState {
             title: 'Ein gemeinsamer Fokus',
             subtitle: widget.controller.isDemo
                 ? 'Die Demo zeigt den Fokus auf diesem Gerät. Für mehrere Geräte verbinde dich mit eurem Server.'
-                : focus?.source == 'skript'
+                : focus?.source == 'skript' && _document?.hasFixedIds != true
                 ? 'Mit dem Skript-Browser verbunden. Folge der gemeinsamen Textstelle.'
                 : 'Folge derselben Textstelle auf Handy, Tablet und in der Web-App.',
             footer: FilledButton(

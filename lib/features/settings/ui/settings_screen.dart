@@ -59,14 +59,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void initState() {
     super.initState();
     _installation = widget.installation ?? PwaInstallation.create();
-    _updates = Listenable.merge([_installation, controller]);
+    _updates = _listenable;
   }
+
+  Listenable get _listenable =>
+      Listenable.merge([_installation, controller, controller.unsentScripts]);
 
   @override
   void didUpdateWidget(SettingsScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.controller != controller) {
-      _updates = Listenable.merge([_installation, controller]);
+      _updates = _listenable;
     }
   }
 
@@ -153,9 +156,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     subtitle: controller.isDemo
         ? 'Demo · alles bleibt auf diesem Gerät'
         : controller.isOffline
-        ? 'Offline'
-        : remainingChanges(controller.pendingCount, controller.failedCount) ??
-              'Alles übertragen',
+        ? ['Offline', ?unsentWork(controller)].join(' · ')
+        : unsentWork(controller) ?? 'Alles übertragen',
     subtitleColor: controller.failedCount > 0
         ? Theme.of(context).colorScheme.error
         : null,

@@ -369,6 +369,56 @@ void main() {
     }
   });
 
+  testWidgets('scenes of a play written in the app have their numbers', (
+    tester,
+  ) async {
+    final server = _MemberServer()
+      ..data['events'] = [
+        _event(
+          'one',
+          extra: {
+            'productionId': DemoData.mainProductionId,
+            'sceneIds': ['5f0c'],
+          },
+        ),
+        _event(
+          'two',
+          extra: {
+            'productionId': DemoData.mainProductionId,
+            'sceneIds': ['5f0c', 'a1b2'],
+          },
+        ),
+      ];
+    server.data['productions'] = [
+      for (final p in jsonList(server.data['productions']).map(jsonMap))
+        if (p['id'] == DemoData.mainProductionId)
+          {
+            ...p,
+            'scriptSource': 'app',
+            'scriptEdition': 1,
+            'sceneNumbers': {'5f0c': '3', 'a1b2': '1'},
+          }
+        else
+          p,
+    ];
+    var controller = await open(tester, server, 'one');
+    expect(controller.scripts, isEmpty);
+    expect(find.text('Szene 3 · Wenn das Licht angeht'), findsOneWidget);
+    await finish(tester, controller);
+    controller = await open(tester, server, 'two');
+    expect(find.text('Szenen 1, 3 · Wenn das Licht angeht'), findsOneWidget);
+    await tester.tap(find.text('Zum Drehbuch'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(
+      tester
+          .widget<ScriptReaderScreen>(find.byType(ScriptReaderScreen))
+          .initialSceneId,
+      'a1b2',
+    );
+    await finish(tester, controller);
+  });
+
   testWidgets('long texts fit at twice the text size', (tester) async {
     final server = TestServer()
       ..data['events'] = [

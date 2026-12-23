@@ -46,6 +46,11 @@ String rightsSummary(AccessRights rights) {
   ].join(' · ');
 }
 
+const _permissionIcons = {
+  eventsPermission: Icons.edit_calendar_outlined,
+  scriptPermission: Icons.history_edu_outlined,
+};
+
 /// The rights of an entry as pills: "Admin", each granted right, "Regie:
 /// Stück" and "Mitglied" when there is nothing else. Rights of a suspended
 /// account are muted and marked as resting, since they return when it is
@@ -69,7 +74,7 @@ class RightsPills extends StatelessWidget {
         StatePill(
           resting(accountPermissionLabels[p]?.$1 ?? p),
           color: rights.resting ? muted : StageTheme.green,
-          icon: Icons.edit_calendar_outlined,
+          icon: _permissionIcons[p],
         ),
       for (final title in rights.directorOf)
         StatePill(
@@ -129,6 +134,39 @@ class AccountRightsSheet extends StatefulWidget {
   State<AccountRightsSheet> createState() => _AccountRightsSheetState();
 }
 
+/// What granting or taking a single right asks and reports, each after the
+/// person's name; [still] ends the sentence on what a former admin keeps.
+typedef _PermissionTexts = ({
+  String still,
+  String gain,
+  String loss,
+  String gained,
+  String lost,
+});
+
+const _permissionTexts = <String, _PermissionTexts>{
+  eventsPermission: (
+    still: 'alle Termine verwalten',
+    gain:
+        'kann danach alle Termine, Serien und Terminfinder verwalten und '
+        'Rückmeldungen mit Absagegründen sehen.',
+    loss:
+        'kann danach keine Termine mehr anlegen oder ändern und sieht keine '
+        'Rückmeldungen anderer mehr.',
+    gained: 'darf jetzt Termine verwalten.',
+    lost: 'verwaltet keine Termine mehr.',
+  ),
+  scriptPermission: (
+    still: 'alle Drehbücher bearbeiten',
+    gain:
+        'kann danach Drehbücher schreiben und in allen Stücken Zeilen und '
+        'Cues ändern.',
+    loss: 'kann danach keine Drehbücher mehr schreiben oder ändern.',
+    gained: 'darf jetzt Drehbücher bearbeiten.',
+    lost: 'bearbeitet keine Drehbücher mehr.',
+  ),
+};
+
 class _AccountRightsSheetState extends State<AccountRightsSheet> {
   late final bool _wasAdmin = widget.account['role'] == 'admin';
   late final Set<String> _before = {
@@ -144,8 +182,10 @@ class _AccountRightsSheetState extends State<AccountRightsSheet> {
   /// Admin rights need an approved account and server support.
   bool get _roleEditable =>
       _approved && widget.controller.supports('accountRole');
-  bool get _permissionsEditable =>
-      widget.controller.supports('accountPermissions');
+
+  /// The rights that can be ticked; none on older servers.
+  List<String> get _grantable =>
+      grantablePermissions(widget.controller.supports);
 
   bool get _changed =>
       _admin != _wasAdmin ||
@@ -168,14 +208,17 @@ class _AccountRightsSheetState extends State<AccountRightsSheet> {
       );
     }
     if (!_admin && _wasAdmin) {
+      final still = [
+        for (final p in _grantable)
+          if (_selected.contains(p)) _permissionTexts[p]!.still,
+      ].join(' und ');
       return confirmDestructive(
         context,
         title: 'Admin-Rechte entziehen?',
-        message: _permissionsEditable && _selected.contains(eventsPermission)
+        message: still.isNotEmpty
             ? '$name behält den Zugang als Mitglied und verliert den '
-                  'Admin-Bereich, kann aber weiterhin alle Termine '
-                  'verwalten. Die Änderung gilt in der App ab der '
-                  'nächsten Aktualisierung.'
+                  'Admin-Bereich, kann aber weiterhin $still. Die Änderung '
+                  'gilt in der App ab der nächsten Aktualisierung.'
             : '$name behält den Zugang als Mitglied, kann die Verwaltung '
                   'aber nicht mehr nutzen. Die Änderung gilt in der App ab '
                   'der nächsten Aktualisierung.',
@@ -184,23 +227,19 @@ class _AccountRightsSheetState extends State<AccountRightsSheet> {
     }
     final gained = _selected.difference(_before),
         lost = _before.difference(_selected);
-    if (gained.length == 1 && lost.isEmpty && gained.single == 'events') {
+    if (gained.length == 1 && lost.isEmpty) {
       return confirmAction(
         context,
-        title: 'Termine verwalten erlauben?',
-        message:
-            '$name kann danach alle Termine, Serien und Terminfinder '
-            'verwalten und Rückmeldungen mit Absagegründen sehen.',
+        title: '${accountPermissionLabels[gained.single]!.$1} erlauben?',
+        message: '$name ${_permissionTexts[gained.single]!.gain}',
         confirmLabel: 'Erlauben',
       );
     }
-    if (lost.length == 1 && gained.isEmpty && lost.single == 'events') {
+    if (lost.length == 1 && gained.isEmpty) {
       return confirmDestructive(
         context,
-        title: 'Termine verwalten entziehen?',
-        message:
-            '$name kann danach keine Termine mehr anlegen oder ändern '
-            'und sieht keine Rückmeldungen anderer mehr.',
+        title: '${accountPermissionLabels[lost.single]!.$1} entziehen?',
+        message: '$name ${_permissionTexts[lost.single]!.loss}',
         confirmLabel: 'Entziehen',
       );
     }
@@ -222,15 +261,13 @@ class _AccountRightsSheetState extends State<AccountRightsSheet> {
     if (_admin != _wasAdmin) {
       return _admin ? '$name ist jetzt Admin.' : '$name ist jetzt Mitglied.';
     }
-    if (_selected.contains(eventsPermission) &&
-        !_before.contains(eventsPermission)) {
-      return '$name darf jetzt Termine verwalten.';
-    }
-    if (!_selected.contains(eventsPermission) &&
-        _before.contains(eventsPermission)) {
-      return '$name verwaltet keine Termine mehr.';
-    }
-    return 'Rechte von $name gespeichert.';
+    final gained = _selected.difference(_before),
+        lost = _before.difference(_selected);
+    return switch ((gained.length, lost.length)) {
+      (1, 0) => '$name ${_permissionTexts[gained.single]!.gained}',
+      (0, 1) => '$name ${_permissionTexts[lost.single]!.lost}',
+      _ => 'Rechte von $name gespeichert.',
+    };
   }
 
   Future<void> _save() async {
@@ -240,7 +277,7 @@ class _AccountRightsSheetState extends State<AccountRightsSheet> {
     final messenger = ScaffoldMessenger.of(context);
     final a = widget.account;
     final permissions = [
-      for (final p in accountPermissionLabels.keys)
+      for (final p in _grantable)
         if (_selected.contains(p)) p,
     ];
     final body = _admin != _wasAdmin
@@ -250,13 +287,15 @@ class _AccountRightsSheetState extends State<AccountRightsSheet> {
             'version': a['version'],
             'role': _admin ? 'admin' : 'member',
             // Older servers without rights only know the role.
-            if (!_admin && _permissionsEditable) 'permissions': permissions,
+            if (!_admin && _grantable.isNotEmpty) 'permissions': permissions,
           }
         : {
             'action': 'account.permissions',
             'uid': a['uid'],
             'version': a['version'],
             'permissions': permissions,
+            // The server keeps rights this app does not show.
+            'known': _grantable,
           };
     String text;
     try {
@@ -312,13 +351,13 @@ class _AccountRightsSheetState extends State<AccountRightsSheet> {
                     : (v) => setState(() {
                         _admin = v;
                         // Leaving admin keeps the rights the switch showed;
-                        // a former admin keeps managing events by default.
+                        // a former admin keeps them all by default.
                         if (!v) {
                           _selected
                             ..clear()
                             ..addAll(
-                              _wasAdmin && _permissionsEditable
-                                  ? accountPermissionLabels.keys
+                              _wasAdmin && _grantable.isNotEmpty
+                                  ? _grantable
                                   : _before,
                             );
                         }
@@ -331,25 +370,25 @@ class _AccountRightsSheetState extends State<AccountRightsSheet> {
                       : 'Admin-Rechte gibt es nur für freigegebene Zugänge',
                 ),
               ),
-              if (_permissionsEditable)
-                for (final MapEntry(key: p, value: (label, description))
-                    in accountPermissionLabels.entries)
-                  CheckboxListTile(
-                    key: ValueKey('rights-permission-$p'),
-                    contentPadding: EdgeInsets.zero,
-                    value: _admin || _selected.contains(p),
-                    onChanged: _busy || _admin
-                        ? null
-                        : (v) => setState(
-                            () => v == true
-                                ? _selected.add(p)
-                                : _selected.remove(p),
-                          ),
-                    title: Text(label),
-                    subtitle: Text(
-                      _admin ? 'Admins haben alle Rechte' : description,
-                    ),
+              for (final p in _grantable)
+                CheckboxListTile(
+                  key: ValueKey('rights-permission-$p'),
+                  contentPadding: EdgeInsets.zero,
+                  value: _admin || _selected.contains(p),
+                  onChanged: _busy || _admin
+                      ? null
+                      : (v) => setState(
+                          () => v == true
+                              ? _selected.add(p)
+                              : _selected.remove(p),
+                        ),
+                  title: Text(accountPermissionLabels[p]!.$1),
+                  subtitle: Text(
+                    _admin
+                        ? 'Admins haben alle Rechte'
+                        : accountPermissionLabels[p]!.$2,
                   ),
+                ),
               // Inside the sheet: a SnackBar would show beneath it.
               ListenableBuilder(
                 listenable: widget.controller,
