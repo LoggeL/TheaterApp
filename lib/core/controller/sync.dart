@@ -1,5 +1,9 @@
 part of '../app_controller.dart';
 
+/// A snapshot asked for alongside the check of the access, with the number of
+/// changes the server had confirmed by then.
+typedef _EarlySnapshot = ({int version, Future<JsonMap> answer});
+
 /// The outbox: queueing, draining, retrying and the snapshot refresh.
 extension SyncController on AppController {
   /// Queues [body] and sends it right away when possible. Throws when the
@@ -319,7 +323,15 @@ extension SyncController on AppController {
   /// automatic background sync) leaves [busy] untouched; [isRefreshing] still
   /// reports it. [accessChecked] skips the `/auth/session` check of a
   /// Firebase account because the caller has just made it.
-  Future<void> refresh({bool silent = false, bool accessChecked = false}) {
+  Future<void> refresh({bool silent = false, bool accessChecked = false}) =>
+      _startRefresh(silent: silent, accessChecked: accessChecked);
+
+  /// [refresh] with the snapshot the caller has [early] asked for.
+  Future<void> _startRefresh({
+    required bool silent,
+    required bool accessChecked,
+    _EarlySnapshot? early,
+  }) {
     if (_user == null) return Future.value();
     // The first sync after a cache-first start waits for Firebase.
     final starting = _startSync;
@@ -339,6 +351,7 @@ extension SyncController on AppController {
       generation,
       silent: silent,
       accessChecked: accessChecked,
+      early: early,
     );
     _refreshTask = task;
     return task.whenComplete(() {
@@ -370,10 +383,33 @@ extension SyncController on AppController {
     return age.isNegative || age >= AppController.accessCheckInterval;
   }
 
+  /// Checks the access and meanwhile asks for the snapshot, which would
+  /// otherwise wait for it. The answer is used only after the check went
+  /// well: whoever calls this must look at the session and [hasAccess] first
+  /// and drops it otherwise, unread. [_refresh] makes sure that it belongs to
+  /// the signed-in user and is not older than a change or the check itself.
+  ///
+  /// Null when there is nothing to ask ahead: without access so far, or while
+  /// changes wait to be sent, which come first.
+  Future<_EarlySnapshot?> _checkAccessAndAsk() async {
+    final access = refreshAccess(refreshData: false);
+    final token = _token;
+    final early = token == null || !hasAccess || _outbox.any((e) => !e.failed)
+        ? null
+        : (
+            version: _mutationVersion,
+            // An error is reported by the refresh that uses the answer.
+            answer: _api.snapshot(_apiBaseUrl, token)..ignore(),
+          );
+    await access;
+    return early;
+  }
+
   Future<void> _refresh(
     int generation, {
     bool silent = false,
     bool accessChecked = false,
+    _EarlySnapshot? early,
   }) async {
     if (_isDemo) {
       _error = null;
@@ -392,7 +428,7 @@ extension SyncController on AppController {
     if (!quietStart) _notify();
     try {
       if (_identity != null && !accessChecked && _accessCheckDue) {
-        await refreshAccess(refreshData: false);
+        early = await _checkAccessAndAsk();
         if (!_current(generation) || !hasAccess) return;
       }
       await _drain(generation);
@@ -401,11 +437,20 @@ extension SyncController on AppController {
       // If an action commits while an older snapshot is in flight, fetch again
       // before installing it. Otherwise that stale response would erase the
       // already acknowledged change after its outbox entry had been removed.
+      // The same goes for a snapshot asked for before the access was checked:
+      // with another user than the check reported (a role taken away, a name
+      // changed) it is outdated.
       while (true) {
-        final version = _mutationVersion;
-        snapshot = await _api.snapshot(origin, token);
+        final ahead = early;
+        early = null;
+        final version = ahead?.version ?? _mutationVersion;
+        snapshot = await (ahead?.answer ?? _api.snapshot(origin, token));
         if (!_current(generation)) return;
-        if (version == _mutationVersion) break;
+        if (version == _mutationVersion &&
+            (ahead == null ||
+                _sameJson(snapshot['user'], _baseSnapshot['user']))) {
+          break;
+        }
       }
       if (snapshot['apiVersion'] != 1 ||
           jsonMap(snapshot['user'])['userId'] != _user?.id) {

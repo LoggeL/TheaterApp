@@ -249,10 +249,10 @@ extension SessionController on AppController {
         return;
       }
       if (!_botCheckPassed) await _rememberBotCheck();
-      await refreshAccess(refreshData: false);
+      final early = await _checkAccessAndAsk();
       if (!_current(generation) || !hasAccess) return;
       _startSync = null;
-      await refresh(silent: true, accessChecked: true);
+      await _startRefresh(silent: true, accessChecked: true, early: early);
     } catch (error) {
       if (!_current(generation)) return;
       // A Firebase token error becomes an ApiException (see
@@ -281,10 +281,10 @@ extension SessionController on AppController {
     try {
       await Future<void>.value();
       if (!_current(generation) || _identity == null || uid == null) return;
-      await refreshAccess(refreshData: false);
+      final early = await _checkAccessAndAsk();
       if (!_current(generation) || !hasAccess) return;
       _startSync = null;
-      await refresh(silent: true, accessChecked: true);
+      await _startRefresh(silent: true, accessChecked: true, early: early);
     } catch (error) {
       if (!_current(generation)) return;
       if (error is ApiException && error.isUnauthorized ||

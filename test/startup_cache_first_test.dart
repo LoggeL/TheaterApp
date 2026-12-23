@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:firebase_auth/firebase_auth.dart' show FirebaseAuthException;
 import 'package:flutter/material.dart';
@@ -403,6 +404,228 @@ void main() {
       expect(await answer, ActionOutcome.synced);
       expect(session.server.count('POST', '/actions'), 1);
       expect(session.server.count('GET', '/auth/session'), 1);
+    });
+
+    group('the snapshot is asked for alongside the session', () {
+      const secret = 'Nur mit Zugang sichtbar';
+
+      /// Stored data of an earlier session, a new start, and a server whose
+      /// answers the test hands out: [access] and the first [snapshot], which
+      /// carries an event named [secret].
+      late Session session;
+      late AppController c;
+      late Completer<http.Response> access, snapshot;
+      late int snapshots;
+      JsonMap secretSnapshot(String uid) {
+        final data = session.server.snapshot(uid);
+        return {
+          ...data,
+          'events': [
+            {...jsonMap(jsonList(data['events']).first), 'title': secret},
+          ],
+        };
+      }
+
+      Future<JsonMap?> stored(String uid) => session.store.read(
+        base64Url.encode(utf8.encode('https://theater.example.invalid\n$uid')),
+        'state',
+      );
+      bool shown() => c.events.any((e) => e.title == secret);
+
+      setUp(() async {
+        session = Session(FirebaseServer());
+        await session.signInOnce();
+        access = Completer();
+        snapshot = Completer();
+        snapshots = 0;
+        session.server.override = (request) =>
+            isPath(request, '/auth/session') && !access.isCompleted
+            ? access.future
+            : isPath(request, '/snapshot') && ++snapshots == 1
+            ? snapshot.future
+            : null;
+        final identity = GatedIdentity(session.uid)..release();
+        c = session.controller(identity);
+        await c.init();
+        await pumpEventQueue();
+      });
+
+      http.Response approved() =>
+          jsonResponse({'user': session.server.user(session.uid)});
+
+      test('and used once the access is confirmed', () async {
+        addTearDown(c.dispose);
+        expect(session.server.requests, ['GET /auth/session', 'GET /snapshot']);
+        snapshot.complete(jsonResponse(secretSnapshot(session.uid)));
+        await pumpEventQueue();
+        expect(shown(), isFalse, reason: 'the access is still open');
+        expect(c.firstSyncPending.value, isTrue);
+        access.complete(approved());
+        await pumpEventQueue();
+        expect(shown(), isTrue);
+        expect(c.firstSyncPending.value, isFalse);
+        expect(session.server.requests, hasLength(2));
+      });
+
+      for (final status in ['suspended', 'pending']) {
+        test('and dropped for an account that is $status by now', () async {
+          addTearDown(c.dispose);
+          snapshot.complete(jsonResponse(secretSnapshot(session.uid)));
+          await pumpEventQueue();
+          session.server.status = status;
+          access.complete(approved());
+          await pumpEventQueue();
+          expect(c.hasAccess, isFalse);
+          expect(c.user!.status, status);
+          expect(c.events, isEmpty);
+          expect(c.firstSyncPending.value, isFalse);
+          expect(await stored(session.uid), isNull);
+        });
+      }
+
+      test('and dropped when the session has ended', () async {
+        addTearDown(c.dispose);
+        snapshot.complete(jsonResponse(secretSnapshot(session.uid)));
+        access.complete(jsonResponse({'error': 'expired'}, 401));
+        await pumpEventQueue();
+        expect(c.user, isNull);
+        expect(c.events, isEmpty);
+        expect(session.credentials.value, isNull);
+        expect(jsonEncode(await stored(session.uid)), isNot(contains(secret)));
+      });
+
+      test('and dropped after a logout, also when it comes late', () async {
+        addTearDown(c.dispose);
+        final logout = c.logout();
+        access.complete(approved());
+        await logout;
+        snapshot.complete(jsonResponse(secretSnapshot(session.uid)));
+        await pumpEventQueue();
+        expect(c.user, isNull);
+        expect(c.events, isEmpty);
+        expect(await stored(session.uid), isNull);
+      });
+
+      test('and never reaches another account of this device', () async {
+        addTearDown(c.dispose);
+        await c.logout();
+        const other = 'b@example.invalid';
+        access.complete(approved());
+        await c.login(
+          email: other,
+          password: 'Long password!2026',
+          baseUrl: 'https://theater.example.invalid',
+        );
+        snapshot.complete(jsonResponse(secretSnapshot(session.uid)));
+        await pumpEventQueue();
+        expect(c.user!.id, other);
+        expect(c.events, isNotEmpty);
+        expect(shown(), isFalse);
+        expect(await stored(session.uid), isNull);
+        expect(jsonEncode(await stored(other)), isNot(contains(secret)));
+      });
+
+      test('and not used while the access cannot be checked', () async {
+        addTearDown(c.dispose);
+        snapshot.complete(jsonResponse(secretSnapshot(session.uid)));
+        access.completeError(http.ClientException('offline'));
+        await pumpEventQueue();
+        expect(c.isOffline, isTrue);
+        expect(c.events, isNotEmpty, reason: 'the stored data stays');
+        expect(shown(), isFalse);
+      });
+
+      test('and may fail on its own', () async {
+        addTearDown(c.dispose);
+        snapshot.completeError(http.ClientException('offline'));
+        await pumpEventQueue();
+        access.complete(approved());
+        await pumpEventQueue();
+        expect(c.hasAccess, isTrue);
+        expect(c.isOffline, isTrue);
+        expect(c.events, isNotEmpty);
+        expect(c.firstSyncPending.value, isFalse);
+      });
+
+      test('and asked again after a change sent meanwhile', () async {
+        addTearDown(c.dispose);
+        final answer = c.respond(c.events.first.id, 'yes');
+        await pumpEventQueue();
+        expect(session.server.count('POST', '/actions'), 1);
+        snapshot.complete(jsonResponse(secretSnapshot(session.uid)));
+        access.complete(approved());
+        expect(await answer, ActionOutcome.synced);
+        await pumpEventQueue();
+        expect(shown(), isFalse, reason: 'it lacks the change');
+        expect(session.server.count('GET', '/snapshot'), 2);
+      });
+
+      test('and asked again after an online change meanwhile', () async {
+        addTearDown(c.dispose);
+        await c.performActionOnline({'action': 'account.save'});
+        snapshot.complete(jsonResponse(secretSnapshot(session.uid)));
+        access.complete(approved());
+        await pumpEventQueue();
+        expect(shown(), isFalse);
+        expect(session.server.count('GET', '/snapshot'), 2);
+      });
+
+      test('and asked again when the session reports other rights', () async {
+        addTearDown(c.dispose);
+        session.server.role = 'admin';
+        snapshot.complete(jsonResponse(secretSnapshot(session.uid)));
+        session.server.role = 'member';
+        access.complete(approved());
+        await pumpEventQueue();
+        expect(shown(), isFalse, reason: 'it was made for an admin');
+        expect(c.user!.role, 'member');
+        expect(session.server.count('GET', '/snapshot'), 2);
+        expect(jsonEncode(await stored(session.uid)), isNot(contains(secret)));
+      });
+
+      test('but not before queued changes are sent', () async {
+        session.server.override = (_) =>
+            Future.error(http.ClientException('offline'));
+        await c.respond(c.events.first.id, 'yes');
+        expect(c.pendingCount, 1);
+        c.dispose();
+        session.server
+          ..override = null
+          ..requests.clear();
+        final next = session.controller(GatedIdentity(session.uid)..release());
+        addTearDown(next.dispose);
+        await next.init();
+        await pumpEventQueue();
+        expect(next.pendingCount, 0);
+        expect(session.server.requests, [
+          'GET /auth/session',
+          'POST /actions',
+          'GET /snapshot',
+        ]);
+      });
+    });
+
+    test('a due access check also asks for the snapshot at once', () async {
+      final session = Session(FirebaseServer());
+      await session.signInOnce();
+      final c = session.controller(GatedIdentity(session.uid)..release());
+      addTearDown(c.dispose);
+      await c.init();
+      await c.refresh(silent: true);
+      session.now = session.now.add(AppController.accessCheckInterval);
+      final access = Completer<http.Response>();
+      session.server
+        ..requests.clear()
+        ..override = (request) =>
+            isPath(request, '/auth/session') ? access.future : null;
+      final refresh = c.refresh(silent: true);
+      await pumpEventQueue();
+      expect(session.server.requests, ['GET /auth/session', 'GET /snapshot']);
+      session.server.status = 'suspended';
+      access.complete(jsonResponse({'user': session.server.user(session.uid)}));
+      await refresh;
+      expect(c.hasAccess, isFalse);
+      expect(c.events, isEmpty);
     });
 
     test('a logout before Firebase answers stays logged out', () async {

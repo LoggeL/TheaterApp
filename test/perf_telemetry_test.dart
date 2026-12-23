@@ -343,6 +343,33 @@ void main() {
       expect(api['GET /productions/:id/script'], containsPair('err', 1));
     });
 
+    test('the data of a start counts once the access is confirmed, too', () {
+      Object? data(List<(String, int)> answers) {
+        final t = PerfTelemetry(store: MemoryPerfStore())
+          ..startForTest(uplink: uplink, firstFrameMs: 300);
+        addTearDown(t.stopForTest);
+        for (final (path, at) in answers) {
+          t
+            ..clock = (() => at * 1000)
+            ..recordApi('GET', path, 200, const Duration(milliseconds: 100));
+        }
+        return (t.buildReport()['startup']! as Map)['dataMs'];
+      }
+
+      expect(data([('/auth/session', 900), ('/snapshot', 1200)]), 1200);
+      // Asked at once, the snapshot may come first; later checks and
+      // snapshots say nothing about the start.
+      expect(
+        data([
+          ('/snapshot', 800),
+          ('/auth/session', 1100),
+          ('/snapshot', 46000),
+          ('/auth/session', 901000),
+        ]),
+        1100,
+      );
+    });
+
     test('a slow frame lists all events of the last second', () {
       t
         ..clock = (() => 1000000)

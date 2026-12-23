@@ -331,7 +331,7 @@ class PerfTelemetry {
   // Start.
   double? _preMs, _firstFrameMs, _readyMs, _dataMs, _fcpMs;
   Map<String, Object> _startInfo = const {};
-  bool _startupSent = false;
+  bool _startupSent = false, _accessKnown = false;
 
   /// Whether the page or app was hidden before its first frame: the start
   /// then waited for the user, not for the app.
@@ -520,14 +520,16 @@ class PerfTelemetry {
 
   /// For tests: measures without engine hooks or timers. With
   /// [restoreQueue] the saved queue waits for [restoreForTest], as at a
-  /// real start.
+  /// real start; [firstFrameMs] is when the first frame came.
   @visibleForTesting
   void startForTest({
     required PerfUplink uplink,
     Map<String, Object>? device,
     bool restoreQueue = false,
+    double? firstFrameMs,
   }) {
     _testing = true;
+    _firstFrameMs = firstFrameMs;
     _queueRead = !restoreQueue;
     _active = enabled.value;
     _uplink = uplink;
@@ -1071,8 +1073,14 @@ class PerfTelemetry {
             serverMs: serverMs,
           );
     }
-    if (pattern == '/snapshot' && status >= 200 && status < 300) {
-      _dataMs ??= _ms();
+    if (status >= 200 && status < 300) {
+      if (pattern == '/snapshot') _dataMs ??= _ms();
+      // A start asks for both at once and shows the snapshot only after the
+      // session confirmed the access.
+      if (pattern == '/auth/session' && !_accessKnown) {
+        _accessKnown = true;
+        if (_dataMs != null) _dataMs = _ms();
+      }
     }
     // Costume pictures and sounds are decoded after the answer: their own
     // event tells them apart from data.

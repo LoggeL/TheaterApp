@@ -447,6 +447,8 @@ class AppController extends ChangeNotifier {
     if (!_current(generation)) {
       throw const ApiException('Das Konto hat sich geändert.', statusCode: 401);
     }
+    // A snapshot already on its way may lack this change (see [_refresh]).
+    if (method != 'GET' && !path.startsWith('/telemetry/')) _mutationVersion++;
     return result;
   }
 
