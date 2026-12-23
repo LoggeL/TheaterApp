@@ -10,6 +10,7 @@ import 'package:theater_app/core/models.dart';
 import 'package:theater_app/data/api_client.dart';
 import 'package:theater_app/data/local_store.dart';
 import 'package:theater_app/features/accounts/accounts.dart';
+import 'package:theater_app/features/accounts/ui/access_row.dart';
 
 import 'firebase_access_test.dart' show FakeIdentity;
 
@@ -346,101 +347,121 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        final summary = find.byKey(const ValueKey('access-summary'));
-        for (final part in [
-          '7 Personen',
-          '4 freigegeben',
-          '2 ohne Konto',
-          '1 unbestätigt',
-          '1 Admin',
-          // Kim's suspended right rests and is not counted.
-          '1 Termine verwalten',
-        ]) {
-          expect(
-            find.descendant(of: summary, matching: find.text(part)),
-            findsOneWidget,
-            reason: part,
-          );
-        }
-        // The waiting registration stands on top, apart from the list.
+        // Without the waiting registration, which stands on top.
+        final rows = find.byWidgetPredicate(
+          (w) => w is AccessRow && accessStatus(w.entry) != 'waiting',
+        );
+        Finder inRow(String key, String text) => find.descendant(
+          of: find.byKey(ValueKey('access-entry-$key')),
+          matching: find.text(text),
+        );
         expect(find.text('Wartet auf Zuordnung (1)'), findsOneWidget);
-        expect(find.text('9 Einträge'), findsOneWidget);
-        // The own row with its admin rights and login address; the further
-        // login details are in the person editor.
-        final alex = find.byKey(const ValueKey('access-entry-1'));
-        for (final text in [
-          'Du',
-          'Freigegeben',
-          'Admin',
-          'alex@example.test',
+        expect(rows, findsNWidgets(9));
+        // The usual states with their numbers above the list.
+        for (final (label, count) in [
+          ('Alle', '9'),
+          ('Freigegeben', '4'),
+          ('Ohne Konto', '2'),
+          ('Inaktiv', '2'),
         ]) {
+          final chip = find.ancestor(
+            of: find.text(label),
+            matching: find.byType(ChoiceChip),
+          );
           expect(
-            find.descendant(of: alex, matching: find.text(text)),
+            find.descendant(of: chip, matching: find.text(' $count')),
             findsOneWidget,
-            reason: text,
+            reason: label,
           );
         }
+        // The own row with its rights; the login details of people are in
+        // the person editor.
+        for (final text in ['Du', 'Freigegeben', 'Admin']) {
+          expect(inRow('1', text), findsOneWidget, reason: text);
+        }
+        expect(find.text('alex@example.test'), findsNothing);
+        // Only roles of current plays.
+        expect(inRow('2', 'Sommerstück: Graf, Bote'), findsOneWidget);
 
-        Future<void> chip(String key) async {
-          final chip = find.byKey(ValueKey(key));
-          await tester.ensureVisible(chip);
-          await tester.tap(chip);
+        Future<void> tapVisible(Finder finder) async {
+          await tester.ensureVisible(finder);
+          await tester.pumpAndSettle();
+          await tester.tap(finder);
           await tester.pumpAndSettle();
         }
 
-        Future<void> search(String query) async {
-          await tester.enterText(find.byType(TextField), query);
-          await tester.pumpAndSettle();
+        Future<void> chip(String label) => tapVisible(
+          find.ancestor(
+            of: find.text(label),
+            matching: find.byType(ChoiceChip),
+          ),
+        );
+
+        /// Selects [keys] in the sheet; [labels] are its choices then.
+        Future<void> filter(
+          List<String> keys, [
+          List<String> labels = const [],
+        ]) async {
+          await tapVisible(find.byType(ActionChip));
+          for (final key in keys) {
+            await tapVisible(find.byKey(ValueKey(key)));
+          }
+          for (final label in labels) {
+            expect(find.text(label), findsOneWidget, reason: label);
+          }
+          await tapVisible(find.text('Fertig'));
         }
 
-        await chip('status-inactive');
-        expect(find.text('2 Einträge'), findsOneWidget);
+        await chip('Inaktiv');
+        expect(rows, findsNWidgets(2));
         expect(find.text('Person inaktiv'), findsNWidgets(2));
-        await chip('status-unassigned');
-        expect(find.text('2 Einträge'), findsOneWidget);
-        await chip('status-rejected');
+        await chip('Alle');
+        await filter(
+          ['status-unassigned'],
+          [
+            'Unbestätigt 1',
+            'Gesperrt 1',
+            'Abgelehnt 1',
+            'Konto ohne Person 2',
+            'Admin 1',
+            'Termine verwalten 2',
+            'Regie 1',
+            'Nur Mitglied 1',
+          ],
+        );
+        expect(rows, findsNWidgets(2));
+        await filter(['status-rejected']);
         expect(find.text('Verdacht: Bot-Falle'), findsOneWidget);
         expect(find.text('Erneut prüfen'), findsOneWidget);
-        await chip('status-unverified');
-        expect(find.text('Wartet auf E-Mail-Bestätigung'), findsOneWidget);
+        await filter(['status-unverified']);
+        expect(inRow('unverified', 'E-Mail unbestätigt'), findsOneWidget);
         // Only the waiting registration on top can be approved.
         expect(find.text('Prüfen & verknüpfen'), findsOneWidget);
-        expect(
-          find.descendant(
-            of: find.byKey(const ValueKey('access-entry-unverified')),
-            matching: find.text('Prüfen & verknüpfen'),
-          ),
-          findsNothing,
-        );
-        await chip('status-all');
+        expect(inRow('unverified', 'Prüfen & verknüpfen'), findsNothing);
 
-        await chip('right-events');
-        expect(find.text('2 Einträge'), findsOneWidget);
+        await filter(['status-all', 'right-events']);
+        expect(rows, findsNWidgets(2));
         expect(find.text('Termine verwalten'), findsOneWidget);
         // Rights of a suspended account rest until a new approval.
         expect(find.text('Termine verwalten · ruht'), findsOneWidget);
-        await chip('right-director');
+        await filter(['right-director']);
         expect(find.text('Regie: Sommerstück'), findsOneWidget);
         expect(find.text('Regie: Altes Stück'), findsNothing);
-        await chip('right-member');
-        expect(find.text('1 Eintrag'), findsOneWidget);
+        await filter(['right-member']);
+        expect(rows, findsOneWidget);
         expect(find.text('Fynn'), findsOneWidget);
         expect(find.text('Mitglied'), findsOneWidget);
-        await chip('right-all');
+        await tapVisible(find.text('Zurücksetzen'));
+        expect(rows, findsNWidgets(9));
 
-        await search('');
-        final withoutAccount = find.descendant(
-          of: summary,
-          matching: find.text('2 ohne Konto'),
+        await chip('Ohne Konto');
+        expect(rows, findsNWidgets(2));
+        await tapVisible(
+          find.descendant(
+            of: find.byKey(const ValueKey('access-entry-2')),
+            matching: find.byTooltip('Zugang verwalten'),
+          ),
         );
-        await tester.ensureVisible(withoutAccount);
-        await tester.tap(withoutAccount);
-        await tester.pumpAndSettle();
-        expect(find.text('2 Einträge'), findsOneWidget);
-        expect(find.text('alex@example.test'), findsNothing);
-        await search('Graf');
-        expect(find.text('1 Eintrag'), findsOneWidget);
-        await tester.ensureVisible(find.text('Konto verknüpfen'));
         await tester.tap(find.text('Konto verknüpfen'));
         await tester.pumpAndSettle();
         // Unconfirmed registrations cannot be approved yet.

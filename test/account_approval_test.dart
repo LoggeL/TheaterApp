@@ -7,6 +7,7 @@ import 'package:theater_app/app/theme/stage_theme.dart';
 import 'package:theater_app/core/models.dart';
 import 'package:theater_app/features/accounts/accounts.dart';
 import 'package:theater_app/features/ensemble/ensemble.dart';
+import 'package:theater_app/shared/widgets.dart';
 
 import 'app_controller_test.dart' show TestServer, jsonResponse, signIn;
 
@@ -116,9 +117,28 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Alex Bühnenfreund'), findsOneWidget);
 
+    // Everyone without an account and a similar name is in the picker.
+    expect(find.text('Kim Kulisse'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('approval-pick-person')));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byType(Dialog),
+        matching: find.text('Alex Bühnenfreund'),
+      ),
+      findsNothing,
+    );
     await tester.tap(find.text('Kim Kulisse'));
     await tester.pumpAndSettle();
     expect(_selected(tester), 4);
+    // The bar names who gets linked, with which rights.
+    expect(
+      find.descendant(
+        of: find.byType(BottomActionBar),
+        matching: find.text('Kim Kulisse'),
+      ),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
 
