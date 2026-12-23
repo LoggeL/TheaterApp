@@ -3,6 +3,8 @@
 /// not wait for it. `test/deferred_parts_test.dart` holds that.
 library;
 
+import 'admin_skin_viewer.dart' show AdminSkinViewerScreen;
+import 'figure_detail.dart' show FigureDetailPage;
 import 'runner/runner_ranking.dart' show RunnerRankingScreen;
 import 'runner_weekly.dart' show RunnerWeeklyScreen;
 import 'stage_runner_screen.dart' show StageRunnerScreen;
@@ -17,6 +19,8 @@ const Type gamePage = StageRunnerScreen;
 
 /// Goes with `perfScreenNames` in `lib/app/perf_screens.dart`.
 const Map<Type, String> gameScreenNames = {
+  AdminSkinViewerScreen: 'AdminSkinViewerScreen',
+  FigureDetailPage: 'FigureDetailPage',
   RunnerRankingScreen: 'RunnerRankingScreen',
   RunnerWeeklyScreen: 'RunnerWeeklyScreen',
   StageRunnerScreen: 'StageRunnerScreen',
