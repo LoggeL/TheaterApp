@@ -165,12 +165,17 @@ void main() {
     enabled.value = false;
     await tester.pumpAndSettle();
     expect(find.byType(AppNavigationRail), findsNothing);
-    // The page keeps its state while the rail goes and comes back.
-    expect(find.text('1'), findsOneWidget);
+    // The page keeps its state while the rail goes and comes back. (The
+    // rail's badges have numbers, too.)
+    final counted = find.descendant(
+      of: find.byType(_Counter),
+      matching: find.text('1'),
+    );
+    expect(counted, findsOneWidget);
     enabled.value = true;
     await tester.pumpAndSettle();
     expect(find.byType(AppNavigationRail), findsOneWidget);
-    expect(find.text('1'), findsOneWidget);
+    expect(counted, findsOneWidget);
     await finish(tester, c);
   });
 
@@ -227,7 +232,7 @@ void main() {
     await finish(tester, c);
   });
 
-  testWidgets('the Mitteilungen badge adds open polls to unread messages', (
+  testWidgets('the badges count each thing in the section it waits in', (
     tester,
   ) async {
     setWidth(tester, 390);
@@ -265,33 +270,22 @@ void main() {
       TheaterApp(controller: c, enableDeviceServices: false),
     );
     await tester.pumpAndSettle();
-    expect(find.byTooltip('2 ungelesen · 1 Abstimmung offen'), findsOneWidget);
-    expect(
-      find.descendant(
-        of: find.byType(AppNavigationBar),
-        matching: find.byWidgetPredicate(
-          (w) => w is Badge && w.label is Text && (w.label as Text).data == '3',
-        ),
+    Finder badge(int count) => find.descendant(
+      of: find.byType(AppNavigationBar),
+      matching: find.byWidgetPredicate(
+        (w) =>
+            w is Badge && w.label is Text && (w.label as Text).data == '$count',
       ),
-      findsWidgets,
     );
-
-    // The Termine badge also counts Terminfinder awaiting a choice.
-    final events = unansweredSoon(c, c.now) + slotPoolsAwaitingChoice(c);
-    expect(slotPoolsAwaitingChoice(c), greaterThan(0));
+    // The Terminfinder of the sample data waits in Post, not in Termine.
+    expect(slotPoolsAwaitingChoice(c), 1);
     expect(
-      find.descendant(
-        of: find.byType(AppNavigationBar),
-        matching: find.byWidgetPredicate(
-          (w) =>
-              w is Badge &&
-              w.isLabelVisible &&
-              w.label is Text &&
-              (w.label as Text).data == '$events',
-        ),
-      ),
-      findsWidgets,
+      find.byTooltip('2 ungelesen · 1 Abstimmung offen · 1 Terminfinder offen'),
+      findsOneWidget,
     );
+    expect(badge(4), findsOneWidget);
+    expect(unansweredSoon(c, c.now), isNot(4));
+    expect(badge(unansweredSoon(c, c.now)), findsOneWidget);
     await finish(tester, c);
   });
 

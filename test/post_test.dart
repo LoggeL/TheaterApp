@@ -13,6 +13,7 @@ import 'package:theater_app/data/api_client.dart';
 import 'package:theater_app/data/local_store.dart';
 import 'package:theater_app/features/forms/ui/form_response_screen.dart';
 import 'package:theater_app/features/messages/messages.dart';
+import 'package:theater_app/features/messages/ui/widgets/post_digest.dart';
 import 'package:theater_app/features/polls/polls.dart';
 import 'package:theater_app/features/slots/slots.dart';
 
@@ -281,6 +282,61 @@ void main() {
     expect(find.byTooltip('Neu erstellen'), findsOneWidget);
     expect(find.byIcon(Icons.add), findsOneWidget);
     expect(find.byType(FloatingActionButton), findsNothing);
+  });
+
+  testWidgets('the badge of Post counts what waits there, each thing once', (
+    tester,
+  ) async {
+    final server = memberServer(
+      messages: [
+        message('news', 'Heizung läuft'),
+        message('done', 'Schon gelesen', read: true),
+        // Unread and with an open form: one thing.
+        {...formMessage('both', 'Freizeit'), 'read': false},
+        formMessage('form', 'Kostümgrößen'),
+        formMessage('sent', 'Abgegeben', submittedAt: '2026-09-01T10:00:00Z'),
+      ],
+      polls: [
+        poll('open', 'Welches Essen?'),
+        poll('voted', 'Welche Farbe?', choice: 'a'),
+        poll('over', 'Welcher Tag?', closed: true),
+      ],
+      slotPools: [
+        slotPool('choose', 'Kostümanprobe'),
+        slotPool('chosen', 'Fototermin', myBooking: 'early'),
+      ],
+    );
+    server.data['events'] = <dynamic>[];
+    final controller = await signedIn(tester, server);
+    AppDestination tab(AppSection section) =>
+        appNavigationDestinations(controller)[section.index];
+    final post = tab(AppSection.messages);
+    expect(
+      post.status,
+      '2 ungelesen · 2 Formulare offen · 1 Abstimmung offen · '
+      '1 Terminfinder offen',
+    );
+    // The same as on the page: its tasks, and the unread messages that are
+    // not among them.
+    final digest = PostDigest.of(controller);
+    final waiting = {
+      for (final task in digest.tasks) task.id,
+      for (final entry in digest.messages.entries)
+        if (entry.unread) entry.id,
+    };
+    expect(waiting, {'both', 'form', 'open', 'choose', 'news'});
+    expect(post.count, waiting.length);
+    // The Terminfinder waits in Post only.
+    expect(tab(AppSection.schedule).count, 0);
+
+    // Everything answered and read: no badge.
+    server.data
+      ..['messages'] = [message('done', 'Schon gelesen', read: true)]
+      ..['polls'] = [poll('voted', 'Welche Farbe?', choice: 'a')]
+      ..['slotPools'] = [slotPool('c', 'Fototermin', myBooking: 'early')];
+    await controller.refresh();
+    expect(tab(AppSection.messages).count, 0);
+    expect(tab(AppSection.messages).status, isEmpty);
   });
 
   testWidgets('a notification about a Terminfinder still leads to Termine', (

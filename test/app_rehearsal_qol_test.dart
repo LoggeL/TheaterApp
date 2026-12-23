@@ -356,6 +356,7 @@ void main() {
       () async {
         final server = _memberServer();
         server.data['polls'] = <dynamic>[];
+        server.data['slotPools'] = <dynamic>[];
         server.data['messages'] = [
           _messageWithForm(
             'f-read',

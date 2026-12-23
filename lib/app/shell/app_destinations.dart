@@ -69,6 +69,8 @@ class _NavBadgeCache {
 
 final _navBadgeCache = Expando<_NavBadgeCache>('navBadgeCache');
 
+/// What waits in the sections, each thing in one of them: the events that
+/// need an answer in Termine, everything else in Post.
 _NavBadgeCache _navBadges(AppController controller) {
   final now = controller.now;
   final version = controller.dataVersion;
@@ -110,19 +112,17 @@ _NavBadgeCache _navBadges(AppController controller) {
     }
   }
 
-  final eventText = [
-    if (unanswered > 0)
-      _count(
-        unanswered,
-        '1 offene Rückmeldung',
-        'offene Rückmeldungen in den nächsten zwei Wochen',
-      ),
-    if (slots > 0)
-      _count(slots, '1 Terminfinder wartet', 'Terminfinder warten'),
-  ].join(' · ');
+  final eventText = unanswered == 0
+      ? ''
+      : _count(
+          unanswered,
+          '1 offene Rückmeldung',
+          'offene Rückmeldungen in den nächsten zwei Wochen',
+        );
 
   final user = controller.user;
   var unread = 0;
+  // An unread message with an open form is one thing, not two.
   var formCount = 0;
   var extraForms = 0;
   for (final m in controller.messages) {
@@ -146,15 +146,16 @@ _NavBadgeCache _navBadges(AppController controller) {
     if (unread > 0) '$unread ungelesen',
     if (formCount > 0) _count(formCount, '1 Formular offen', 'Formulare offen'),
     if (polls > 0) _count(polls, '1 Abstimmung offen', 'Abstimmungen offen'),
+    if (slots > 0) _count(slots, '1 Terminfinder offen', 'Terminfinder offen'),
   ].join(' · ');
 
   final result = _NavBadgeCache(
     version: version,
     validFrom: now,
     validUntil: nextBoundary,
-    eventCount: unanswered + slots,
+    eventCount: unanswered,
     eventText: eventText,
-    messageCount: unread + extraForms + polls,
+    messageCount: unread + extraForms + polls + slots,
     messageText: messageText,
     registrations: controller.openRegistrationCount,
   );
