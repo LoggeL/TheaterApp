@@ -12,6 +12,7 @@ import 'load_state.dart';
 import 'notice_bar.dart';
 import 'page_header.dart';
 import 'row_sheet.dart';
+import 'whole_words.dart';
 
 /// One filter of an [AdminListPage]; without a [test] it shows everything.
 class ListFilter<T> {
@@ -41,6 +42,7 @@ class AdminListPage<T> extends StatefulWidget {
     this.initialFilter = 0,
     this.moreFilters,
     this.moreFiltersActive = 0,
+    this.total,
     this.onResetMore,
     this.sectionOf,
     this.leadingRows = true,
@@ -82,6 +84,10 @@ class AdminListPage<T> extends StatefulWidget {
   /// and tells how many are active; [onResetMore] clears them.
   final VoidCallback? moreFilters, onResetMore;
   final int moreFiltersActive;
+
+  /// How many entries there are before the caller's own filters; the length
+  /// of [items] when not set.
+  final int? total;
 
   /// Heading above the entries that share it, e.g. their month. Entries of a
   /// section have to follow each other.
@@ -158,10 +164,12 @@ class _AdminListPageState<T> extends State<AdminListPage<T>> {
     ];
   }
 
+  /// What the selected filter keeps; null for all.
+  bool Function(T item)? get _test =>
+      _filter < widget.filters.length ? widget.filters[_filter].test : null;
+
   List<T> _visible(List<T> items) {
-    final test = _filter < widget.filters.length
-        ? widget.filters[_filter].test
-        : null;
+    final test = _test;
     final words = normalizeName(_query).split(' ')
       ..removeWhere((w) => w.isEmpty);
     if (test == null && words.isEmpty) return items;
@@ -198,13 +206,7 @@ class _AdminListPageState<T> extends State<AdminListPage<T>> {
             ),
           ),
       ],
-      floatingActionButton: create && !wide
-          ? FloatingActionButton.extended(
-              onPressed: widget.onCreate,
-              icon: Icon(widget.createIcon),
-              label: Text(widget.createLabel!),
-            )
-          : null,
+      floatingActionButton: create && !wide ? _createButton(context) : null,
       body: (context) => Align(
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
@@ -226,6 +228,24 @@ class _AdminListPageState<T> extends State<AdminListPage<T>> {
     );
   }
 
+  /// With its label as long as that leaves part of the list beside it free.
+  Widget _createButton(BuildContext context) {
+    final label = widget.createLabel!;
+    const around = 72.0;
+    final room = MediaQuery.sizeOf(context).width * .75 - around;
+    return StageText.isLarge(context) &&
+            !WholeWords.labelsFit(context, room, [label], StageText.button)
+        ? FloatingActionButton(
+            onPressed: widget.onCreate,
+            child: Icon(widget.createIcon, semanticLabel: label),
+          )
+        : FloatingActionButton.extended(
+            onPressed: widget.onCreate,
+            icon: Icon(widget.createIcon),
+            label: Text(label),
+          );
+  }
+
   List<Widget> _slivers(BuildContext context, {required bool room}) {
     final side = StageSpace.page(context);
     final inset = EdgeInsets.symmetric(horizontal: side);
@@ -236,9 +256,13 @@ class _AdminListPageState<T> extends State<AdminListPage<T>> {
     final all = widget.items;
     if (all != null) _prepare(all);
     final shown = all == null ? const <Never>[] : _visible(all);
+    final total = widget.total ?? all?.length ?? 0;
+    // Also while the caller's filters leave nothing: the way out of them.
+    final any = total > 0 || widget.moreFiltersActive > 0;
     final narrowed =
         _query.trim().isNotEmpty ||
-        _filter != widget.initialFilter ||
+        // „Alle“ narrows nothing, even where the page starts with less.
+        (_filter != widget.initialFilter && _test != null) ||
         widget.moreFiltersActive > 0;
     return [
       const SliverToBoxAdapter(child: SizedBox(height: StageSpace.s)),
@@ -263,7 +287,7 @@ class _AdminListPageState<T> extends State<AdminListPage<T>> {
         ),
       if (all != null &&
           widget.searchText != null &&
-          (all.length >= AdminListPage.searchFrom || _query.isNotEmpty))
+          (total >= AdminListPage.searchFrom || _query.isNotEmpty))
         box(
           SearchField(
             controller: _search,
@@ -272,7 +296,7 @@ class _AdminListPageState<T> extends State<AdminListPage<T>> {
           ),
         ),
       if (all != null &&
-          all.isNotEmpty &&
+          any &&
           (widget.filters.length > 1 || widget.moreFilters != null))
         SliverPadding(
           padding: const EdgeInsets.only(bottom: StageSpace.s),
@@ -307,7 +331,7 @@ class _AdminListPageState<T> extends State<AdminListPage<T>> {
               : LoadingRows(count: 5, leading: widget.leadingRows),
         )
       else if (shown.isEmpty)
-        box(_empty(narrowed: narrowed && all.isNotEmpty))
+        box(_empty(narrowed: narrowed && any))
       else ...[
         if (narrowed)
           box(
@@ -315,7 +339,7 @@ class _AdminListPageState<T> extends State<AdminListPage<T>> {
               children: [
                 Expanded(
                   child: Text(
-                    '${shown.length} von ${all.length}',
+                    '${shown.length} von $total',
                     style: StageText.note.copyWith(
                       color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
@@ -337,7 +361,13 @@ class _AdminListPageState<T> extends State<AdminListPage<T>> {
           sliver: SliverToBoxAdapter(child: child),
         ),
       // Room below the last row for the create button.
-      SliverToBoxAdapter(child: SizedBox(height: room ? 96 : StageSpace.xxl)),
+      SliverToBoxAdapter(
+        child: SizedBox(
+          height:
+              (room ? 96 : StageSpace.xxl) +
+              MediaQuery.paddingOf(context).bottom,
+        ),
+      ),
     ];
   }
 

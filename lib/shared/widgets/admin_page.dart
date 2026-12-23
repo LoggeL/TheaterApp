@@ -123,7 +123,8 @@ class AdminPage extends StatelessWidget {
                       side,
                       StageSpace.m,
                       side,
-                      floatingActionButton == null ? StageSpace.xxl : 96,
+                      (floatingActionButton == null ? StageSpace.xxl : 96) +
+                          MediaQuery.paddingOf(context).bottom,
                     ),
                     children: children!(context),
                   ),

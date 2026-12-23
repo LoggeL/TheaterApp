@@ -32,6 +32,14 @@ class FilterChips<T> extends StatelessWidget {
   /// Around the chips; with [scroll] they swipe through it to the edge.
   final EdgeInsets padding;
 
+  /// Between the lines of wrapped chips. Where a chip has a tap target higher
+  /// than itself, that is space enough: only large text fills it up.
+  static double runSpacing(BuildContext context) =>
+      Theme.of(context).materialTapTargetSize == MaterialTapTargetSize.padded &&
+          !StageText.isLarge(context)
+      ? 0
+      : StageSpace.s;
+
   /// A further chip at the end, e.g. „Filter“ for a sheet with more.
   final Widget? trailing;
 
@@ -70,7 +78,11 @@ class FilterChips<T> extends StatelessWidget {
     if (!scroll) {
       return Padding(
         padding: padding,
-        child: Wrap(spacing: StageSpace.s, children: chips),
+        child: Wrap(
+          spacing: StageSpace.s,
+          runSpacing: runSpacing(context),
+          children: chips,
+        ),
       );
     }
     return SingleChildScrollView(

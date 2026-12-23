@@ -258,7 +258,7 @@ void main() {
     expect(find.byType(MemberProfileScreen), findsOneWidget);
     expect(find.text('Über mich'), findsOneWidget);
     expect(find.text('Seit 2016 auf der Bühne.'), findsOneWidget);
-    expect(find.text('DIESE SAISON · 2026'), findsOneWidget);
+    expect(find.textContaining('Diese Saison · 2026'), findsOneWidget);
     expect(find.text('Dabei seit 2016'), findsOneWidget);
     expect(find.text('4 Produktionen'), findsOneWidget);
     expect(find.textContaining('Drusilla · Regie'), findsOneWidget);

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:theater_app/core/app_controller.dart';
 import 'package:theater_app/data/local_store.dart';
 import 'package:theater_app/features/sync/sync.dart';
@@ -8,6 +9,8 @@ import 'app_controller_test.dart'
     show TestServer, fixedNow, jsonResponse, signIn;
 
 void main() {
+  setUpAll(() => initializeDateFormatting('de'));
+
   test('the remaining count after a sync reads naturally', () {
     expect(remainingChanges(0, 0), isNull);
     expect(remainingChanges(1, 0), '1 Änderung wartet noch');

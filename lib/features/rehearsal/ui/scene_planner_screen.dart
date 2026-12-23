@@ -15,7 +15,6 @@ import '../../scripts/ui/script_reader_screen.dart';
 import '../domain/implicit_attendance.dart';
 import '../domain/scene_planning.dart';
 import 'event_line.dart';
-import 'whole_words.dart';
 
 class ScenePlannerScreen extends StatefulWidget {
   const ScenePlannerScreen({

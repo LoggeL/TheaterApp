@@ -604,7 +604,10 @@ void main() {
       );
       await tester.pumpWidget(
         MaterialApp(
-          home: SettingsScreen(controller: controller, devices: devices),
+          home: NotificationSettingsScreen(
+            controller: controller,
+            devices: devices,
+          ),
         ),
       );
       await tester.pumpAndSettle();

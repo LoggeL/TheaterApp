@@ -12,7 +12,6 @@ import '../../events/domain/event_types.dart';
 import 'attendance_draft.dart';
 import 'event_line.dart';
 import 'person_row.dart';
-import 'whole_words.dart';
 
 enum AttendanceFilter { all, unrecorded, present, absent }
 

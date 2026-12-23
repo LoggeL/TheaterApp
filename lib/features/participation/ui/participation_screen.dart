@@ -1,12 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
 import '../../../core/app_controller.dart';
 import '../../../core/models.dart';
 import '../../../shared/feedback.dart';
-import '../../../shared/widgets/empty_state.dart';
-import '../../../shared/widgets/member_avatar.dart';
-import '../../../shared/widgets/page_header.dart';
+import '../../../shared/widgets.dart';
+import '../../me/ui/widgets/page_list.dart';
 
 /// Response and attendance counts of the last six months. Members see their
 /// own numbers, admins see everyone alphabetically. Deliberately no ranking,
@@ -64,77 +62,114 @@ class _ParticipationScreenState extends State<ParticipationScreen> {
     body: FutureBuilder<JsonMap>(
       future: _data,
       builder: (context, snapshot) {
-        if (snapshot.hasError) {
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(22, 40, 22, 32),
+        final data = snapshot.data;
+        if (snapshot.hasError || data == null) {
+          return PageList(
             children: [
-              EmptyState(
-                icon: Icons.cloud_off_outlined,
-                title: 'Übersicht nicht geladen',
-                message: userMessage(snapshot.error!),
-                action: OutlinedButton.icon(
-                  onPressed: _reload,
-                  icon: const Icon(Icons.refresh),
-                  label: const Text('Erneut laden'),
-                ),
-              ),
+              if (snapshot.hasError)
+                LoadError(
+                  title: 'Übersicht nicht geladen',
+                  message: userMessage(snapshot.error!),
+                  onRetry: _reload,
+                )
+              else
+                const LoadingRows(),
             ],
           );
         }
-        if (!snapshot.hasData) {
-          return const Center(child: CircularProgressIndicator());
-        }
-        final data = snapshot.data!;
         final since = dateValue(data['since']);
         final people = jsonList(data['people']).map(jsonMap).toList();
-        return RefreshIndicator(
+        final members = {for (final m in widget.controller.members) m.id: m};
+        return PageSlivers(
           onRefresh: _refresh,
-          child: Align(
-            alignment: Alignment.topCenter,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 840),
-              child: ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(22, 14, 22, 32),
-                children: [
-                  if (!widget.ensemble)
-                    _SummaryCard(jsonMap(data['own']), since: since)
-                  else if (people.isEmpty)
-                    const EmptyState(
-                      icon: Icons.groups_outlined,
-                      title: 'Keine aktiven Personen',
-                      message: 'Aktive Personen im Ensemble erscheinen hier.',
-                    )
-                  else ...[
-                    _SummaryCard(
-                      _total(people),
-                      since: since,
-                      title: 'Ensemble gesamt',
-                    ),
-                    SectionTitle('Personen (${people.length})'),
-                    for (final p in people)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: _PersonCard(
-                          controller: widget.controller,
-                          counts: p,
-                        ),
+          slivers: (margin) => [
+            SliverPadding(
+              padding: margin,
+              sliver: SliverToBoxAdapter(
+                child: !widget.ensemble
+                    ? _Summary(jsonMap(data['own']), since: since)
+                    : people.isEmpty
+                    ? const EmptyState(
+                        icon: Icons.groups_outlined,
+                        title: 'Keine aktiven Personen',
+                        message: 'Aktive Personen im Ensemble erscheinen hier.',
+                      )
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _Summary(
+                            _total(people),
+                            since: since,
+                            title: 'Ensemble gesamt',
+                          ),
+                          SectionHead('Personen', count: people.length),
+                        ],
                       ),
-                  ],
-                  const SizedBox(height: 20),
-                  _Explanation(
-                    widget.ensemble
-                        ? 'Absagen zählen nie negativ. „Ohne Absage gefehlt“ zählt nur Termine, zu denen die Person schon ein App-Konto hatte. Jedes Mitglied sieht unter „Mein Bereich“ die eigenen Zahlen.'
-                        : 'Absagen zählen nicht negativ – rechtzeitig absagen ist genau richtig, eine Begründung ist nicht nötig. Die Theaterleitung sieht dieselben Zahlen, es gibt keine Rangliste.',
-                  ),
-                ],
               ),
             ),
-          ),
+            if (widget.ensemble)
+              SliverRowSheet.builder(
+                padding: margin,
+                itemCount: people.length,
+                itemBuilder: (context, i) => _person(people[i], members),
+              ),
+            SliverPadding(
+              padding: margin + const EdgeInsets.only(top: StageSpace.s),
+              sliver: SliverToBoxAdapter(
+                child: PageNote(
+                  widget.ensemble
+                      ? 'Absagen zählen nie negativ. „Ohne Absage gefehlt“ zählt nur Termine, zu denen die Person schon ein App-Konto hatte. Jedes Mitglied sieht unter „Ich“ die eigenen Zahlen.'
+                      : 'Absagen zählen nicht negativ – rechtzeitig absagen ist genau richtig, eine Begründung ist nicht nötig. Die Theaterleitung sieht dieselben Zahlen, es gibt keine Rangliste.',
+                ),
+              ),
+            ),
+          ],
         );
       },
     ),
   );
+
+  /// One person in the admin list: the neutral line and two slim bars.
+  Widget _person(JsonMap counts, Map<int, TheaterMember> members) {
+    int n(String key) => intValue(counts[key]);
+    final member = members[n('personId')];
+    final name = textValue(counts['name']);
+    final scheme = Theme.of(context).colorScheme;
+    return SheetRow(
+      leading: MemberAvatar(
+        controller: widget.controller,
+        avatarId: member?.avatarId,
+        initials: member?.initials.isNotEmpty == true
+            ? member!.initials
+            : name.characters.take(1).toString().toUpperCase(),
+      ),
+      title: name,
+      subtitle: participationLine(counts),
+      below: n('answerable') > 0 || n('recorded') > 0
+          ? Row(
+              children: [
+                Expanded(
+                  child: _Bar(
+                    label: 'Rückmeldung',
+                    value: n('answered'),
+                    of: n('answerable'),
+                    color: scheme.primary,
+                  ),
+                ),
+                const SizedBox(width: StageSpace.l),
+                Expanded(
+                  child: _Bar(
+                    label: 'Dabei',
+                    value: n('attended'),
+                    of: n('recorded'),
+                    color: scheme.secondary,
+                  ),
+                ),
+              ],
+            )
+          : null,
+    );
+  }
 
   JsonMap _total(List<JsonMap> people) => {
     for (final key in [
@@ -169,54 +204,41 @@ String participationLine(JsonMap p) {
 
 String _sinceLabel(DateTime? since) => since == null
     ? 'Verbindliche Termine der letzten sechs Monate'
-    : 'Verbindliche Termine seit ${DateFormat('d. MMMM yyyy', 'de').format(since.toLocal())}';
+    : 'Verbindliche Termine seit ${Fmt.dayMonthYear.format(since.toLocal())}';
 
 /// Two rings and a few neutral facts; the ring colours are the app's own
 /// accents, never a traffic light.
-class _SummaryCard extends StatelessWidget {
-  const _SummaryCard(this.counts, {this.since, this.title});
+class _Summary extends StatelessWidget {
+  const _Summary(this.counts, {this.since, this.title});
   final JsonMap counts;
   final DateTime? since;
   final String? title;
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final scheme = Theme.of(context).colorScheme;
+    final muted = StageText.note.copyWith(color: scheme.onSurfaceVariant);
     int n(String key) => intValue(counts[key]);
-    final recorded = n('recorded') > 0;
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              scheme.primary.withValues(alpha: .08),
-              scheme.secondary.withValues(alpha: .06),
-            ],
-          ),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(22, 22, 22, 20),
+    return RowSheet(
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(StageSpace.l),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Eyebrow(title ?? 'Letzte sechs Monate'),
-              const SizedBox(height: 10),
+              Text(title ?? 'Letzte sechs Monate', style: muted),
               Text(
                 n('events') == 1 ? '1 Termin' : '${n('events')} Termine',
-                style: theme.textTheme.headlineMedium,
+                style: StageText.detail.copyWith(color: scheme.onSurface),
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: StageSpace.xs),
               Text(
                 '${_sinceLabel(since)}. Gesellige Termine zählen nicht mit.',
-                style: theme.textTheme.bodySmall,
+                style: muted,
               ),
-              const SizedBox(height: 22),
+              const SizedBox(height: StageSpace.xl),
               Wrap(
-                spacing: 28,
-                runSpacing: 20,
+                spacing: StageSpace.xl,
+                runSpacing: StageSpace.l,
                 children: [
                   _Ring(
                     label: 'Rückmeldung gegeben',
@@ -233,37 +255,40 @@ class _SummaryCard extends StatelessWidget {
                   ),
                 ],
               ),
-              if (recorded) ...[
-                const SizedBox(height: 22),
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
-                  children: [
-                    _Fact(
-                      icon: Icons.event_busy_outlined,
-                      label: 'Trotz Zusage gefehlt',
-                      value: n('missedAfterCommitment'),
-                    ),
-                    _Fact(
-                      icon: Icons.help_outline,
-                      label: 'Ohne Absage gefehlt',
-                      value: n('missedUnannounced'),
-                    ),
-                  ],
-                ),
-              ] else ...[
-                const SizedBox(height: 16),
+              if (n('recorded') == 0) ...[
+                const SizedBox(height: StageSpace.l),
                 Text(
                   'Für diesen Zeitraum wurde noch keine Anwesenheit erfasst.',
-                  style: theme.textTheme.bodySmall,
+                  style: muted,
                 ),
               ],
             ],
           ),
         ),
-      ),
+        if (n('recorded') > 0) ...[
+          _fact(
+            Icons.event_busy_outlined,
+            'Trotz Zusage gefehlt',
+            n('missedAfterCommitment'),
+          ),
+          _fact(
+            Icons.help_outline,
+            'Ohne Absage gefehlt',
+            n('missedUnannounced'),
+          ),
+        ],
+      ],
     );
   }
+
+  Widget _fact(IconData icon, String label, int value) => SheetRow(
+    icon: icon,
+    title: label,
+    trailing: Padding(
+      padding: const EdgeInsetsDirectional.only(end: StageSpace.xs),
+      child: Text('$value', style: StageText.section),
+    ),
+  );
 }
 
 class _Ring extends StatelessWidget {
@@ -279,8 +304,9 @@ class _Ring extends StatelessWidget {
   final Color color;
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final size = MediaQuery.textScalerOf(context).scale(96).clamp(96.0, 140.0);
+    final scheme = Theme.of(context).colorScheme;
+    final muted = StageText.note.copyWith(color: scheme.onSurfaceVariant);
+    final size = MediaQuery.textScalerOf(context).scale(84).clamp(84.0, 140.0);
     return Semantics(
       container: true,
       label: of == 0 ? '$label: $empty' : '$label: $value von $of',
@@ -293,17 +319,12 @@ class _Ring extends StatelessWidget {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                TweenAnimationBuilder<double>(
-                  tween: Tween(end: of == 0 ? 0 : value / of),
-                  duration: const Duration(milliseconds: 700),
-                  curve: Curves.easeOutCubic,
-                  builder: (context, v, _) => CircularProgressIndicator(
-                    value: v,
-                    strokeWidth: 9,
-                    strokeCap: StrokeCap.round,
-                    color: color,
-                    backgroundColor: color.withValues(alpha: .14),
-                  ),
+                CircularProgressIndicator(
+                  value: of == 0 ? 0 : value / of,
+                  strokeWidth: 8,
+                  strokeAlign: CircularProgressIndicator.strokeAlignInside,
+                  color: color,
+                  backgroundColor: color.withValues(alpha: .14),
                 ),
                 Center(
                   child: Column(
@@ -311,138 +332,33 @@ class _Ring extends StatelessWidget {
                     children: [
                       Text(
                         of == 0 ? '–' : '$value',
-                        style: theme.textTheme.headlineSmall?.copyWith(
-                          fontWeight: FontWeight.w800,
+                        style: StageText.section.copyWith(
+                          fontSize: 20,
                           color: color,
                         ),
                       ),
-                      if (of > 0)
-                        Text('von $of', style: theme.textTheme.bodySmall),
+                      if (of > 0) Text('von $of', style: muted),
                     ],
                   ),
                 ),
               ],
             ),
           ),
-          const SizedBox(width: 14),
+          const SizedBox(width: StageSpace.m),
           Flexible(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(label, style: theme.textTheme.titleSmall),
-                if (of == 0) Text(empty, style: theme.textTheme.bodySmall),
+                Text(
+                  label,
+                  style: StageText.row.copyWith(color: scheme.onSurface),
+                ),
+                if (of == 0) Text(empty, style: muted),
               ],
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _Fact extends StatelessWidget {
-  const _Fact({required this.icon, required this.label, required this.value});
-  final IconData icon;
-  final String label;
-  final int value;
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final muted = theme.colorScheme.onSurfaceVariant;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surface.withValues(alpha: .7),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: theme.colorScheme.outlineVariant),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 18, color: muted),
-          const SizedBox(width: 8),
-          Flexible(child: Text(label, style: theme.textTheme.bodyMedium)),
-          const SizedBox(width: 10),
-          Text(
-            '$value',
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// One person in the admin list: avatar, two slim bars and the neutral line.
-class _PersonCard extends StatelessWidget {
-  const _PersonCard({required this.controller, required this.counts});
-  final AppController controller;
-  final JsonMap counts;
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    int n(String key) => intValue(counts[key]);
-    final id = intValue(counts['personId']);
-    final member = controller.members.where((m) => m.id == id).firstOrNull;
-    final name = textValue(counts['name']);
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            MemberAvatar(
-              controller: controller,
-              avatarId: member?.avatarId,
-              initials: member?.initials.isNotEmpty == true
-                  ? member!.initials
-                  : name.characters.take(1).toString().toUpperCase(),
-              radius: 20,
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(name, style: theme.textTheme.titleMedium),
-                  if (n('answerable') > 0 || n('recorded') > 0) ...[
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _Bar(
-                            label: 'Rückmeldung',
-                            value: n('answered'),
-                            of: n('answerable'),
-                            color: scheme.primary,
-                          ),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: _Bar(
-                            label: 'Dabei',
-                            value: n('attended'),
-                            of: n('recorded'),
-                            color: scheme.secondary,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                  const SizedBox(height: 6),
-                  Text(
-                    participationLine(counts),
-                    style: theme.textTheme.bodySmall,
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }
@@ -468,48 +384,20 @@ class _Bar extends StatelessWidget {
       children: [
         Text(
           label,
-          style: Theme.of(context).textTheme.labelSmall,
+          style: StageText.small.copyWith(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
           overflow: TextOverflow.ellipsis,
         ),
-        const SizedBox(height: 4),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(4),
-          child: LinearProgressIndicator(
-            value: of == 0 ? 0 : value / of,
-            minHeight: 6,
-            color: color,
-            backgroundColor: color.withValues(alpha: .14),
-          ),
+        const SizedBox(height: StageSpace.xs),
+        LinearProgressIndicator(
+          value: of == 0 ? 0 : value / of,
+          minHeight: 6,
+          borderRadius: BorderRadius.circular(3),
+          color: color,
+          backgroundColor: color.withValues(alpha: .14),
         ),
       ],
     ),
   );
-}
-
-class _Explanation extends StatelessWidget {
-  const _Explanation(this.text);
-  final String text;
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.secondary.withValues(alpha: .07),
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(
-            Icons.favorite_outline,
-            size: 18,
-            color: theme.colorScheme.secondary,
-          ),
-          const SizedBox(width: 12),
-          Expanded(child: Text(text, style: theme.textTheme.bodySmall)),
-        ],
-      ),
-    );
-  }
 }

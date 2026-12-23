@@ -14,7 +14,6 @@ import '../../rehearsal/ui/attendance_screen.dart';
 import '../../rehearsal/ui/event_line.dart';
 import '../../rehearsal/ui/responses_screen.dart';
 import '../../rehearsal/ui/scene_planner_screen.dart';
-import '../../rehearsal/ui/whole_words.dart';
 import '../domain/admin_digest.dart';
 
 /// The dark card of the hub: the next event, how its invitees answered and

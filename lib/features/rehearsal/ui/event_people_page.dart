@@ -14,7 +14,6 @@ import 'attendance_draft.dart';
 import 'attendance_view.dart';
 import 'responses_view.dart';
 import 'scene_planner_screen.dart';
-import 'whole_words.dart';
 
 enum EventPeopleTab { responses, attendance }
 

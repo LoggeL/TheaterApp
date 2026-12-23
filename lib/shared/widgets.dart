@@ -24,3 +24,4 @@ export 'widgets/row_sheet.dart';
 export 'widgets/spotlight_card.dart';
 export 'widgets/state_pill.dart';
 export 'widgets/tile_group.dart';
+export 'widgets/whole_words.dart';
