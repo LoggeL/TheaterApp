@@ -25,40 +25,6 @@ void main() {
 
   String utc(DateTime local) => local.toUtc().toIso8601String();
 
-  Future<AppController> open(
-    WidgetTester tester,
-    TestServer server,
-    Widget Function(AppController) screen,
-  ) async {
-    tester.view.physicalSize = const Size(1000, 6000);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    final controller = server.controller();
-    await signIn(controller);
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: StageTheme.build(Brightness.light),
-        home: Builder(
-          builder: (context) => TextButton(
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute<void>(builder: (_) => screen(controller)),
-            ),
-            child: const Text('öffnen'),
-          ),
-        ),
-      ),
-    );
-    await tester.tap(find.text('öffnen'));
-    await tester.pumpAndSettle();
-    return controller;
-  }
-
-  Future<void> enter(WidgetTester tester, String label, String text) async {
-    await tester.enterText(find.widgetWithText(TextField, label), text);
-    await tester.pump();
-  }
-
   /// Presses the save button and compares the one request sent.
   Future<void> expectSent(
     WidgetTester tester,
@@ -91,13 +57,13 @@ void main() {
 
     testWidgets('new', (tester) async {
       final s = server(features: ['autoAccept']);
-      final c = await open(
+      final c = await openEditor(
         tester,
         s,
         (c) =>
             EventEditorScreen(controller: c, initialDay: DateTime(2026, 9, 15)),
       );
-      await enter(tester, 'Titel', '  Leseprobe ');
+      await enterField(tester, 'Titel', '  Leseprobe ');
       await expectSent(tester, c, s, save, {
         'action': 'event.save',
         'id': null,
@@ -143,12 +109,12 @@ void main() {
       ) async {
         final s = server(features: ['autoAccept'])
           ..data['events'] = [stored(everyone: everyone)];
-        final c = await open(
+        final c = await openEditor(
           tester,
           s,
           (c) => EventEditorScreen(controller: c, event: c.events.single),
         );
-        await enter(tester, 'Titel', 'Durchlauf Akt 1');
+        await enterField(tester, 'Titel', 'Durchlauf Akt 1');
         await expectSent(tester, c, s, save, {
           ...stored(everyone: everyone),
           'action': 'event.save',
@@ -164,10 +130,14 @@ void main() {
 
     testWidgets('new', (tester) async {
       final s = server(features: ['pollPush', 'pollMultiSelect']);
-      final c = await open(tester, s, (c) => PollEditorScreen(controller: c));
-      await enter(tester, 'Frage', 'Wann grillen wir?');
-      await enter(tester, 'Antwort 1', 'Freitag');
-      await enter(tester, 'Antwort 2', 'Samstag');
+      final c = await openEditor(
+        tester,
+        s,
+        (c) => PollEditorScreen(controller: c),
+      );
+      await enterField(tester, 'Frage', 'Wann grillen wir?');
+      await enterField(tester, 'Antwort 1', 'Freitag');
+      await enterField(tester, 'Antwort 2', 'Samstag');
       await expectSent(tester, c, s, save, {
         'action': 'poll.save',
         'id': null,
@@ -213,12 +183,12 @@ void main() {
               ],
             },
           ];
-        final c = await open(
+        final c = await openEditor(
           tester,
           s,
           (c) => PollEditorScreen(controller: c, poll: c.polls.single),
         );
-        await enter(tester, 'Frage', 'Was essen wir?');
+        await enterField(tester, 'Frage', 'Was essen wir?');
         await expectSent(tester, c, s, save, {
           'action': 'poll.save',
           'id': 'p',
@@ -246,12 +216,12 @@ void main() {
 
     testWidgets('new', (tester) async {
       final s = server();
-      final c = await open(
+      final c = await openEditor(
         tester,
         s,
         (c) => SlotPoolEditorScreen(controller: c),
       );
-      await enter(tester, 'Titel', 'Fototermin');
+      await enterField(tester, 'Titel', 'Fototermin');
       await tester.tap(find.byKey(const ValueKey('slot-minutes')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('60 Minuten').last);
@@ -315,12 +285,12 @@ void main() {
               ],
             },
           ];
-        final c = await open(
+        final c = await openEditor(
           tester,
           s,
           (c) => SlotPoolEditorScreen(controller: c, pool: c.slotPools.single),
         );
-        await enter(tester, 'Titel', 'Kostümanprobe');
+        await enterField(tester, 'Titel', 'Kostümanprobe');
         await expectSent(tester, c, s, save, {
           'action': 'slotPool.save',
           'id': 'pool',
@@ -359,12 +329,12 @@ void main() {
       'deleteAfter': '2027-03-01',
     };
     final s = server(features: ['forms']);
-    final c = await open(
+    final c = await openEditor(
       tester,
       s,
       (c) => FormEditorScreen(controller: c, template: template),
     );
-    await enter(tester, 'Formularname', 'Anmeldung 2027');
+    await enterField(tester, 'Formularname', 'Anmeldung 2027');
     await expectSent(tester, c, s, find.text('Formular speichern'), {
       ...template,
       'action': 'form.save',
@@ -378,13 +348,13 @@ void main() {
         tester,
       ) async {
         final s = server();
-        final c = await open(
+        final c = await openEditor(
           tester,
           s,
           (c) => MessageComposerScreen(controller: c),
         );
-        await enter(tester, 'Betreff', 'Fest');
-        await enter(tester, 'Nachricht', 'Bitte eintragen.');
+        await enterField(tester, 'Betreff', 'Fest');
+        await enterField(tester, 'Nachricht', 'Bitte eintragen.');
         if (!everyone) {
           await tester.tap(find.text('Auswahl'));
           await tester.pumpAndSettle();
@@ -413,9 +383,13 @@ void main() {
             jsonResponse({'configured': true, 'devices': [], 'jobs': []}),
           )
         : null;
-    final c = await open(tester, s, (c) => PushAdminScreen(controller: c));
-    await enter(tester, 'Titel', 'Später');
-    await enter(tester, 'Text', 'Probe beginnt um 20 Uhr.');
+    final c = await openEditor(
+      tester,
+      s,
+      (c) => PushAdminScreen(controller: c),
+    );
+    await enterField(tester, 'Titel', 'Später');
+    await enterField(tester, 'Text', 'Probe beginnt um 20 Uhr.');
     await expectSent(tester, c, s, find.byType(FilledButton).last, {
       'action': 'push.send',
       'title': 'Später',
@@ -427,6 +401,59 @@ void main() {
     }, confirm: 'Senden');
   });
 }
+
+/// Signs in and opens [screen] on top of another page, so that it can close
+/// itself after saving.
+Future<AppController> openEditor(
+  WidgetTester tester,
+  TestServer server,
+  Widget Function(AppController) screen, {
+  Size size = const Size(1000, 6000),
+  double scale = 1,
+}) async {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  final controller = server.controller();
+  await signIn(controller);
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: StageTheme.build(Brightness.light),
+      builder: (context, child) => MediaQuery.withClampedTextScaling(
+        minScaleFactor: scale,
+        maxScaleFactor: scale,
+        child: child!,
+      ),
+      home: Scaffold(
+        body: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(builder: (_) => screen(controller)),
+            ),
+            child: const Text('öffnen'),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.tap(find.text('öffnen'));
+  await tester.pumpAndSettle();
+  return controller;
+}
+
+/// Types into the field with this [label].
+Future<void> enterField(WidgetTester tester, String label, String text) async {
+  await tester.enterText(find.widgetWithText(TextField, label), text);
+  await tester.pump();
+}
+
+/// Whether the save button with this [label] can be pressed.
+bool canSave(WidgetTester tester, String label) =>
+    tester
+        .widget<FilledButton>(find.widgetWithText(FilledButton, label))
+        .onPressed !=
+    null;
 
 /// Chooses a role once „Auswahl“ is on.
 Future<void> chooseRole(WidgetTester tester, String role) async {

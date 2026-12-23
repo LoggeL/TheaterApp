@@ -135,3 +135,17 @@ String excerpt(String text, {String empty = 'Keine', int length = 60}) {
   final space = cut.lastIndexOf(' ');
   return '${space > length ~/ 2 ? cut.substring(0, space) : cut} …';
 }
+
+/// Shows how much fits into a field only once it is nearly full, instead of
+/// a count below every field.
+Widget? nearLimitCounter(
+  BuildContext context, {
+  required int currentLength,
+  required bool isFocused,
+  required int? maxLength,
+}) => maxLength == null || currentLength < maxLength * .8
+    ? null
+    : Text(
+        '$currentLength/$maxLength',
+        semanticsLabel: '$currentLength von $maxLength Zeichen',
+      );

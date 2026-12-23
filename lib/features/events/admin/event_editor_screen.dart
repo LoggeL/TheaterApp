@@ -890,6 +890,7 @@ class _EventEditorScreenState extends State<EventEditorScreen> {
             minLines: 3,
             maxLines: 8,
             maxLength: 5000,
+            buildCounter: nearLimitCounter,
             textCapitalization: TextCapitalization.sentences,
             decoration: const InputDecoration(
               labelText: 'Beschreibung',
