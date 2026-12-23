@@ -176,9 +176,15 @@ void main() {
         MaterialApp(home: ProfileScreen(controller: controller)),
       );
       await tester.pumpAndSettle();
+      expect(find.byType(Image), findsNothing);
       await tester.runAsync(() async {
         await tester.tap(find.text('Bild auswählen'));
-        await Future<void>.delayed(const Duration(milliseconds: 50));
+        // Reading the file takes as long as the disk needs.
+        for (var i = 0; i < 2000; i++) {
+          await tester.pump();
+          if (find.byType(Image).evaluate().isNotEmpty) break;
+          await Future<void>.delayed(const Duration(milliseconds: 5));
+        }
       });
       await tester.pumpAndSettle();
       final draft = tester.widget<Image>(find.byType(Image)).image;
