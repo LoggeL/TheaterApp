@@ -9,13 +9,15 @@ import 'package:theater_app/data/local_store.dart';
 import 'package:theater_app/features/me/domain/absence_summary.dart';
 import 'package:theater_app/features/me/me.dart';
 import 'package:theater_app/features/profile/profile.dart';
+import 'package:theater_app/features/settings/settings.dart';
 
 import 'app_controller_test.dart' show TestServer, fixedNow, signIn;
 
 Future<DeviceServices> _pump(
   WidgetTester tester,
-  AppController controller,
-) async {
+  AppController controller, {
+  PwaInstallation? installation,
+}) async {
   tester.view.physicalSize = const Size(600, 2400);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -33,7 +35,7 @@ Future<DeviceServices> _pump(
           builder: (context, _) => MyAreaScreen(
             controller: controller,
             devices: devices,
-            installation: PwaInstallation(),
+            installation: installation ?? PwaInstallation(),
           ),
         ),
       ),
@@ -41,6 +43,22 @@ Future<DeviceServices> _pump(
   );
   await tester.pumpAndSettle();
   return devices;
+}
+
+Future<void> _pumpSettings(
+  WidgetTester tester,
+  AppController controller, {
+  PwaInstallation? installation,
+}) async {
+  await _pump(tester, controller, installation: installation);
+  await tester.tap(find.text('Einstellungen'));
+  await tester.pumpAndSettle();
+  expect(find.byType(SettingsScreen), findsOneWidget);
+}
+
+class _Installable extends PwaInstallation {
+  @override
+  bool get available => true;
 }
 
 void main() {
@@ -102,11 +120,7 @@ void main() {
       'Unser Ensemble',
       'Galerien',
       'Einstellungen',
-      'Passwort ändern',
-      'Synchronisierung',
-      'Konto und Daten löschen',
       'Über die App',
-      'Abmelden',
     ]) {
       expect(find.text(title), findsOneWidget, reason: title);
     }
@@ -115,7 +129,10 @@ void main() {
     expect(find.text('Abstimmungen'), findsNothing);
     expect(find.text('Terminfinder'), findsNothing);
     // Sign-in by password without Firebase: no provider management.
-    expect(find.text('Anmeldearten'), findsNothing);
+    // The account has its home in the settings.
+    for (final title in ['Passwort ändern', 'Synchronisierung', 'Abmelden']) {
+      expect(find.text(title), findsNothing, reason: title);
+    }
     // No web installation on test hosts.
     expect(find.text('App installieren'), findsNothing);
     // News, version and privacy share one entry.
@@ -131,11 +148,7 @@ void main() {
       'Galerien',
       'App',
       'Einstellungen',
-      'Synchronisierung',
-      'Passwort ändern',
-      'Konto und Daten löschen',
       'Über die App',
-      'Abmelden',
     ];
     for (final (i, title) in order.indexed.skip(1)) {
       expect(top(title), greaterThan(top(order[i - 1])), reason: title);
@@ -145,6 +158,53 @@ void main() {
     await tester.tap(find.text('Profil bearbeiten'));
     await tester.pumpAndSettle();
     expect(find.byType(ProfileScreen), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    controller.dispose();
+  });
+
+  testWidgets('the settings hold everything about account and device', (
+    tester,
+  ) async {
+    final opened = <Uri>[];
+    final browser = privacyPageOpener;
+    var hasBrowser = true;
+    privacyPageOpener = (uri) async {
+      opened.add(uri);
+      return hasBrowser;
+    };
+    addTearDown(() => privacyPageOpener = browser);
+    final controller = TestServer().controller();
+    await signIn(controller);
+    await _pumpSettings(tester, controller, installation: _Installable());
+
+    double top(String text) => tester.getTopLeft(find.text(text)).dy;
+    final order = [
+      'Benachrichtigungen',
+      'Darstellung',
+      'Konto',
+      'Passwort ändern',
+      'Konto und Daten löschen',
+      'Abmelden',
+      'Dieses Gerät',
+      'Synchronisierung',
+      'App installieren',
+      'Leistungsdaten senden',
+    ];
+    for (final (i, title) in order.indexed.skip(1)) {
+      expect(top(title), greaterThan(top(order[i - 1])), reason: title);
+    }
+    expect(find.text('Alles übertragen'), findsOneWidget);
+
+    await tester.tap(find.text('Konto und Daten löschen'));
+    await tester.pumpAndSettle();
+    expect(opened.single.path, '/privacy.html');
+    expect(opened.single.fragment, 'konto-loeschen');
+    expect(find.byType(AlertDialog), findsNothing);
+    // Without a browser the contact is still in reach.
+    hasBrowser = false;
+    await tester.tap(find.text('Konto und Daten löschen'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('kolpingtheaterramsen@gmail'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     controller.dispose();
   });
@@ -159,9 +219,11 @@ void main() {
     );
     await controller.startDemo();
     await _pump(tester, controller);
+    expect(find.text('Meine Teilnahme'), findsNothing);
+    await _pumpSettings(tester, controller);
 
     expect(find.text('Passwort ändern'), findsNothing);
-    expect(find.text('Meine Teilnahme'), findsNothing);
+    expect(find.text('Konto und Daten löschen'), findsNothing);
     expect(find.text('Demo · alles bleibt auf diesem Gerät'), findsOneWidget);
     await tester.tap(find.text('Demo beenden'));
     await tester.pumpAndSettle();
@@ -183,7 +245,7 @@ void main() {
     server.offline = true;
     await controller.respond('demo-rehearsal', 'yes');
     expect(controller.pendingCount, 1);
-    await _pump(tester, controller);
+    await _pumpSettings(tester, controller);
 
     await tester.tap(find.text('Abmelden'));
     await tester.pumpAndSettle();

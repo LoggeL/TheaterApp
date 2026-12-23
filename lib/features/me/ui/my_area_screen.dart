@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../../../app/brand.dart';
 import '../../../app/platform/pwa_install.dart';
-import '../../../app/platform/pwa_install_card.dart';
 import '../../../app/theme/stage_theme.dart';
 import '../../../core/app_controller.dart';
 import '../../../core/app_version.dart';
@@ -13,8 +12,6 @@ import '../../../shared/navigation.dart';
 import '../../../shared/widgets.dart';
 import '../../../shared/widgets/visible_listenable_builder.dart';
 import '../../absences/ui/absences_screen.dart';
-import '../../auth/ui/account_providers_screen.dart';
-import '../../auth/ui/password_screen.dart';
 import '../../changelog/changelog.dart';
 import '../../ensemble/ui/members_screen.dart';
 import '../../feedback/feedback.dart';
@@ -26,7 +23,6 @@ import '../../settings/ui/privacy_page.dart';
 import '../../settings/ui/settings_screen.dart';
 import '../../sync/ui/sync_screen.dart';
 import '../domain/absence_summary.dart';
-import 'widgets/logout_button.dart';
 
 class MyAreaScreen extends StatefulWidget {
   const MyAreaScreen({
@@ -38,67 +34,14 @@ class MyAreaScreen extends StatefulWidget {
   final AppController controller;
   final DeviceServices devices;
 
-  /// Web installation state; created on demand when omitted.
+  /// Web installation state, passed on to the settings.
   final PwaInstallation? installation;
   @override
   State<MyAreaScreen> createState() => _MyAreaScreenState();
 }
 
 class _MyAreaScreenState extends State<MyAreaScreen> {
-  late final PwaInstallation _installation;
-  late Listenable _updates;
-
   AppController get controller => widget.controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _installation = widget.installation ?? PwaInstallation.create();
-    _updates = Listenable.merge([_installation, widget.controller]);
-  }
-
-  @override
-  void didUpdateWidget(MyAreaScreen oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.controller != widget.controller) {
-      _updates = Listenable.merge([_installation, widget.controller]);
-    }
-  }
-
-  @override
-  void dispose() {
-    if (widget.installation == null) _installation.dispose();
-    super.dispose();
-  }
-
-  Future<void> _install() async {
-    if (_installation.canPrompt) {
-      try {
-        await _installation.prompt();
-      } catch (_) {
-        if (mounted) {
-          showDone(
-            context,
-            'Die Installation konnte nicht gestartet werden. Bitte nutze das Browsermenü.',
-          );
-        }
-      }
-      return;
-    }
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (_) => _installation.devicePlatform == 'ios'
-          ? IosInstallSteps(embedded: _installation.embedded)
-          : SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                child: PwaInstallCard(installation: _installation),
-              ),
-            ),
-    );
-  }
 
   /// The one place for version, news, privacy and licences.
   void _about() => showAboutDialog(
@@ -151,14 +94,13 @@ class _MyAreaScreenState extends State<MyAreaScreen> {
     ],
   );
 
-  /// Where „Ich“ leads; the settings-like rows follow the controller
-  /// and the web installation.
+  /// Where „Ich“ leads. Everything about the account and this device is one
+  /// step further, in the settings.
   List<TileGroup> _groups(BuildContext context) {
     final active = controller.members.where((m) => m.active).length;
-    final showPassword =
-        !controller.isDemo &&
-        (!controller.usesFirebase ||
-            controller.identity?.linkedProviders.contains('password') == true);
+    final unsent = controller.isDemo
+        ? null
+        : remainingChanges(controller.pendingCount, controller.failedCount);
     return [
       TileGroup(
         title: 'Für mich',
@@ -209,58 +151,19 @@ class _MyAreaScreenState extends State<MyAreaScreen> {
           GroupTile(
             icon: Icons.settings_outlined,
             title: 'Einstellungen',
-            subtitle: 'Benachrichtigungen und Darstellung',
-            onTap: () => openPage(
-              context,
-              SettingsScreen(controller: controller, devices: widget.devices),
-            ),
-          ),
-          GroupTile(
-            icon: Icons.sync_outlined,
-            title: 'Synchronisierung',
-            subtitle: controller.isDemo
-                ? 'Demo · alles bleibt auf diesem Gerät'
-                : controller.isOffline
-                ? 'Offline'
-                : remainingChanges(
-                        controller.pendingCount,
-                        controller.failedCount,
-                      ) ??
-                      'Alles übertragen',
+            subtitle: unsent ?? 'Benachrichtigungen, Darstellung, Konto',
             subtitleColor: controller.failedCount > 0
                 ? Theme.of(context).colorScheme.error
                 : null,
-            onTap: () => openPage(context, SyncScreen(controller: controller)),
-          ),
-          if (showPassword)
-            GroupTile(
-              icon: Icons.lock_outline,
-              title: 'Passwort ändern',
-              onTap: () =>
-                  openPage(context, PasswordScreen(controller: controller)),
-            ),
-          if (controller.usesFirebase)
-            GroupTile(
-              icon: Icons.login_outlined,
-              title: 'Anmeldearten',
-              subtitle: 'Zugänge zu deinem Konto',
-              onTap: () => openPage(
-                context,
-                AccountProvidersScreen(controller: controller),
+            onTap: () => openPage(
+              context,
+              SettingsScreen(
+                controller: controller,
+                devices: widget.devices,
+                installation: widget.installation,
               ),
             ),
-          GroupTile(
-            icon: Icons.person_remove_outlined,
-            title: 'Konto und Daten löschen',
-            onTap: () => openPrivacyPage(context, deletion: true),
           ),
-          if (_installation.available && !_installation.installed)
-            GroupTile(
-              icon: Icons.install_mobile_outlined,
-              title: 'App installieren',
-              subtitle: 'Direkt über ein Symbol auf deinem Gerät',
-              onTap: _install,
-            ),
           if (feedbackAvailable(controller))
             GroupTile(
               icon: Icons.feedback_outlined,
@@ -314,7 +217,7 @@ class _MyAreaScreenState extends State<MyAreaScreen> {
                 ),
               ),
             VisibleListenableBuilder(
-              listenable: _updates,
+              listenable: controller,
               builder: (context, _) => Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -325,8 +228,6 @@ class _MyAreaScreenState extends State<MyAreaScreen> {
               ),
             ),
             const SizedBox(height: StageSpace.xl),
-            LogoutButton(controller: controller),
-            const SizedBox(height: StageSpace.l),
             Center(
               child: VersionLink(
                 controller: controller,
