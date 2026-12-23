@@ -49,7 +49,7 @@ void main() {
   );
 
   testWidgets(
-    'library highlights only the newest production in an unsorted snapshot',
+    'library features only the newest production of an unsorted snapshot',
     (tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
@@ -76,14 +76,13 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Neuestes Stück'), findsOneWidget);
-      final newestCard = find.byKey(
+      final card = find.byType(ProductionCard);
+      expect(card, findsOneWidget);
+      expect(
+        card.evaluate().single.widget.key,
         const ValueKey('production.winterstueck2026'),
       );
-      expect(
-        find.descendant(of: newestCard, matching: find.text('Neuestes Stück')),
-        findsOneWidget,
-      );
+      expect(find.byType(ProductionRow), findsNWidgets(2));
       expect(tester.takeException(), isNull);
     },
   );

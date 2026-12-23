@@ -44,7 +44,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('desktop-route-frame')), findsOneWidget);
     await selectSection(tester, 'Skript');
-    expect(find.text('Aktuelle Produktionen'), findsOneWidget);
+    expect(find.text('Drehbücher.'), findsOneWidget);
     await tester.tap(
       find.byKey(
         ValueKey('production.${controller.activeProductions.first.id}'),
