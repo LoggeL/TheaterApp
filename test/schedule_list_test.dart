@@ -92,6 +92,8 @@ void main() {
   double y(WidgetTester tester, String text) =>
       tester.getTopLeft(find.text(text)).dy;
 
+  final rows = find.byType(EventRow);
+
   /// The title of the only row that shows its answers.
   String answering(WidgetTester tester) => tester
       .widgetList<EventRow>(find.byType(EventRow))
@@ -317,6 +319,72 @@ void main() {
       await finish(tester, controller);
     });
   }
+
+  testWidgets('rows are kept while nothing they show has changed', (
+    tester,
+  ) async {
+    final event = _event('Eins', const Duration(days: 1));
+    final server = _Server([
+      event,
+      // The next one as soon as the first is not.
+      _event('Zwei', const Duration(days: 2)),
+      _event('Drei', const Duration(days: 3)),
+    ]);
+    final controller = await pump(tester, server);
+    EventRow row(String title) =>
+        tester.widget(find.ancestor(of: find.text(title), matching: rows));
+
+    /// Everything the rows show, in words and signs.
+    List<String> shown() => [
+      for (final widget in tester.widgetList(
+        find.descendant(
+          of: rows,
+          matching: find.byWidgetPredicate((w) => w is RichText || w is Icon),
+        ),
+      ))
+        widget is RichText
+            ? '${widget.text.toPlainText()} ${widget.text.style?.color}'
+            : '${(widget as Icon).icon} ${widget.color}',
+    ];
+    final attendance = server.data['attendanceByEvent'] as JsonMap;
+    for (final change in <JsonMap>[
+      {'place': 'Aula'},
+      {'startsAt': _at(const Duration(days: 1, hours: 1))},
+      {'endsAt': _at(const Duration(days: 1, hours: 5))},
+      {'time': 'nach Absprache'},
+      {'type': 'performance'},
+      {'autoAccept': true},
+      {'autoAccept': false},
+      {'locked': true},
+      {'locked': false},
+      {'addressedToMe': false},
+      {'addressedToMe': true},
+      {'cancelledAt': _at(Duration.zero)},
+      {'cancelReason': 'Saal belegt'},
+      {'cancelledAt': null},
+      {'response': 'yes'},
+      {'response': 'no'},
+    ]) {
+      final before = shown(), other = row('Drei');
+      if (change['response'] case final String response) {
+        attendance['Eins'] = response;
+      } else {
+        event.addAll(change);
+      }
+      await controller.refresh();
+      await tester.pumpAndSettle();
+      final after = shown();
+      expect(after, isNot(before), reason: '$change shows');
+      expect(row('Drei'), same(other), reason: '$change leaves other rows');
+      // Built from scratch the list looks the same.
+      await tester.tap(find.byTooltip('Kalender'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Liste'));
+      await tester.pumpAndSettle();
+      expect(shown(), after, reason: '$change shows completely');
+    }
+    await finish(tester, controller);
+  });
 
   testWidgets('the calendar shows only the weeks of its month', (tester) async {
     final controller = await pump(

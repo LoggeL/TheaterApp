@@ -6,6 +6,7 @@ import '../../../core/models.dart';
 import '../../../shared/navigation.dart';
 import '../../../shared/widgets.dart';
 import '../../absences/ui/absences_screen.dart';
+import '../domain/event_dates.dart';
 import 'build_on_change.dart';
 import 'event_card.dart';
 import 'schedule_plan.dart';
@@ -87,6 +88,23 @@ class ScheduleSectionSliver extends StatelessWidget {
     ),
   );
 
+  /// All that an [EventRow] shows of [event]. Every change of the data brings
+  /// new objects for all events, but an answer changes a single row. The row
+  /// that shows its answers needs the event itself.
+  Object _shown(TheaterEvent event) {
+    final now = controller.now;
+    return (
+      (event.title, event.kind, event.place),
+      (event.startsAt, event.endsAt, event.time),
+      (event.cancelled, event.cancelReason, event.addressedToMe),
+      (event.response, event.implicitYes, event.expectedArrivalAt),
+      (event.locked, event.fromSlotPool, event.autoAccept),
+      eventMarker(event, now),
+      eventIsPast(event, now),
+      controller.canRespondTo(event),
+    );
+  }
+
   Widget _row(ScheduleEntry entry) {
     final event = entry.event;
     if (event == null) {
@@ -95,16 +113,16 @@ class ScheduleSectionSliver extends StatelessWidget {
     final open = answering?.id == event.id;
     final settle = open && answering!.settle;
     final selected = selectedId == event.id;
+    final isNext = event.id == plan.nextId;
     return BuildOnChange(
       key: entry.key,
-      // The plan is a new one whenever data or the clock change a row.
-      on: (plan, event, open, settle, selected),
+      on: (_shown(event), isNext, open ? event : null, settle, selected),
       builder: (_) => _Settle(
         active: settle,
         child: EventRow(
           event: event,
           controller: controller,
-          isNext: event.id == plan.nextId,
+          isNext: isNext,
           answering: open,
           onAnswer: answering != null
               ? () => answering!.onAnswer(event)
