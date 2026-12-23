@@ -10,6 +10,7 @@ import 'package:theater_app/core/app_controller.dart';
 import 'package:theater_app/data/api_client.dart';
 import 'package:theater_app/data/local_store.dart';
 import 'package:theater_app/features/auth/auth.dart';
+import 'package:theater_app/features/auth/ui/auth_scaffold.dart';
 
 import 'firebase_access_test.dart' show FakeIdentity;
 
@@ -288,5 +289,23 @@ void main() {
     expect(find.textContaining('Passwort ergänzt'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a notice is one announced text for screen readers', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await _pump(
+      tester,
+      const Scaffold(body: AuthNotice('Das aktuelle Passwort stimmt nicht.')),
+    );
+    expect(
+      tester.getSemantics(find.text('Das aktuelle Passwort stimmt nicht.')),
+      isSemantics(
+        label: 'Das aktuelle Passwort stimmt nicht.',
+        isLiveRegion: true,
+      ),
+    );
+    semantics.dispose();
   });
 }

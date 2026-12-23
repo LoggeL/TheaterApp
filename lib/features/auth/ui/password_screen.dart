@@ -4,6 +4,8 @@ import 'package:flutter/services.dart' show TextInput;
 
 import '../../../core/app_controller.dart';
 import '../../../shared/feedback.dart';
+import '../../../shared/widgets.dart';
+import 'auth_scaffold.dart';
 
 /// A German message for a failed password change. Firebase reports a wrong
 /// current password as invalid credentials; everything else uses the
@@ -107,19 +109,24 @@ class _PasswordScreenState extends State<PasswordScreen> {
             child: Form(
               key: _form,
               child: ListView(
-                padding: const EdgeInsets.all(24),
+                padding: EdgeInsets.fromLTRB(
+                  StageSpace.page(context),
+                  StageSpace.s,
+                  StageSpace.page(context),
+                  StageSpace.xl,
+                ),
                 children: [
-                  Text(
-                    widget.requiredChange
-                        ? 'Mach dein Konto zu deinem.'
-                        : 'Ein neues Passwort.',
-                    style: Theme.of(context).textTheme.headlineMedium,
-                  ),
-                  const SizedBox(height: 12),
+                  if (widget.requiredChange) ...[
+                    Text(
+                      'Mach dein Konto zu deinem.',
+                      style: Theme.of(context).textTheme.headlineMedium,
+                    ),
+                    const SizedBox(height: StageSpace.s),
+                  ],
                   const Text(
                     'Verwende mindestens 12 Zeichen. Ein längerer Satz lässt sich oft gut merken.',
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: StageSpace.xl),
                   TextFormField(
                     controller: _old,
                     obscureText: _hideOld,
@@ -137,7 +144,7 @@ class _PasswordScreenState extends State<PasswordScreen> {
                         : null,
                     onFieldSubmitted: (_) => _nextFocus.requestFocus(),
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: StageSpace.l),
                   TextFormField(
                     controller: _next,
                     focusNode: _nextFocus,
@@ -155,7 +162,7 @@ class _PasswordScreenState extends State<PasswordScreen> {
                         (v ?? '').length < 12 ? 'Mindestens 12 Zeichen.' : null,
                     onFieldSubmitted: (_) => _confirmFocus.requestFocus(),
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: StageSpace.l),
                   TextFormField(
                     controller: _confirm,
                     focusNode: _confirmFocus,
@@ -174,20 +181,8 @@ class _PasswordScreenState extends State<PasswordScreen> {
                         : null,
                     onFieldSubmitted: (_) => _save(),
                   ),
-                  const SizedBox(height: 20),
-                  if (error != null)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 14),
-                      child: Semantics(
-                        liveRegion: true,
-                        child: Text(
-                          error,
-                          style: TextStyle(
-                            color: Theme.of(context).colorScheme.error,
-                          ),
-                        ),
-                      ),
-                    ),
+                  if (error != null) AuthNotice(error),
+                  const SizedBox(height: StageSpace.xl),
                   FilledButton(
                     onPressed: _working ? null : _save,
                     child: Text(

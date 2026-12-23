@@ -3,11 +3,10 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 
-import '../../../app/brand.dart';
 import '../../../core/app_controller.dart';
 import '../../../data/api_client.dart';
-import '../../../shared/widgets/brand_logo.dart';
-import '../../../shared/widgets/privacy_links.dart';
+import '../../../shared/widgets.dart';
+import 'auth_scaffold.dart';
 import 'bot_trap.dart';
 
 /// A short knowledge question before the first sign-in or registration on a
@@ -145,54 +144,20 @@ class _BotCheckScreenState extends State<BotCheckScreen> {
     }
   }
 
-  Widget _notice(String text, {bool error = true}) {
-    final scheme = Theme.of(context).colorScheme;
-    final fg = error ? scheme.onErrorContainer : scheme.onSecondaryContainer;
-    return Padding(
-      padding: const EdgeInsets.only(top: 12),
-      // Own nodes, so screen readers keep both notices apart.
-      child: Semantics(
-        container: true,
-        liveRegion: true,
-        child: Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: error ? scheme.errorContainer : scheme.secondaryContainer,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(
-                error ? Icons.error_outline : Icons.hourglass_top,
-                size: 20,
-                color: fg,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(text, style: TextStyle(color: fg)),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   List<Widget> _content(BuildContext context) {
     final question = _question;
     if (_loading || (question == null && _loadError == null)) {
       return const [
         Padding(
-          padding: EdgeInsets.symmetric(vertical: 32),
+          padding: EdgeInsets.symmetric(vertical: StageSpace.xxl),
           child: Center(child: CircularProgressIndicator.adaptive()),
         ),
       ];
     }
     if (question == null) {
       return [
-        _notice(_loadError!),
-        const SizedBox(height: 18),
+        AuthNotice(_loadError!),
+        const SizedBox(height: StageSpace.l),
         FilledButton(onPressed: _load, child: const Text('Erneut versuchen')),
       ];
     }
@@ -201,12 +166,10 @@ class _BotCheckScreenState extends State<BotCheckScreen> {
         header: true,
         child: Text(
           question.question,
-          style: Theme.of(
-            context,
-          ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+          style: Theme.of(context).textTheme.titleLarge,
         ),
       ),
-      const SizedBox(height: 16),
+      const SizedBox(height: StageSpace.l),
       TextField(
         key: const ValueKey('bot-check-answer'),
         controller: _answer,
@@ -228,23 +191,21 @@ class _BotCheckScreenState extends State<BotCheckScreen> {
         onSubmitted: (_) => _submit(),
       ),
       if (_trap case final trap?) BotTrapField(trap),
-      if (_error != null) _notice(_error!),
+      if (_error case final error?) AuthNotice(error),
       if (_wait > 0)
-        _notice(
+        const AuthNotice(
           'Kurze Pause nach mehreren Versuchen. Danach kannst du es noch '
           'einmal probieren.',
           error: false,
+          icon: Icons.hourglass_top,
         ),
-      const SizedBox(height: 18),
+      const SizedBox(height: StageSpace.l),
       FilledButton(
         onPressed: _busy || _wait > 0 ? null : _submit,
-        child: _busy
-            ? const SizedBox(
-                width: 20,
-                height: 20,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
-            : Text(_wait > 0 ? 'Noch $_wait s warten' : 'Weiter'),
+        child: BusyLabel(
+          _wait > 0 ? 'Noch $_wait s warten' : 'Weiter',
+          busy: _busy,
+        ),
       ),
     ];
   }
@@ -258,47 +219,31 @@ class _BotCheckScreenState extends State<BotCheckScreen> {
     final artHeight = BotCheckScreen.artHeight(room);
     return Scaffold(
       body: SafeArea(
+        bottom: false,
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 470),
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(28, 30, 28, 28),
+              padding: EdgeInsets.fromLTRB(
+                StageSpace.xl,
+                StageSpace.xl,
+                StageSpace.xl,
+                StageSpace.xl + MediaQuery.paddingOf(context).bottom,
+              ),
               children: [
-                const Row(
-                  children: [
-                    BrandLogo(size: 37),
-                    SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        Brand.name,
-                        style: TextStyle(
-                          fontSize: 24,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+                const AuthBrand(organization: false),
                 if (artHeight > 0) ...[
-                  const SizedBox(height: 26),
+                  const SizedBox(height: StageSpace.xl),
                   _NoBotsArt(height: artHeight, shakes: _wrong),
-                  const SizedBox(height: 22),
-                ] else
-                  const SizedBox(height: 24),
-                Semantics(
-                  header: true,
-                  child: Text(
-                    'Bevor es losgeht',
-                    style: Theme.of(context).textTheme.headlineLarge,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                const Text(
+                ],
+                const SizedBox(height: StageSpace.xl),
+                const AuthTitle(
+                  'Bevor es losgeht',
                   'Kurze Frage, damit wir wissen, dass du kein Bot bist.',
                 ),
-                const SizedBox(height: 28),
+                const SizedBox(height: StageSpace.xl),
                 ..._content(context),
-                const SizedBox(height: 28),
+                const SizedBox(height: StageSpace.xl),
                 const PrivacyLinks(),
               ],
             ),
@@ -309,8 +254,8 @@ class _BotCheckScreenState extends State<BotCheckScreen> {
   }
 }
 
-/// The picture above the question. It fades in once loaded and shakes its
-/// head after each wrong answer, unless animations are turned off.
+/// The picture above the question. It shakes its head after each wrong
+/// answer, unless animations are turned off.
 class _NoBotsArt extends StatefulWidget {
   const _NoBotsArt({required this.height, required this.shakes});
   final double height;
@@ -346,7 +291,6 @@ class _NoBotsArtState extends State<_NoBotsArt>
 
   @override
   Widget build(BuildContext context) {
-    final still = MediaQuery.disableAnimationsOf(context);
     return AnimatedBuilder(
       animation: _shake,
       builder: (context, child) {
@@ -367,16 +311,6 @@ class _NoBotsArtState extends State<_NoBotsArt>
           // The text above the question says what matters.
           excludeFromSemantics: true,
           errorBuilder: (_, _, _) => const SizedBox.shrink(),
-          frameBuilder: (context, child, frame, synchronous) => synchronous
-              ? child
-              : AnimatedOpacity(
-                  opacity: frame == null ? 0 : 1,
-                  duration: still
-                      ? Duration.zero
-                      : const Duration(milliseconds: 450),
-                  curve: Curves.easeOut,
-                  child: child,
-                ),
         ),
       ),
     );
