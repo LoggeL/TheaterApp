@@ -77,9 +77,11 @@ void main() {
       find.widgetWithText(TextField, 'Titel'),
       'Fototermin',
     );
-    await tester.tap(find.text('Slots hinzufügen'));
+    await tester.tap(find.text('Zeitfenster hinzufügen'));
     await tester.pumpAndSettle();
-    expect(find.text('2 Plätze'), findsWidgets);
+    await tester.tap(find.text('Sonntag, 13. September'));
+    await tester.pumpAndSettle();
+    expect(find.text('2 Plätze'), findsNWidgets(9));
     await tester.tap(find.text('Speichern'));
     await tester.pumpAndSettle();
     final slots = server.actionBodies.last['slots'] as List;

@@ -11,6 +11,7 @@ import 'package:theater_app/features/forms/ui/form_editor_screen.dart';
 import 'package:theater_app/features/messages/ui/message_composer_screen.dart';
 
 import 'app_controller_test.dart' show TestServer, jsonResponse, signIn;
+import 'editor_requests_test.dart' show openDetail;
 
 JsonMap _template() => {
   'id': 'form-rehearsal',
@@ -63,6 +64,7 @@ Future<void> _show(WidgetTester tester, Widget screen) async {
 }
 
 Future<void> _selectForm(WidgetTester tester) async {
+  await openDetail(tester, 'Formular');
   final picker = find.text('Formular auswählen');
   await tester.ensureVisible(picker);
   await tester.tap(picker);
@@ -154,15 +156,14 @@ void main() {
       450,
       scrollable: find.byType(Scrollable).first,
     );
+    // The save bar names what is missing instead of a message afterwards.
+    expect(find.text('Noch fehlt: Datum und Ort'), findsOneWidget);
     await tester.tap(save);
     await tester.pumpAndSettle();
     expect(server.actionBodies, isEmpty);
-    // Let the validation SnackBar leave the bottom action area before retrying.
-    await tester.pump(const Duration(seconds: 5));
-    await tester.pumpAndSettle();
 
     final details = find.widgetWithText(
-      TextFormField,
+      TextField,
       'Datum, Ort und Teilnahmebedingungen',
     );
     await tester.scrollUntilVisible(
@@ -173,7 +174,7 @@ void main() {
     const description =
         '10. bis 12. März im Gemeindehaus. Teilnahmebeitrag: 20 Euro.';
     await tester.enterText(details, description);
-    final title = find.widgetWithText(TextFormField, 'Formularname');
+    final title = find.widgetWithText(TextField, 'Formularname');
     await tester.scrollUntilVisible(
       title,
       -450,
@@ -226,6 +227,8 @@ void main() {
       450,
       scrollable: find.byType(Scrollable).first,
     );
+    expect(find.text('Noch fehlt: Löschdatum der Antworten'), findsOneWidget);
+    expect(find.text('Bitte ein Datum wählen'), findsOneWidget);
     await tester.tap(save);
     await tester.pumpAndSettle();
 
@@ -273,9 +276,11 @@ void main() {
       FormEditorScreen(controller: controller, template: _template()),
     );
     await tester.enterText(
-      find.widgetWithText(TextFormField, 'Formularname'),
+      find.widgetWithText(TextField, 'Formularname'),
       'Anmeldung zum Wochenende',
     );
+    // The button waits for a change.
+    await tester.pump();
     final save = find.text('Formular speichern');
     await tester.ensureVisible(save);
     await tester.tap(save);
@@ -301,7 +306,7 @@ void main() {
       'Bitte meldet euch an.',
     );
     await _selectForm(tester);
-    final publish = find.text('Mitteilung veröffentlichen');
+    final publish = find.text('An 5 Personen senden');
     await tester.ensureVisible(publish);
     await tester.tap(publish);
     await tester.pumpAndSettle();
@@ -346,8 +351,9 @@ void main() {
       tester,
       FormEditorScreen(controller: controller, template: _template()),
     );
-    final title = find.widgetWithText(TextFormField, 'Formularname');
+    final title = find.widgetWithText(TextField, 'Formularname');
     await tester.enterText(title, 'Anmeldung zum Wochenende');
+    await tester.pump();
     final save = find.text('Formular speichern');
     await tester.ensureVisible(save);
     await tester.tap(save);
@@ -358,12 +364,12 @@ void main() {
     expect(find.byType(FormEditorScreen), findsOneWidget);
     await tester.ensureVisible(title);
     expect(
-      tester.widget<TextFormField>(title).controller!.text,
+      tester.widget<TextField>(title).controller!.text,
       'Anmeldung zum Wochenende',
     );
 
-    await tester.ensureVisible(save);
-    await tester.tap(save);
+    // After a failure the button says so.
+    await tester.tap(find.text('Erneut versuchen'));
     await tester.pumpAndSettle();
     expect(server.actionKeys, hasLength(2));
     expect(server.actionKeys.first, isNotEmpty);
@@ -385,7 +391,7 @@ void main() {
     );
     await _selectForm(tester);
     server.offline = true;
-    final publish = find.text('Mitteilung veröffentlichen');
+    final publish = find.text('An 5 Personen senden');
     await tester.ensureVisible(publish);
     await tester.tap(publish);
     await tester.pumpAndSettle();

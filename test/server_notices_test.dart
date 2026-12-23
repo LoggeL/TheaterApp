@@ -9,7 +9,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:theater_app/app/shell/server_notices.dart';
 import 'package:theater_app/core/app_controller.dart';
 
-import 'app_controller_test.dart' show TestServer, jsonResponse, signIn;
+import 'app_controller_test.dart'
+    show TestServer, jsonResponse, signIn, runningClock;
 
 void main() {
   setUpAll(() => initializeDateFormatting('de'));
@@ -124,7 +125,7 @@ void main() {
       }
       return null;
     };
-    final c = server.controller();
+    final c = server.controller(clock: runningClock(tester));
     addTearDown(c.dispose);
     await signIn(c);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);

@@ -8,6 +8,7 @@ import 'package:theater_app/features/messages/messages.dart';
 import 'package:theater_app/features/polls/polls.dart';
 
 import 'app_controller_test.dart' show TestServer, jsonResponse, signIn;
+import 'editor_requests_test.dart' show detailValue;
 import 'messages_test.dart' show message;
 
 /// A server that signs in as [role] linked to the person [personId].
@@ -293,7 +294,8 @@ void main() {
     );
     await tester.tap(find.text('Öffnen'));
     await tester.pumpAndSettle();
-    expect(find.text('Noch fehlt: Betreff, Nachricht'), findsOneWidget);
+    // One thing at a time, a tap on it leads there.
+    expect(find.text('Noch fehlt: Betreff'), findsOneWidget);
     await tester.enterText(find.widgetWithText(TextField, 'Betreff'), 'Fest');
     await tester.pump();
     expect(find.text('Noch fehlt: Nachricht'), findsOneWidget);
@@ -362,9 +364,9 @@ void main() {
     await tester.pumpWidget(launcher(PollEditorScreen(controller: controller)));
     await tester.tap(find.text('Öffnen'));
     await tester.pumpAndSettle();
-    expect(find.text('Beschreibung (optional)'), findsOneWidget);
+    expect(detailValue(tester, 'Beschreibung'), 'Keine');
     await tester.enterText(
-      find.widgetWithText(TextFormField, 'Frage'),
+      find.widgetWithText(TextField, 'Frage'),
       'Wann grillen wir?',
     );
     await tester.pump();
@@ -378,20 +380,15 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     await tester.enterText(
-      find.widgetWithText(TextFormField, 'Antwort 1'),
+      find.widgetWithText(TextField, 'Antwort 1'),
       'Freitag',
     );
     await tester.enterText(
-      find.widgetWithText(TextFormField, 'Antwort 2'),
+      find.widgetWithText(TextField, 'Antwort 2'),
       'Samstag',
     );
-    final save = find.widgetWithText(FilledButton, 'Speichern');
-    await tester.scrollUntilVisible(
-      save,
-      250,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.tap(save);
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'Speichern'));
     await tester.pumpAndSettle();
     expect(server.actionBodies.last['action'], 'poll.save');
     expect(find.byType(PollEditorScreen), findsNothing);

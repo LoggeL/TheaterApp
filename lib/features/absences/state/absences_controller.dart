@@ -50,6 +50,7 @@ extension AbsencesController on AppController {
         _notify();
         return const ActionResult(ActionOutcome.synced);
       }
+      await _settle(generation);
       throw const ApiException(
         'Die Abwesenheit wurde bereits synchronisiert. Bitte aktualisieren und erneut auswählen.',
         statusCode: 409,
