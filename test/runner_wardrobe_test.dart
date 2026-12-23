@@ -28,6 +28,7 @@ import 'package:theater_app/features/games/ui/wardrobe_screen.dart';
 
 import 'app_controller_test.dart'
     show TestServer, fixedNow, jsonResponse, signIn;
+import 'wardrobe_tester.dart';
 
 /// Records what would sound.
 class _Sound implements RunnerSound {
@@ -1161,8 +1162,13 @@ void main() {
         WardrobeScreen(controller: controller, sound: _Sound()),
       );
       await tester.pump(const Duration(milliseconds: 100));
-      expect(find.text('1 von 4'), findsOneWidget);
-      expect(find.text('Sammle alle hellblauen Figuren'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('wardrobe-group-legacy')),
+          matching: find.text('Sammle alle hellblauen Figuren'),
+        ),
+        findsOneWidget,
+      );
       // Kinds with nothing to collect but their default stay hidden.
       expect(
         find.byKey(const ValueKey('wardrobe-kind-character')),
@@ -1220,9 +1226,11 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       expect(find.byType(FigureDetailPage), findsNothing);
 
-      await tester.tap(find.text('Statistik'));
+      await tester.tap(find.text('Fortschritt'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('1 von 4'), findsOneWidget);
+      await scrollProgressTo(tester, find.text('Requisitenkiste'));
       expect(find.text('12'), findsOneWidget);
       expect(find.text('Bestwert'), findsOneWidget);
       expect(find.text('4 frühere Läufe ohne Aufschlüsselung'), findsOneWidget);
@@ -1650,7 +1658,7 @@ void main() {
               find.byKey(const ValueKey('wardrobe-daily-bonus')),
               supported ? findsOneWidget : findsNothing,
             );
-            await tester.tap(find.text('Statistik'));
+            await tester.tap(find.text('Fortschritt'));
             await tester.pump();
             await tester.pump(const Duration(milliseconds: 400));
             // The Gesamtstrecke stays the real metres.

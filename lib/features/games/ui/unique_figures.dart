@@ -9,16 +9,7 @@ import 'stage_runner_art.dart';
 import 'stage_runner_look.dart' show paintGlintAt;
 import 'wardrobe_cards.dart';
 
-/// The cards of the unique figures (`runnerUniqueFigures`), one per play in
-/// the server's order: an unlocked one as itself, the others as a hidden
-/// stand-in ("???", silhouette, the play's progress). Empty without them.
-List<WardrobeItem> uniqueCards(Wardrobe w) => [
-  for (final p in w.uniqueFigures?.plays ?? const <UniqueFigureProgress>[])
-    if (p.unlocked && p.itemId != null && w.catalog.item(p.itemId!) != null)
-      w.catalog.item(p.itemId!)!
-    else
-      uniqueStandIn(w.catalog, p),
-];
+export '../domain/wardrobe_filter.dart' show uniqueCards;
 
 /// The celebration of newly unlocked unique figures, like the one of an
 /// ensemble goal: glints, the curtain opens on the card. Pops `true` to wear

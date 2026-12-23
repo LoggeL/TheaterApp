@@ -776,13 +776,11 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Prominent entry card and app-bar icon are both visible.
-        expect(find.byKey(const ValueKey('wardrobe-calendar-entry')), findsOneWidget);
-        expect(find.byKey(const ValueKey('wardrobe-calendar-action')), findsOneWidget);
-        expect(find.text('1 von 4 gesammelt'), findsOneWidget);
+        // The way there is the app-bar icon alone.
+        expect(find.byKey(const ValueKey('wardrobe-calendar-entry')), findsNothing);
 
-        // Open visual calendar from entry card.
-        await tester.tap(find.byKey(const ValueKey('wardrobe-calendar-entry')));
+        // Open visual calendar from the header.
+        await tester.tap(find.byKey(const ValueKey('wardrobe-calendar-action')));
         await tester.pumpAndSettle();
         expect(find.byType(StageCalendarScreen), findsOneWidget);
 

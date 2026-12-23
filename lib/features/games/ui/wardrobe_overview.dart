@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' show NumberFormat;
 
 import '../../../app/theme/stage_theme.dart';
+import '../../../shared/widgets.dart';
 import '../data/wardrobe_api.dart';
 import 'wardrobe_cards.dart' show legibleColor;
 
@@ -767,266 +768,113 @@ class CollectionSummaryCard extends StatelessWidget {
   }
 }
 
-/// The plays (and the technicians) side by side: how many roles of each are
-/// collected, what is still missing by rarity, the way to the unique
-/// figure. A tap shows only that play's figures. Where all tiles fit they
-/// share the width; else they scroll, and the chosen one scrolls into view.
-class PlayProgressStrip extends StatefulWidget {
-  const PlayProgressStrip({
-    super.key,
-    required this.plays,
-    this.selected,
-    this.onSelect,
-  });
+/// The plays (and the technicians) with how many roles of each are
+/// collected, what is still missing by rarity, and the way to the unique
+/// figure. A tap shows that play's figures.
+class PlayProgressList extends StatelessWidget {
+  const PlayProgressList({super.key, required this.plays, this.onSelect});
   final List<PlayTally> plays;
-
-  /// The [PlayTally.title] shown alone, if any.
-  final String? selected;
   final ValueChanged<PlayTally>? onSelect;
 
   @override
-  State<PlayProgressStrip> createState() => _PlayProgressStripState();
-}
-
-class _PlayProgressStripState extends State<PlayProgressStrip> {
-  static const _gap = 10.0;
-  final _scroll = ScrollController();
-
-  @override
-  void didUpdateWidget(PlayProgressStrip old) {
-    super.didUpdateWidget(old);
-    if (widget.selected != old.selected && widget.selected != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _reveal());
-    }
-  }
-
-  /// Scrolls the chosen tile to the middle. Computed from its place: the
-  /// list builds lazily, so a tile far off has no context to ask.
-  void _reveal() {
-    if (!mounted || !_scroll.hasClients) return;
-    final i = widget.plays.indexWhere((p) => p.title == widget.selected);
-    if (i < 0) return;
-    final tile = 184 * wardrobeScale(context);
-    final position = _scroll.position;
-    final target = (i * (tile + _gap) - (position.viewportDimension - tile) / 2)
-        .clamp(position.minScrollExtent, position.maxScrollExtent);
-    _scroll.animateTo(
-      target,
-      duration: const Duration(milliseconds: 300),
-      curve: Curves.easeOutCubic,
-    );
-  }
-
-  @override
-  void dispose() {
-    _scroll.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final plays = widget.plays;
-    final scale = wardrobeScale(context);
     final complete = plays.where((p) => p.tally.complete).length;
-    Widget tile(PlayTally p) => _PlayTile(
-      p,
-      selected: p.title == widget.selected,
-      onTap: widget.onSelect == null ? null : () => widget.onSelect!(p),
-    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: 6),
-          // The count at the right; with large text below the title
-          // instead of pushing out of the line.
-          child: Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 8,
-            children: [
-              Text('Stücke & Technik', style: theme.textTheme.titleSmall),
-              Text(
-                '$complete von ${plays.length} komplett',
-                style: theme.textTheme.bodySmall,
-              ),
-            ],
+        SectionHead(
+          'Stücke & Technik',
+          trailing: Text(
+            '$complete von ${plays.length} komplett',
+            style: StageText.note.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
           ),
         ),
-        SizedBox(
-          height: 146 * scale,
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final fits =
-                  plays.length * 168 * scale + (plays.length - 1) * _gap <=
-                  constraints.maxWidth;
-              if (fits) {
-                return Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: _gap,
-                  children: [for (final p in plays) Expanded(child: tile(p))],
-                );
-              }
-              return ListView.separated(
-                key: const PageStorageKey('wardrobe-play-strip'),
-                controller: _scroll,
-                scrollDirection: Axis.horizontal,
-                itemCount: plays.length,
-                separatorBuilder: (_, _) => const SizedBox(width: _gap),
-                itemBuilder: (context, i) =>
-                    SizedBox(width: 184 * scale, child: tile(plays[i])),
-              );
-            },
-          ),
+        RowSheet(
+          leading: false,
+          children: [
+            for (final p in plays)
+              _PlayRow(p, onTap: onSelect == null ? null : () => onSelect!(p)),
+          ],
         ),
       ],
     );
   }
 }
 
-class _PlayTile extends StatelessWidget {
-  const _PlayTile(this.play, {this.selected = false, this.onTap});
+class _PlayRow extends StatelessWidget {
+  const _PlayRow(this.play, {this.onTap});
   final PlayTally play;
-  final bool selected;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final quiet = StageText.note.copyWith(color: scheme.onSurfaceVariant);
     final t = play.tally;
     final what = play.technicians ? 'Techniker' : 'Rollen';
     final unique = play.uniqueText;
     return Semantics(
       key: ValueKey('wardrobe-play-${play.title}'),
+      container: true,
       button: onTap != null,
-      selected: selected,
       label: [
         '${play.title}: ${t.text} $what',
         if (t.complete) 'komplett' else ?play.missingText,
         ?unique,
       ].join(', '),
       excludeSemantics: true,
-      child: Material(
-        color: selected
-            ? StageTheme.selectedTint(theme.brightness)
-            : theme.colorScheme.surfaceContainerHighest.withValues(alpha: .5),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: BorderSide(
-            color: selected
-                ? StageTheme.orange
-                : t.complete
-                ? StageTheme.green
-                : Colors.transparent,
-            width: selected ? 2 : 1,
-          ),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+      onTap: onTap,
+      child: SheetRow(
+        title: play.title,
+        onTap: onTap,
+        trailing: t.complete
+            ? TallyDone('alle ${t.total}', style: quiet)
+            : Text(t.text, style: quiet),
+        // As far in as the title.
+        below: Padding(
+          padding: const EdgeInsets.only(left: StageSpace.xs),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 6,
+            children: [
+              TallyBar(t.fraction, color: StageTheme.orange, height: 4),
+              if (play.missing.isNotEmpty)
+                Wrap(
+                  spacing: StageSpace.m,
+                  runSpacing: 2,
                   children: [
-                    Icon(
-                      play.technicians
-                          ? Icons.handyman_outlined
-                          : Icons.theater_comedy_outlined,
-                      size: 16,
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        play.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.labelLarge,
-                      ),
-                    ),
-                    if (t.complete)
-                      const Icon(
-                        Icons.check_circle,
-                        size: 16,
-                        color: StageTheme.green,
+                    Text('Fehlt noch:', style: quiet),
+                    for (final (rarity, n) in play.missing)
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: StageSpace.xs,
+                        children: [
+                          CircleAvatar(
+                            radius: 4,
+                            backgroundColor: rarity.color,
+                          ),
+                          Text('$n ${rarity.name}', style: quiet),
+                        ],
                       ),
                   ],
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  '${t.text} $what',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                TallyBar(
-                  t.fraction,
-                  color: t.complete ? StageTheme.green : StageTheme.orange,
-                  height: 5,
-                ),
-                const SizedBox(height: 6),
-                if (t.complete)
-                  Text(
-                    'Alle gefunden',
-                    maxLines: 1,
-                    style: theme.textTheme.bodySmall,
-                  )
-                else
-                  // The missing ones by rarity: a dot and a count each,
-                  // on two lines at most.
-                  Text.rich(
-                    TextSpan(
-                      children: [
-                        const TextSpan(text: 'offen: '),
-                        for (final (rarity, n) in play.missing) ...[
-                          WidgetSpan(
-                            alignment: PlaceholderAlignment.middle,
-                            child: Padding(
-                              padding: const EdgeInsets.only(right: 3),
-                              child: CircleAvatar(
-                                radius: 4,
-                                backgroundColor: rarity.color,
-                              ),
-                            ),
-                          ),
-                          TextSpan(text: '$n ${rarity.name}   '),
-                        ],
-                      ],
+              if (unique != null)
+                Row(
+                  spacing: StageSpace.xs,
+                  children: [
+                    Icon(
+                      play.unique!.unlocked
+                          ? Icons.diamond
+                          : Icons.diamond_outlined,
+                      size: 14,
+                      color: const Color(0xFF9C7BEA),
                     ),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall,
-                  ),
-                const SizedBox(height: 4),
-                if (unique != null)
-                  Row(
-                    children: [
-                      Icon(
-                        play.unique!.unlocked
-                            ? Icons.diamond
-                            : Icons.diamond_outlined,
-                        size: 13,
-                        color: const Color(0xFF9C7BEA),
-                      ),
-                      const SizedBox(width: 4),
-                      Expanded(
-                        child: Text(
-                          unique,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall,
-                        ),
-                      ),
-                    ],
-                  ),
-              ],
-            ),
+                    Expanded(child: Text(unique, style: quiet)),
+                  ],
+                ),
+            ],
           ),
         ),
       ),

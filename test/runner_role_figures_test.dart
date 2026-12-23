@@ -15,6 +15,7 @@ import 'package:theater_app/features/games/ui/stage_runner_sound.dart';
 import 'package:theater_app/features/games/ui/wardrobe_screen.dart';
 
 import 'app_controller_test.dart' show TestServer, jsonResponse, signIn;
+import 'wardrobe_tester.dart';
 
 // Role figures (`runnerRoleFigures`): one card per stage role, grouped by
 // rarity and filterable by play and person; the app asks for them with
@@ -392,10 +393,7 @@ void main() {
 
     testWidgets('filters by play and by person', (tester) async {
       await open(tester);
-      await tester.tap(find.byKey(const ValueKey('wardrobe-filter-play')));
-      await _settle(tester);
-      await tester.tap(find.text('Anno 1146 2025').last);
-      await _settle(tester);
+      await filterWardrobe(tester, play: 'Anno 1146 2025');
       final shown = [
         for (final f in _figures)
           if (find.byKey(ValueKey('wardrobe-${f['id']}')).evaluate().isNotEmpty)
@@ -403,10 +401,7 @@ void main() {
       ];
       expect(shown, ['character.elena--anno', 'character.sebastian--anno']);
       // Together with a person: Elena in Anno 1146 only.
-      await tester.tap(find.byKey(const ValueKey('wardrobe-filter-person')));
-      await _settle(tester);
-      await tester.tap(find.text('Elena').last);
-      await _settle(tester);
+      await filterWardrobe(tester, person: 'Elena');
       expect(
         find.byKey(const ValueKey('wardrobe-character.sebastian--anno')),
         findsNothing,
@@ -416,10 +411,7 @@ void main() {
         findsOneWidget,
       );
       // All plays again: all of Elena's roles.
-      await tester.tap(find.byKey(const ValueKey('wardrobe-filter-play')));
-      await _settle(tester);
-      await tester.tap(find.text('Alle Stücke').last);
-      await _settle(tester);
+      await filterWardrobe(tester, play: 'Alle Stücke');
       for (final id in ['elena', 'elena--anno', 'elena--schicksal']) {
         expect(
           find.byKey(ValueKey('wardrobe-character.$id')),

@@ -19,6 +19,7 @@ import 'package:theater_app/features/games/ui/stage_runner_sound.dart';
 import 'package:theater_app/features/games/ui/wardrobe_screen.dart';
 
 import 'app_controller_test.dart' show TestServer, jsonResponse, signIn;
+import 'wardrobe_tester.dart';
 
 class _Sound implements RunnerSound {
   final played = <RunnerSfx>[];
@@ -292,7 +293,7 @@ void main() {
         findsNothing,
       );
       // Only character.regular (100 G) is buyable; locked character.special-pink (400 G) is excluded.
-      expect(find.text('Kaufbar (1)'), findsOneWidget);
+      expect(wardrobeChip(tester, 'wardrobe-buyable-only').count, 1);
 
       await tester.ensureVisible(pinkCard);
       await tester.tap(pinkCard);
@@ -335,7 +336,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
 
       // Both regular (100 G) and unlocked special-pink (400 G) are affordable with 500 G.
-      expect(find.text('Kaufbar (2)'), findsOneWidget);
+      expect(wardrobeChip(tester, 'wardrobe-buyable-only').count, 2);
 
       final pinkCard = find.byKey(const ValueKey('wardrobe-character.special-pink'));
       await tester.ensureVisible(pinkCard);

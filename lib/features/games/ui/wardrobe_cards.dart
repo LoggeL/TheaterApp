@@ -9,10 +9,12 @@ import '../../../app/theme/stage_theme.dart';
 import '../../../core/app_controller.dart';
 import '../data/wardrobe_api.dart';
 import '../domain/stage_runner.dart';
+import '../domain/wardrobe_filter.dart' show uniqueProgressOf;
 import 'stage_runner_art.dart';
 import 'stage_runner_look.dart';
 import 'wardrobe/card_light.dart';
 
+export '../domain/wardrobe_filter.dart' show uniqueProgressOf, uniqueStandIn;
 export 'wardrobe/card_light.dart' show holoColors;
 
 /// Dark card ground, like the stage.
@@ -519,6 +521,7 @@ class WardrobeCard extends StatelessWidget {
     this.replay = 0,
     this.role,
     this.showRole = true,
+    this.inPlay = false,
     this.small = false,
   });
   final WardrobeItem item;
@@ -550,6 +553,9 @@ class WardrobeCard extends StatelessWidget {
 
   /// The role line; off where it stands next to the card.
   final bool showRole;
+
+  /// The card stands under its play's name and need not repeat it.
+  final bool inPlay;
 
   /// A small card: see [WardrobeItemArt.small].
   final bool small;
@@ -826,7 +832,9 @@ class WardrobeCard extends StatelessWidget {
                         ),
                         if (showRole && roleLine != null)
                           Text(
-                            roleLine,
+                            inPlay && !item.unique && !playing!.isFunction
+                                ? 'als ${playing.role}'
+                                : roleLine,
                             key: const ValueKey('card-role'),
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
@@ -835,7 +843,7 @@ class WardrobeCard extends StatelessWidget {
                               fontSize: 10.5,
                             ),
                           )
-                        else if (showRole && whereFrom != null)
+                        else if (showRole && !inPlay && whereFrom != null)
                           Text(
                             whereFrom,
                             key: const ValueKey('card-where'),
@@ -959,20 +967,6 @@ String? rewardHint(Wardrobe wardrobe, WardrobeItem item) {
       : 'Ensemble-Ziel ${kmText(m.meters)}';
 }
 
-/// The way to the unique figure [item]: by its id once unlocked, by its play
-/// for the hidden stand-in; null for other items.
-UniqueFigureProgress? uniqueProgressOf(Wardrobe wardrobe, WardrobeItem item) {
-  if (!item.unique) return null;
-  final plays = wardrobe.uniqueFigures?.plays ?? const [];
-  return plays.where((p) => p.itemId == item.id).firstOrNull ??
-      plays
-          .where(
-            (p) => !p.unlocked && item.id == 'unique-hidden:${p.production}',
-          )
-          .firstOrNull ??
-      plays.where((p) => !p.unlocked && p.play == item.role?.play).firstOrNull;
-}
-
 /// What a unique figure not unlocked yet waits for: "9/14 Rollen aus
 /// Creepshow", "23/52 Rollen aus Creepshow und Nexus"; null for other items
 /// and unlocked ones.
@@ -993,19 +987,6 @@ String uniqueRoleLine(WardrobeRole role, [UniqueFigureProgress? progress]) =>
     : progress != null && progress.several
     ? 'Unique · ${progress.play}'
     : ['Unique', ?role.production].join(' · ');
-
-/// A stand-in card for the unique figure of [p] while it is a secret: no
-/// id, name or picture of its own (the server sends none), only its play.
-WardrobeItem uniqueStandIn(WardrobeCatalog catalog, UniqueFigureProgress p) =>
-    WardrobeItem(
-      id: 'unique-hidden:${p.production}',
-      kind: WardrobeKind.character,
-      name: '???',
-      rarity: catalog.uniqueRarity?.id ?? 'unique',
-      rarities: [catalog.uniqueRarity?.id ?? 'unique'],
-      unique: true,
-      role: WardrobeRole('???', play: p.play, year: p.year),
-    );
 
 /// The ground of a unique figure's card: deep violet, not the stage black.
 const holoInk = Color(0xFF1A1630);

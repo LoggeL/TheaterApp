@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:theater_app/app/theme/stage_theme.dart';
 import 'package:theater_app/core/models.dart';
 import 'package:theater_app/features/games/ui/stage_runner_look.dart';
@@ -11,6 +12,7 @@ import 'package:theater_app/features/games/ui/wardrobe_overview.dart';
 import 'package:theater_app/features/games/ui/wardrobe_screen.dart';
 
 import 'app_controller_test.dart' show TestServer, jsonResponse, signIn;
+import 'wardrobe_tester.dart';
 
 // The wardrobe laid out as a full collection has it (seven rarities, four
 // plays and the technicians, gage, trades, waiting crates): on a phone, with
@@ -346,7 +348,10 @@ Future<void> _tab(WidgetTester tester, String key) async {
 
 void main() {
   setUpAll(() => initializeDateFormatting('de'));
-  setUp(WardrobePictures.clear);
+  setUp(() {
+    WardrobePictures.clear();
+    SharedPreferences.setMockInitialValues({});
+  });
 
   test('the rarities share their rows evenly', () {
     expect(balancedRows(7, 912, 64).rows, [7]);
@@ -379,10 +384,7 @@ void main() {
         brightness: brightness,
       );
       expect(tester.takeException(), isNull);
-      expect(find.byKey(const ValueKey('wardrobe-summary')), findsOneWidget);
-      if (scale == 1) {
-        expect(rarityRows(tester), size.width > 1000 ? [7] : [4, 3]);
-      }
+      expect(find.byKey(const ValueKey('wardrobe-summary')), findsNothing);
       await tester.drag(
         find.byKey(const PageStorageKey('wardrobe-costumes')),
         const Offset(0, -600),
@@ -408,54 +410,61 @@ void main() {
       expect(tester.takeException(), isNull);
       await _tab(tester, 'wardrobe-tab-stats');
       expect(tester.takeException(), isNull);
-      expect(find.byKey(const ValueKey('crate-balance')), findsOneWidget);
+      expect(find.byKey(const ValueKey('wardrobe-summary')), findsOneWidget);
+      if (scale == 1) {
+        expect(rarityRows(tester), size.width > 1000 ? [7] : [4, 3]);
+      }
+      await scrollProgressTo(
+        tester,
+        find.byKey(const ValueKey('crate-balance')),
+      );
+      expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     });
   }
 
-  testWidgets('wide, the plays share the width without scrolling', (
+  testWidgets('a closed group builds no cards and stays closed', (
     tester,
   ) async {
-    await pumpLayoutWardrobe(
-      tester,
-      layoutWardrobe(),
-      size: const Size(1180, 900),
-    );
-    expect(
-      find.byKey(const PageStorageKey('wardrobe-play-strip')),
-      findsNothing,
-    );
-    expect(
-      find.byKey(const ValueKey('wardrobe-play-Technik')).hitTestable(),
-      findsOneWidget,
-    );
+    const size = Size(430, 1400);
+    final head = find.byKey(const ValueKey('wardrobe-group-gold'));
+    final grid = find.byKey(const ValueKey('wardrobe-grid-gold'));
+    await pumpLayoutWardrobe(tester, layoutWardrobe(), size: size);
+    expect(grid, findsOneWidget);
+    await tester.tap(head);
+    await tester.pump();
+    expect(grid, findsNothing);
+    // A filter shows what it finds, open or not.
+    await quickFilter(tester, 'wardrobe-owned-only');
+    expect(grid, findsOneWidget);
+    await quickFilter(tester, 'wardrobe-all');
+    expect(grid, findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    // The next visit.
+    await pumpLayoutWardrobe(tester, layoutWardrobe(), size: size);
+    expect(grid, findsNothing);
+    await tester.tap(head);
+    await tester.pump();
+    expect(grid, findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('on a phone the plays scroll; a filtered one comes into view', (
-    tester,
-  ) async {
+  testWidgets('every play has a row, which shows its figures', (tester) async {
     await pumpLayoutWardrobe(
       tester,
       layoutWardrobe(),
       size: const Size(360, 1400),
     );
-    expect(
-      find.byKey(const PageStorageKey('wardrobe-play-strip')),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(const ValueKey('wardrobe-play-Technik')).hitTestable(),
-      findsNothing,
-    );
-    await tester.tap(find.byKey(const ValueKey('wardrobe-filter-play')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Technik').last);
-    await tester.pumpAndSettle();
-    expect(
-      find.byKey(const ValueKey('wardrobe-play-Technik')).hitTestable(),
-      findsOneWidget,
-    );
+    await _tab(tester, 'wardrobe-tab-stats');
+    final technik = find.byKey(const ValueKey('wardrobe-play-Technik'));
+    await tester.ensureVisible(technik);
+    await tester.pump();
+    await tester.tap(technik);
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(technik, findsNothing);
+    expect(wardrobeChip(tester, 'wardrobe-play-active').label, 'Technik');
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
@@ -474,10 +483,7 @@ void main() {
     for (var i = 0; i < 6; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
-    final chip = tester.widget<FilterChip>(
-      find.byKey(const ValueKey('wardrobe-missing-only')),
-    );
-    expect(chip.selected, isTrue);
+    expect(wardrobeChip(tester, 'wardrobe-missing-only').selected, isTrue);
     // Only missing figures in the grid.
     expect(find.byKey(const ValueKey('wardrobe-character.f0')), findsNothing);
     await tester.pumpWidget(const SizedBox());

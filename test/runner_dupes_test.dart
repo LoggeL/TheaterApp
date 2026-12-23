@@ -548,8 +548,15 @@ void main() {
         WardrobeScreen(controller: controller, sound: _Sound()),
       );
       await _settle(tester);
-      // The collection shows nothing of the gage; the crates do.
+      // The gage stands in the header; what it buys is with the crates.
       expect(find.byKey(const ValueKey('wardrobe-gage')), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('wardrobe-gage-action')),
+          matching: find.text('420 Gage'),
+        ),
+        findsOneWidget,
+      );
       expect(
         find.bySemanticsLabel(RegExp('Elena, Hellblau, Glanz')),
         findsOneWidget,
@@ -817,7 +824,7 @@ void main() {
       await _settle(tester);
       final scrolled = tester.getTopLeft(find.text('Alle Ziele')).dy;
 
-      for (final tab in ['Statistik', 'Kisten', 'Sammlung', 'Kisten']) {
+      for (final tab in ['Fortschritt', 'Kisten', 'Sammlung', 'Kisten']) {
         await tester.tap(find.text(tab));
         await _settle(tester);
       }
@@ -844,7 +851,7 @@ void main() {
       );
       await _settle(tester);
       expect(find.byKey(const ValueKey('ensemble-card')), findsNothing);
-      expect(find.byKey(const ValueKey('wardrobe-gage')), findsNothing);
+      expect(find.byKey(const ValueKey('wardrobe-gage-action')), findsNothing);
       await tester.tap(find.byKey(const ValueKey('wardrobe-tab-crates')));
       await _settle(tester);
       expect(find.byKey(const ValueKey('wardrobe-gage-card')), findsNothing);

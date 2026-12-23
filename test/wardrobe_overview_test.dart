@@ -19,6 +19,7 @@ import 'package:theater_app/features/games/ui/wardrobe_overview.dart';
 import 'package:theater_app/features/games/ui/wardrobe_screen.dart';
 
 import 'app_controller_test.dart' show TestServer, jsonResponse, signIn;
+import 'wardrobe_tester.dart';
 
 // The collection at a glance (totals, rarities, plays, the way to the
 // unique figures), the page of an owned figure, and the present figure
@@ -489,19 +490,15 @@ void main() {
       return bodies;
     }
 
+    Future<void> progress(WidgetTester tester) async {
+      await tester.tap(find.byKey(const ValueKey('wardrobe-tab-stats')));
+      await _settle(tester);
+    }
+
     testWidgets('the summary, the plays, and no Engel Logge with a gift', (
       tester,
     ) async {
       await open(tester, _json());
-      expect(find.byKey(const ValueKey('wardrobe-summary')), findsOneWidget);
-      expect(find.text('2 von 5'), findsOneWidget);
-      expect(find.text('1 Kiste wartet'), findsOneWidget);
-      expect(find.text('Unique 0/1'), findsOneWidget);
-      expect(
-        find.byKey(const ValueKey('wardrobe-play-Creepshow 2026')),
-        findsOneWidget,
-      );
-      expect(find.text('Unique: noch 2 Rollen'), findsOneWidget);
       // The present is marked, Engel Logge is not in the collection.
       expect(
         find.byKey(const ValueKey('wardrobe-character.engel-logge')),
@@ -518,9 +515,27 @@ void main() {
         findsOneWidget,
       );
 
+      // How far everything is has a tab of its own.
+      await progress(tester);
+      expect(find.byKey(const ValueKey('wardrobe-summary')), findsOneWidget);
+      expect(find.text('2 von 5'), findsOneWidget);
+      expect(find.text('1 Kiste wartet'), findsOneWidget);
+      expect(find.text('Unique 0/1'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('wardrobe-play-Creepshow 2026')),
+        findsOneWidget,
+      );
+      expect(find.text('Unique: noch 2 Rollen'), findsOneWidget);
+
       // A tap on a play shows only its figures.
-      await tester.tap(find.byKey(const ValueKey('wardrobe-play-Technik')));
+      final technik = find.byKey(const ValueKey('wardrobe-play-Technik'));
+      await tester.ensureVisible(technik);
+      await tester.tap(technik);
       await _settle(tester);
+      expect(
+        find.byKey(const ValueKey('wardrobe-play-active')),
+        findsOneWidget,
+      );
       expect(
         find.byKey(const ValueKey('wardrobe-character.florian')),
         findsOneWidget,
@@ -529,11 +544,9 @@ void main() {
         find.byKey(const ValueKey('wardrobe-character.linak')),
         findsNothing,
       );
-      await tester.tap(find.byKey(const ValueKey('wardrobe-play-Technik')));
-      await _settle(tester);
+      await quickFilter(tester, 'wardrobe-play-active');
       // Only the missing ones.
-      await tester.tap(find.byKey(const ValueKey('wardrobe-missing-only')));
-      await _settle(tester);
+      await quickFilter(tester, 'wardrobe-missing-only');
       expect(
         find.byKey(const ValueKey('wardrobe-character.linak')),
         findsNothing,
@@ -544,9 +557,11 @@ void main() {
       );
 
       // The crates in numbers, with the statistics.
-      await tester.tap(find.byKey(const ValueKey('wardrobe-tab-stats')));
-      await _settle(tester);
-      expect(find.byKey(const ValueKey('crate-balance')), findsOneWidget);
+      await progress(tester);
+      await scrollProgressTo(
+        tester,
+        find.byKey(const ValueKey('crate-balance')),
+      );
       expect(find.bySemanticsLabel('geöffnet: 3'), findsOneWidget);
       expect(find.bySemanticsLabel('Gage verdient: 120'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
@@ -556,6 +571,7 @@ void main() {
       tester,
     ) async {
       await open(tester, _json());
+      await progress(tester);
       expect(find.byKey(const ValueKey('wardrobe-ready-crates')), findsNothing);
       // A button of its own for screen readers, which gets there too.
       expect(
@@ -584,6 +600,7 @@ void main() {
       tester,
     ) async {
       await open(tester, _json(crates: 0));
+      await progress(tester);
       expect(
         find.byKey(const ValueKey('wardrobe-summary-crates')),
         findsNothing,
@@ -593,16 +610,25 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
-    testWidgets('the kind chip and its section count the same', (tester) async {
+    testWidgets('the field of a kind counts what there is to collect', (
+      tester,
+    ) async {
       await open(tester, _counted());
-      expect(find.text('3 von 7'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('wardrobe-kind-backdrop')));
       await _settle(tester);
-      expect(find.text('Bühnenbilder · 1/1'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('wardrobe-kind-backdrop')),
+          matching: find.text('1/1'),
+        ),
+        findsOneWidget,
+      );
       // The ensemble reward is shown, but does not count.
       expect(find.byKey(const ValueKey('wardrobe-bd.reward')), findsOneWidget);
-      // The chip is the only count: no second header repeats it.
+      // The field is the only count: no second header repeats it.
       expect(find.text('Bühnenbilder: 1 von 1'), findsNothing);
+      await progress(tester);
+      expect(find.text('3 von 7'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     });
 

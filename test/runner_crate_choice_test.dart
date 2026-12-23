@@ -410,7 +410,7 @@ void main() {
           WardrobeScreen(controller: controller, sound: _Sound()),
         );
         await tester.pump(const Duration(milliseconds: 100));
-        await tester.tap(find.text('Statistik'));
+        await tester.tap(find.text('Fortschritt'));
         await tester.pumpAndSettle();
         expect(
           find.text(

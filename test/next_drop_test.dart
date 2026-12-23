@@ -538,7 +538,11 @@ void main() {
             tester.widget<Text>(line).data,
             startsWith('Neue Kostüme in 00:00:0'),
           );
-          expect(find.text('Garderobe'), findsOneWidget);
+          // On its side a phone has the tabs in the title's place.
+          expect(
+            find.text('Garderobe'),
+            size.width > size.height ? findsNothing : findsOneWidget,
+          );
           await tester.pump(const Duration(seconds: 2));
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 100));
