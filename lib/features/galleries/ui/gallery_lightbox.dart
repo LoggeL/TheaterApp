@@ -2,7 +2,6 @@ import 'package:file_saver/file_saver.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../app/theme/stage_theme.dart';
@@ -10,6 +9,7 @@ import '../../../core/app_controller.dart';
 import '../../../core/models.dart';
 import '../../../data/api_client.dart';
 import '../../../shared/feedback.dart';
+import '../../../shared/format.dart';
 import '../../../shared/widgets/protected_image.dart';
 
 const _stageBlack = Color(0xFF101311);
@@ -346,7 +346,7 @@ class _GalleryLightboxState extends State<GalleryLightbox> {
                           child: Text(
                             date == null
                                 ? ''
-                                : DateFormat.yMMMd('de').format(date.toLocal()),
+                                : Fmt.dayMonthYear.format(date.toLocal()),
                             textAlign: TextAlign.center,
                           ),
                         ),

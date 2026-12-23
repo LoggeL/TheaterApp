@@ -275,7 +275,7 @@ void main() {
       }
       expect(offsets, [0, 60]);
       failing = false;
-      await tester.tap(find.text('Erneut laden'));
+      await tester.tap(find.text('Erneut versuchen'));
       await tester.pumpAndSettle();
       expect(offsets, [0, 60, 60]);
       expect(find.text('Fotodienst nicht erreichbar'), findsNothing);
