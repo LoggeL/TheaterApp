@@ -6,6 +6,7 @@ import 'package:theater_app/core/app_controller.dart';
 import 'package:theater_app/core/models.dart';
 import 'package:theater_app/data/local_store.dart';
 import 'package:theater_app/features/rehearsal/rehearsal.dart';
+import 'package:theater_app/features/rehearsal/ui/attendance_view.dart';
 
 import 'app_controller_test.dart' show TestServer, signIn;
 
@@ -16,16 +17,22 @@ void main() {
   Widget screen(Widget child) =>
       MaterialApp(theme: StageTheme.build(Brightness.light), home: child);
 
-  Finder choiceOf(String name) => find.descendant(
-    of: find.ancestor(of: find.text(name), matching: find.byType(Card)),
-    matching: find.byType(SegmentedButton<bool>),
+  Finder choice(String name, String label) => find.descendant(
+    of: find.ancestor(
+      of: find.text(name),
+      matching: find.byType(AttendanceRow),
+    ),
+    matching: find.widgetWithText(MarkButton, label),
   );
-  Finder segment(String name, String label) =>
-      find.descendant(of: choiceOf(name), matching: find.text(label));
-  Set<bool> selected(WidgetTester tester, String name) =>
-      tester.widget<SegmentedButton<bool>>(choiceOf(name)).selected;
-  Finder saveButton() =>
-      find.widgetWithText(FilledButton, 'Änderungen speichern');
+
+  /// The choice shown for a person; null when nothing is recorded.
+  bool? recorded(WidgetTester tester, String name) =>
+      tester.widget<MarkButton>(choice(name, 'Da')).selected
+      ? true
+      : tester.widget<MarkButton>(choice(name, 'Fehlt')).selected
+      ? false
+      : null;
+  Finder saveButton() => find.widgetWithText(FilledButton, 'Speichern');
 
   testWidgets('restores existing attendance before editing', (tester) async {
     await tester.binding.setSurfaceSize(const Size(800, 3000));
@@ -43,7 +50,7 @@ void main() {
       screen(AttendanceEditorScreen(controller: c, event: event)),
     );
     await tester.pumpAndSettle();
-    expect(selected(tester, member.name), {true});
+    expect(recorded(tester, member.name), isTrue);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     c.dispose();
@@ -91,27 +98,27 @@ void main() {
       for (final name in order) tester.getTopLeft(find.text(name)).dy,
     ];
     expect(tops, [...tops]..sort());
-    expect(selected(tester, 'Robin Spielmann'), {true});
-    expect(selected(tester, 'Toni Lichtblick'), {false});
-    expect(selected(tester, 'Alex Bühnenfreund'), isEmpty);
+    expect(recorded(tester, 'Robin Spielmann'), isTrue);
+    expect(recorded(tester, 'Toni Lichtblick'), isFalse);
+    expect(recorded(tester, 'Alex Bühnenfreund'), isNull);
     expect(find.text('Alles gespeichert'), findsOneWidget);
     expect(tester.widget<FilledButton>(saveButton()).onPressed, isNull);
 
-    await tester.tap(find.text('Alle Zugesagten als da markieren'));
+    await tester.tap(find.text('1 zugesagte Person als da markieren'));
     await tester.pumpAndSettle();
-    expect(selected(tester, 'Alex Bühnenfreund'), {true});
+    expect(recorded(tester, 'Alex Bühnenfreund'), isTrue);
     expect(find.text('2 da · 1 fehlt · 2 nicht erfasst'), findsOneWidget);
     expect(find.text('1 Änderung noch nicht gespeichert'), findsOneWidget);
 
     // Tapping the selected choice again leaves the person unrecorded.
-    await tester.tap(segment('Toni Lichtblick', 'Fehlt'));
+    await tester.tap(choice('Toni Lichtblick', 'Fehlt'));
     await tester.pumpAndSettle();
-    expect(selected(tester, 'Toni Lichtblick'), isEmpty);
+    expect(recorded(tester, 'Toni Lichtblick'), isNull);
     expect(find.text('2 Änderungen noch nicht gespeichert'), findsOneWidget);
     // Back to the saved state is no change.
-    await tester.tap(segment('Kim Kulisse', 'Da'));
+    await tester.tap(choice('Kim Kulisse', 'Da'));
     await tester.pumpAndSettle();
-    await tester.tap(segment('Kim Kulisse', 'Da'));
+    await tester.tap(choice('Kim Kulisse', 'Da'));
     await tester.pumpAndSettle();
     expect(find.text('2 Änderungen noch nicht gespeichert'), findsOneWidget);
 
@@ -157,7 +164,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.byType(SegmentedButton<bool>), findsWidgets);
+    expect(find.byType(MarkButton), findsWidgets);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     controller.dispose();
