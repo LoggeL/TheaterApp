@@ -761,22 +761,20 @@ void main() {
         ),
       );
       await tester.pump(const Duration(milliseconds: 200));
-      expect(find.text('Heute'), findsOneWidget);
+      expect(find.text('Tagesmissionen'), findsOneWidget);
       expect(find.text('Lauf 1 m in einem Durchgang'), findsOneWidget);
-      // The details are a tap away.
-      Future<void> unfold(String slot) async {
-        final row = find.byKey(ValueKey('mission-$slot'));
-        await tester.ensureVisible(row);
-        await tester.tap(row);
-        await tester.pump();
+      // How hard, how far and what it brings, without a tap.
+      Finder inMission(String slot, Finder what) => find.descendant(
+        of: find.byKey(ValueKey('mission-$slot')),
+        matching: what,
+      );
+      for (final text in ['0/25', '+600 m']) {
+        expect(inMission('medium', find.text(text)), findsOneWidget);
       }
-
-      await unfold('medium');
       expect(
-        find.text('Mittel · 0/25 Rosen · +600 m für die Kisten'),
+        inMission('medium', find.textContaining('Mittel · ')),
         findsOneWidget,
       );
-      await unfold('hard');
       await tester.ensureVisible(
         find.byKey(const ValueKey('mission-reroll-hard')),
       );
@@ -791,8 +789,11 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
       expect(calls, contains('POST missions/reroll'));
       expect(find.text('Bleib 2 m am Boden'), findsOneWidget);
-      await unfold('easy');
-      expect(find.byKey(const ValueKey('mission-reroll-easy')), findsNothing);
+      // The day's swap is used: no die is left, and the card says why.
+      for (final slot in ['easy', 'medium', 'hard']) {
+        expect(find.byKey(ValueKey('mission-reroll-$slot')), findsNothing);
+      }
+      expect(find.textContaining('Heute schon neu gewürfelt.'), findsOneWidget);
 
       await tester.tap(find.text('Vorhang auf'));
       var banner = false;

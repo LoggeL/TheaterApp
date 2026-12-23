@@ -171,58 +171,20 @@ class _BarPainter extends CustomPainter {
       old.value != value || old.color != color || old.track != track;
 }
 
-/// How far a mission is, as a ring; a check mark once it is done.
-class RunnerRing extends StatelessWidget {
-  const RunnerRing(this.value, {super.key, this.done = false});
-  final double value;
-  final bool done;
-  static const size = 22.0;
+/// The check mark of what is done, as the leading picture of a [MenuRow].
+class DoneMark extends StatelessWidget {
+  const DoneMark({super.key});
+  static const size = 24.0;
 
   @override
-  Widget build(BuildContext context) => done
-      ? Icon(
-          Icons.check_circle,
-          size: size + 2,
-          color: StageTheme.accentText(
-            StageTheme.green,
-            Theme.of(context).brightness,
-          ),
-        )
-      : CustomPaint(
-          size: const Size.square(size),
-          painter: _RingPainter(value.clamp(0, 1).toDouble()),
-        );
-}
-
-class _RingPainter extends CustomPainter {
-  const _RingPainter(this.value);
-  final double value;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    const width = 3.0;
-    final circle = Rect.fromCircle(
-      center: size.center(Offset.zero),
-      radius: size.shortestSide / 2 - width / 2,
-    );
-    final paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = width
-      ..color = StageTheme.orange.withValues(alpha: .22);
-    canvas.drawArc(circle, 0, 2 * pi, false, paint);
-    if (value > 0) {
-      canvas.drawArc(
-        circle,
-        -pi / 2,
-        2 * pi * value,
-        false,
-        paint..color = StageTheme.orange,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_RingPainter old) => old.value != value;
+  Widget build(BuildContext context) => Icon(
+    Icons.check_circle,
+    size: size,
+    color: StageTheme.accentText(
+      StageTheme.green,
+      Theme.of(context).brightness,
+    ),
+  );
 }
 
 /// A card of the menu: an icon and a title, something short on the right
@@ -638,13 +600,17 @@ class _MenuWaitState extends State<MenuWait> {
 /// Grey lines in the height of the [rows] still on their way. Stands still:
 /// waiting costs no frames.
 class MenuPlaceholder extends StatelessWidget {
-  const MenuPlaceholder({super.key, required this.rows, this.sheet = false});
+  const MenuPlaceholder({
+    super.key,
+    required this.rows,
+    this.rowHeight = 44,
+    this.sheet = false,
+  });
   final int rows;
+  final double rowHeight;
 
   /// Whether it brings the card behind the lines.
   final bool sheet;
-
-  static const rowHeight = 44.0;
 
   @override
   Widget build(BuildContext context) {
@@ -656,6 +622,7 @@ class MenuPlaceholder extends StatelessWidget {
         size: Size(double.infinity, rowHeight * rows),
         painter: _PlaceholderPainter(
           rows,
+          rowHeight,
           theme.colorScheme.onSurface.withValues(alpha: .08),
           sheet ? theme.cardTheme.color ?? theme.colorScheme.surface : null,
         ),
@@ -665,8 +632,9 @@ class MenuPlaceholder extends StatelessWidget {
 }
 
 class _PlaceholderPainter extends CustomPainter {
-  const _PlaceholderPainter(this.rows, this.bar, this.sheet);
+  const _PlaceholderPainter(this.rows, this.rowHeight, this.bar, this.sheet);
   final int rows;
+  final double rowHeight;
   final Color bar;
   final Color? sheet;
 
@@ -691,7 +659,7 @@ class _PlaceholderPainter extends CustomPainter {
     final room = size.width - MenuBlock.textEdge - StageSpace.l;
     if (room <= 0) return;
     for (var i = 0; i < rows; i++) {
-      final y = (i + .5) * MenuPlaceholder.rowHeight;
+      final y = (i + .5) * rowHeight;
       line(StageSpace.l + 2, y, 20, 20);
       line(MenuBlock.textEdge, y, room * (i.isEven ? .62 : .48), 12);
     }
@@ -699,7 +667,10 @@ class _PlaceholderPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_PlaceholderPainter old) =>
-      old.rows != rows || old.bar != bar || old.sheet != sheet;
+      old.rows != rows ||
+      old.rowHeight != rowHeight ||
+      old.bar != bar ||
+      old.sheet != sheet;
 }
 
 /// One button of a [RunnerActionBar].

@@ -59,7 +59,11 @@ String missionProgressText(
 
 /// "+900 Punkte für die Kisten" (older servers: "+600 m für die Kisten").
 String missionRewardText(DailyMission m) =>
-    '+${_number.format(m.reward)} ${m.rewardInPoints ? 'Punkte' : 'm'} für die Kisten';
+    '${missionRewardShort(m)} für die Kisten';
+
+/// [missionRewardText] in short, beside the picture of a crate: "+900 Punkte".
+String missionRewardShort(DailyMission m) =>
+    '+${_number.format(m.reward)} ${m.rewardInPoints ? 'Punkte' : 'm'}';
 
 /// Opens the visual stage calendar page, kept in sync with live wardrobe and
 /// calendar updates. Shared by both the Bühnenlauf menu ([StageCalendarCard])
@@ -353,11 +357,11 @@ class _StageCalendarPageState extends State<_StageCalendarPage> {
   }
 }
 
-/// "Heute": the day's three missions, a line each with how far it is; a tap
-/// opens what it brings and the free reroll. Loads them itself when
-/// [missions] is not given. Once all are done they fold into one line, which
-/// opens them again; that choice is remembered on the device
-/// ([RunnerMenuPreferences]).
+/// "Tagesmissionen": the day's three missions, each with how far it is, how
+/// hard, what it brings and, while there is one left, the die that swaps it.
+/// Loads them itself when [missions] is not given. Once all are done they
+/// fold into one line, which opens them again; that choice is remembered on
+/// the device ([RunnerMenuPreferences]).
 class DailyMissionsCard extends StatefulWidget {
   const DailyMissionsCard({
     super.key,
@@ -397,9 +401,6 @@ class _DailyMissionsCardState extends State<DailyMissionsCard> {
   bool _busy = false;
   bool _loading = false;
   String? _error;
-
-  /// The slots whose line is open.
-  final _open = <String>{};
 
   DailyMissions? get _missions => widget.missions ?? _loaded;
 
@@ -500,57 +501,44 @@ class _DailyMissionsCardState extends State<DailyMissionsCard> {
     }
   }
 
-  Widget _mission(DailyMissions all, DailyMission m) {
-    final open = _open.contains(m.slot);
-    final scheme = Theme.of(context).colorScheme;
-    return MenuRow(
-      key: ValueKey('mission-${m.slot}'),
-      leading: RunnerRing(m.fraction, done: m.done),
-      title: m.textFor(widget.collectibleNames),
-      value: m.done
-          ? 'fertig'
-          // Long goals leave no room for both; the text names them.
-          : m.target >= 1000
-          ? _number.format(m.progress)
-          : '${_number.format(m.progress)}/${_number.format(m.target)}',
-      valueColor: m.done
-          ? StageTheme.accentText(
-              StageTheme.green,
-              Theme.of(context).brightness,
-            )
-          : scheme.onSurfaceVariant,
-      expanded: open,
-      onTap: () =>
-          setState(() => open ? _open.remove(m.slot) : _open.add(m.slot)),
-      below: open
-          ? _MissionDetails(
-              all,
-              m,
-              names: widget.collectibleNames,
-              onReroll: all.rerollAvailable && !_busy && !m.done
-                  ? () => _reroll(m)
-                  : null,
-            )
-          : null,
-    );
-  }
+  Widget _mission(DailyMissions all, DailyMission m) => m.done
+      ? MenuRow(
+          key: ValueKey('mission-${m.slot}'),
+          leading: const DoneMark(),
+          title: m.textFor(widget.collectibleNames),
+          value: 'fertig',
+          valueColor: StageTheme.accentText(
+            StageTheme.green,
+            Theme.of(context).brightness,
+          ),
+        )
+      : _OpenMission(
+          m,
+          key: ValueKey('mission-${m.slot}'),
+          names: widget.collectibleNames,
+          swaps: all.rerollAvailable,
+          onReroll: _busy ? null : () => _reroll(m),
+        );
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final scheme = Theme.of(context).colorScheme;
     final m = _missions;
     final total = m?.missions.length ?? 0;
     final done = m?.missions.where((x) => x.done).length ?? 0;
     final all = total > 0 && done == total;
     final showDone = _preferences.doneMissionsOpen;
-    // The day's reward where it is a special one, and what came of it.
+    // What all three bring together, and what came of it.
     final note = m == null
         ? null
         : m.allDone
         ? m.dailyReward?.earnedSummary ??
               'Alle drei geschafft – die Missionskiste ist verdient.'
-        : m.dailyReward?.summary;
+        : [
+            m.dailyReward?.summary ??
+                'Alle drei an einem Tag: eine Missionskiste dazu${m.shinyChance > 0 ? ' (ab ${percentText(_number.format((m.shinyChance * 100).round()))} Glanzchance)' : ''}.',
+            if (!m.rerollAvailable) 'Heute schon neu gewürfelt.',
+          ].join(' ');
     final left = RunnerClockText(
       (now) => [
         if (total > 0) '$done von $total',
@@ -562,12 +550,12 @@ class _DailyMissionsCardState extends State<DailyMissionsCard> {
     );
     final rows = [
       if (m == null && (_loading || _error == null))
-        const MenuPlaceholder(rows: 3),
+        const MenuPlaceholder(rows: 3, rowHeight: _OpenMission.usualHeight),
       if (m != null) ...[
         if (all)
           MenuRow(
             key: const ValueKey('missions-done-toggle'),
-            leading: const RunnerRing(1, done: true),
+            leading: const DoneMark(),
             title: total == 1
                 ? 'Mission geschafft'
                 : 'Alle $total Missionen geschafft',
@@ -602,7 +590,7 @@ class _DailyMissionsCardState extends State<DailyMissionsCard> {
         Padding(
           padding: const EdgeInsets.fromLTRB(
             MenuBlock.textEdge,
-            2,
+            StageSpace.xs,
             StageSpace.l,
             StageSpace.s,
           ),
@@ -628,7 +616,7 @@ class _DailyMissionsCardState extends State<DailyMissionsCard> {
       return MenuBlock(
         key: const ValueKey('runner-missions'),
         icon: Icons.flag_outlined,
-        title: 'Heute',
+        title: 'Tagesmissionen',
         value: left,
         children: rows,
       );
@@ -653,72 +641,175 @@ class _DailyMissionsCardState extends State<DailyMissionsCard> {
   }
 }
 
-/// What a tap on a mission opens: its progress and reward, whether one run
-/// must make it, what all three bring, and the free reroll.
-class _MissionDetails extends StatelessWidget {
-  const _MissionDetails(
-    this.day,
+/// A mission still to be made: its text over the bar with how far it is, then
+/// how hard it is, what counts and what it brings. Beside it the die that
+/// swaps it for another one, while the day has a swap left ([swaps]).
+class _OpenMission extends StatelessWidget {
+  const _OpenMission(
     this.mission, {
+    super.key,
     required this.names,
+    required this.swaps,
     this.onReroll,
   });
-  final DailyMissions day;
   final DailyMission mission;
   final Map<String, String> names;
+  final bool swaps;
+
+  /// Null while a swap is on its way.
   final VoidCallback? onReroll;
+
+  /// About what it takes at the usual text size.
+  static const usualHeight = 92.0;
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     final m = mission;
-    final style = StageText.note.copyWith(
-      color: Theme.of(context).colorScheme.onSurfaceVariant,
-    );
-    final shiny = _number.format((day.shinyChance * 100).round());
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        MenuBlock.textEdge,
-        0,
-        StageSpace.l,
-        StageSpace.s,
+    final text = m.textFor(names), unit = m.unitFor(names);
+    final scope = m.perRun ? 'In einem Lauf' : 'Heute gesamt';
+    final quiet = StageText.note.copyWith(color: scheme.onSurfaceVariant);
+    final strong = StageText.chip.copyWith(color: scheme.onSurface);
+    final goal = Semantics(
+      label:
+          '${m.slotLabel}: $text. ${_number.format(m.progress)} von ${_number.format(m.target)} $unit. $scope. ${missionRewardText(m)}',
+      excludeSemantics: true,
+      child: FitWord(
+        text,
+        style: StageText.row.copyWith(fontSize: 15, color: scheme.onSurface),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '${m.slotLabel} · ${missionProgressText(m, names)} · ${missionRewardText(m)}',
-            style: style,
-          ),
-          Text(
-            m.perRun
-                ? !m.done && m.progress > 0
-                      ? 'In einem Lauf · Bester: ${_number.format(m.progress)} ${m.unitFor(names)}'
-                            .trim()
-                      : 'In einem Lauf'
-                : 'Heute gesamt',
-            key: ValueKey('mission-scope-${m.slot}'),
-            style: style,
-          ),
-          if (!day.allDone && day.dailyReward?.summary == null)
-            Text(
-              'Alle drei an einem Tag: eine Missionskiste dazu${day.shinyChance > 0 ? ' (ab ${percentText(shiny)} Glanzchance)' : ''}.',
-              style: style,
+    );
+    final die = !swaps
+        ? null
+        : IconButton(
+            key: ValueKey('mission-reroll-${m.slot}'),
+            tooltip: '„${m.slotLabel}“ neu würfeln (einmal am Tag)',
+            onPressed: onReroll,
+            style: IconButton.styleFrom(
+              minimumSize: const Size.square(_dieSize),
+              fixedSize: const Size.square(_dieSize),
+              padding: EdgeInsets.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              splashFactory: NoSplash.splashFactory,
+              foregroundColor: scheme.onSurfaceVariant,
             ),
-          if (onReroll != null)
-            Transform.translate(
-              offset: const Offset(-StageSpace.m, 0),
-              child: TextButton.icon(
-                key: ValueKey('mission-reroll-${m.slot}'),
-                onPressed: onReroll,
-                icon: const Icon(Icons.casino_outlined, size: 20),
-                label: const Text('Neu würfeln (einmal am Tag)'),
+            icon: const Icon(Icons.casino_outlined, size: _dieIcon),
+          );
+    final way = LayoutBuilder(
+      builder: (context, room) => Row(
+        children: [
+          Expanded(
+            child: RunnerBar(
+              m.fraction,
+              key: ValueKey('mission-bar-${m.slot}'),
+            ),
+          ),
+          const SizedBox(width: StageSpace.m),
+          // The longest count in the largest text leaves some of the bar.
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: room.maxWidth * .8),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              // Short counts take the same room: the bars end alike.
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minWidth: MediaQuery.textScalerOf(context).scale(40),
+                ),
+                child: Text(
+                  m.countText(m.progress, unit: ''),
+                  textAlign: TextAlign.end,
+                  style: StageText.chip.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
               ),
-            )
-          else if (!m.done && !day.rerollAvailable)
-            Text('Heute schon neu gewürfelt.', style: style),
+            ),
+          ),
+        ],
+      ),
+    );
+    final terms = Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: StageSpace.s,
+      children: [
+        Text.rich(
+          TextSpan(
+            children: [
+              TextSpan(text: m.slotLabel, style: strong),
+              TextSpan(text: ' · $scope'),
+            ],
+          ),
+          key: ValueKey('mission-scope-${m.slot}'),
+          style: quiet,
+        ),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // As on the way to the next crate: that is where they count.
+            Icon(Icons.inventory_2_outlined, size: 15, color: scheme.primary),
+            const SizedBox(width: StageSpace.xs),
+            Flexible(
+              child: Text(
+                missionRewardShort(m),
+                key: ValueKey('mission-reward-${m.slot}'),
+                style: strong,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(StageSpace.l, 0, 0, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 36),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: MenuBlock.textEdge - StageSpace.l - StageSpace.m,
+                  child: Icon(
+                    Icons.radio_button_unchecked,
+                    size: 22,
+                    color: scheme.outline,
+                  ),
+                ),
+                const SizedBox(width: StageSpace.m),
+                Expanded(child: goal),
+                // The die's picture, not its tapped area, ends where the
+                // lines below it do.
+                ?die,
+                SizedBox(
+                  width: die == null
+                      ? StageSpace.l
+                      : StageSpace.l - (_dieSize - _dieIcon) / 2,
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(
+              left: MenuBlock.textEdge - StageSpace.l,
+              right: StageSpace.l,
+            ),
+            // All of it is in what the goal says.
+            child: ExcludeSemantics(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [way, const SizedBox(height: 2), terms],
+              ),
+            ),
+          ),
         ],
       ),
     );
   }
+
+  static const _dieSize = 44.0, _dieIcon = 22.0;
 }
 
 /// After a run: a line for each mission it completed, and a small
@@ -741,7 +832,7 @@ class MissionRunNote extends StatelessWidget {
       children: [
         for (final m in done)
           MenuRow(
-            leading: const RunnerRing(1, done: true),
+            leading: const DoneMark(),
             title: 'Mission: ${m.textFor(names)}',
             value:
                 '+${_number.format(m.reward)}${m.rewardInPoints ? '' : ' m'}',

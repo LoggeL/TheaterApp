@@ -19,6 +19,7 @@ import 'package:theater_app/features/games/ui/crate_opening.dart';
 import 'package:theater_app/features/games/ui/gala.dart';
 import 'package:theater_app/features/games/ui/missions_card.dart';
 import 'package:theater_app/features/games/ui/next_drop.dart';
+import 'package:theater_app/features/games/ui/runner_menu.dart' show RunnerBar;
 import 'package:theater_app/features/games/ui/runner_weekly.dart';
 import 'package:theater_app/features/games/ui/stage_runner_sound.dart';
 
@@ -718,15 +719,44 @@ void main() {
         await tester.tap(find.byKey(const ValueKey('missions-retry')));
         await tester.pumpAndSettle();
         expect(find.byKey(const ValueKey('missions-retry')), findsNothing);
-        // How each one counts is a tap away.
-        expect(find.byKey(const ValueKey('mission-scope-easy')), findsNothing);
-        for (final slot in ['easy', 'medium', 'hard']) {
-          await tester.tap(find.byKey(ValueKey('mission-$slot')));
-          await tester.pumpAndSettle();
+        // How hard, how it counts, how far and what for: all in view.
+        for (final (slot, scope, count, reward, fraction) in [
+          ('easy', 'Leicht · In einem Lauf', '120/300', '+450 Punkte', .4),
+          ('medium', 'Mittel · Heute gesamt', '250/900', '+900 Punkte', .278),
+          ('hard', 'Schwer · In einem Lauf', '0/500', '+1.500 Punkte', .0),
+        ]) {
+          final mission = find.byKey(ValueKey('mission-$slot'));
+          for (final text in [scope, count, reward]) {
+            expect(
+              find.descendant(of: mission, matching: find.text(text)),
+              findsOneWidget,
+              reason: '$slot: $text',
+            );
+          }
+          expect(
+            tester
+                .widget<RunnerBar>(find.byKey(ValueKey('mission-bar-$slot')))
+                .value,
+            closeTo(fraction, .001),
+          );
+          expect(
+            tester.getSize(find.byKey(ValueKey('mission-reroll-$slot'))),
+            const Size.square(44),
+          );
         }
-        expect(find.text('In einem Lauf · Bester: 120 m'), findsOneWidget);
-        expect(find.text('Heute gesamt'), findsOneWidget);
-        expect(find.text('In einem Lauf'), findsOneWidget);
+        final semantics = tester.ensureSemantics();
+        expect(
+          find.bySemanticsLabel(
+            'Leicht: Lauf 300 m in einem Durchgang. 120 von 300 m. In einem '
+            'Lauf. +450 Punkte für die Kisten',
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.byTooltip('„Leicht“ neu würfeln (einmal am Tag)'),
+          findsOneWidget,
+        );
+        semantics.dispose();
 
         // Reroll on mission with progress warns and lets user cancel cleanly.
         await tester.tap(find.byKey(const ValueKey('mission-reroll-easy')));
@@ -747,8 +777,13 @@ void main() {
         await tester.pumpAndSettle();
         expect(rerolls, 0);
 
-        // Confirming executes the reroll.
-        await tester.tap(find.byKey(const ValueKey('mission-reroll-easy')));
+        // Confirming executes the reroll. The die takes a tap up to its edge.
+        await tester.tapAt(
+          tester
+              .getRect(find.byKey(const ValueKey('mission-reroll-easy')))
+              .centerRight
+              .translate(-2, 0),
+        );
         await tester.pumpAndSettle();
         await tester.tap(
           find.byKey(const ValueKey('mission-reroll-confirm-ok')),
