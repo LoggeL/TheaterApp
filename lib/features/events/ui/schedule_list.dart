@@ -11,6 +11,7 @@ import '../domain/event_dates.dart';
 import 'build_on_change.dart';
 import 'event_card.dart';
 import 'schedule_plan.dart';
+import 'settle_taps.dart';
 
 /// Answering inside the list: at most one row shows its answers.
 class ScheduleAnswering {
@@ -24,8 +25,8 @@ class ScheduleAnswering {
   /// The row that shows its answers.
   final String? id;
 
-  /// The row opened by itself after an answer to another one: it takes taps
-  /// only a moment later, so that a double tap does not answer it as well.
+  /// The row opened by itself after an answer to another one, see
+  /// [SettleTaps].
   final bool settle;
   final ValueChanged<TheaterEvent> onAnswer, onAnswered;
 }
@@ -142,22 +143,24 @@ class ScheduleSectionSliver extends StatelessWidget {
       key: entry.key,
       on: _state(entry),
       builder: (_) => _KeptRow(
-        settle: open && answering!.settle,
-        child: EventRow(
-          event: event,
-          controller: controller,
-          isNext: event.id == plan.nextId,
-          answering: open,
-          onAnswer: answering != null
-              ? () => answering!.onAnswer(event)
-              : onSelect == null
-              ? null
-              : () => onSelect!(event),
-          onAnswered: answering == null
-              ? null
-              : () => answering!.onAnswered(event),
-          onTap: onSelect == null ? null : () => onSelect!(event),
-          selected: selectedId == event.id,
+        child: SettleTaps(
+          settle: open && answering!.settle,
+          child: EventRow(
+            event: event,
+            controller: controller,
+            isNext: event.id == plan.nextId,
+            answering: open,
+            onAnswer: answering != null
+                ? () => answering!.onAnswer(event)
+                : onSelect == null
+                ? null
+                : () => onSelect!(event),
+            onAnswered: answering == null
+                ? null
+                : () => answering!.onAnswered(event),
+            onTap: onSelect == null ? null : () => onSelect!(event),
+            selected: selectedId == event.id,
+          ),
         ),
       ),
     );
@@ -184,61 +187,23 @@ class _AbsenceRow extends StatelessWidget {
 }
 
 /// Keeps a row once it was built: scrolling back shows it again instead of
-/// building it anew. Takes no taps for a moment after [settle] has turned on.
-/// Draws nothing itself.
+/// building it anew. Draws nothing itself.
 class _KeptRow extends StatefulWidget {
-  const _KeptRow({required this.settle, required this.child});
-  final bool settle;
+  const _KeptRow({required this.child});
   final Widget child;
   @override
   State<_KeptRow> createState() => _KeptRowState();
 }
 
 class _KeptRowState extends State<_KeptRow>
-    with
-        SingleTickerProviderStateMixin<_KeptRow>,
-        AutomaticKeepAliveClientMixin<_KeptRow> {
-  AnimationController? _wait;
-
+    with AutomaticKeepAliveClientMixin<_KeptRow> {
   @override
   bool get wantKeepAlive => true;
 
   @override
-  void initState() {
-    super.initState();
-    if (widget.settle) _start();
-  }
-
-  @override
-  void didUpdateWidget(_KeptRow oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.settle && !oldWidget.settle) _start();
-  }
-
-  void _start() {
-    _wait ??=
-        AnimationController(
-          vsync: this,
-          duration: const Duration(milliseconds: 400),
-        )..addStatusListener((status) {
-          if (status.isCompleted && mounted) setState(() {});
-        });
-    _wait!.forward(from: 0);
-  }
-
-  @override
-  void dispose() {
-    _wait?.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     super.build(context);
-    return IgnorePointer(
-      ignoring: _wait != null && !_wait!.isCompleted,
-      child: widget.child,
-    );
+    return widget.child;
   }
 }
 
