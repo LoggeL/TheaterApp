@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../../app/theme/stage_theme.dart';
@@ -12,12 +14,14 @@ String _microphoneLabel(String raw) {
   return 'Mikro $value';
 }
 
-/// One cue in the reader list.
+/// One cue in the reader list. Hundreds of these scroll by, so a plain cue is
+/// two paragraphs and a coloured edge; everything else is only built when the
+/// cue has it.
 ///
 /// Long press and secondary click (right click) open the cue actions. With
 /// [showActionsButton] (desktop) a "more" button appears on hover or keyboard
 /// focus, so the actions can be found without knowing the gestures.
-class CueCard extends StatefulWidget {
+class CueCard extends StatelessWidget {
   const CueCard({
     super.key,
     required this.cue,
@@ -47,129 +51,23 @@ class CueCard extends StatefulWidget {
   final VoidCallback onTap, onBookmark, onActions, onNote, onComments;
 
   @override
-  State<CueCard> createState() => _CueCardState();
-}
-
-class _CueCardState extends State<CueCard> {
-  bool _hovering = false, _focused = false;
-
-  @override
   Widget build(BuildContext context) {
-    final cue = widget.cue;
-    final speaker = widget.speakerLabel ?? cue.role;
-    final theme = Theme.of(context),
-        direction = cue.kind == 'direction',
-        technical = cue.isTechnical,
-        category = cueCategoryInfo(cue.kind),
-        comments = widget.commentCount,
-        micType = cue.micCueType.trim().toUpperCase(),
-        micLabel = _microphoneLabel(cue.microphone);
-    final header =
-        !direction ||
-        widget.bookmarked ||
-        widget.hasNote ||
-        comments > 0 ||
-        cue.isAutoMic ||
-        micType.isNotEmpty ||
-        micLabel.isNotEmpty;
-    final content = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (header)
-          Row(
-            children: [
-              Expanded(
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    if (!direction)
-                      Text(
-                        technical ? category.label.toUpperCase() : speaker,
-                        style: TextStyle(
-                          fontSize: 12 * widget.fontScale,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 1,
-                          color: widget.own
-                              ? readerAccentText(context)
-                              : technical
-                              ? category.color
-                              : theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    if (micType.isNotEmpty) _MicCuePill(micType: micType),
-                    if (micLabel.isNotEmpty) _MicChannelBadge(label: micLabel),
-                    if (cue.isAutoMic)
-                      Text('AUTO', style: theme.textTheme.labelSmall),
-                  ],
-                ),
-              ),
-              if (comments > 0)
-                TextButton.icon(
-                  onPressed: widget.onComments,
-                  style: TextButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    foregroundColor: theme.colorScheme.onSurfaceVariant,
-                  ),
-                  icon: const Icon(Icons.chat_bubble_outline, size: 16),
-                  label: Text(
-                    '$comments',
-                    semanticsLabel: comments == 1
-                        ? '1 Kommentar'
-                        : '$comments Kommentare',
-                  ),
-                ),
-              if (widget.bookmarked)
-                IconButton(
-                  tooltip: 'Lesezeichen entfernen',
-                  onPressed: widget.onBookmark,
-                  icon: const Icon(Icons.bookmark, size: 17),
-                  color: readerAccent,
-                ),
-              if (widget.hasNote)
-                IconButton(
-                  tooltip: 'Notiz zur Textstelle',
-                  onPressed: widget.onNote,
-                  icon: const Icon(Icons.edit_note, size: 19),
-                ),
-            ],
-          ),
-        if (!direction) const SizedBox(height: 7),
-        if (widget.hidden)
-          Semantics(
-            label: 'Eigener Text verdeckt. Zum Aufdecken antippen.',
-            button: true,
-            child: ExcludeSemantics(
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(vertical: 18),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.visibility_outlined,
-                      size: 18,
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: 10),
-                    Text(
-                      'Text aufdecken',
-                      style: TextStyle(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          )
-        else
-          Text.rich(
+    final theme = Theme.of(context);
+    final direction = cue.kind == 'direction';
+    final speaker = speakerLabel ?? cue.role;
+    // Who speaks stands above the text; only a role that is not shown there
+    // has to be read out with it.
+    final unseenSpeaker = speaker.isNotEmpty && (direction || cue.isTechnical)
+        ? speaker
+        : null;
+    final Widget text = hidden
+        ? const _HiddenText()
+        : Text.rich(
             highlightedText(
               cue.text,
-              widget.query,
+              query,
               TextStyle(
-                fontSize: (direction ? 16 : 19) * widget.fontScale,
+                fontSize: (direction ? 16 : 19) * fontScale,
                 height: 1.6,
                 color: direction
                     ? theme.colorScheme.onSurfaceVariant
@@ -177,82 +75,361 @@ class _CueCardState extends State<CueCard> {
                 fontStyle: direction ? FontStyle.italic : FontStyle.normal,
               ),
             ),
-            semanticsLabel:
-                '${speaker.isNotEmpty ? '$speaker: ' : ''}${cue.text}',
-          ),
-      ],
-    );
-    final showButton = _hovering || _focused;
-    final tile = Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: widget.onTap,
-        onLongPress: widget.onActions,
-        onSecondaryTap: widget.onActions,
-        child: Container(
-          decoration: BoxDecoration(
-            border: Border(
-              left: BorderSide(
-                color: widget.own
-                    ? readerAccent
-                    : widget.active
-                    ? theme.colorScheme.secondary
-                    : Colors.transparent,
-                width: widget.own ? 3 : 2,
-              ),
-            ),
-            color: widget.active
-                ? theme.colorScheme.secondary.withValues(alpha: .08)
-                : Colors.transparent,
-          ),
-          padding: EdgeInsets.fromLTRB(
-            16,
-            7,
-            widget.showActionsButton ? 4 : 12,
-            9,
-          ),
-          child: widget.showActionsButton
-              ? Row(
+            semanticsLabel: unseenSpeaker == null
+                ? null
+                : '$unseenSpeaker: ${cue.text}',
+          );
+    final header = _header(context, theme, direction ? '' : speaker);
+    final buttons = _buttons(theme);
+    final Widget content = header == null
+        ? buttons.isEmpty
+              ? text
+              : Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(child: content),
-                    SizedBox(
-                      width: 40,
-                      child: AnimatedOpacity(
-                        opacity: showButton ? 1 : 0,
-                        duration: const Duration(milliseconds: 120),
-                        child: IconButton(
-                          tooltip: 'Aktionen zur Textstelle',
-                          visualDensity: VisualDensity.compact,
-                          onPressed: widget.onActions,
-                          icon: const Icon(Icons.more_vert, size: 20),
-                        ),
-                      ),
-                    ),
+                    Expanded(child: text),
+                    ...buttons,
                   ],
                 )
-              : content,
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (buttons.isEmpty) ...[
+                header,
+                const SizedBox(height: 7),
+              ] else
+                Row(
+                  children: [
+                    Expanded(child: header),
+                    ...buttons,
+                  ],
+                ),
+              text,
+            ],
+          );
+    final secondary = theme.colorScheme.secondary;
+    final bar = own
+        ? readerAccent
+        : active
+        ? secondary
+        : null;
+    final fill = active ? secondary.withValues(alpha: .08) : null;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: showActionsButton
+          ? _DesktopCue(
+              mark: CueMark(bar: bar, fill: fill),
+              onTap: onTap,
+              onActions: onActions,
+              child: content,
+            )
+          : _TouchCue(
+              bar: bar,
+              fill: fill,
+              pressedFill: theme.colorScheme.onSurface.withValues(alpha: .06),
+              onTap: onTap,
+              onActions: onActions,
+              child: content,
+            ),
+    );
+  }
+
+  /// The line above the text: speaker or category and microphone. Null for a
+  /// plain stage direction.
+  Widget? _header(BuildContext context, ThemeData theme, String speaker) {
+    final technical = cue.isTechnical;
+    final category = cueCategoryInfo(cue.kind);
+    final label = technical ? category.label.toUpperCase() : speaker;
+    final channel = _microphoneLabel(cue.microphone);
+    final micType = cue.micCueType.trim().toUpperCase();
+    final automatic = micType.isNotEmpty || cue.isAutoMic;
+    if (label.isEmpty && channel.isEmpty && !automatic) return null;
+
+    Color tone(String kind) => StageTheme.tintedLabel(
+      cueCategoryInfo(kind).color,
+      theme.brightness,
+    ).foreground;
+    final style = TextStyle(
+      fontSize: 12 * fontScale,
+      fontWeight: FontWeight.w800,
+      letterSpacing: 1,
+      color: own
+          ? readerAccentText(context)
+          : technical
+          ? tone(cue.kind)
+          : theme.colorScheme.onSurfaceVariant,
+    );
+    final line = channel.isEmpty
+        ? Text(label, style: style)
+        : Text.rich(
+            TextSpan(
+              text: label,
+              children: [
+                TextSpan(
+                  text: label.isEmpty ? channel : '   $channel',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: .2,
+                    color: tone('microphone'),
+                  ),
+                ),
+              ],
+            ),
+            style: style,
+          );
+    if (!automatic) return line;
+    return Wrap(
+      spacing: 8,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        line,
+        if (micType.isNotEmpty) _MicCuePill(micType: micType),
+        if (cue.isAutoMic) Text('AUTO', style: theme.textTheme.labelSmall),
+      ],
+    );
+  }
+
+  /// What the member or the ensemble left on this cue.
+  List<Widget> _buttons(ThemeData theme) => [
+    if (commentCount > 0)
+      TextButton.icon(
+        onPressed: onComments,
+        style: TextButton.styleFrom(
+          visualDensity: VisualDensity.compact,
+          foregroundColor: theme.colorScheme.onSurfaceVariant,
+        ),
+        icon: const Icon(Icons.chat_bubble_outline, size: 16),
+        label: Text(
+          '$commentCount',
+          semanticsLabel: commentCount == 1
+              ? '1 Kommentar'
+              : '$commentCount Kommentare',
+        ),
+      ),
+    if (bookmarked)
+      IconButton(
+        tooltip: 'Lesezeichen entfernen',
+        onPressed: onBookmark,
+        icon: const Icon(Icons.bookmark, size: 17),
+        color: readerAccent,
+      ),
+    if (hasNote)
+      IconButton(
+        tooltip: 'Notiz zur Textstelle',
+        onPressed: onNote,
+        icon: const Icon(Icons.edit_note, size: 19),
+      ),
+  ];
+}
+
+/// In place of an own line while learning.
+class _HiddenText extends StatelessWidget {
+  const _HiddenText();
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Theme.of(context).colorScheme.onSurfaceVariant;
+    return Semantics(
+      label: 'Eigener Text verdeckt. Zum Aufdecken antippen.',
+      button: true,
+      child: ExcludeSemantics(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 18),
+          child: Row(
+            children: [
+              Icon(Icons.visibility_outlined, size: 18, color: color),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text('Text aufdecken', style: TextStyle(color: color)),
+              ),
+            ],
+          ),
         ),
       ),
     );
-    // On phones there is no hover action button, so skip per-cue Focus +
-    // MouseRegion wrappers that otherwise attach listeners to every cue.
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
-      child: widget.showActionsButton
-          ? Focus(
-              canRequestFocus: false,
-              skipTraversal: true,
-              onFocusChange: (focused) => setState(() => _focused = focused),
-              child: MouseRegion(
-                onEnter: (_) => setState(() => _hovering = true),
-                onExit: (_) => setState(() => _hovering = false),
-                child: tile,
-              ),
-            )
-          : tile,
-    );
   }
+}
+
+/// A coloured edge on the left and a fill behind a row of the script, both
+/// drawn as plain rectangles.
+class CueMark extends Decoration {
+  const CueMark({this.bar, this.fill});
+  final Color? bar, fill;
+
+  /// Width of the edge; the text keeps its place without one.
+  static const double width = 3;
+
+  @override
+  BoxPainter createBoxPainter([VoidCallback? onChanged]) =>
+      _CueMarkPainter(this);
+
+  @override
+  bool hitTest(Size size, Offset position, {TextDirection? textDirection}) =>
+      true;
+
+  @override
+  bool operator ==(Object other) =>
+      other is CueMark && other.bar == bar && other.fill == fill;
+
+  @override
+  int get hashCode => Object.hash(bar, fill);
+}
+
+class _CueMarkPainter extends BoxPainter {
+  _CueMarkPainter(this.mark);
+  final CueMark mark;
+
+  @override
+  void paint(Canvas canvas, Offset offset, ImageConfiguration configuration) {
+    final size = configuration.size!;
+    if (mark.fill case final fill?) {
+      canvas.drawRect(offset & size, Paint()..color = fill);
+    }
+    if (mark.bar case final bar?) {
+      canvas.drawRect(
+        offset & Size(CueMark.width, size.height),
+        Paint()..color = bar,
+      );
+    }
+  }
+}
+
+/// A cue on phones and tablets: one gesture detector and a short tint while
+/// pressed instead of a material with ink per cue.
+class _TouchCue extends StatefulWidget {
+  const _TouchCue({
+    required this.bar,
+    required this.fill,
+    required this.pressedFill,
+    required this.onTap,
+    required this.onActions,
+    required this.child,
+  });
+  final Color? bar, fill;
+  final Color pressedFill;
+  final VoidCallback onTap, onActions;
+  final Widget child;
+
+  @override
+  State<_TouchCue> createState() => _TouchCueState();
+}
+
+class _TouchCueState extends State<_TouchCue> {
+  bool _pressed = false;
+  Timer? _release;
+
+  @override
+  void dispose() {
+    _release?.cancel();
+    super.dispose();
+  }
+
+  void _press(TapDownDetails _) {
+    _release?.cancel();
+    setState(() => _pressed = true);
+  }
+
+  /// A quick tap is over before its first frame, so the tint stays a moment.
+  void _tap() {
+    _release = Timer(const Duration(milliseconds: 120), _cancel);
+    Feedback.forTap(context);
+    widget.onTap();
+  }
+
+  void _cancel() {
+    if (mounted && _pressed) setState(() => _pressed = false);
+  }
+
+  void _longPress() {
+    _cancel();
+    Feedback.forLongPress(context);
+    widget.onActions();
+  }
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    behavior: HitTestBehavior.opaque,
+    onTapDown: _press,
+    onTap: _tap,
+    onTapCancel: _cancel,
+    onLongPress: _longPress,
+    onSecondaryTap: widget.onActions,
+    child: DecoratedBox(
+      decoration: CueMark(
+        bar: widget.bar,
+        fill: _pressed ? widget.pressedFill : widget.fill,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16 + CueMark.width, 7, 12, 9),
+        child: widget.child,
+      ),
+    ),
+  );
+}
+
+/// A cue on desktops: reachable by keyboard, with a button for its actions
+/// while the pointer or the focus is on it.
+class _DesktopCue extends StatefulWidget {
+  const _DesktopCue({
+    required this.mark,
+    required this.onTap,
+    required this.onActions,
+    required this.child,
+  });
+  final CueMark mark;
+  final VoidCallback onTap, onActions;
+  final Widget child;
+
+  @override
+  State<_DesktopCue> createState() => _DesktopCueState();
+}
+
+class _DesktopCueState extends State<_DesktopCue> {
+  bool _hovering = false, _focused = false;
+
+  @override
+  Widget build(BuildContext context) => Focus(
+    canRequestFocus: false,
+    skipTraversal: true,
+    onFocusChange: (focused) => setState(() => _focused = focused),
+    child: MouseRegion(
+      onEnter: (_) => setState(() => _hovering = true),
+      onExit: (_) => setState(() => _hovering = false),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: widget.onTap,
+          onLongPress: widget.onActions,
+          onSecondaryTap: widget.onActions,
+          child: DecoratedBox(
+            decoration: widget.mark,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16 + CueMark.width, 7, 4, 9),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: widget.child),
+                  SizedBox(
+                    width: 40,
+                    height: 40,
+                    child: _hovering || _focused
+                        ? IconButton(
+                            tooltip: 'Aktionen zur Textstelle',
+                            visualDensity: VisualDensity.compact,
+                            onPressed: widget.onActions,
+                            icon: const Icon(Icons.more_vert, size: 20),
+                          )
+                        : null,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 /// [text] with every match of [query] highlighted.
@@ -342,42 +519,6 @@ class _MicCuePill extends StatelessWidget {
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-/// Compact badge showing the assigned microphone channel of a cue.
-class _MicChannelBadge extends StatelessWidget {
-  const _MicChannelBadge({required this.label});
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final (:fill, :foreground) = StageTheme.tintedLabel(
-      cueCategoryInfo('microphone').color,
-      Theme.of(context).brightness,
-    );
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: fill,
-        borderRadius: BorderRadius.circular(50),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.mic_none_rounded, size: 13, color: foreground),
-          const SizedBox(width: 4),
-          Text(
-            label,
-            style: TextStyle(
-              color: foreground,
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ],
       ),
     );
   }

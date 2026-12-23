@@ -1,8 +1,8 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 
 import '../../../app/shell/app_navigation.dart';
 import '../../../app/shell/app_section.dart';
@@ -12,7 +12,8 @@ import '../../../core/models.dart';
 import '../../../shared/feedback.dart';
 import '../../../shared/layout/breakpoints.dart';
 import '../../../shared/navigation.dart';
-import '../../../shared/widgets/empty_state.dart';
+import '../../../shared/widgets.dart';
+import '../../../shared/widgets/one_line_segmented_button.dart';
 import '../../casting/ui/production_overview_screen.dart';
 import '../data/comments_repository.dart';
 import '../data/reader_preferences.dart';
@@ -27,14 +28,21 @@ import 'annotations/cue_comments_screen.dart';
 import 'annotations/private_note_editor.dart';
 import 'line_learning_screen.dart';
 import 'widgets/cue_card.dart';
+import 'widgets/reader_list.dart';
 import 'widgets/reader_sheet_frame.dart';
 import 'widgets/reader_style.dart';
 import 'widgets/scene_heading.dart';
+import 'widgets/watch_builder.dart';
 
 part 'reader/reader_annotations.dart';
+part 'reader/reader_app_bar.dart';
 part 'reader/reader_desktop.dart';
 part 'reader/reader_live.dart';
+part 'reader/reader_memo.dart';
+part 'reader/reader_navigation.dart';
+part 'reader/reader_settings.dart';
 part 'reader/reader_sheets.dart';
+part 'reader/reader_text.dart';
 part 'reader/reader_toolbars.dart';
 
 class ScriptReaderScreen extends StatefulWidget {
@@ -53,6 +61,9 @@ class ScriptReaderScreen extends StatefulWidget {
   State<ScriptReaderScreen> createState() => _ScriptReaderScreenState();
 }
 
+/// Width of the text and of what lines up with it.
+const double _textWidth = 800;
+
 /// The view filters that automatic jumps may widen, kept for undo.
 typedef _ViewFilters = ({
   ReaderMode mode,
@@ -64,13 +75,40 @@ typedef _ViewFilters = ({
 /// The scene shown in the title bar (and highlighted on desktops).
 typedef _VisibleScene = ({String? id, String label});
 
+/// What decides how the rows look and how high they are. When it changes, the
+/// list is built anew at the place in view (see [_ReaderNavigation._listStart]).
+typedef _ListLayout = ({
+  List<ReaderEntry> entries,
+  ReaderCast cast,
+  bool actorNames,
+  double fontScale,
+  TextScaler textScaler,
+  double width,
+  bool stage,
+  bool desktop,
+});
+
+/// What can change on a cue without the rest of the text: only the cards
+/// concerned rebuild.
+typedef _CueMarks = ({
+  bool active,
+  bool hidden,
+  bool bookmarked,
+  bool hasNote,
+  int comments,
+});
+
+/// A bookmark, a note or an uncovered line changed.
+class _MarksNotifier extends ChangeNotifier {
+  void changed() => notifyListeners();
+}
+
 /// The reader's stage theme per app theme, derived once.
 final _stageThemes = Expando<ThemeData>('stage reader theme');
 
 class _ScriptReaderScreenState extends State<ScriptReaderScreen>
     with WidgetsBindingObserver {
-  final _itemScroll = ItemScrollController();
-  final _positions = ItemPositionsListener.create();
+  final _listControl = ReaderListController();
   final _searchController = TextEditingController();
   final _searchFocus = FocusNode();
   Timer? _saveTimer;
@@ -97,18 +135,28 @@ class _ScriptReaderScreenState extends State<ScriptReaderScreen>
   Set<String> _roles = {};
   late ReaderCast _cast;
   final Set<String> _revealed = {};
+  final _marks = _MarksNotifier();
+
+  /// Everything a cue card watches (see [_CueMarks]).
+  late final Listenable _cardChanges;
+
+  /// Comments per cue, counted once per state of [_comments].
+  final Map<String, int> _commentCounts = {};
+
+  /// The current text list with everything it was built from.
+  ({_ListLayout layout, String query, Widget list})? _list;
   Set<String> _categories = {'direction'};
   Map<String, int> _categoryContext = {};
   JsonMap _notes = {};
   bool _assignedRoles = true;
   bool _own(ScriptCue cue) => _cast.ownsLine(cue);
   bool get _hasRoles => _roles.isNotEmpty;
-  Widget? _sceneParticipation(String sceneId) =>
+  String? _sceneParticipation(String sceneId) =>
       switch (_cast.lineCount(sceneId)) {
         null => null,
-        0 => const Text(SceneHeading.silentLabel),
-        1 => const Text('1 eigener Einsatz'),
-        final count => Text('$count eigene Einsätze'),
+        0 => SceneHeading.silentLabel,
+        1 => '1 eigener Einsatz',
+        final count => '$count eigene Einsätze',
       };
 
   ReaderMode _mode = ReaderMode.read;
@@ -121,6 +169,11 @@ class _ScriptReaderScreenState extends State<ScriptReaderScreen>
   String? get _visibleSceneId => _scene.value.id;
   String? _pinnedSceneId, _pinnedAtCueId;
   bool _autoScrolling = false;
+
+  /// Where the text list begins when it is built (see [_prepareStart]), and
+  /// whether it still has to report the cues there.
+  ({int index, double alignment})? _start;
+  bool _starting = false;
   double _fontScale = 1;
   int _contextLines = 2;
   int _searchResultIndex = 0;
@@ -171,12 +224,13 @@ class _ScriptReaderScreenState extends State<ScriptReaderScreen>
       revision: () => _document?.revision,
       onFollow: _followFocus,
       onPublishFailed: _notice,
-    )..addListener(_rebuild);
+    );
     _comments = CommentsRepository(
       controller: widget.controller,
       productionId: widget.productionId,
-    )..addListener(_rebuild);
-    _positions.itemPositions.addListener(_onPositionsChanged);
+    )..addListener(_commentCounts.clear);
+    _cardChanges = Listenable.merge([_marks, _live, _comments]);
+    _listControl.moved.addListener(_onPositionsChanged);
     _readerId = widget.controller.user?.id;
     _stamp = widget.controller.scriptStamp(widget.productionId);
     widget.controller.addListener(_stampChanged);
@@ -184,6 +238,7 @@ class _ScriptReaderScreenState extends State<ScriptReaderScreen>
     _loading = _document == null;
     _resolveCast();
     _rebuildEntries();
+    if (_document != null) _prepareStart();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       if (_document == null) {
@@ -191,7 +246,7 @@ class _ScriptReaderScreenState extends State<ScriptReaderScreen>
       } else {
         // The stored script shows at once; whether the server has a newer
         // one is checked once the page is in place.
-        _jumpToStart();
+        _finishStart();
         await routeTransitionDone(context);
         if (mounted) _checkForUpdate();
       }
@@ -208,15 +263,12 @@ class _ScriptReaderScreenState extends State<ScriptReaderScreen>
     _searchTimer?.cancel();
     _live.dispose();
     _comments.dispose();
+    _marks.dispose();
     WidgetsBinding.instance.removeObserver(this);
-    _positions.itemPositions.removeListener(_onPositionsChanged);
+    _listControl.moved.removeListener(_onPositionsChanged);
     _searchController.dispose();
     _searchFocus.dispose();
     super.dispose();
-  }
-
-  void _rebuild() {
-    if (mounted) setState(() {});
   }
 
   /// A sync while the reader is open can bring a new revision or version
@@ -242,8 +294,8 @@ class _ScriptReaderScreenState extends State<ScriptReaderScreen>
   Future<void> _followFocus(String? cueId) async {
     if (cueId != null) {
       await _jumpToCue(cueId);
-    } else if (mounted) {
-      setState(() => _activeCueId = null);
+    } else {
+      _activeCueId = null;
     }
   }
 
@@ -265,6 +317,7 @@ class _ScriptReaderScreenState extends State<ScriptReaderScreen>
     }
   }
 
+  /// Loads the script when there is none yet, or its newest version.
   Future<void> _load() async {
     setState(() {
       _loading = true;
@@ -274,18 +327,24 @@ class _ScriptReaderScreenState extends State<ScriptReaderScreen>
       await widget.controller.loadScript(widget.productionId);
       if (!mounted) return;
       final loaded = widget.controller.scripts[widget.productionId];
+      final first = _document == null;
+      if (!first) _replaceDocument(loaded);
       setState(() {
-        _document = loaded;
-        _resolveCast();
         _loading = false;
         if (loaded == null) {
           _loadError =
               widget.controller.error ??
               'Das Drehbuch konnte nicht geladen werden.';
+        } else if (first) {
+          _document = loaded;
+          _resolveCast();
+          _rebuildEntries();
+          _prepareStart();
         }
-        _rebuildEntries();
       });
-      _jumpToStart();
+      if (first && loaded != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _finishStart());
+      }
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -296,42 +355,27 @@ class _ScriptReaderScreenState extends State<ScriptReaderScreen>
     }
   }
 
-  /// Scrolls to the requested scene or cue, else to the last place read.
-  void _jumpToStart() {
-    if (widget.initialCueId == null && widget.initialSceneId != null) {
-      WidgetsBinding.instance.addPostFrameCallback(
-        (_) => _jumpToScene(widget.initialSceneId!, animate: false),
-      );
-    } else if (_activeCueId != null) {
-      final destination = _activeCueId!;
-      WidgetsBinding.instance.addPostFrameCallback(
-        (_) => _jumpToCue(destination, animate: false),
-      );
-    }
-  }
-
   /// Fetches the script again only if it changed on the server, without a
-  /// progress bar. A new version replaces the text in place, keeping the
-  /// cue at the top in view.
+  /// progress bar.
   Future<void> _checkForUpdate() async {
     try {
       await widget.controller.loadScript(widget.productionId, ifChanged: true);
     } catch (_) {
       return;
     }
-    final loaded = widget.controller.scripts[widget.productionId];
-    if (!mounted || loaded == null || identical(loaded, _document)) return;
-    final anchor = _firstVisibleCueId;
+    if (!mounted) return;
+    _replaceDocument(widget.controller.scripts[widget.productionId]);
+  }
+
+  /// A new version replaces the text in place, keeping the cue at the top in
+  /// view.
+  void _replaceDocument(ScriptDocument? loaded) {
+    if (loaded == null || identical(loaded, _document)) return;
     setState(() {
       _document = loaded;
       _resolveCast();
       _rebuildEntries();
     });
-    await WidgetsBinding.instance.endOfFrame;
-    final index = _cueIndices[anchor];
-    if (mounted && index != null && _itemScroll.isAttached) {
-      _itemScroll.jumpTo(index: index);
-    }
   }
 
   void _rebuildEntries() {
@@ -363,49 +407,6 @@ class _ScriptReaderScreenState extends State<ScriptReaderScreen>
     };
   }
 
-  void _onPositionsChanged() {
-    // Runs on every scroll frame: find the first visible cue and whether the
-    // pinned scene is still visible in a single allocation-free pass.
-    var minCueIndex = -1;
-    ScriptCue? firstCue;
-    var pinnedVisible = false;
-    final pinned = _pinnedSceneId;
-    final count = _entries.length;
-    for (final position in _positions.itemPositions.value) {
-      if (position.itemTrailingEdge <= 0 || position.itemLeadingEdge >= 1) {
-        continue;
-      }
-      final idx = position.index;
-      if (idx < 0 || idx >= count) continue;
-      final entry = _entries[idx];
-      if (pinned != null &&
-          !pinnedVisible &&
-          (entry.cue?.sceneId ?? entry.scene?.id) == pinned) {
-        pinnedVisible = true;
-      }
-      final entryCue = entry.cue;
-      if (entryCue != null && (minCueIndex < 0 || idx < minCueIndex)) {
-        minCueIndex = idx;
-        firstCue = entryCue;
-      }
-    }
-    final cue = firstCue;
-    if (cue == null || _firstVisibleCueId == cue.id) return;
-    _firstVisibleCueId = cue.id;
-    // After a jump the target scene stays highlighted, even when the list
-    // cannot scroll it to the top, until the member scrolls on.
-    if (_pinnedSceneId != null && !_autoScrolling && cue.id != _pinnedAtCueId) {
-      _pinnedSceneId = null;
-    }
-    final sceneId = _pinnedSceneId != null && pinnedVisible
-        ? _pinnedSceneId!
-        : cue.sceneId;
-    final label = sceneTitle(_document!, sceneId);
-    if (mounted) _scene.value = (id: sceneId, label: label);
-    _pendingCueId = cue.id;
-    _saveTimer ??= Timer(_cueSaveInterval, _saveCue);
-  }
-
   /// Stores the last cue in view (see [_onPositionsChanged]), silently.
   void _saveCue() {
     _saveTimer?.cancel();
@@ -427,133 +428,11 @@ class _ScriptReaderScreenState extends State<ScriptReaderScreen>
     _preference('lastCueId', cueId, notify: false);
   }
 
-  _ViewFilters _viewFilters() => (
-    mode: _mode,
-    categories: Set.of(_categories),
-    showDirections: _showDirections,
-    showTechnical: _showTechnical,
-  );
-
   Future<void> _persistView() async {
     await _preference('mode', _mode.code, notify: false);
     await _preference('categories', _categories.toList(), notify: false);
     await _preference('showDirections', _showDirections, notify: false);
     await _preference('showTechnical', _showTechnical, notify: false);
-  }
-
-  /// Tells the member that a jump widened the view, with an undo.
-  void _announceReveal(_ViewFilters before) {
-    if (!mounted) return;
-    final message = before.mode != _mode
-        ? 'Ansicht auf „${_mode.label}“ umgestellt, damit die Textstelle sichtbar ist'
-        : 'Weitere Hinweise eingeblendet, damit die Textstelle sichtbar ist';
-    ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    showDone(
-      context,
-      message,
-      actionLabel: 'Rückgängig',
-      onAction: () => _restoreView(before),
-    );
-  }
-
-  Future<void> _restoreView(_ViewFilters view) async {
-    if (!mounted) return;
-    setState(() {
-      _mode = view.mode;
-      _categories = Set.of(view.categories);
-      _showDirections = view.showDirections;
-      _showTechnical = view.showTechnical;
-      _revealed.clear();
-      _rebuildEntries();
-    });
-    await _persistView();
-  }
-
-  Future<void> _jumpToCue(String cueId, {bool animate = true}) async {
-    if (!mounted) return;
-    if (!_cueIndices.containsKey(cueId)) {
-      final cue = _document?.cues.where((cue) => cue.id == cueId).firstOrNull;
-      if (cue == null || !isReadableCue(cue)) {
-        _notice('Diese Textstelle ist in dieser Fassung nicht vorhanden.');
-        return;
-      }
-      final before = _viewFilters();
-      setState(() {
-        _mode = ReaderMode.read;
-        if (cue.kind == 'direction') _showDirections = true;
-        if (cue.isTechnical) _showTechnical = true;
-        if (cue.kind != 'dialogue') _categories.add(cueCategory(cue));
-        _rebuildEntries();
-      });
-      await _persistView();
-      _announceReveal(before);
-      await WidgetsBinding.instance.endOfFrame;
-      if (!mounted) return;
-    }
-    final index = _cueIndices[cueId];
-    if (index == null) {
-      _notice('Diese Textstelle ist in dieser Fassung nicht vorhanden.');
-      return;
-    }
-    final sceneId = _document!.cues
-        .firstWhere((cue) => cue.id == cueId)
-        .sceneId;
-    setState(() => _activeCueId = cueId);
-    _scene.value = (id: sceneId, label: _scene.value.label);
-    await _scrollTo(index, alignment: 0.08, animate: animate);
-    _pendingCueId = null;
-    _saveLastCue(cueId);
-  }
-
-  /// Scrolls to a scene. The reading mode changes only when the scene has
-  /// nothing to show in the current one.
-  Future<void> _jumpToScene(String sceneId, {bool animate = true}) async {
-    int sceneIndex() =>
-        _entries.indexWhere((entry) => entry.scene?.id == sceneId);
-    var index = sceneIndex();
-    if (index < 0 && _mode != ReaderMode.read) {
-      final before = _viewFilters();
-      setState(() {
-        _mode = ReaderMode.read;
-        _revealed.clear();
-        _rebuildEntries();
-      });
-      await _preference('mode', _mode.code, notify: false);
-      _announceReveal(before);
-      await WidgetsBinding.instance.endOfFrame;
-      index = sceneIndex();
-    }
-    if (!mounted || index < 0) return;
-    _scene.value = (id: sceneId, label: sceneTitle(_document!, sceneId));
-    await _scrollTo(index, alignment: 0.02, animate: animate);
-  }
-
-  /// Scrolls to [index] and keeps the scene of that entry highlighted.
-  Future<void> _scrollTo(
-    int index, {
-    required double alignment,
-    bool animate = true,
-  }) async {
-    if (!mounted || !_itemScroll.isAttached) return;
-    final entry = _entries[index];
-    _pinnedSceneId = entry.cue?.sceneId ?? entry.scene?.id;
-    _autoScrolling = true;
-    try {
-      if (animate && !MediaQuery.disableAnimationsOf(context)) {
-        await _itemScroll.scrollTo(
-          index: index,
-          duration: const Duration(milliseconds: 320),
-          curve: Curves.easeOutCubic,
-          alignment: alignment,
-        );
-      } else {
-        _itemScroll.jumpTo(index: index, alignment: alignment);
-      }
-      await WidgetsBinding.instance.endOfFrame;
-    } finally {
-      _autoScrolling = false;
-      _pinnedAtCueId = _firstVisibleCueId;
-    }
   }
 
   void _notice(String message) {
@@ -568,6 +447,7 @@ class _ScriptReaderScreenState extends State<ScriptReaderScreen>
     setState(() {
       if (!_bookmarks.add(cueId)) _bookmarks.remove(cueId);
     });
+    _marks.changed();
     _preference('bookmarks', _bookmarks.toList(), notify: false);
   }
 
@@ -646,40 +526,13 @@ class _ScriptReaderScreenState extends State<ScriptReaderScreen>
             },
             child: Focus(
               autofocus: true,
-              child: Scaffold(
-                backgroundColor: readerTheme.scaffoldBackgroundColor,
-                appBar: _buildAppBar(context, readerTheme, desktopHeader),
-                body: Column(
-                  children: [
-                    if (_searching) _buildSearch(context),
-                    if (_document != null) _buildToolbar(context),
-                    if (_live.active) _buildLiveBanner(context),
-                    if (_document != null &&
-                        !_hintDismissed &&
-                        widget.controller.preferences[ReaderPreferences
-                                .hintCueActionsKey] !=
-                            true &&
-                        !_desktopReader(context, width))
-                      _buildCueHint(context),
-                    if (_document?.stale == true)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 24,
-                          vertical: 6,
-                        ),
-                        child: Text(
-                          'Gespeicherte Fassung · Aktualisierung zurzeit nicht möglich',
-                          style: Theme.of(context).textTheme.labelSmall,
-                        ),
-                      ),
-                    if (_loading && _document != null)
-                      const LinearProgressIndicator(minHeight: 2),
-                    Expanded(child: _buildAdaptiveContent(context)),
-                  ],
+              child: LayoutBuilder(
+                builder: (context, constraints) => _buildPage(
+                  context,
+                  readerTheme,
+                  desktop: _desktopReader(context, constraints.maxWidth),
+                  desktopHeader: desktopHeader,
                 ),
-                bottomNavigationBar: _document == null
-                    ? null
-                    : _buildBottomBar(context),
               ),
             ),
           ),
@@ -688,245 +541,43 @@ class _ScriptReaderScreenState extends State<ScriptReaderScreen>
     );
   }
 
-  PreferredSizeWidget _buildAppBar(
+  /// Two bars around the text: title, search and menu above; scenes, role,
+  /// mode and settings below, or right under the title on [desktop]s.
+  Widget _buildPage(
     BuildContext context,
-    ThemeData readerTheme,
-    bool desktopHeader,
-  ) => AppBar(
-    titleSpacing: 0,
-    title: ValueListenableBuilder(
-      valueListenable: _scene,
-      builder: (context, scene, _) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            _title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: desktopHeader ? 20 : 16,
-              fontWeight: FontWeight.w700,
+    ThemeData readerTheme, {
+    required bool desktop,
+    required bool desktopHeader,
+  }) => Scaffold(
+    backgroundColor: readerTheme.scaffoldBackgroundColor,
+    appBar: _buildAppBar(context, readerTheme, desktopHeader),
+    body: Column(
+      children: [
+        if (_searching) _buildSearch(context),
+        if (_document != null && desktop) _buildDesktopToolbar(context),
+        _buildLiveBanner(),
+        if (_document != null &&
+            !_hintDismissed &&
+            widget.controller.preferences[ReaderPreferences
+                    .hintCueActionsKey] !=
+                true &&
+            !desktop)
+          _buildCueHint(),
+        if (_document?.stale == true)
+          _notices(
+            const NoticeBar(
+              'Gespeicherte Fassung · Aktualisierung zurzeit nicht möglich',
+              icon: Icons.cloud_off_outlined,
+              tone: NoticeTone.neutral,
             ),
           ),
-          if (scene.label.isNotEmpty)
-            Text(
-              scene.label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 12,
-                color: readerTheme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-        ],
-      ),
-    ),
-    actions: [
-      if (desktopHeader && _document != null) ...[
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                Icons.offline_pin_outlined,
-                size: 18,
-                color: readerTheme.colorScheme.primary,
-              ),
-              const SizedBox(width: 8),
-              Text(
-                'Offline verfügbar',
-                style: readerTheme.textTheme.labelMedium,
-              ),
-            ],
-          ),
-        ),
-        TextButton.icon(
-          key: const ValueKey('reader-desktop-pdf'),
-          onPressed: _printing ? null : _exportPdf,
-          icon: const Icon(Icons.picture_as_pdf_outlined, size: 20),
-          label: Text(_printing ? 'PDF wird erstellt …' : 'PDF'),
-        ),
-        const SizedBox(width: 8),
+        if (_loading && _document != null)
+          const LinearProgressIndicator(minHeight: 2),
+        Expanded(child: _buildAdaptiveContent(context)),
       ],
-      IconButton(
-        tooltip: 'Im Drehbuch suchen',
-        onPressed: () => _setSearching(!_searching),
-        icon: Icon(
-          _searching ? Icons.search_off_rounded : Icons.search_rounded,
-        ),
-      ),
-      PopupMenuButton<String>(
-        tooltip: 'Weitere Aktionen',
-        onSelected: (value) {
-          switch (value) {
-            case 'settings':
-              _showSettings();
-            case 'learn':
-              openPage(
-                context,
-                LineLearningScreen(
-                  controller: widget.controller,
-                  productionId: widget.productionId,
-                ),
-              );
-            case 'notes':
-              _showNotes();
-            case 'bookmarks':
-              _showBookmarks();
-            case 'export':
-              _exportPdf();
-            case 'refresh':
-              _refreshScript();
-            case 'focus':
-              _showLive();
-            case 'casting':
-              openPage(
-                context,
-                ProductionOverviewScreen(
-                  controller: widget.controller,
-                  productionId: widget.productionId,
-                ),
-              );
-          }
-        },
-        itemBuilder: (_) => [
-          const PopupMenuItem(
-            value: 'settings',
-            child: Text('Leseeinstellungen'),
-          ),
-          PopupMenuItem(
-            value: 'learn',
-            enabled: _document != null,
-            child: const Text('Text lernen'),
-          ),
-          const PopupMenuItem(value: 'notes', child: Text('Private Notizen')),
-          PopupMenuItem(
-            value: 'focus',
-            enabled: _document != null,
-            child: const Text('Gemeinsamer Fokus'),
-          ),
-          const PopupMenuItem(value: 'bookmarks', child: Text('Lesezeichen')),
-          PopupMenuItem(
-            value: 'export',
-            enabled: _document != null && !_printing,
-            child: Text(_printing ? 'PDF wird erstellt …' : 'Drucken / PDF'),
-          ),
-          const PopupMenuItem(
-            value: 'refresh',
-            child: Text('Fassung aktualisieren'),
-          ),
-          const PopupMenuItem(
-            value: 'casting',
-            child: Text('Besetzung & Team'),
-          ),
-        ],
-      ),
-    ],
+    ),
+    bottomNavigationBar: _document == null || desktop
+        ? null
+        : _buildBottomBar(context),
   );
-
-  Widget _buildContent(BuildContext context) {
-    if (_loading && _document == null) {
-      return const Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            CircularProgressIndicator(),
-            SizedBox(height: 20),
-            Text('Das Drehbuch wird vorbereitet …'),
-          ],
-        ),
-      );
-    }
-    if (_document == null) {
-      return Center(
-        child: SingleChildScrollView(
-          child: EmptyState(
-            icon: Icons.cloud_off_rounded,
-            title: 'Noch kein Drehbuch auf dem Gerät.',
-            message:
-                _loadError ??
-                'Öffne dieses Stück einmal mit Internetverbindung, um es offline zu lesen.',
-            action: FilledButton.icon(
-              onPressed: _load,
-              icon: const Icon(Icons.refresh),
-              label: const Text('Erneut versuchen'),
-            ),
-          ),
-        ),
-      );
-    }
-    if (_entries.isEmpty) {
-      return Center(
-        child: SingleChildScrollView(
-          child: EmptyState(
-            icon: Icons.filter_alt_off_outlined,
-            title: 'Hier ist es gerade still.',
-            message:
-                'Für diese Auswahl sind keine Textstellen vorhanden. Passe deine Rolle oder die Leseeinstellungen an.',
-            action: OutlinedButton(
-              onPressed: _showSettings,
-              child: const Text('Einstellungen öffnen'),
-            ),
-          ),
-        ),
-      );
-    }
-    final desktop = _desktopReader(context, MediaQuery.sizeOf(context).width);
-    return ScrollablePositionedList.builder(
-      itemScrollController: _itemScroll,
-      itemPositionsListener: _positions,
-      itemCount: _entries.length,
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 36),
-      minCacheExtent: 600,
-      itemBuilder: (context, index) {
-        final entry = _entries[index];
-        if (entry.scene != null) {
-          return SceneHeading(
-            key: ValueKey('scene-${entry.scene!.id}'),
-            scene: entry.scene!,
-            silent: _cast.isSilent(entry.scene!.id),
-          );
-        }
-        final cue = entry.cue!;
-        final own = _own(cue);
-        return CueCard(
-          key: ValueKey(cue.id),
-          cue: cue,
-          speakerLabel: _showActorNames ? _cast.speakerLabel(cue) : null,
-          own:
-              own ||
-              _cast.silentCueIds.contains(cue.id) ||
-              _cast.directionCueIds.contains(cue.id),
-          hidden:
-              _mode == ReaderMode.practice &&
-              own &&
-              !_revealed.contains(cue.id),
-          hasNote: _notes.containsKey(cue.id),
-          commentCount: _comments.countFor(cue.id),
-          active: cue.id == _live.activeCueId,
-          bookmarked: _bookmarks.contains(cue.id),
-          fontScale: _fontScale * (_stage ? 1.2 : 1),
-          dark: _stage,
-          query: _searchController.text.trim(),
-          showActionsButton: desktop,
-          onTap: () {
-            setState(() {
-              _activeCueId = cue.id;
-              if (_mode == ReaderMode.practice && _own(cue)) {
-                if (!_revealed.add(cue.id)) _revealed.remove(cue.id);
-              }
-            });
-            _pendingCueId = null;
-            _saveLastCue(cue.id);
-            if (_live.directing) _live.publish(cue.id);
-          },
-          onBookmark: () => _toggleBookmark(cue.id),
-          onActions: () => _showCueActions(cue),
-          onNote: () => _editNote(cue),
-          onComments: () => _showComments(cue),
-        );
-      },
-    );
-  }
 }

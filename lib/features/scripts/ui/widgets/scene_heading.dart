@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../domain/script_document.dart';
+import 'cue_card.dart';
 import 'reader_style.dart';
 
 /// The heading that opens a scene in the reader list.
@@ -18,11 +19,9 @@ class SceneHeading extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         decoration: silent
-            ? BoxDecoration(
-                color: readerAccent.withValues(alpha: 0.1),
-                border: const Border(
-                  left: BorderSide(color: readerAccent, width: 3),
-                ),
+            ? CueMark(
+                bar: readerAccent,
+                fill: readerAccent.withValues(alpha: 0.1),
               )
             : null,
         child: Column(

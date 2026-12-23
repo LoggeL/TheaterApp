@@ -268,9 +268,14 @@ void main() {
               child: wrapCue(dialogue),
             ),
           );
-          expect(find.text('LENA'), findsOneWidget);
-          expect(find.text('Mikro 1'), findsOneWidget);
-          expect(find.byIcon(Icons.mic_none_rounded), findsOneWidget);
+          // Speaker and channel share one line of text.
+          expect(find.text('LENA   Mikro 1'), findsOneWidget);
+          expect(
+            find.bySemanticsLabel(
+              RegExp(r'LENA\s+Mikro 1\s+Das Licht geht an\.'),
+            ),
+            findsOneWidget,
+          );
           expect(tester.takeException(), isNull);
         } finally {
           semantics.dispose();

@@ -31,6 +31,10 @@ void main() {
       find.byKey(const ValueKey('reader-desktop-workspace')),
       findsOneWidget,
     );
+    // Everything sits in the bar below the title; there is none at the bottom.
+    expect(find.byTooltip('Leseeinstellungen'), findsOneWidget);
+    expect(find.byTooltip('Merkzettel'), findsOneWidget);
+    expect(find.byTooltip('Rolle und Ansicht'), findsNothing);
     final scenes = controller.scripts['demo-midnight']!.scenes;
     await tester.tap(find.byKey(ValueKey('reader-scene-${scenes.last.id}')));
     await tester.pumpAndSettle();
@@ -64,8 +68,8 @@ void main() {
       find.byKey(const ValueKey('reader-desktop-workspace')),
       findsNothing,
     );
-    expect(find.byTooltip('Lesemodus'), findsOneWidget);
-    expect(find.text('Nur Cues'), findsOneWidget);
+    expect(find.byTooltip('Rolle und Ansicht'), findsOneWidget);
+    expect(find.text('Nur\u00a0Cues'), findsOneWidget);
     tester.view.physicalSize = const Size(1440, 900);
     await tester.pumpWidget(
       MaterialApp(
@@ -86,7 +90,7 @@ void main() {
       find.byKey(const ValueKey('reader-desktop-workspace')),
       findsNothing,
     );
-    expect(find.byTooltip('Lesemodus'), findsOneWidget);
+    expect(find.byTooltip('Rolle und Ansicht'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     controller.dispose();
