@@ -11,8 +11,11 @@ import 'package:theater_app/data/api_client.dart';
 import 'package:theater_app/data/local_store.dart';
 import 'package:theater_app/features/auth/auth.dart';
 import 'package:theater_app/features/auth/ui/auth_scaffold.dart';
+import 'package:theater_app/features/auth/ui/passkeys_screen.dart';
 
 import 'firebase_access_test.dart' show FakeIdentity;
+import 'page_quality.dart';
+import 'probentag_fixture.dart' show loadRoboto, stageApp;
 
 class _RecordingIdentity extends FakeIdentity {
   Object? changeError;
@@ -307,5 +310,41 @@ void main() {
       ),
     );
     semantics.dispose();
+  });
+
+  group('measured', () {
+    setUpAll(loadRoboto);
+    final pages = <String, Widget Function(AppController c)>{
+      'the providers': (c) => AccountProvidersScreen(controller: c),
+      'the passkeys': (c) => PasskeysScreen(controller: c),
+      'the waiting step': (c) => ApprovalPendingScreen(controller: c),
+      'the password': (c) => PasswordScreen(controller: c),
+    };
+    for (final MapEntry(key: name, value: page) in pages.entries) {
+      testPage(name, (tester, brightness) async {
+        final controller = await _signedIn(
+          _RecordingIdentity(),
+          status: name == 'the waiting step' ? 'pending' : 'approved',
+        );
+        await tester.pumpWidget(
+          stageApp(page(controller), brightness: brightness),
+        );
+        return controller.dispose;
+      });
+    }
+    testPage('the sign-in', (tester, brightness) async {
+      final controller = AppController(
+        identity: _RecordingIdentity(),
+        localStore: MemoryLocalStore(),
+        credentialStore: MemoryCredentialStore(),
+      );
+      await tester.pumpWidget(
+        stageApp(
+          FirebaseWelcomeScreen(controller: controller),
+          brightness: brightness,
+        ),
+      );
+      return controller.dispose;
+    });
   });
 }

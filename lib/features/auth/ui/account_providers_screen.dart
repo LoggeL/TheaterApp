@@ -144,7 +144,7 @@ class _AccountProvidersScreenState extends State<AccountProvidersScreen> {
             StageSpace.xl,
           ),
           children: [
-            Text(
+            WholeText(
               widget.controller.user!.email,
               style: StageText.row.copyWith(
                 color: Theme.of(context).colorScheme.onSurfaceVariant,

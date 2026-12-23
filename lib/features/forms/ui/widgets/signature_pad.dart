@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/models.dart';
+import '../../../../shared/widgets.dart';
 
 /// Normalized strokes keep a signature stable across screen and PDF sizes.
 class SignatureController extends ChangeNotifier {
@@ -118,14 +119,17 @@ class SignaturePad extends StatelessWidget {
             },
           ),
         ),
-        Row(
+        // Large text puts the button below the hint.
+        OverflowBar(
+          alignment: MainAxisAlignment.spaceBetween,
+          overflowAlignment: OverflowBarAlignment.start,
           children: [
-            Expanded(
-              child: Text(
-                controller.atLimit
-                    ? 'Zeichenfläche voll. Bei Bedarf löschen und neu unterschreiben.'
-                    : 'Mit Finger oder Maus unterschreiben.',
-                style: Theme.of(context).textTheme.bodySmall,
+            WholeText(
+              controller.atLimit
+                  ? 'Zeichenfläche voll. Bei Bedarf löschen und neu unterschreiben.'
+                  : 'Mit Finger oder Maus unterschreiben.',
+              style: StageText.note.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
             TextButton(
