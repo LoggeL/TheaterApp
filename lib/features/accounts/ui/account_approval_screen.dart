@@ -445,6 +445,7 @@ class _AccountApprovalScreenState extends State<AccountApprovalScreen> {
                     const SectionHead('Zugriff'),
                     DropdownButtonFormField<String>(
                       initialValue: _role,
+                      isExpanded: true,
                       decoration: const InputDecoration(labelText: 'Rechte'),
                       items: const [
                         DropdownMenuItem(

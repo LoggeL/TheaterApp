@@ -369,23 +369,29 @@ class _AccountRightsSheetState extends State<AccountRightsSheet> {
                           ),
                         ),
                       const SizedBox(height: 16),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          TextButton(
-                            onPressed: _busy
-                                ? null
-                                : () => Navigator.pop(context, false),
-                            child: const Text('Abbrechen'),
-                          ),
-                          const SizedBox(width: 8),
-                          FilledButton(
-                            onPressed: _busy || !_changed || offline
-                                ? null
-                                : _save,
-                            child: const Text('Speichern'),
-                          ),
-                        ],
+                      // Below each other when large text needs the width.
+                      SizedBox(
+                        width: double.infinity,
+                        child: OverflowBar(
+                          alignment: MainAxisAlignment.end,
+                          overflowAlignment: OverflowBarAlignment.end,
+                          spacing: 8,
+                          overflowSpacing: 8,
+                          children: [
+                            TextButton(
+                              onPressed: _busy
+                                  ? null
+                                  : () => Navigator.pop(context, false),
+                              child: const Text('Abbrechen'),
+                            ),
+                            FilledButton(
+                              onPressed: _busy || !_changed || offline
+                                  ? null
+                                  : _save,
+                              child: const Text('Speichern'),
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   );
