@@ -11,6 +11,8 @@ import 'package:theater_app/core/models.dart';
 import 'package:theater_app/features/games/data/wardrobe_api.dart';
 import 'package:theater_app/features/games/ui/crate_opening.dart';
 import 'package:theater_app/features/games/ui/pack_goals_card.dart';
+import 'package:theater_app/features/games/ui/wardrobe_overview.dart'
+    show TallyBar;
 import 'package:theater_app/features/games/ui/stage_runner_sound.dart';
 import 'package:theater_app/features/games/ui/wardrobe_screen.dart';
 
@@ -246,10 +248,8 @@ void main() {
       );
       expect(find.text('Eine höllische Herausforderung'), findsOneWidget);
       expect(find.text('Romeo und Julia'), findsOneWidget);
-      final progress = tester.widgetList<LinearProgressIndicator>(
-        find.byType(LinearProgressIndicator),
-      );
-      expect(progress.any((bar) => bar.value == .32), isTrue);
+      final progress = tester.widgetList<TallyBar>(find.byType(TallyBar));
+      expect(progress.any((bar) => bar.fraction == .32), isTrue);
       final pendingButton = find.byKey(const ValueKey('open-pack-hell-2026'));
       if (pendingButton.evaluate().isNotEmpty) {
         expect(

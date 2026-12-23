@@ -948,7 +948,8 @@ class WardrobeCatalog {
   /// [locked] ones (the server passes the chance of used-up and locked
   /// rarities on to the others).
   double chance(WardrobeRarity rarity, [Set<String> locked = const {}]) {
-    if (locked.contains(rarity.id) || !_collectibleRarities.contains(rarity.id)) {
+    if (locked.contains(rarity.id) ||
+        !_collectibleRarities.contains(rarity.id)) {
       return 0;
     }
     var total = 0.0;
@@ -2643,5 +2644,23 @@ extension StageCalendarDoorItem on StageCalendarDoor {
   /// Looks up the corresponding [WardrobeItem] when [itemId] and [wardrobe]
   /// are available.
   WardrobeItem? resolveItem(Wardrobe? wardrobe) =>
-      itemId == null || wardrobe == null ? null : wardrobe.catalog.item(itemId!);
+      itemId == null || wardrobe == null
+      ? null
+      : wardrobe.catalog.item(itemId!);
+}
+
+/// The crates of [w] that can be opened right now, over all kinds: the one
+/// number for the menu, the wardrobe's tab and its summary. Own crates stay
+/// shut while the collection is complete and the server has no duplicates.
+int waitingCrates(AppController controller, Wardrobe w) {
+  final p = w.progress;
+  return (dupesAvailable(controller) || !p.complete ? p.crates : 0) +
+      (missionsAvailable(controller) ? p.missionCrates : 0) +
+      (ensembleAvailable(controller) && w.ensemble != null
+          ? p.ensembleCrates
+          : 0) +
+      (eventCratesAvailable(controller) ? w.eventCrates.length : 0) +
+      (monthlyGalaAvailable(controller) ? w.gala.crates : 0) +
+      (weeklyRewardsAvailable(controller) ? w.weekly.crates : 0) +
+      (packGoalsAvailable(controller) ? w.packCrates : 0);
 }

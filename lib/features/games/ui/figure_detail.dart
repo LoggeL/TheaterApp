@@ -6,9 +6,12 @@ import 'package:flutter/material.dart';
 import '../../../app/theme/stage_theme.dart';
 import '../../../core/app_controller.dart';
 import '../../../shared/navigation.dart';
+import '../../../shared/widgets.dart';
 import '../data/wardrobe_api.dart';
 import 'stage_runner_art.dart';
 import 'stage_runner_look.dart';
+import 'wardrobe/card_light.dart';
+import 'wardrobe/flat_box.dart';
 import 'wardrobe_cards.dart';
 
 /// Opens the page of the owned figure [item]; [onWear] wears it (the page
@@ -103,19 +106,26 @@ Future<RunnerArt?> dressFigure(
   );
 }
 
-/// A small stage with the figure of [art] on the flying wire, looping
-/// through its run, flight and cheer ([showcasePose]). Still (cheering)
-/// when [playing] is off or animations are turned off.
+/// A small stage with the figure of [art] on the flying wire, going through
+/// its run, flight and cheer ([showcasePose]): [rounds] times, or on and on
+/// without a number. Still (cheering) when [playing] is off from the start
+/// or animations are turned off.
 class FigureShowcase extends StatefulWidget {
   const FigureShowcase({
     super.key,
     required this.art,
     this.glow = const Color(0xFF5E98D9),
     this.playing = true,
+    this.rounds,
+    this.onRest,
   });
   final RunnerArt art;
   final Color glow;
   final bool playing;
+  final int? rounds;
+
+  /// All [rounds] are played; the figure rests in its cheer.
+  final VoidCallback? onRest;
 
   @override
   State<FigureShowcase> createState() => _FigureShowcaseState();
@@ -123,10 +133,21 @@ class FigureShowcase extends StatefulWidget {
 
 class _FigureShowcaseState extends State<FigureShowcase>
     with SingleTickerProviderStateMixin {
+  int get _rounds => widget.rounds ?? 1;
   late final AnimationController _loop = AnimationController(
     vsync: this,
-    duration: Duration(milliseconds: (showcasePeriod * 1000).round()),
+    duration: Duration(milliseconds: (showcasePeriod * _rounds * 1000).round()),
+    value: _cheer,
   );
+
+  /// The place within a round.
+  late final Animation<double> _phase = _loop.drive(
+    Animatable.fromCallback((v) => v * _rounds % 1),
+  );
+
+  /// The end of the last round, which is a cheer: the pose the cards show.
+  double get _cheer => (_rounds - .02) / _rounds;
+  bool _started = false;
   final _rimCache = RunnerRimCache();
   final _stageCache = _ShowcaseStageCache();
 
@@ -143,14 +164,20 @@ class _FigureShowcaseState extends State<FigureShowcase>
   }
 
   void _run() {
-    final still = !widget.playing || MediaQuery.disableAnimationsOf(context);
-    if (still) {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _loop.value = _cheer;
+    } else if (!widget.playing) {
       _loop.stop();
-      // A cheer: the pose the cards show.
-      if (!widget.playing) return;
-      _loop.value = 5 / showcasePeriod;
     } else if (!_loop.isAnimating) {
-      _loop.repeat();
+      if (!_started || _loop.value >= _cheer) _loop.value = 0;
+      _started = true;
+      if (widget.rounds == null) {
+        _loop.repeat();
+      } else {
+        _loop.animateTo(_cheer).then((_) {
+          if (mounted) widget.onRest?.call();
+        });
+      }
     }
   }
 
@@ -158,7 +185,7 @@ class _FigureShowcaseState extends State<FigureShowcase>
   void dispose() {
     _loop.dispose();
     _rimCache.dispose();
-    _stageCache.dispose();
+    _stageCache.close();
     super.dispose();
   }
 
@@ -168,7 +195,7 @@ class _FigureShowcaseState extends State<FigureShowcase>
       size: Size.infinite,
       painter: _ShowcasePainter(
         widget.art,
-        _loop,
+        _phase,
         widget.glow,
         _rimCache,
         _stageCache,
@@ -177,7 +204,7 @@ class _FigureShowcaseState extends State<FigureShowcase>
   );
 }
 
-const _wall = Color(0xFF1D2420), _stageDark = Color(0xFF151A17);
+const _wall = Color(0xFF191F1C);
 const _velvet = Color(0xFF8E2420), _velvetDark = Color(0xFF5E1714);
 const _gold = Color(0xFFD9A441), _rope = Color(0xFFBDB29C);
 const _floorColor = Color(0xFF3B2A1E), _plank = Color(0xFF2C1F16);
@@ -187,6 +214,17 @@ const _floorEdge = Color(0xFF6B4A30);
 /// [ui.Picture]s per `(size, glow)` so 60Hz showcase frames only animate
 /// floor planks and the figure.
 class _ShowcaseStageCache {
+  _ShowcaseStageCache() {
+    // The glow comes a frame after it was first asked for.
+    CardLight.ready.addListener(dispose);
+  }
+
+  /// No more pictures: the showcase is gone.
+  void close() {
+    CardLight.ready.removeListener(dispose);
+    dispose();
+  }
+
   Size? _size;
   Color? _glow;
   ui.Picture? _back;
@@ -201,32 +239,18 @@ class _ShowcaseStageCache {
     _glow = glow;
     final floor = size.height * .86;
     final rect = Offset.zero & size;
-    final cx = size.width / 2;
 
     final backRec = ui.PictureRecorder();
     final back = Canvas(backRec);
-    back.drawRect(
-      rect,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [_stageDark, _wall],
-        ).createShader(rect),
-    );
-    back.drawCircle(
-      Offset(cx, floor - size.height * .3),
-      size.height * .55,
-      Paint()
-        ..shader =
-            RadialGradient(
-              colors: [glow.withValues(alpha: .3), glow.withValues(alpha: 0)],
-            ).createShader(
-              Rect.fromCircle(
-                center: Offset(cx, floor - size.height * .3),
-                radius: size.height * .55,
-              ),
-            ),
+    back.drawRect(rect, Paint()..color = _wall);
+    CardLight.glow(
+      back,
+      Rect.fromCircle(
+        center: Offset(size.width / 2, floor - size.height * .3),
+        radius: size.height * .6,
+      ),
+      glow,
+      owned: true,
     );
     back.drawRect(
       Rect.fromLTRB(0, floor, size.width, size.height),
@@ -275,7 +299,7 @@ class _ShowcasePainter extends CustomPainter {
     this.glow,
     this.rimCache,
     this.stageCache,
-  ) : super(repaint: loop);
+  ) : super(repaint: Listenable.merge([loop, CardLight.ready]));
   final RunnerArt art;
   final Animation<double> loop;
   final Color glow;
@@ -413,7 +437,12 @@ class _FigureDetailPageState extends State<FigureDetailPage> {
   late WardrobeItem _item = widget.item;
   late RunnerArt? _base = widget.art;
   RunnerArt? _dressed;
-  bool _dressing = true, _playing = true;
+  bool _dressing = true;
+
+  /// The figure stands in its cheer until a tap lets it play one round.
+  bool _playing = false;
+
+  void _togglePlay() => setState(() => _playing = !_playing);
 
   Wardrobe? _rolesForWardrobe;
   String? _rolesForId;
@@ -461,6 +490,7 @@ class _FigureDetailPageState extends State<FigureDetailPage> {
       _item = other;
       _dressed = null;
       _dressing = true;
+      _playing = false;
     });
     _dress();
   }
@@ -476,251 +506,233 @@ class _FigureDetailPageState extends State<FigureDetailPage> {
     final shiny = w.isShiny(item);
     final gift = w.isGift(item);
     final dupes = w.dupesOf(item);
-    final label = catalog.labelOf(item);
     final playing = w.roleOf(item);
     final unique = uniqueProgressOf(w, item);
     final milestone = item.reward ? w.ensemble?.rewardOf(item) : null;
-    final surface = theme.colorScheme.surface;
-    final rarityColor = legibleColor(colors.first, surface, minimum: 3);
-    final stage = _stage(context, item, colors.first);
-    final facts = <(String, String)>[
-      if (playing case final r? when !item.unique) ...[
-        (r.isFunction ? 'Aufgabe' : 'Spielt', r.role),
-        if (r.play case final play?) ('Stück', play),
-        if (r.year case final year?) ('Jahr', '$year'),
-      ],
-      if (item.unique && unique != null)
-        ('Aus', unique.allTechnicians ? 'Technik' : unique.play),
-      if (label != null) ('Abteilung', label),
-    ];
-    final details = <Widget>[
-      Text(
-        item.name,
-        style: theme.textTheme.headlineSmall?.copyWith(
-          fontWeight: FontWeight.w800,
+    final scheme = theme.colorScheme;
+    final rarityColor = legibleColor(colors.first, scheme.surface, minimum: 3);
+    final tags = [
+      if (catalog.labelOf(item) case final label?)
+        _Tag(
+          item.departments.isEmpty
+              ? Icons.badge_outlined
+              : departmentIcon(
+                  catalog.department(item.departments.first)?.icon,
+                ),
+          label,
         ),
-      ),
-      if (playing != null)
-        Text(
-          item.unique ? uniqueRoleLine(playing, unique) : playing.line,
-          key: const ValueKey('wardrobe-role'),
-          style: theme.textTheme.titleSmall,
+      if (shiny)
+        const _Tag(
+          Icons.auto_awesome,
+          'Glanz-Version',
+          key: ValueKey('figure-shiny'),
         ),
-      const SizedBox(height: 6),
-      Text(
-        [item.kind.singular, ...rarities.map((r) => r.name)].join(' · '),
-        style: TextStyle(color: rarityColor, fontWeight: FontWeight.w700),
-      ),
-      const SizedBox(height: 10),
-      Wrap(
-        spacing: 8,
-        runSpacing: 6,
-        children: [
-          if (shiny)
-            const Chip(
-              key: ValueKey('figure-shiny'),
-              visualDensity: VisualDensity.compact,
-              avatar: Icon(
-                Icons.auto_awesome,
-                size: 16,
-                color: Color(0xFFE4AE39),
-              ),
-              label: Text('Glanz-Version'),
-            ),
-          if (gift)
-            const Chip(
-              key: ValueKey('figure-gift'),
-              visualDensity: VisualDensity.compact,
-              avatar: Icon(
-                Icons.card_giftcard,
-                size: 16,
-                color: StageTheme.orange,
-              ),
-              label: Text('Geschenk'),
-            ),
-          if (worn)
-            const Chip(
-              visualDensity: VisualDensity.compact,
-              avatar: Icon(Icons.check_circle, size: 16),
-              label: Text('Angelegt'),
-            ),
-          if (dupes != null)
-            Chip(
-              key: const ValueKey('figure-dupes'),
-              visualDensity: VisualDensity.compact,
-              avatar: const Icon(Icons.copy_all_outlined, size: 16),
-              label: Text(
-                dupes == 1 ? '1 Duplikat gezogen' : '$dupes Duplikate gezogen',
-              ),
-            ),
-        ],
-      ),
-      if (facts.isNotEmpty) ...[
-        const SizedBox(height: 12),
-        Card(
-          margin: EdgeInsets.zero,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            child: Column(
-              children: [
-                for (final (name, value) in facts)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: MergeSemantics(
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          SizedBox(
-                            width: 92,
-                            child: Text(
-                              name,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ),
-                          Expanded(
-                            child: Text(
-                              value,
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ],
-      if (item.rarityReason case final reason?) ...[
-        const SizedBox(height: 12),
-        Container(
-          padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
-          decoration: BoxDecoration(
-            border: Border(left: BorderSide(color: rarityColor, width: 3)),
-            color: colors.first.withValues(alpha: .08),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Warum ${catalog.rarityOf(item).name}?',
-                style: theme.textTheme.labelLarge,
-              ),
-              const SizedBox(height: 2),
-              Text(reason, style: theme.textTheme.bodyMedium),
-            ],
-          ),
-        ),
-      ],
       if (gift)
-        _note(
-          context,
+        const _Tag(
+          Icons.card_giftcard,
+          'Geschenk',
+          key: ValueKey('figure-gift'),
+        ),
+      if (dupes != null)
+        _Tag(
+          Icons.copy_all_outlined,
+          dupes == 1 ? '1 Duplikat gezogen' : '$dupes Duplikate gezogen',
+          key: const ValueKey('figure-dupes'),
+        ),
+    ];
+    final notes = [
+      if (gift)
+        (
+          Icons.card_giftcard,
           'Dein Geschenk zum Start: deine eigene Figur in ihrer niedrigsten Stufe. Weitere eigene Rollen kommen aus Kisten.',
         ),
       if (skinRunHint(w, item) case final hint? when widget.dupes)
-        _note(context, hint)
+        (Icons.auto_awesome_outlined, hint)
       else if (!shiny &&
           widget.dupes &&
           !item.unique &&
           !item.reward &&
           !item.isDefault)
-        _note(
-          context,
+        (
+          Icons.auto_awesome_outlined,
           'Noch ohne Glanz: ein Duplikat aus einer Kiste kann sie glänzen lassen.',
         ),
       if (item.placeholder)
-        _note(context, 'Platzhalter: die eigene Grafik kommt noch.'),
+        (Icons.brush_outlined, 'Platzhalter: die eigene Grafik kommt noch.'),
       if (milestone != null)
-        _note(
-          context,
+        (
+          Icons.groups_outlined,
           'Ensemble-Belohnung für ${kmText(milestone.meters)} gemeinsam.',
         ),
-      if (item.unique) _note(context, uniqueUnlockText(unique, item)),
-      const SizedBox(height: 20),
-      if (worn)
-        FilledButton.tonalIcon(
-          onPressed: null,
-          icon: const Icon(Icons.check),
-          label: const Text('Angelegt'),
-        )
-      else
-        FilledButton.icon(
-          key: const ValueKey('figure-wear'),
-          onPressed: widget.busy || widget.onWear == null
-              ? null
-              : () {
-                  Navigator.pop(context);
-                  widget.onWear!(item);
-                },
-          icon: const Icon(Icons.checkroom),
-          label: const Text('Anlegen'),
-        ),
-      ..._otherRoles(context, item),
+      if (item.unique) (Icons.diamond_outlined, uniqueUnlockText(unique, item)),
     ];
+    final details = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          playing == null
+              ? item.name
+              : item.unique
+              ? uniqueRoleLine(playing, unique)
+              : playing.line,
+          key: playing == null ? null : const ValueKey('wardrobe-role'),
+          style: StageText.detail.copyWith(color: scheme.onSurface),
+        ),
+        const SizedBox(height: StageSpace.xs),
+        Text(
+          [item.kind.singular, ...rarities.map((r) => r.name)].join(' · '),
+          style: StageText.rowStrong.copyWith(color: rarityColor),
+        ),
+        if (tags.isNotEmpty) ...[
+          const SizedBox(height: StageSpace.m),
+          Wrap(spacing: StageSpace.s, runSpacing: StageSpace.s, children: tags),
+        ],
+        if (item.rarityReason != null || notes.isNotEmpty) ...[
+          const SizedBox(height: StageSpace.l),
+          FlatBox(
+            color: theme.cardTheme.color ?? scheme.surface,
+            radius: StageRadius.sheet,
+            child: Padding(
+              padding: const EdgeInsets.all(StageSpace.l),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: StageSpace.m,
+                children: [
+                  if (item.rarityReason case final reason?)
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 2,
+                      children: [
+                        Text(
+                          'Warum ${catalog.rarityOf(item).name}?',
+                          style: StageText.rowStrong.copyWith(
+                            color: scheme.onSurface,
+                          ),
+                        ),
+                        Text(reason, style: theme.textTheme.bodyMedium),
+                      ],
+                    ),
+                  for (final (icon, text) in notes)
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: StageSpace.s,
+                      children: [
+                        Icon(icon, size: 18, color: scheme.onSurfaceVariant),
+                        Expanded(
+                          child: Text(
+                            text,
+                            style: StageText.note.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+    final stage = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(child: _stage(context, item, colors.first)),
+        // The rarity bar of the cards.
+        SizedBox(
+          height: 5,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final color in item.unique ? holoColors : colors)
+                Expanded(child: ColoredBox(color: color)),
+            ],
+          ),
+        ),
+      ],
+    );
+    final bar = BottomActionBar(
+      action: worn
+          ? FilledButton.tonalIcon(
+              onPressed: null,
+              icon: const Icon(Icons.check),
+              label: const Text('Angelegt'),
+            )
+          : FilledButton.icon(
+              key: const ValueKey('figure-wear'),
+              onPressed: widget.busy || widget.onWear == null
+                  ? null
+                  : () {
+                      Navigator.pop(context);
+                      widget.onWear!(item);
+                    },
+              icon: const Icon(Icons.checkroom),
+              label: const Text('Anlegen'),
+            ),
+    );
     return Scaffold(
       appBar: AppBar(title: Text(item.name)),
-      body: SafeArea(
-        top: false,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final wide =
-                constraints.maxWidth >= 640 &&
-                constraints.maxWidth > constraints.maxHeight;
-            final side = max(16.0, (constraints.maxWidth - 1040) / 2);
-            if (wide) {
-              return Padding(
-                padding: EdgeInsets.fromLTRB(side, 12, side, 0),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      flex: 5,
-                      child: Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: stage,
-                      ),
-                    ),
-                    const SizedBox(width: 20),
-                    Expanded(
-                      flex: 6,
-                      child: ListView(
-                        key: const PageStorageKey('figure-details'),
-                        padding: const EdgeInsets.only(bottom: 24),
-                        children: details,
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            }
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final wide =
+              constraints.maxWidth >= 640 &&
+              constraints.maxWidth > constraints.maxHeight;
+          final side = StageSpace.page(context);
+          Widget list(List<Widget> above) => ListView(
+            key: const PageStorageKey('figure-details'),
+            padding: const EdgeInsets.only(bottom: StageSpace.xl),
+            children: [
+              ...above,
+              Padding(
+                padding: EdgeInsets.fromLTRB(side, StageSpace.l, side, 0),
+                child: details,
+              ),
+              ..._otherRoles(context, item, side),
+            ],
+          );
+          if (!wide) {
             final height = min(
               constraints.maxWidth * .82,
               max(220.0, constraints.maxHeight * .45),
             );
-            return ListView(
-              key: const PageStorageKey('figure-details'),
-              padding: EdgeInsets.fromLTRB(side, 12, side, 24),
+            return Column(
               children: [
-                SizedBox(height: height, child: stage),
-                const SizedBox(height: 16),
-                ...details,
+                Expanded(
+                  child: list([SizedBox(height: height, child: stage)]),
+                ),
+                bar,
               ],
             );
-          },
-        ),
+          }
+          return SafeArea(
+            top: false,
+            bottom: false,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1080),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(flex: 5, child: stage),
+                    Expanded(
+                      flex: 6,
+                      child: Column(
+                        children: [
+                          Expanded(child: list(const [])),
+                          bar,
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
       ),
     );
   }
-
-  Widget _note(BuildContext context, String text) => Padding(
-    padding: const EdgeInsets.only(top: 10),
-    child: Text(text, style: Theme.of(context).textTheme.bodySmall),
-  );
 
   /// The figure on the wire; while its atlas loads (or without one that
   /// fits) its picture.
@@ -729,29 +741,21 @@ class _FigureDetailPageState extends State<FigureDetailPage> {
     final holo = item.unique;
     final shiny = w.isShiny(item);
     final animated = dressed != null;
+    // With animations turned off there is nothing to play.
+    final still = MediaQuery.disableAnimationsOf(context);
     final playing = w.roleOf(item);
     final who = item.unique ? item.name : nameInRole(item.name, playing);
     return Semantics(
       container: true,
       image: true,
       label: animated
-          ? '$who am Flugseil: läuft, fliegt und jubelt${shiny ? ', mit Glanz' : ''}'
+          ? '$who am Flugseil${_playing ? ': läuft, fliegt und jubelt' : ''}${shiny ? ', mit Glanz' : ''}'
           : who,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: holo ? holoInk : wardrobeInk,
-            border: Border.all(
-              color: shiny
-                  ? const Color(0xCCFFE7A3)
-                  : holo
-                  ? const Color(0xCCE6DAFF)
-                  : glow.withValues(alpha: .5),
-              width: shiny || holo ? 2 : 1,
-            ),
-            borderRadius: BorderRadius.circular(16),
-          ),
+      // Square like the opening of a stage: no round shape cuts through the
+      // moving picture.
+      child: ClipRect(
+        child: ColoredBox(
+          color: holo ? holoInk : wardrobeInk,
           child: Stack(
             fit: StackFit.expand,
             children: [
@@ -762,6 +766,8 @@ class _FigureDetailPageState extends State<FigureDetailPage> {
                         art: dressed,
                         glow: glow,
                         playing: _playing,
+                        rounds: 1,
+                        onRest: () => setState(() => _playing = false),
                       )
                     : Padding(
                         padding: const EdgeInsets.all(24),
@@ -779,6 +785,15 @@ class _FigureDetailPageState extends State<FigureDetailPage> {
                     child: HoloOverlay(animate: _playing, strength: .35),
                   ),
                 ),
+              if (animated && !still)
+                Positioned.fill(
+                  child: GestureDetector(
+                    key: const ValueKey('figure-stage'),
+                    behavior: HitTestBehavior.opaque,
+                    excludeFromSemantics: true,
+                    onTap: _togglePlay,
+                  ),
+                ),
               if (_dressing)
                 const Positioned(
                   right: 12,
@@ -789,7 +804,7 @@ class _FigureDetailPageState extends State<FigureDetailPage> {
                     child: CircularProgressIndicator(strokeWidth: 2),
                   ),
                 ),
-              if (animated)
+              if (animated && !still)
                 Positioned(
                   right: 6,
                   bottom: 6,
@@ -798,7 +813,7 @@ class _FigureDetailPageState extends State<FigureDetailPage> {
                     tooltip: _playing
                         ? 'Animation anhalten'
                         : 'Animation abspielen',
-                    onPressed: () => setState(() => _playing = !_playing),
+                    onPressed: _togglePlay,
                     icon: Icon(_playing ? Icons.pause : Icons.play_arrow),
                   ),
                 ),
@@ -811,7 +826,11 @@ class _FigureDetailPageState extends State<FigureDetailPage> {
 
   /// The person's other roles, owned and missing; an owned one shows here
   /// at a tap.
-  List<Widget> _otherRoles(BuildContext context, WardrobeItem item) {
+  List<Widget> _otherRoles(
+    BuildContext context,
+    WardrobeItem item,
+    double side,
+  ) {
     final person = item.personId;
     if (person == null || item.unique) return const [];
     if (!identical(_rolesForWardrobe, w) || _rolesForId != item.id) {
@@ -838,7 +857,6 @@ class _FigureDetailPageState extends State<FigureDetailPage> {
     }
     final others = _cachedOtherRoles;
     if (others.isEmpty) return const [];
-    final theme = Theme.of(context);
     final owned = _cachedOwnedRoles;
     final totalRoles = _cachedTotalRoles;
     final scale = (MediaQuery.textScalerOf(context).scale(14) / 14).clamp(
@@ -846,27 +864,28 @@ class _FigureDetailPageState extends State<FigureDetailPage> {
       2.0,
     );
     return [
-      const SizedBox(height: 24),
-      Row(
-        children: [
-          Expanded(
+      Padding(
+        padding: EdgeInsets.symmetric(horizontal: side),
+        child: SectionHead(
+          'Weitere Rollen von ${item.name}',
+          // As tall as the link that stands here elsewhere.
+          trailing: Padding(
+            padding: const EdgeInsets.symmetric(vertical: StageSpace.m),
             child: Text(
-              'Weitere Rollen von ${item.name}',
-              style: theme.textTheme.titleSmall,
+              '$owned von $totalRoles gefunden',
+              style: StageText.note.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
           ),
-          Text(
-            '$owned von $totalRoles gefunden',
-            style: theme.textTheme.bodySmall,
-          ),
-        ],
+        ),
       ),
-      const SizedBox(height: 8),
       SizedBox(
         height: 150 * scale,
         child: ListView.separated(
           key: const PageStorageKey('figure-other-roles'),
           scrollDirection: Axis.horizontal,
+          padding: EdgeInsets.symmetric(horizontal: side),
           itemCount: others.length,
           separatorBuilder: (_, _) => const SizedBox(width: 8),
           itemBuilder: (context, i) {
@@ -893,5 +912,45 @@ class _FigureDetailPageState extends State<FigureDetailPage> {
         ),
       ),
     ];
+  }
+}
+
+/// Something the figure has: a word with its picture on a quiet ground.
+class _Tag extends StatelessWidget {
+  const _Tag(this.icon, this.label, {super.key});
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return FlatBox(
+      color: theme.cardTheme.color ?? theme.colorScheme.surface,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: StageSpace.m,
+          vertical: StageSpace.s,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 6,
+          children: [
+            Icon(
+              icon,
+              size: 16,
+              color: StageTheme.accentText(StageTheme.orange, theme.brightness),
+            ),
+            Flexible(
+              child: Text(
+                label,
+                style: StageText.chip.copyWith(
+                  color: theme.colorScheme.onSurface,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }

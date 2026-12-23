@@ -12,10 +12,12 @@ import 'package:theater_app/features/games/data/wardrobe_api.dart';
 import 'package:theater_app/features/games/ui/stage_runner_look.dart';
 import 'package:theater_app/features/games/ui/stage_runner_sound.dart';
 import 'package:theater_app/features/games/ui/unique_figures.dart';
+import 'package:theater_app/features/games/ui/wardrobe/card_light.dart';
 import 'package:theater_app/features/games/ui/wardrobe_cards.dart';
 import 'package:theater_app/features/games/ui/wardrobe_screen.dart';
 
 import 'app_controller_test.dart' show TestServer, jsonResponse, signIn;
+import 'wardrobe_tester.dart';
 
 // Unique figures (`runnerUniqueFigures`): one non-human character per play,
 // unlocked by all of the play's role figures; "???" with the play's progress
@@ -478,6 +480,7 @@ void main() {
       tester,
     ) async {
       await open(tester, _json);
+      await groupByRarity(tester);
       expect(
         find.byKey(const ValueKey('wardrobe-group-unique')),
         findsOneWidget,
@@ -520,6 +523,7 @@ void main() {
       tester,
     ) async {
       await open(tester, () => _withAcross(_json()));
+      await toggleGroup(tester, 'unique');
       const across = ValueKey('wardrobe-unique-hidden:Creepshow und Nexus');
       final card = find.byKey(across);
       expect(card, findsOneWidget);
@@ -573,6 +577,7 @@ void main() {
           };
           return json;
         });
+        await toggleGroup(tester, 'unique');
         final card = find.byKey(
           const ValueKey('wardrobe-unique-hidden:Technik'),
         );
@@ -648,6 +653,7 @@ void main() {
         'unique': true,
       });
       // The card itself now, with its name.
+      await toggleGroup(tester, 'unique');
       expect(
         find.byKey(const ValueKey('wardrobe-character.unique-captain-kuschel')),
         findsOneWidget,
@@ -679,38 +685,30 @@ void main() {
         ),
       ),
     );
-    Gradient? bar() => [
-      for (final box in tester.widgetList<Container>(find.byType(Container)))
-        if (box.decoration case BoxDecoration(:final gradient?)) gradient,
-    ].lastOrNull;
+    CardGround ground() => tester
+        .widgetList<CustomPaint>(
+          find.descendant(
+            of: find.byType(WardrobeCard),
+            matching: find.byType(CustomPaint),
+          ),
+        )
+        .map((paint) => paint.painter)
+        .whereType<CardGround>()
+        .single;
 
     await show('character.unique-captain-kuschel');
     expect(find.byKey(const ValueKey('holo-overlay')), findsOneWidget);
     expect(find.text('Captain Kuschel'), findsOneWidget);
     expect(find.text('Unique · Creepshow 2026'), findsOneWidget);
-    expect(bar(), holoGradient);
-    final unique = tester.widget<Material>(
-      find
-          .descendant(
-            of: find.byType(WardrobeCard),
-            matching: find.byType(Material),
-          )
-          .first,
-    );
-    expect(unique.color, holoInk);
+    expect(ground().rainbow, isTrue);
+    expect(ground().bar, holoColors);
+    expect(ground().sheet, holoInk);
 
     await show('r1');
     expect(find.byKey(const ValueKey('holo-overlay')), findsNothing);
-    expect(bar(), isNot(holoGradient));
-    final gold = tester.widget<Material>(
-      find
-          .descendant(
-            of: find.byType(WardrobeCard),
-            matching: find.byType(Material),
-          )
-          .first,
-    );
-    expect(gold.color, wardrobeInk);
+    expect(ground().rainbow, isFalse);
+    expect(ground().bar, [w.catalog.rarityOf(w.catalog.item('r1')!).color]);
+    expect(ground().sheet, wardrobeInk);
     await tester.pumpWidget(const SizedBox());
   });
 }

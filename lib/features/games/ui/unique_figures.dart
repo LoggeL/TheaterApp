@@ -9,16 +9,7 @@ import 'stage_runner_art.dart';
 import 'stage_runner_look.dart' show paintGlintAt;
 import 'wardrobe_cards.dart';
 
-/// The cards of the unique figures (`runnerUniqueFigures`), one per play in
-/// the server's order: an unlocked one as itself, the others as a hidden
-/// stand-in ("???", silhouette, the play's progress). Empty without them.
-List<WardrobeItem> uniqueCards(Wardrobe w) => [
-  for (final p in w.uniqueFigures?.plays ?? const <UniqueFigureProgress>[])
-    if (p.unlocked && p.itemId != null && w.catalog.item(p.itemId!) != null)
-      w.catalog.item(p.itemId!)!
-    else
-      uniqueStandIn(w.catalog, p),
-];
+export '../domain/wardrobe_filter.dart' show uniqueCards;
 
 /// The celebration of newly unlocked unique figures, like the one of an
 /// ensemble goal: glints, the curtain opens on the card. Pops `true` to wear
@@ -84,104 +75,115 @@ class _UniqueCelebrationState extends State<UniqueCelebration>
               ),
             ),
           ),
-          SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(24, 28, 24, 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(
-                  Icons.auto_awesome,
-                  size: 56,
-                  color: Color(0xFFB388FF),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  widget.items.length == 1
-                      ? 'Unique-Figur freigeschaltet!'
-                      : 'Unique-Figuren freigeschaltet!',
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
-                  alignment: WrapAlignment.center,
-                  children: [
-                    for (final item in widget.items)
-                      SizedBox(
-                        width: 200,
-                        child: Column(
-                          children: [
-                            SizedBox(
-                              width: 96,
-                              height: 130,
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(12),
-                                child: Stack(
-                                  fit: StackFit.expand,
-                                  children: [
-                                    WardrobeCard(
-                                      item: item,
-                                      wardrobe: widget.wardrobe,
-                                      controller: widget.controller,
-                                      art: widget.art,
-                                      small: true,
-                                      animateShine: true,
-                                    ),
-                                    // The curtain opens on what was a
-                                    // secret until now.
-                                    IgnorePointer(
-                                      child: RepaintBoundary(
-                                        child: CustomPaint(
-                                          painter: CurtainPainter(
-                                            progress: _burst,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              item.name,
-                              key: ValueKey('unique-unlocked-${item.id}'),
-                              textAlign: TextAlign.center,
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                            Text(
-                              switch (progressOf(item)) {
-                                final p? when p.itemSet && p.have < p.total =>
-                                  'Über die Tagesmissionen freigeschaltet',
-                                final p? when p.itemSet =>
-                                  'Alle ${p.total} ${p.itemNoun!.many} gesammelt',
-                                final p? when p.allTechnicians =>
-                                  'Alle ${p.total} Techniker gesammelt',
-                                final p? =>
-                                  'Alle ${p.total} Rollen aus ${p.play} gesammelt',
-                                null => 'Alle Rollen des Stücks gesammelt',
-                              },
-                              textAlign: TextAlign.center,
-                              style: theme.textTheme.bodySmall,
-                            ),
-                          ],
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(24, 28, 24, 0),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.auto_awesome,
+                        size: 56,
+                        color: Color(0xFFB388FF),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        widget.items.length == 1
+                            ? 'Unique-Figur freigeschaltet!'
+                            : 'Unique-Figuren freigeschaltet!',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.headlineSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
                         ),
                       ),
-                  ],
+                      const SizedBox(height: 16),
+                      Wrap(
+                        spacing: 10,
+                        runSpacing: 10,
+                        alignment: WrapAlignment.center,
+                        children: [
+                          for (final item in widget.items)
+                            SizedBox(
+                              width: 200,
+                              child: Column(
+                                children: [
+                                  SizedBox(
+                                    width: 96,
+                                    height: 130,
+                                    child: ClipRRect(
+                                      borderRadius: BorderRadius.circular(12),
+                                      child: Stack(
+                                        fit: StackFit.expand,
+                                        children: [
+                                          WardrobeCard(
+                                            item: item,
+                                            wardrobe: widget.wardrobe,
+                                            controller: widget.controller,
+                                            art: widget.art,
+                                            small: true,
+                                            animateShine: true,
+                                          ),
+                                          // The curtain opens on what was a
+                                          // secret until now.
+                                          IgnorePointer(
+                                            child: RepaintBoundary(
+                                              child: CustomPaint(
+                                                painter: CurtainPainter(
+                                                  progress: _burst,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    item.name,
+                                    key: ValueKey('unique-unlocked-${item.id}'),
+                                    textAlign: TextAlign.center,
+                                    style: theme.textTheme.titleMedium
+                                        ?.copyWith(fontWeight: FontWeight.w800),
+                                  ),
+                                  Text(
+                                    switch (progressOf(item)) {
+                                      final p?
+                                          when p.itemSet && p.have < p.total =>
+                                        'Über die Tagesmissionen freigeschaltet',
+                                      final p? when p.itemSet =>
+                                        'Alle ${p.total} ${p.itemNoun!.many} gesammelt',
+                                      final p? when p.allTechnicians =>
+                                        'Alle ${p.total} Techniker gesammelt',
+                                      final p? =>
+                                        'Alle ${p.total} Rollen aus ${p.play} gesammelt',
+                                      null =>
+                                        'Alle Rollen des Stücks gesammelt',
+                                    },
+                                    textAlign: TextAlign.center,
+                                    style: theme.textTheme.bodySmall,
+                                  ),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      const Text(
+                        'Sie gehört jetzt dir: kein Glanz nötig, sie ist einzigartig.',
+                        textAlign: TextAlign.center,
+                      ),
+                    ],
+                  ),
                 ),
-                const SizedBox(height: 12),
-                const Text(
-                  'Sie gehört jetzt dir: kein Glanz nötig, sie ist einzigartig.',
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 20),
-                Wrap(
+              ),
+              // Always in reach, however many figures or large the text.
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 16, 24, 16),
+                child: Wrap(
                   spacing: 12,
                   runSpacing: 8,
                   alignment: WrapAlignment.center,
@@ -198,8 +200,8 @@ class _UniqueCelebrationState extends State<UniqueCelebration>
                     ),
                   ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ],
       ),

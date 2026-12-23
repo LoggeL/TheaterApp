@@ -19,6 +19,7 @@ import 'package:theater_app/features/games/ui/wardrobe_overview.dart';
 import 'package:theater_app/features/games/ui/wardrobe_screen.dart';
 
 import 'app_controller_test.dart' show TestServer, jsonResponse, signIn;
+import 'wardrobe_tester.dart';
 
 // The collection at a glance (totals, rarities, plays, the way to the
 // unique figures), the page of an owned figure, and the present figure
@@ -424,6 +425,19 @@ void main() {
         ),
       );
       expect(done.uniqueText, 'Unique freigeschaltet');
+      const combined = UniqueFigureProgress(
+        play: 'X und Y',
+        have: 4,
+        total: 4,
+        unlocked: true,
+      );
+      const both = PlayTally(
+        title: 'X',
+        tally: Tally(1, 2),
+        unique: UniqueFigureProgress(play: 'X', have: 1, total: 2),
+        extraUniques: [combined],
+      );
+      expect(both.uniqueText, 'Unique: noch 1 Rolle · Kombi fertig');
       // Without the unique figures (older apps) none at all.
       expect(
         WardrobeOverview.of(
@@ -476,19 +490,16 @@ void main() {
       return bodies;
     }
 
+    Future<void> progress(WidgetTester tester) async {
+      await tester.tap(find.byKey(const ValueKey('wardrobe-tab-stats')));
+      await _settle(tester);
+    }
+
     testWidgets('the summary, the plays, and no Engel Logge with a gift', (
       tester,
     ) async {
       await open(tester, _json());
-      expect(find.byKey(const ValueKey('wardrobe-summary')), findsOneWidget);
-      expect(find.text('2 von 5'), findsOneWidget);
-      expect(find.text('1 Kiste wartet'), findsOneWidget);
-      expect(find.text('Unique 0/1'), findsOneWidget);
-      expect(
-        find.byKey(const ValueKey('wardrobe-play-Creepshow 2026')),
-        findsOneWidget,
-      );
-      expect(find.text('Unique: noch 2 Rollen'), findsOneWidget);
+      await groupByRarity(tester);
       // The present is marked, Engel Logge is not in the collection.
       expect(
         find.byKey(const ValueKey('wardrobe-character.engel-logge')),
@@ -505,9 +516,27 @@ void main() {
         findsOneWidget,
       );
 
+      // How far everything is has a tab of its own.
+      await progress(tester);
+      expect(find.byKey(const ValueKey('wardrobe-summary')), findsOneWidget);
+      expect(find.text('2 von 5'), findsOneWidget);
+      expect(find.text('1 Kiste wartet'), findsOneWidget);
+      expect(find.text('Unique 0/1'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('wardrobe-play-Creepshow 2026')),
+        findsOneWidget,
+      );
+      expect(find.text('Unique: noch 2 Rollen'), findsOneWidget);
+
       // A tap on a play shows only its figures.
-      await tester.tap(find.byKey(const ValueKey('wardrobe-play-Technik')));
+      final technik = find.byKey(const ValueKey('wardrobe-play-Technik'));
+      await tester.ensureVisible(technik);
+      await tester.tap(technik);
       await _settle(tester);
+      expect(
+        find.byKey(const ValueKey('wardrobe-play-active')),
+        findsOneWidget,
+      );
       expect(
         find.byKey(const ValueKey('wardrobe-character.florian')),
         findsOneWidget,
@@ -516,11 +545,9 @@ void main() {
         find.byKey(const ValueKey('wardrobe-character.linak')),
         findsNothing,
       );
-      await tester.tap(find.byKey(const ValueKey('wardrobe-play-Technik')));
-      await _settle(tester);
+      await quickFilter(tester, 'wardrobe-play-active');
       // Only the missing ones.
-      await tester.tap(find.byKey(const ValueKey('wardrobe-missing-only')));
-      await _settle(tester);
+      await quickFilter(tester, 'wardrobe-missing-only');
       expect(
         find.byKey(const ValueKey('wardrobe-character.linak')),
         findsNothing,
@@ -531,9 +558,11 @@ void main() {
       );
 
       // The crates in numbers, with the statistics.
-      await tester.tap(find.byKey(const ValueKey('wardrobe-tab-stats')));
-      await _settle(tester);
-      expect(find.byKey(const ValueKey('crate-balance')), findsOneWidget);
+      await progress(tester);
+      await scrollProgressTo(
+        tester,
+        find.byKey(const ValueKey('crate-balance')),
+      );
       expect(find.bySemanticsLabel('geöffnet: 3'), findsOneWidget);
       expect(find.bySemanticsLabel('Gage verdient: 120'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
@@ -543,6 +572,7 @@ void main() {
       tester,
     ) async {
       await open(tester, _json());
+      await progress(tester);
       expect(find.byKey(const ValueKey('wardrobe-ready-crates')), findsNothing);
       // A button of its own for screen readers, which gets there too.
       expect(
@@ -571,6 +601,7 @@ void main() {
       tester,
     ) async {
       await open(tester, _json(crates: 0));
+      await progress(tester);
       expect(
         find.byKey(const ValueKey('wardrobe-summary-crates')),
         findsNothing,
@@ -580,16 +611,25 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
-    testWidgets('the kind chip and its section count the same', (tester) async {
+    testWidgets('the field of a kind counts what there is to collect', (
+      tester,
+    ) async {
       await open(tester, _counted());
-      expect(find.text('3 von 7'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('wardrobe-kind-backdrop')));
       await _settle(tester);
-      expect(find.text('Bühnenbilder · 1/1'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('wardrobe-kind-backdrop')),
+          matching: find.text('1/1'),
+        ),
+        findsOneWidget,
+      );
       // The ensemble reward is shown, but does not count.
       expect(find.byKey(const ValueKey('wardrobe-bd.reward')), findsOneWidget);
-      // The chip is the only count: no second header repeats it.
+      // The field is the only count: no second header repeats it.
       expect(find.text('Bühnenbilder: 1 von 1'), findsNothing);
+      await progress(tester);
+      expect(find.text('3 von 7'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     });
 
@@ -628,8 +668,6 @@ void main() {
       expect(find.byKey(const ValueKey('figure-shiny')), findsOneWidget);
       expect(find.text('2 Duplikate gezogen'), findsOneWidget);
       expect(find.byKey(const ValueKey('figure-gift')), findsNothing);
-      expect(find.text('Creepshow'), findsOneWidget);
-      expect(find.text('2026'), findsOneWidget);
       // Elena's other role, the present.
       expect(find.text('Weitere Rollen von Elena'), findsOneWidget);
       expect(find.text('2 von 2 gefunden'), findsOneWidget);
@@ -661,6 +699,7 @@ void main() {
       tester,
     ) async {
       await open(tester, _json());
+      await toggleGroup(tester, 'missing-play-Creepshow 2026');
       await tester.tap(find.byKey(const ValueKey('wardrobe-character.elena')));
       await _settle(tester);
       expect(find.byType(FigureDetailPage), findsNothing);
@@ -698,10 +737,116 @@ void main() {
       find.bySemanticsLabel(RegExp('Lina K. als Portrait am Flugseil')),
       findsOneWidget,
     );
+    // It stands still until asked.
+    expect(find.byTooltip('Animation abspielen'), findsOneWidget);
+    expect(tester.binding.transientCallbackCount, 0);
+    await tester.tap(find.byKey(const ValueKey('figure-play')));
+    await tester.pump();
+    expect(find.byTooltip('Animation anhalten'), findsOneWidget);
     expect(tester.binding.transientCallbackCount, greaterThan(0));
     await tester.tap(find.byKey(const ValueKey('figure-play')));
     await tester.pump();
     expect(find.byTooltip('Animation abspielen'), findsOneWidget);
+    // Played on, it rests by itself after one round.
+    await tester.tap(find.byKey(const ValueKey('figure-play')));
+    await tester.pump();
+    expect(find.byTooltip('Animation anhalten'), findsOneWidget);
+    for (var i = 0; i < showcasePeriod + 1; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+    await tester.pump();
+    expect(find.byTooltip('Animation abspielen'), findsOneWidget);
+    expect(tester.binding.transientCallbackCount, 0);
+    // A tap on the figure plays it again.
+    await tester.tap(find.byKey(const ValueKey('figure-stage')));
+    await tester.pump();
+    expect(find.byTooltip('Animation anhalten'), findsOneWidget);
+    expect(tester.binding.transientCallbackCount, greaterThan(0));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  for (final (size, scale) in [
+    (const Size(320, 568), 2.0),
+    (const Size(844, 390), 1.0),
+    (const Size(1280, 800), 1.0),
+  ]) {
+    testWidgets('a figure can be worn without scrolling '
+        '(${size.width}×${size.height}, text ×$scale)', (tester) async {
+      final controller = await _signedIn((_) => null);
+      final w = Wardrobe.fromJson(_json());
+      final worn = <String>[];
+      await _pump(
+        tester,
+        FigureDetailPage(
+          wardrobe: w,
+          item: w.catalog.item('character.linak')!,
+          controller: controller,
+          dupes: true,
+          onWear: (item) => worn.add(item.id),
+        ),
+      );
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await _settle(tester);
+      expect(tester.takeException(), isNull);
+      final wear = find.byKey(const ValueKey('figure-wear')).hitTestable();
+      expect(wear, findsOneWidget);
+      await tester.tap(wear);
+      await tester.pump();
+      expect(worn, ['character.linak']);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
+  testWidgets('the light passes over a card twice and rests', (tester) async {
+    Widget light(int replay) => Directionality(
+      textDirection: TextDirection.ltr,
+      child: Column(
+        children: [
+          Expanded(child: HoloOverlay(animate: true, replay: replay)),
+          Expanded(child: ShineOverlay(animate: true, replay: replay)),
+        ],
+      ),
+    );
+    await tester.pumpWidget(light(0));
+    await tester.pump(const Duration(seconds: 6));
+    // The shine is done after 5.2 s, the foil after 8.4 s.
+    expect(tester.binding.transientCallbackCount, 1);
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump();
+    expect(tester.binding.transientCallbackCount, 0);
+    // The same again changes nothing, another number starts over.
+    await tester.pumpWidget(light(0));
+    expect(tester.binding.transientCallbackCount, 0);
+    await tester.pumpWidget(light(1));
+    expect(tester.binding.transientCallbackCount, 2);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('something complete is ticked off with an icon', (tester) async {
+    await _pump(
+      tester,
+      Scaffold(
+        body: CollectionSummaryCard(
+          overview: WardrobeOverview.of(Wardrobe.fromJson(_json())),
+          waitingCrates: 0,
+        ),
+      ),
+    );
+    // Not every font has the character for it.
+    expect(find.textContaining('✓'), findsNothing);
+    final done = find.descendant(
+      of: find.byKey(const ValueKey('wardrobe-rarity-hellblau')),
+      matching: find.byType(TallyDone),
+    );
+    expect(done, findsOneWidget);
+    expect(
+      find.descendant(of: done, matching: find.byIcon(Icons.check_circle)),
+      findsOneWidget,
+    );
     await tester.pumpWidget(const SizedBox());
   });
 }

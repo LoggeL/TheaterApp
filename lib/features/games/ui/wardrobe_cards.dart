@@ -9,8 +9,13 @@ import '../../../app/theme/stage_theme.dart';
 import '../../../core/app_controller.dart';
 import '../data/wardrobe_api.dart';
 import '../domain/stage_runner.dart';
+import '../domain/wardrobe_filter.dart' show uniqueProgressOf;
 import 'stage_runner_art.dart';
 import 'stage_runner_look.dart';
+import 'wardrobe/card_light.dart';
+
+export '../domain/wardrobe_filter.dart' show uniqueProgressOf, uniqueStandIn;
+export 'wardrobe/card_light.dart' show holoColors;
 
 /// Dark card ground, like the stage.
 const wardrobeInk = Color(0xFF151A17);
@@ -51,11 +56,7 @@ final _legibleCache = <(int, int, int), Color>{};
 
 /// Memoized [StageTheme.legible]: contrast search loops up to 100 HSL steps,
 /// which adds up across grids of cards and status chips on Web JS/WASM.
-Color legibleColor(
-  Color foreground,
-  Color background, {
-  double minimum = 4.5,
-}) {
+Color legibleColor(Color foreground, Color background, {double minimum = 4.5}) {
   final key = (
     foreground.toARGB32(),
     background.toARGB32(),
@@ -169,6 +170,9 @@ void paintItemArt(
 }) {
   final alpha = opacity.clamp(0.0, 1.0);
   final paint = Paint()
+    // Small pictures end transparent: smoothed edges would only make another
+    // kind of drawing of every place that is not on a whole pixel.
+    ..isAntiAlias = !lowQuality
     ..filterQuality = (lowQuality || kIsWeb)
         ? FilterQuality.low
         : FilterQuality.medium
@@ -181,9 +185,22 @@ void paintItemArt(
     paint.color = Color.fromRGBO(0, 0, 0, alpha);
   }
   void fit(ui.Image image, Rect src, Rect into, {bool cover = false}) {
-    final scale = cover
-        ? max(into.width / src.width, into.height / src.height)
-        : min(into.width / src.width, into.height / src.height);
+    if (cover) {
+      // The part of the picture that fills the place, instead of a clip.
+      final scale = max(into.width / src.width, into.height / src.height);
+      canvas.drawImageRect(
+        image,
+        Rect.fromCenter(
+          center: src.center,
+          width: into.width / scale,
+          height: into.height / scale,
+        ),
+        into,
+        paint,
+      );
+      return;
+    }
+    final scale = min(into.width / src.width, into.height / src.height);
     final dst = Rect.fromCenter(
       center: into.center,
       width: src.width * scale,
@@ -199,18 +216,12 @@ void paintItemArt(
           : WardrobePictures.cached(item.portrait) ??
                 WardrobePictures.cached(item.thumb));
   if (preview != null) {
-    final cover = item.kind == WardrobeKind.backdrop;
-    if (cover) {
-      canvas.save();
-      canvas.clipRect(rect);
-    }
     fit(
       preview,
       Rect.fromLTWH(0, 0, preview.width.toDouble(), preview.height.toDouble()),
       rect,
-      cover: cover,
+      cover: item.kind == WardrobeKind.backdrop,
     );
-    if (cover) canvas.restore();
     return;
   }
   final mine = item.kind == WardrobeKind.fx
@@ -240,15 +251,12 @@ void paintItemArt(
       );
     case WardrobeKind.backdrop when base != null:
       final image = mine ?? base.backdrop;
-      canvas.save();
-      canvas.clipRect(rect);
       fit(
         image,
         Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
         rect,
         cover: true,
       );
-      canvas.restore();
     case WardrobeKind.obstacles when atlas != null:
       final r = rect.deflate(rect.shortestSide * .08);
       fit(
@@ -510,8 +518,10 @@ class WardrobeCard extends StatelessWidget {
     this.isNew = false,
     this.showPrice = false,
     this.animateShine = false,
+    this.replay = 0,
     this.role,
     this.showRole = true,
+    this.inPlay = false,
     this.small = false,
   });
   final WardrobeItem item;
@@ -530,9 +540,12 @@ class WardrobeCard extends StatelessWidget {
   /// Shows a compact Gage price badge on missing buyable items.
   final bool showPrice;
 
-  /// Lets the shine of a shiny card sweep (in the reveal and the details);
-  /// in the grid it stands still.
+  /// Lets the light of a shiny or unique card pass over it twice (in the
+  /// reveal and the details); in the grid it stands still.
   final bool animateShine;
+
+  /// Another number lets the light pass once more.
+  final int replay;
 
   /// Shows the card in this role (e.g. the one just won) instead of the
   /// worn one.
@@ -540,6 +553,9 @@ class WardrobeCard extends StatelessWidget {
 
   /// The role line; off where it stands next to the card.
   final bool showRole;
+
+  /// The card stands under its play's name and need not repeat it.
+  final bool inPlay;
 
   /// A small card: see [WardrobeItemArt.small].
   final bool small;
@@ -559,7 +575,9 @@ class WardrobeCard extends StatelessWidget {
         : variant != null
         ? variant.role
         : item.role;
-    final uniqueProgress = item.unique ? uniqueProgressOf(wardrobe, item) : null;
+    final uniqueProgress = item.unique
+        ? uniqueProgressOf(wardrobe, item)
+        : null;
     final hint =
         wardrobe.lockHint(item) ??
         rewardHint(wardrobe, item) ??
@@ -603,6 +621,11 @@ class WardrobeCard extends StatelessWidget {
         : null;
     final affordable = buyPrice != null && wardrobe.gage >= buyPrice;
     final quickEquip = owned && !worn ? onQuickEquip : null;
+    final ink = antique
+        ? const Color(0xFF2A2117)
+        : holo
+        ? holoInk
+        : wardrobeInk;
     return Semantics(
       button: onTap != null,
       selected: worn,
@@ -611,328 +634,326 @@ class WardrobeCard extends StatelessWidget {
           : item.unique
           ? 'Unique-Figur, noch verborgen${hint == null ? '' : ', $hint'}'
           : 'Noch nicht gefunden, ${rarity.name}${whereFrom == null ? '' : ', $whereFrom'}',
-      child: Material(
-        color: antique
-            ? const Color(0xFF2A2117)
-            : holo
-            ? holoInk
-            : wardrobeInk,
-        clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: BorderSide(
-            color: worn
-                ? const Color(0xFFFFE7A3)
-                : shiny
-                ? const Color(0xCCFFE7A3)
-                : holo
-                ? const Color(0xCCE6DAFF)
-                : colors.first.withValues(alpha: .35),
-            width: worn ? 2.5 : (shiny || holo ? 1.5 : 1),
-          ),
+      child: CustomPaint(
+        painter: CardGround(
+          sheet: ink,
+          bar: holo ? holoColors : colors,
+          border: worn
+              ? const Color(0xFFFFE7A3)
+              : Color.alphaBlend(
+                  shiny
+                      ? const Color(0xCCFFE7A3)
+                      : holo
+                      ? const Color(0xCCE6DAFF)
+                      : colors.first.withValues(alpha: .35),
+                  ink,
+                ),
+          borderWidth: worn ? 2.5 : (shiny || holo ? 1.5 : 1),
+          framed: worn || shiny || holo,
         ),
-        child: InkWell(
-          onTap: onTap,
-          onLongPress: quickEquip,
-          child: ExcludeSemantics(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: RadialGradient(
-                        colors: [
-                          colors.first.withValues(alpha: owned ? .32 : .14),
-                          Colors.transparent,
-                        ],
-                        radius: .9,
-                      ),
-                    ),
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.all(6),
-                          child: WardrobeItemArt(
-                            item: look,
-                            controller: controller,
-                            art: art,
-                            hidden: !owned && !item.reward,
-                            antique: antique,
-                            small: small,
-                          ),
-                        ),
-                        if (shiny)
-                          Positioned.fill(
-                            child: IgnorePointer(
-                              child: ShineOverlay(animate: animateShine),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: _cardRadius,
+            // No ripple: it would be cut to the shape, a shader of its own.
+            splashFactory: NoSplash.splashFactory,
+            onTap: onTap,
+            onLongPress: quickEquip,
+            child: ExcludeSemantics(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: CustomPaint(
+                      painter: CardGlow(colors.first, owned: owned),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.all(6),
+                            child: WardrobeItemArt(
+                              item: look,
+                              controller: controller,
+                              art: art,
+                              hidden: !owned && !item.reward,
+                              antique: antique,
+                              small: small,
                             ),
                           ),
-                        if (holo)
-                          Positioned.fill(
-                            child: IgnorePointer(
-                              child: HoloOverlay(
-                                key: const ValueKey('holo-overlay'),
-                                animate: animateShine,
-                                strength: owned ? 1 : .55,
-                              ),
-                            ),
-                          ),
-                        if (!owned)
-                          Center(
-                            child: Text(
-                              hint != null && !item.unique
-                                  ? ''
-                                  : item.unique
-                                  ? '???'
-                                  : '?',
-                              style: TextStyle(
-                                color: item.unique
-                                    ? const Color(0xFFF1EAFF)
-                                    : colors.first,
-                                fontSize: 30,
-                                fontWeight: FontWeight.w900,
-                              ),
-                            ),
-                          ),
-                        if (hint != null && !item.unique)
-                          Center(
-                            child: Icon(
-                              item.reward
-                                  ? Icons.groups_outlined
-                                  : Icons.lock_outline,
-                              color: const Color(0xFFD8C3A0),
-                            ),
-                          ),
-                        if (shiny)
-                          const Positioned(
-                            right: 6,
-                            bottom: 4,
-                            child: Icon(
-                              Icons.auto_awesome,
-                              size: 16,
-                              color: Color(0xFFFFE7A3),
-                            ),
-                          ),
-                        if (department != null)
-                          Positioned(
-                            left: 6,
-                            top: 6,
-                            child: Icon(
-                              departmentIcon(department.icon),
-                              size: 16,
-                              color: Colors.white70,
-                            ),
-                          ),
-                        if (worn)
-                          const Positioned(
-                            right: 6,
-                            top: 6,
-                            child: Icon(
-                              Icons.check_circle,
-                              size: 18,
-                              color: Color(0xFFFFE7A3),
-                            ),
-                          )
-                        else if (quickEquip != null)
-                          Positioned(
-                            right: 4,
-                            top: 4,
-                            child: Tooltip(
-                              message: 'Direkt anlegen',
-                              child: Material(
-                                color: const Color(0xAA000000),
-                                shape: const CircleBorder(),
-                                clipBehavior: Clip.antiAlias,
-                                child: InkWell(
-                                  key: ValueKey('card-equip-${item.id}'),
-                                  onTap: quickEquip,
-                                  child: const Padding(
-                                    padding: EdgeInsets.all(5),
-                                    child: Icon(
-                                      Icons.checkroom,
-                                      size: 14,
-                                      color: Colors.white,
-                                    ),
-                                  ),
+                          if (shiny)
+                            Positioned.fill(
+                              child: IgnorePointer(
+                                child: ShineOverlay(
+                                  animate: animateShine,
+                                  replay: replay,
+                                  rounded: true,
                                 ),
                               ),
                             ),
-                          ),
-                        if (isNew && owned)
-                          Positioned(
-                            left: 6,
-                            top: department != null ? 24 : 6,
-                            child: DecoratedBox(
-                              key: ValueKey('card-new-${item.id}'),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFE96131),
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: const Padding(
-                                padding: EdgeInsets.symmetric(
-                                  horizontal: 5,
-                                  vertical: 1.5,
-                                ),
-                                child: Text(
-                                  'NEU',
-                                  textScaler: TextScaler.noScaling,
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 9.5,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: .4,
-                                  ),
+                          if (holo)
+                            Positioned.fill(
+                              child: IgnorePointer(
+                                child: HoloOverlay(
+                                  key: const ValueKey('holo-overlay'),
+                                  animate: animateShine,
+                                  replay: replay,
+                                  strength: owned ? 1 : .55,
+                                  rounded: true,
                                 ),
                               ),
                             ),
-                          ),
-                        if (buyPrice != null)
-                          Positioned(
-                            right: 5,
-                            bottom: 4,
-                            child: DecoratedBox(
-                              key: ValueKey('card-price-${item.id}'),
-                              decoration: BoxDecoration(
+                          if (!owned && (hint == null || item.unique))
+                            Center(
+                              child: Text(
+                                item.unique ? '???' : '?',
+                                style: TextStyle(
+                                  color: item.unique
+                                      ? const Color(0xFFF1EAFF)
+                                      : colors.first,
+                                  fontSize: 30,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                            ),
+                          if (hint != null && !item.unique)
+                            Center(
+                              child: Icon(
+                                item.reward
+                                    ? Icons.groups_outlined
+                                    : Icons.lock_outline,
+                                color: const Color(0xFFD8C3A0),
+                              ),
+                            ),
+                          if (shiny)
+                            const Positioned(
+                              right: 6,
+                              bottom: 4,
+                              child: Icon(
+                                Icons.auto_awesome,
+                                size: 16,
+                                color: Color(0xFFFFE7A3),
+                              ),
+                            ),
+                          if (department != null)
+                            Positioned(
+                              left: 6,
+                              top: 6,
+                              child: Icon(
+                                departmentIcon(department.icon),
+                                size: 16,
+                                color: Colors.white70,
+                              ),
+                            ),
+                          if (worn)
+                            const Positioned(
+                              right: 6,
+                              top: 6,
+                              child: Icon(
+                                Icons.check_circle,
+                                size: 18,
+                                color: Color(0xFFFFE7A3),
+                              ),
+                            )
+                          else if (quickEquip != null)
+                            Positioned(
+                              right: 0,
+                              top: 0,
+                              child: _QuickEquip(
+                                key: ValueKey('card-equip-${item.id}'),
+                                onTap: quickEquip,
+                              ),
+                            ),
+                          if (isNew && owned)
+                            Positioned(
+                              left: 6,
+                              top: department != null ? 24 : 6,
+                              child: _CardBadge(
+                                'NEU',
+                                key: ValueKey('card-new-${item.id}'),
+                                color: StageTheme.orangeDeep,
+                              ),
+                            ),
+                          if (buyPrice != null)
+                            Positioned(
+                              right: 5,
+                              bottom: 4,
+                              child: _CardBadge(
+                                '$buyPrice G',
+                                key: ValueKey('card-price-${item.id}'),
                                 color: affordable
-                                    ? const Color(0xE6E96131)
+                                    ? StageTheme.orangeDeep
                                     : const Color(0xB3000000),
-                                borderRadius: BorderRadius.circular(6),
-                                border: affordable
-                                    ? Border.all(
-                                        color: const Color(0xFFFFE7A3),
-                                        width: .8,
-                                      )
+                                icon: affordable
+                                    ? Icons.shopping_bag_outlined
                                     : null,
                               ),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 5,
-                                  vertical: 1.5,
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    if (affordable) ...[
-                                      const Icon(
-                                        Icons.shopping_bag_outlined,
-                                        size: 10,
-                                        color: Colors.white,
-                                      ),
-                                      const SizedBox(width: 2),
-                                    ],
-                                    Text(
-                                      '$buyPrice G',
-                                      textScaler: TextScaler.noScaling,
-                                      style: TextStyle(
-                                        color: affordable
-                                            ? Colors.white
-                                            : Colors.white70,
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.w800,
-                                      ),
-                                    ),
-                                  ],
+                            ),
+                          if (gift)
+                            const Positioned(
+                              left: 6,
+                              bottom: 4,
+                              child: Icon(
+                                Icons.card_giftcard,
+                                key: ValueKey('card-gift'),
+                                size: 16,
+                                color: Color(0xFFFFE7A3),
+                              ),
+                            ),
+                          if (item.placeholder && owned)
+                            const Positioned(
+                              right: 6,
+                              bottom: 4,
+                              child: Text(
+                                'Platzhalter',
+                                style: TextStyle(
+                                  color: Colors.white38,
+                                  fontSize: 9,
                                 ),
                               ),
                             ),
-                          ),
-                        if (gift)
-                          const Positioned(
-                            left: 6,
-                            bottom: 4,
-                            child: Icon(
-                              Icons.card_giftcard,
-                              key: ValueKey('card-gift'),
-                              size: 16,
-                              color: Color(0xFFFFE7A3),
-                            ),
-                          ),
-                        if (item.placeholder && owned)
-                          const Positioned(
-                            right: 6,
-                            bottom: 4,
-                            child: Text(
-                              'Platzhalter',
-                              style: TextStyle(
-                                color: Colors.white38,
-                                fontSize: 9,
-                              ),
-                            ),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13,
-                        ),
-                      ),
-                      if (showRole && roleLine != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
                         Text(
-                          roleLine,
-                          key: const ValueKey('card-role'),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Colors.white70,
-                            fontSize: 10.5,
-                          ),
-                        )
-                      else if (showRole && whereFrom != null)
-                        Text(
-                          whereFrom,
-                          key: const ValueKey('card-where'),
+                          name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            color: Colors.white54,
-                            fontSize: 10.5,
+                            color: Colors.white,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 13,
                           ),
                         ),
-                      Text(
-                        hint ?? (owned ? label ?? rarity.name : rarity.name),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white60,
-                          fontSize: 11,
+                        if (showRole && roleLine != null)
+                          Text(
+                            inPlay && !item.unique && !playing!.isFunction
+                                ? 'als ${playing.role}'
+                                : roleLine,
+                            key: const ValueKey('card-role'),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 10.5,
+                            ),
+                          )
+                        else if (showRole && !inPlay && whereFrom != null)
+                          Text(
+                            whereFrom,
+                            key: const ValueKey('card-where'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white54,
+                              fontSize: 10.5,
+                            ),
+                          ),
+                        Text(
+                          hint ?? (owned ? label ?? rarity.name : rarity.name),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white60,
+                            fontSize: 11,
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                ),
-                if (!holo && colors.length == 1)
-                  SizedBox(
-                    height: 5,
-                    child: ColoredBox(color: colors.first),
-                  )
-                else
-                  Container(
-                    height: 5,
-                    decoration: BoxDecoration(
-                      gradient: holo ? holoGradient : rarityGradient(colors),
+                      ],
                     ),
                   ),
-              ],
+                  // The rarity bar: the lip of the ground below the sheet.
+                  const SizedBox(height: CardGround.barHeight),
+                ],
+              ),
             ),
           ),
         ),
       ),
     );
   }
+}
+
+const _cardRadius = BorderRadius.all(Radius.circular(12));
+
+/// Puts an owned item on without opening it: a hanger in the corner, with
+/// room for a finger around it.
+class _QuickEquip extends StatelessWidget {
+  const _QuickEquip({super.key, required this.onTap});
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final button = GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: const SizedBox.square(
+        dimension: 40,
+        child: Align(
+          alignment: Alignment.topRight,
+          child: Padding(
+            padding: EdgeInsets.only(right: 4, top: 4),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: Color(0xAA000000),
+                borderRadius: BorderRadius.all(Radius.circular(8)),
+              ),
+              child: Padding(
+                padding: EdgeInsets.all(5),
+                child: Icon(Icons.checkroom, size: 15, color: Colors.white),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    // Only a mouse can ask what it is for.
+    return switch (Theme.of(context).platform) {
+      TargetPlatform.android ||
+      TargetPlatform.iOS ||
+      TargetPlatform.fuchsia => button,
+      _ => Tooltip(message: 'Direkt anlegen', child: button),
+    };
+  }
+}
+
+/// A small word on a card: „NEU“ or a price.
+class _CardBadge extends StatelessWidget {
+  const _CardBadge(this.text, {super.key, required this.color, this.icon});
+  final String text;
+  final Color color;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: color,
+      borderRadius: const BorderRadius.all(Radius.circular(6)),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 2,
+        children: [
+          if (icon != null) Icon(icon, size: 10, color: Colors.white),
+          Text(
+            text,
+            textScaler: TextScaler.noScaling,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 10,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 /// What a reward not owned yet waits for: its milestone, or its picture
@@ -944,18 +965,6 @@ String? rewardHint(Wardrobe wardrobe, WardrobeItem item) {
   return m.reached
       ? 'Belohnung wird vorbereitet'
       : 'Ensemble-Ziel ${kmText(m.meters)}';
-}
-
-/// The way to the unique figure [item]: by its id once unlocked, by its play
-/// for the hidden stand-in; null for other items.
-UniqueFigureProgress? uniqueProgressOf(Wardrobe wardrobe, WardrobeItem item) {
-  if (!item.unique) return null;
-  final plays = wardrobe.uniqueFigures?.plays ?? const [];
-  return plays.where((p) => p.itemId == item.id).firstOrNull ??
-      plays
-          .where((p) => !p.unlocked && item.id == 'unique-hidden:${p.production}')
-          .firstOrNull ??
-      plays.where((p) => !p.unlocked && p.play == item.role?.play).firstOrNull;
 }
 
 /// What a unique figure not unlocked yet waits for: "9/14 Rollen aus
@@ -979,52 +988,46 @@ String uniqueRoleLine(WardrobeRole role, [UniqueFigureProgress? progress]) =>
     ? 'Unique · ${progress.play}'
     : ['Unique', ?role.production].join(' · ');
 
-/// A stand-in card for the unique figure of [p] while it is a secret: no
-/// id, name or picture of its own (the server sends none), only its play.
-WardrobeItem uniqueStandIn(WardrobeCatalog catalog, UniqueFigureProgress p) =>
-    WardrobeItem(
-      id: 'unique-hidden:${p.production}',
-      kind: WardrobeKind.character,
-      name: '???',
-      rarity: catalog.uniqueRarity?.id ?? 'unique',
-      rarities: [catalog.uniqueRarity?.id ?? 'unique'],
-      unique: true,
-      role: WardrobeRole('???', play: p.play, year: p.year),
-    );
-
 /// The ground of a unique figure's card: deep violet, not the stage black.
 const holoInk = Color(0xFF1A1630);
-
-/// The holographic colours: a rainbow foil, deliberately unlike gold.
-const holoColors = [
-  Color(0xFFFF7AD9),
-  Color(0xFFFFD36E),
-  Color(0xFF8CFFC1),
-  Color(0xFF7AD7FF),
-  Color(0xFFB388FF),
-  Color(0xFFFF7AD9),
-];
 
 /// The rarity bar of a unique figure: the whole rainbow.
 const holoGradient = LinearGradient(colors: holoColors);
 
-/// The shimmer of a unique figure's card: a rainbow foil across it with
-/// fine diffraction lines and a light band; with [animate] the foil drifts.
-/// [strength] dims it for a figure still hidden.
-class HoloOverlay extends StatefulWidget {
-  const HoloOverlay({super.key, this.animate = false, this.strength = 1});
+/// Light that passes over a card or a stage, twice, and then rests: a
+/// moving picture keeps the whole page painting.
+abstract class _PassingLight extends StatefulWidget {
+  const _PassingLight({
+    super.key,
+    required this.animate,
+    required this.replay,
+    required this.rounded,
+  });
   final bool animate;
-  final double strength;
 
-  @override
-  State<HoloOverlay> createState() => _HoloOverlayState();
+  /// Another number starts the passes again.
+  final int replay;
+
+  /// The two upper corners are those of a [WardrobeCard].
+  final bool rounded;
 }
 
-class _HoloOverlayState extends State<HoloOverlay>
+abstract class _PassingLightState<T extends _PassingLight> extends State<T>
     with SingleTickerProviderStateMixin {
-  static const _still = AlwaysStoppedAnimation<double>(.3);
-  AnimationController? _drift;
-  bool _animating = false;
+  static const _passes = 2;
+  AnimationController? _run;
+  Animation<double>? _phase;
+
+  Duration get pass;
+
+  /// Where the light rests, as a share of a pass.
+  double get rest;
+  CustomPainter painter(Animation<double>? phase);
+
+  bool get _allowed =>
+      widget.animate &&
+      !(MediaQuery.maybeDisableAnimationsOf(context) ?? false);
+  bool _wasAllowed = false;
 
   @override
   void didChangeDependencies() {
@@ -1033,49 +1036,91 @@ class _HoloOverlayState extends State<HoloOverlay>
   }
 
   @override
-  void didUpdateWidget(HoloOverlay old) {
+  void didUpdateWidget(T old) {
     super.didUpdateWidget(old);
-    if (old.animate != widget.animate) _sync();
+    _sync(again: old.replay != widget.replay);
   }
 
-  void _sync() {
-    final shouldRun =
-        widget.animate && !(MediaQuery.maybeDisableAnimationsOf(context) ?? false);
-    if (shouldRun) {
-      final ctrl = _drift ??= AnimationController(
+  void _sync({bool again = false}) {
+    final allowed = _allowed;
+    if (allowed && (again || !_wasAllowed)) {
+      final run = _run ??= AnimationController(
         vsync: this,
-        duration: const Duration(milliseconds: 4200),
-        value: .3,
+        duration: pass * _passes,
       );
-      if (!ctrl.isAnimating) ctrl.repeat();
-    } else {
-      _drift?.stop();
+      _phase ??= run.drive(
+        Animatable.fromCallback((v) => (rest + v * _passes) % 1),
+      );
+      run.forward(from: 0);
+    } else if (!allowed) {
+      _run?.stop();
     }
-    _animating = shouldRun;
+    _wasAllowed = allowed;
   }
 
   @override
   void dispose() {
-    _drift?.dispose();
+    _run?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final paint = CustomPaint(
-      size: Size.infinite,
-      painter: _HoloPainter(_drift ?? _still, widget.strength),
-    );
-    // Only allocate a separate RepaintBoundary layer while actually animating;
-    // static grid cards already live inside SliverGrid's own RepaintBoundary.
-    return _animating ? RepaintBoundary(child: paint) : paint;
+    final paint = CustomPaint(size: Size.infinite, painter: painter(_phase));
+    // A layer of its own only where something moves; the cards of a grid
+    // have the grid's.
+    return _run == null ? paint : RepaintBoundary(child: paint);
   }
 }
 
-class _HoloPainter extends CustomPainter {
-  _HoloPainter(this.t, this.strength) : super(repaint: t);
-  final Animation<double> t;
+/// The largest side a baked light is stretched to; a larger surface draws it.
+const _bakedLightSide = 260.0;
+
+/// The shimmer of a unique figure's card: a rainbow foil across it with
+/// fine diffraction lines and a light band; with [animate] the foil drifts
+/// across it twice. [strength] dims it for a figure still hidden.
+class HoloOverlay extends _PassingLight {
+  const HoloOverlay({
+    super.key,
+    super.animate = false,
+    super.replay = 0,
+    super.rounded = false,
+    this.strength = 1,
+  });
   final double strength;
+
+  @override
+  State<HoloOverlay> createState() => _HoloOverlayState();
+}
+
+class _HoloOverlayState extends _PassingLightState<HoloOverlay> {
+  @override
+  Duration get pass => const Duration(milliseconds: 4200);
+  @override
+  double get rest => .3;
+  @override
+  CustomPainter painter(Animation<double>? phase) =>
+      _HoloPainter(phase, widget.strength, widget.rounded);
+}
+
+/// The area of a light: a rectangle, or the picture of a card with its two
+/// round corners.
+RRect _lightShape(Rect rect, bool rounded) => rounded
+    ? RRect.fromRectAndCorners(
+        rect,
+        topLeft: const Radius.circular(11),
+        topRight: const Radius.circular(11),
+      )
+    : RRect.fromRectXY(rect, 0, 0);
+
+class _HoloPainter extends CustomPainter {
+  _HoloPainter(this.t, this.strength, this.rounded)
+    : super(repaint: t ?? CardLight.ready);
+
+  /// Null at rest: then the baked foil is enough.
+  final Animation<double>? t;
+  final double strength;
+  final bool rounded;
 
   static final _diffractionCache = <Size, Path>{};
   static final _foilPaint = Paint()..blendMode = BlendMode.plus;
@@ -1102,7 +1147,12 @@ class _HoloPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size, u = t.value;
+    final rect = Offset.zero & size, u = t?.value ?? .3;
+    if (t == null && size.longestSide <= _bakedLightSide) {
+      CardLight.foil(canvas, rect, strength, rounded: rounded);
+      return;
+    }
+    final shape = _lightShape(rect, rounded);
     final alpha = (.22 * strength).clamp(0.0, 1.0);
     if (_cachedAlpha != alpha) {
       _cachedAlpha = alpha;
@@ -1120,7 +1170,7 @@ class _HoloPainter extends CustomPainter {
       colors: _foilColors!,
       tileMode: TileMode.mirror,
     ).createShader(rect);
-    canvas.drawRect(rect, _foilPaint);
+    canvas.drawRRect(shape, _foilPaint);
     // Fine diffraction lines batched into a single cached path (1 draw call).
     _linesPaint
       ..color = Colors.white.withValues(alpha: .05 * strength)
@@ -1132,18 +1182,14 @@ class _HoloPainter extends CustomPainter {
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
       colors: _bandColors!,
-      stops: [
-        (at - .15).clamp(0, 1),
-        at.clamp(0, 1),
-        (at + .15).clamp(0, 1),
-      ],
+      stops: [(at - .15).clamp(0, 1), at.clamp(0, 1), (at + .15).clamp(0, 1)],
     ).createShader(rect);
-    canvas.drawRect(rect, _bandPaint);
+    canvas.drawRRect(shape, _bandPaint);
   }
 
   @override
   bool shouldRepaint(_HoloPainter old) =>
-      old.t != t || old.strength != strength;
+      old.t != t || old.strength != strength || old.rounded != rounded;
 }
 
 final _km = NumberFormat('#,##0.#', 'de');
@@ -1151,83 +1197,47 @@ final _km = NumberFormat('#,##0.#', 'de');
 /// "1,2 km", "25 km".
 String kmText(int meters) => '${_km.format(meters / 1000)} km';
 
-/// The shine of a shiny card: a bright band across it and glints, in code;
-/// with [animate] the band sweeps over the card again and again.
-class ShineOverlay extends StatefulWidget {
-  const ShineOverlay({super.key, this.animate = false});
-  final bool animate;
+/// The shine of a shiny card: a bright band across it and glints; with
+/// [animate] the band sweeps over the card twice.
+class ShineOverlay extends _PassingLight {
+  const ShineOverlay({
+    super.key,
+    super.animate = false,
+    super.replay = 0,
+    super.rounded = false,
+  });
 
   @override
   State<ShineOverlay> createState() => _ShineOverlayState();
 }
 
-class _ShineOverlayState extends State<ShineOverlay>
-    with SingleTickerProviderStateMixin {
-  static const _still = AlwaysStoppedAnimation<double>(.35);
-  AnimationController? _sweep;
-  bool _animating = false;
-
+class _ShineOverlayState extends _PassingLightState<ShineOverlay> {
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _sync();
-  }
-
+  Duration get pass => const Duration(milliseconds: 2600);
   @override
-  void didUpdateWidget(ShineOverlay old) {
-    super.didUpdateWidget(old);
-    if (old.animate != widget.animate) _sync();
-  }
-
-  void _sync() {
-    final shouldRun =
-        widget.animate && !(MediaQuery.maybeDisableAnimationsOf(context) ?? false);
-    if (shouldRun) {
-      final ctrl = _sweep ??= AnimationController(
-        vsync: this,
-        duration: const Duration(milliseconds: 2600),
-        value: .35,
-      );
-      if (!ctrl.isAnimating) ctrl.repeat();
-    } else {
-      _sweep?.stop();
-    }
-    _animating = shouldRun;
-  }
-
+  double get rest => .35;
   @override
-  void dispose() {
-    _sweep?.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final paint = CustomPaint(
-      size: Size.infinite,
-      painter: _ShinePainter(_sweep ?? _still),
-    );
-    return _animating ? RepaintBoundary(child: paint) : paint;
-  }
+  CustomPainter painter(Animation<double>? phase) =>
+      _ShinePainter(phase, widget.rounded);
 }
 
 class _ShinePainter extends CustomPainter {
-  _ShinePainter(this.t) : super(repaint: t);
-  final Animation<double> t;
+  _ShinePainter(this.t, this.rounded) : super(repaint: t ?? CardLight.ready);
+
+  /// Null at rest: then the baked shine is enough.
+  final Animation<double>? t;
+  final bool rounded;
 
   static final _bandPaint = Paint()..blendMode = BlendMode.plus;
   static final _glintPaint = Paint();
-  static final _glints = () {
-    final random = Random(11);
-    return [
-      for (var i = 0; i < 9; i++)
-        (.08 + random.nextDouble() * .84, .06 + random.nextDouble() * .7),
-    ];
-  }();
 
   @override
   void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size, u = t.value;
+    final rect = Offset.zero & size, u = t?.value ?? .35;
+    if (t == null && size.longestSide <= _bakedLightSide) {
+      CardLight.shine(canvas, rect, rounded: rounded);
+      return;
+    }
     // The band runs from the lower left to the upper right corner.
     final at = -.4 + u * 1.8;
     _bandPaint.shader = LinearGradient(
@@ -1246,11 +1256,11 @@ class _ShinePainter extends CustomPainter {
         (at + .22).clamp(0, 1),
       ],
     ).createShader(rect);
-    canvas.drawRect(rect, _bandPaint);
+    canvas.drawRRect(_lightShape(rect, rounded), _bandPaint);
     final shortest = size.shortestSide;
     final phase = u * 4 * pi;
-    for (var i = 0; i < _glints.length; i++) {
-      final (nx, ny) = _glints[i];
+    for (var i = 0; i < shineGlints.length; i++) {
+      final (nx, ny) = shineGlints[i];
       final twinkle = (sin(phase + i * 1.3) + 1) / 2;
       _glintPaint.color = shineColor(i, .35 + .65 * twinkle);
       paintGlintAt(
@@ -1264,7 +1274,7 @@ class _ShinePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_ShinePainter old) => old.t != t;
+  bool shouldRepaint(_ShinePainter old) => old.t != t || old.rounded != rounded;
 }
 
 /// The picture of an obstacle in the worn obstacle set, e.g. for the

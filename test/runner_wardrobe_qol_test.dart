@@ -21,6 +21,7 @@ import 'package:theater_app/features/games/ui/wardrobe_overview.dart';
 import 'package:theater_app/features/games/ui/wardrobe_screen.dart';
 
 import 'app_controller_test.dart' show TestServer, jsonResponse, signIn;
+import 'wardrobe_tester.dart';
 
 class _Sound implements RunnerSound {
   final _enabled = ValueNotifier(true);
@@ -529,13 +530,14 @@ void main() {
         WardrobeScreen(controller: controller, sound: _Sound()),
       );
       await _settle(tester);
+      await groupByRarity(tester);
 
       // Search finds owned Elena without leaking unowned secret name "Geheime Goldfigur".
       await tester.enterText(
         find.byKey(const ValueKey('wardrobe-search')),
         'Geheime',
       );
-      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
       expect(
         find.byKey(const ValueKey('wardrobe-character.gold--creep')),
         findsNothing,
@@ -544,7 +546,7 @@ void main() {
         find.byKey(const ValueKey('wardrobe-search')),
         'elena',
       );
-      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
       expect(
         find.byKey(const ValueKey('wardrobe-character.elena--creep')),
         findsOneWidget,
@@ -561,9 +563,11 @@ void main() {
         findsOneWidget,
       );
 
-      // Rarity tap in CollectionSummaryCard toggles Gold filter.
+      // Rarity tap in CollectionSummaryCard shows its Gold figures.
+      await tester.tap(find.byKey(const ValueKey('wardrobe-tab-stats')));
+      await _settle(tester);
       await tester.tap(find.byKey(const ValueKey('wardrobe-rarity-gold')));
-      await tester.pump();
+      await _settle(tester);
       expect(
         find.byKey(const ValueKey('wardrobe-character.gold--creep')),
         findsOneWidget,
@@ -577,16 +581,16 @@ void main() {
         findsOneWidget,
       );
       // Reset clears rarity filter.
+      await openWardrobeFilters(tester);
       await tester.tap(find.byKey(const ValueKey('wardrobe-reset-filters')));
-      await tester.pump();
+      await closeWardrobeFilters(tester);
       expect(
         find.byKey(const ValueKey('wardrobe-character.elena--creep')),
         findsOneWidget,
       );
 
       // Ownership: Kaufbar (gage 250 buys Hellblau 100 and Blau 200, not Gold or locked Legacy).
-      await tester.tap(find.byKey(const ValueKey('wardrobe-buyable-only')));
-      await tester.pump();
+      await quickFilter(tester, 'wardrobe-buyable-only');
       expect(
         find.byKey(const ValueKey('wardrobe-character.elena--creep2')),
         findsOneWidget,
@@ -610,10 +614,8 @@ void main() {
       );
 
       // Shine filter: Glanz shows only shiny Elena.
-      await tester.tap(find.byKey(const ValueKey('wardrobe-reset-filters')));
-      await tester.pump();
-      await tester.tap(find.byKey(const ValueKey('wardrobe-shiny-only')));
-      await tester.pump();
+      await quickFilter(tester, 'wardrobe-all');
+      await quickFilter(tester, 'wardrobe-shiny-only');
       expect(
         find.byKey(const ValueKey('wardrobe-character.elena--creep')),
         findsOneWidget,
@@ -624,8 +626,11 @@ void main() {
       );
 
       // Shine filter: Ohne Glanz shows owned non-shiny figures.
-      await tester.tap(find.byKey(const ValueKey('wardrobe-plain-only')));
-      await tester.pump();
+      await filterWardrobe(tester, chips: ['wardrobe-filter-shine-plain']);
+      expect(
+        find.byKey(const ValueKey('wardrobe-plain-active')),
+        findsOneWidget,
+      );
       expect(
         find.byKey(const ValueKey('wardrobe-character.elena--creep')),
         findsNothing,
@@ -636,8 +641,8 @@ void main() {
       );
 
       // Cross-filtering: pick Creepshow 2026 -> Sebastian (Nexus) is not in person dropdown.
-      await tester.tap(find.byKey(const ValueKey('wardrobe-reset-filters')));
-      await tester.pump();
+      await quickFilter(tester, 'wardrobe-all');
+      await openWardrobeFilters(tester);
       await tester.tap(find.byKey(const ValueKey('wardrobe-filter-play')));
       await _settle(tester);
       await tester.tap(find.text('Creepshow 2026').last);
@@ -648,14 +653,11 @@ void main() {
       expect(find.text('Sebastian'), findsNothing);
       await tester.tap(find.text('Alle Personen').last);
       await _settle(tester);
+      await closeWardrobeFilters(tester);
 
       // Sorting: Besessen zuerst, Stück & Jahr, Name A–Z.
-      await tester.tap(find.byKey(const ValueKey('wardrobe-reset-filters')));
-      await tester.pump();
-      await tester.tap(find.byKey(const ValueKey('wardrobe-sort')));
-      await _settle(tester);
-      await tester.tap(find.text('Besessen zuerst').last);
-      await _settle(tester);
+      await quickFilter(tester, 'wardrobe-all');
+      await filterWardrobe(tester, chips: ['wardrobe-sort-ownedFirst']);
       expect(
         find.byKey(const ValueKey('wardrobe-group-owned')),
         findsOneWidget,
@@ -665,10 +667,7 @@ void main() {
         findsOneWidget,
       );
 
-      await tester.tap(find.byKey(const ValueKey('wardrobe-sort')));
-      await _settle(tester);
-      await tester.tap(find.text('Stück & Jahr').last);
-      await _settle(tester);
+      await filterWardrobe(tester, chips: ['wardrobe-sort-playYear']);
       expect(
         find.byKey(const ValueKey('wardrobe-group-play-Creepshow 2026')),
         findsOneWidget,
@@ -678,10 +677,7 @@ void main() {
         findsOneWidget,
       );
 
-      await tester.tap(find.byKey(const ValueKey('wardrobe-sort')));
-      await _settle(tester);
-      await tester.tap(find.text('Name A–Z').last);
-      await _settle(tester);
+      await filterWardrobe(tester, chips: ['wardrobe-sort-alpha']);
       expect(
         find.byKey(const ValueKey('wardrobe-group-alpha')),
         findsOneWidget,
@@ -695,9 +691,7 @@ void main() {
     (tester) async {
       final controller = await _signedIn(
         (request) => _path(request).contains('/games/runner/')
-            ? Future.value(
-                jsonResponse(_qolWardrobe(includeAdvent: true)),
-              )
+            ? Future.value(jsonResponse(_qolWardrobe(includeAdvent: true)))
             : null,
       );
       await _pump(
@@ -705,6 +699,7 @@ void main() {
         WardrobeScreen(controller: controller, sound: _Sound()),
       );
       await _settle(tester);
+      await groupByRarity(tester);
 
       // Overview attaches multi-play unique to both Creepshow 2026 and Nexus 2024.
       final overview = WardrobeOverview.of(Wardrobe.fromJson(_qolWardrobe()));
@@ -716,10 +711,7 @@ void main() {
       expect(nexus.unique?.play, 'Creepshow und Nexus');
 
       // Filtering by Technik shows the Technician Unique!
-      await tester.tap(find.byKey(const ValueKey('wardrobe-filter-play')));
-      await _settle(tester);
-      await tester.tap(find.text('Technik').last);
-      await _settle(tester);
+      await filterWardrobe(tester, play: 'Technik');
       expect(
         find.byKey(const ValueKey('wardrobe-unique-hidden:Technik')),
         findsOneWidget,
@@ -732,10 +724,7 @@ void main() {
       );
 
       // Filtering by Nexus 2024 shows multi-play Unique Captain Kuschel (hidden)!
-      await tester.tap(find.byKey(const ValueKey('wardrobe-filter-play')));
-      await _settle(tester);
-      await tester.tap(find.text('Nexus 2024').last);
-      await _settle(tester);
+      await filterWardrobe(tester, play: 'Nexus 2024');
       final multiCard = find.byKey(
         const ValueKey('wardrobe-unique-hidden:Creepshow und Nexus'),
       );
@@ -751,10 +740,7 @@ void main() {
       await tester.tap(jumpBtn);
       await _settle(tester);
       // Filtered directly to missing figures of Creepshow 2026.
-      final missingChip = tester.widget<FilterChip>(
-        find.byKey(const ValueKey('wardrobe-missing-only')),
-      );
-      expect(missingChip.selected, isTrue);
+      expect(wardrobeChip(tester, 'wardrobe-missing-only').selected, isTrue);
       expect(
         find.byKey(const ValueKey('wardrobe-character.elena--creep2')),
         findsOneWidget,
@@ -765,8 +751,7 @@ void main() {
       );
 
       // Reset and check Advent calendar unique wording (never "Rollen aus Adventskalender").
-      await tester.tap(find.byKey(const ValueKey('wardrobe-reset-filters')));
-      await tester.pump();
+      await quickFilter(tester, 'wardrobe-all');
       await tester.tap(
         find.byKey(
           const ValueKey('wardrobe-unique-hidden:Adventskalender 2026'),
@@ -805,10 +790,7 @@ void main() {
       await _settle(tester);
 
       for (final play in ['Creepshow 2026', 'Nexus 2024']) {
-        await tester.tap(find.byKey(const ValueKey('wardrobe-filter-play')));
-        await _settle(tester);
-        await tester.tap(find.text(play).last);
-        await _settle(tester);
+        await filterWardrobe(tester, play: play);
         expect(
           find.byKey(const ValueKey('wardrobe-character.unique-kuschel')),
           findsOneWidget,
@@ -947,11 +929,12 @@ void main() {
         WardrobeScreen(controller: controller, sound: _Sound()),
       );
       await _settle(tester);
+      await groupByRarity(tester);
 
-      // Outfit bar shows active slots.
-      expect(find.byKey(const ValueKey('wardrobe-outfit-bar')), findsOneWidget);
-      expect(find.text('Figur: Elena'), findsOneWidget);
-      expect(find.text('Effekt: Ohne Effekt'), findsOneWidget);
+      // The fields of the kinds say what is worn.
+      final saysWorn = find.bySemanticsLabel;
+      expect(saysWorn(RegExp('^Figur: Elena')), findsOneWidget);
+      expect(saysWorn(RegExp('^Effekt: Ohne Effekt')), findsOneWidget);
 
       // 1-tap quick-equip icon equips Sebastian without pushing FigureDetailPage.
       await tester.tap(
@@ -960,7 +943,7 @@ void main() {
       await _settle(tester);
       expect(outfitCalls, ['character.seb--nexus']);
       expect(find.byType(FigureDetailPage), findsNothing);
-      expect(find.text('Figur: Sebastian'), findsOneWidget);
+      expect(saysWorn(RegExp('^Figur: Sebastian')), findsOneWidget);
       expect(find.text('Angelegt: Sebastian als Pilot'), findsOneWidget);
 
       // Long-pressing an owned card also quick-equips directly.
@@ -969,7 +952,7 @@ void main() {
       );
       await _settle(tester);
       expect(outfitCalls.last, 'character.tech--licht');
-      expect(find.text('Figur: Florian'), findsOneWidget);
+      expect(saysWorn(RegExp('^Figur: Florian')), findsOneWidget);
 
       // Random outfit equips different owned items across slots with >=2 owned.
       outfitCalls.clear();
@@ -1029,13 +1012,18 @@ void main() {
         WardrobeScreen(controller: controller, sound: _Sound()),
       );
       await _settle(tester);
+      await groupByRarity(tester);
 
       // Locked rarity hint in CollectionSummaryCard shows 1/2 progress.
+      await tester.tap(find.byKey(const ValueKey('wardrobe-tab-stats')));
+      await _settle(tester);
       expect(
         find.byKey(const ValueKey('wardrobe-locked-hint-legacy')),
         findsOneWidget,
       );
       expect(find.textContaining('1/2'), findsWidgets);
+      await tester.tap(find.byKey(const ValueKey('wardrobe-tab-collection')));
+      await _settle(tester);
 
       // Tapping Elena (owned) -> FigureDetailPage -> tapping missing role opens its detail sheet.
       await tester.tap(
@@ -1089,10 +1077,7 @@ void main() {
       );
       expect(find.byKey(const ValueKey('wardrobe-odds-gage')), findsOneWidget);
       expect(find.textContaining('Gold 200'), findsOneWidget);
-      expect(
-        find.byKey(const ValueKey('wardrobe-odds-shine')),
-        findsOneWidget,
-      );
+      expect(find.byKey(const ValueKey('wardrobe-odds-shine')), findsOneWidget);
       expect(find.textContaining('Gala 15 %'), findsOneWidget);
       expect(find.textContaining('0,25 Prozentpunkte'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
@@ -1287,6 +1272,7 @@ void main() {
         textScale: 2.0,
       );
       await _settle(tester);
+      await groupByRarity(tester);
       expect(tester.takeException(), isNull);
 
       final scrollable = find
@@ -1313,13 +1299,15 @@ void main() {
   testWidgets(
     'HoloOverlay, ShineOverlay and SecretTap schedule no frames when static or reduced-motion',
     (tester) async {
-      Widget harness({required bool disableAnimations, required Widget child}) =>
-          MaterialApp(
-            home: MediaQuery(
-              data: MediaQueryData(disableAnimations: disableAnimations),
-              child: Scaffold(body: child),
-            ),
-          );
+      Widget harness({
+        required bool disableAnimations,
+        required Widget child,
+      }) => MaterialApp(
+        home: MediaQuery(
+          data: MediaQueryData(disableAnimations: disableAnimations),
+          child: Scaffold(body: child),
+        ),
+      );
 
       await tester.pumpWidget(
         harness(
