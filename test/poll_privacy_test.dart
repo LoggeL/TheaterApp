@@ -6,6 +6,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:theater_app/features/polls/polls.dart';
 
 import 'app_controller_test.dart' show TestServer, signIn;
+import 'editor_requests_test.dart' show detailValue, openDetail;
 
 void main() {
   setUpAll(() => initializeDateFormatting('de'));
@@ -63,9 +64,14 @@ void main() {
       );
       await tester.pumpAndSettle();
       await tester.enterText(
-        find.widgetWithText(TextFormField, 'Frage'),
+        find.widgetWithText(TextField, 'Frage'),
         'Wo machen wir Pause?',
       );
+      // Rarely changed, so collapsed; the row says what applies.
+      expect(detailValue(tester, 'Abstimmungsart'), 'Anonym · eine Antwort');
+      await openDetail(tester, 'Abstimmungsart');
+      await tester.ensureVisible(find.text('Namentlich'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Namentlich'));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
@@ -74,33 +80,23 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       await tester.enterText(
-        find.widgetWithText(TextFormField, 'Antwort 1'),
+        find.widgetWithText(TextField, 'Antwort 1'),
         'Drinnen',
       );
       await tester.enterText(
-        find.widgetWithText(TextFormField, 'Antwort 2'),
+        find.widgetWithText(TextField, 'Antwort 2'),
         'Draußen',
       );
       FocusManager.instance.primaryFocus?.unfocus();
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(
-        find.text('Enddatum festlegen'),
-        250,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.tap(find.text('Enddatum festlegen'));
+      expect(detailValue(tester, 'Frist'), 'Ohne Frist');
+      await openDetail(tester, 'Frist');
+      await tester.ensureVisible(find.text('Frist festlegen'));
       await tester.pumpAndSettle();
-      expect(find.text('Enddatum und Uhrzeit'), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.text('Speichern'),
-        250,
-        scrollable: find.byType(Scrollable).first,
-      );
+      await tester.tap(find.text('Frist festlegen'));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(
-        find.widgetWithText(FilledButton, 'Speichern'),
-      );
-      await tester.pumpAndSettle();
+      expect(find.text('20:00 Uhr'), findsOneWidget);
+      expect(detailValue(tester, 'Frist'), endsWith(', 20:00'));
       await tester.tap(find.widgetWithText(FilledButton, 'Speichern'));
       await tester.pumpAndSettle();
       expect(server.actionBodies.last['anonymous'], false);

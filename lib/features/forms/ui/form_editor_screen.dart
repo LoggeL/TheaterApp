@@ -6,17 +6,11 @@ import 'package:flutter/material.dart';
 import '../../../core/app_controller.dart';
 import '../../../core/models.dart';
 import '../../../shared/feedback.dart';
-import '../../../shared/widgets/admin_page.dart';
-import '../../../shared/widgets/page_header.dart';
+import '../../../shared/widgets.dart';
+import '../../events/admin/editor_parts.dart';
 import '../data/forms_api.dart';
-
-const _fieldNames = {
-  'text': 'Kurzer Text',
-  'multiline': 'Langer Text',
-  'choice': 'Auswahl',
-  'checkbox': 'Bestätigung',
-  'date': 'Datum',
-};
+import 'widgets/form_field_editor.dart';
+import 'widgets/form_field_list.dart';
 
 /// Edits a reusable form. Published messages keep their own frozen copy.
 class FormEditorScreen extends StatefulWidget {
@@ -41,7 +35,12 @@ class FormEditorScreen extends StatefulWidget {
 }
 
 class _FormEditorScreenState extends State<FormEditorScreen> {
-  final _form = GlobalKey<FormState>();
+  final _titleFocus = FocusNode(),
+      _descriptionFocus = FocusNode(),
+      _confirmationFocus = FocusNode();
+
+  /// Where the save bar jumps to.
+  final _fieldsKey = GlobalKey(), _deleteKey = GlobalKey();
   JsonMap get _initial =>
       widget.template ?? widget.initialDefinition ?? const {};
   late final _title = TextEditingController(text: textValue(_initial['title']));
@@ -61,9 +60,22 @@ class _FormEditorScreenState extends State<FormEditorScreen> {
   late String? _deleteAfter = textValue(_initial['deleteAfter']).isEmpty
       ? null
       : textValue(_initial['deleteAfter']);
-  late bool _dirty = widget.initialDefinition != null;
-  bool _busy = false, _fieldError = false;
+  late final _typed = Listenable.merge([_title, _description, _confirmation]);
+
+  /// The questions as text, renewed when one changes and not while typing.
+  late String _encodedFields = jsonEncode(_fields);
+
+  /// The question removed last and where it was, to bring it back.
+  (int, JsonMap)? _removed;
+
+  /// The form as opened, to tell whether anything changed since.
+  late final String _opened;
+  bool _busy = false;
   bool _sessionEnded = false;
+
+  /// Why the last attempt to save failed, and what it tried to save: the
+  /// message goes once something changed.
+  String? _error, _failedState;
   late final String? _owner;
   String? _saveKey, _saveBody;
   int _fieldSequence = 0;
@@ -72,6 +84,7 @@ class _FormEditorScreenState extends State<FormEditorScreen> {
   void initState() {
     super.initState();
     _owner = widget.controller.user?.id;
+    _opened = _state;
     widget.controller.addListener(_sessionChanged);
   }
 
@@ -84,8 +97,8 @@ class _FormEditorScreenState extends State<FormEditorScreen> {
     }
     setState(() {
       _sessionEnded = true;
-      _dirty = false;
       _fields.clear();
+      _removed = null;
       _title.clear();
       _description.clear();
       _confirmation.clear();
@@ -98,35 +111,81 @@ class _FormEditorScreenState extends State<FormEditorScreen> {
     _title.dispose();
     _description.dispose();
     _confirmation.dispose();
+    _titleFocus.dispose();
+    _descriptionFocus.dispose();
+    _confirmationFocus.dispose();
     super.dispose();
   }
 
-  void _changed() => setState(() => _dirty = true);
+  String get _state => [
+    _title.text,
+    _description.text,
+    _confirmation.text,
+    _signature,
+    _deleteAfter,
+    _encodedFields,
+  ].join('\u0000');
+
+  EditorGap? _missing() {
+    if (_title.text.trim().isEmpty) {
+      return EditorGap('Formularname', focus: _titleFocus);
+    }
+    if (widget.requireDescription && _description.text.trim().isEmpty) {
+      return EditorGap('Datum und Ort', focus: _descriptionFocus);
+    }
+    if (_fields.isEmpty) return EditorGap('ein Feld', field: _fieldsKey);
+    if (_confirmation.text.trim().isEmpty) {
+      return EditorGap('Bestätigung', focus: _confirmationFocus);
+    }
+    if (widget.requireDeleteAfter && _deleteAfter == null) {
+      return EditorGap('Löschdatum der Antworten', field: _deleteKey);
+    }
+    return null;
+  }
+
+  EditorStatus _status() {
+    final state = _state;
+    return EditorStatus(
+      // A starting form is not saved anywhere yet.
+      dirty: !_busy && (widget.initialDefinition != null || state != _opened),
+      isNew: widget.template == null,
+      saving: _busy,
+      missing: _missing(),
+      error: _error != null && _failedState == state ? _error : null,
+    );
+  }
+
+  /// Changes the questions.
+  void _changeFields(VoidCallback change) => setState(() {
+    _removed = null;
+    change();
+    _encodedFields = jsonEncode(_fields);
+  });
 
   Future<void> _editField([int? index]) async {
     final value = await showDialog<JsonMap>(
       context: context,
-      builder: (_) => _FieldEditor(
+      builder: (_) => FormFieldEditor(
         field: index == null ? null : _fields[index],
         newId:
             'field_${DateTime.now().microsecondsSinceEpoch}_${_fieldSequence++}',
       ),
     );
     if (value == null || !mounted || _sessionEnded) return;
-    setState(() {
+    _changeFields(() {
       if (index == null) {
         _fields.add(value);
       } else {
         _fields[index] = value;
       }
-      _fieldError = false;
-      _dirty = true;
     });
   }
 
-  void _move(int from, int to) => setState(() {
-    _fields.insert(to, _fields.removeAt(from));
-    _dirty = true;
+  void _move(int from, int to) =>
+      _changeFields(() => _fields.insert(to, _fields.removeAt(from)));
+
+  void _remove(int index) => _changeFields(() {
+    _removed = (index, _fields.removeAt(index));
   });
 
   Future<void> _chooseDeletionDate() async {
@@ -154,42 +213,16 @@ class _FormEditorScreenState extends State<FormEditorScreen> {
     setState(() {
       _deleteAfter =
           '${selected.year.toString().padLeft(4, '0')}-'
-          '${selected.month.toString().padLeft(2, '0')}-'
-          '${selected.day.toString().padLeft(2, '0')}';
-      _dirty = true;
+          '${Fmt.two(selected.month)}-${Fmt.two(selected.day)}';
     });
   }
 
   Future<void> _save() async {
-    final valid = _form.currentState?.validate() == true;
-    setState(() => _fieldError = _fields.isEmpty);
-    // ListView may have disposed fields above the viewport. Validate the
-    // required controllers as well as the currently mounted FormFields.
-    if (_title.text.trim().isEmpty || _confirmation.text.trim().isEmpty) {
-      showProblem(
-        context,
-        _title.text.trim().isEmpty
-            ? 'Bitte einen Formularnamen angeben.'
-            : 'Bitte den Bestätigungstext angeben.',
-      );
-      return;
-    }
-    if (widget.requireDescription && _description.text.trim().isEmpty) {
-      showProblem(
-        context,
-        'Bitte Datum, Ort und Teilnahmebedingungen ergänzen.',
-      );
-      return;
-    }
-    if (widget.requireDeleteAfter && _deleteAfter == null) {
-      showProblem(
-        context,
-        'Bitte einen Termin zum Löschen der Antworten wählen.',
-      );
-      return;
-    }
-    if (!valid || _fieldError) return;
-    setState(() => _busy = true);
+    final state = _state;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
     try {
       final body = <String, dynamic>{
         if (widget.template != null) ...{
@@ -216,15 +249,204 @@ class _FormEditorScreenState extends State<FormEditorScreen> {
         widget.controller,
       ).save(body, idempotencyKey: _saveKey);
       if (!mounted || _sessionEnded) return;
-      setState(() => _dirty = false);
       showDone(context, 'Formular gespeichert.');
       Navigator.pop(context, saved);
     } catch (error) {
-      if (mounted) showProblem(context, error);
+      _error = userMessage(error);
+      _failedState = state;
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
+
+  List<Widget> _editor(BuildContext context) => [
+    EditorFields(
+      children: [
+        if (widget.template != null)
+          const NoticeBar(
+            'Änderungen gelten für künftige Mitteilungen.',
+            detail:
+                'Bereits verschickte Formulare und abgegebene Antworten '
+                'bleiben erhalten.',
+            icon: Icons.info_outline,
+            tone: NoticeTone.neutral,
+          ),
+        if (widget.initialDefinition != null)
+          const NoticeBar(
+            'Diese Startvorlage ist frei bearbeitbar.',
+            detail:
+                'Prüfe die Fragen und ergänze Datum, Ort und '
+                'Teilnahmebedingungen für eure Probenfreizeit, bevor du das '
+                'Formular verwendest.',
+            icon: Icons.info_outline,
+          ),
+        TextField(
+          controller: _title,
+          focusNode: _titleFocus,
+          enabled: !_busy,
+          decoration: const InputDecoration(
+            label: RequiredLabel('Formularname'),
+          ),
+          maxLength: 160,
+          buildCounter: nearLimitCounter,
+          textCapitalization: TextCapitalization.sentences,
+        ),
+        // Needed for this form, so it does not hide among the other settings.
+        if (widget.requireDescription) _descriptionField(),
+      ],
+    ),
+    EditorFields(
+      key: _fieldsKey,
+      title: _fields.isEmpty ? 'Felder' : 'Felder (${_fields.length})',
+      children: [
+        if (_fields.isEmpty)
+          Text(
+            'Füge die Fragen hinzu, die deine Mitglieder beantworten sollen.',
+            style: Theme.of(context).textTheme.bodySmall,
+          )
+        else
+          FormFieldList(
+            fields: _fields,
+            enabled: !_busy,
+            onEdit: _editField,
+            onMove: _move,
+            onRemove: _remove,
+          ),
+        if (_removed case (final index, final field))
+          NoticeBar(
+            'Entfernt: ${excerpt(textValue(field['label']))}',
+            icon: Icons.delete_outline,
+            tone: NoticeTone.neutral,
+            actionLabel: 'Rückgängig',
+            onAction: () => _changeFields(() => _fields.insert(index, field)),
+          ),
+        OutlinedButton.icon(
+          onPressed: _busy || _fields.length >= 40 ? null : () => _editField(),
+          icon: const Icon(Icons.add),
+          label: const Text('Feld hinzufügen'),
+        ),
+      ],
+    ),
+    EditorFields(
+      title: 'Abgabe',
+      children: [
+        TextField(
+          controller: _confirmation,
+          focusNode: _confirmationFocus,
+          enabled: !_busy,
+          decoration: const InputDecoration(
+            label: RequiredLabel('Bestätigung bei der Abgabe'),
+            helperText:
+                'Dieser Text wird vor dem Absenden ausdrücklich bestätigt.',
+            helperMaxLines: 3,
+            alignLabelWithHint: true,
+          ),
+          minLines: 2,
+          maxLines: 6,
+          maxLength: 2000,
+          buildCounter: nearLimitCounter,
+          textCapitalization: TextCapitalization.sentences,
+        ),
+      ],
+    ),
+    // Its rows show what is typed into them.
+    ListenableBuilder(
+      listenable: _description,
+      builder: (context, _) => _details(),
+    ),
+  ];
+
+  Widget _descriptionField() => TextField(
+    controller: _description,
+    focusNode: _descriptionFocus,
+    enabled: !_busy,
+    decoration: InputDecoration(
+      label: widget.requireDescription
+          ? const RequiredLabel('Datum, Ort und Teilnahmebedingungen')
+          : const Text('Beschreibung'),
+      hintText: widget.requireDescription
+          ? 'Trage hier die Angaben zu eurer Probenfreizeit ein.'
+          : 'Worum geht es, und was sollen die Mitglieder wissen?',
+      alignLabelWithHint: true,
+    ),
+    minLines: 3,
+    maxLines: 8,
+    maxLength: 10000,
+    buildCounter: nearLimitCounter,
+    textCapitalization: TextCapitalization.sentences,
+  );
+
+  Widget _details() => EditorDetails(
+    children: [
+      if (!widget.requireDescription)
+        EditorDetail(
+          icon: Icons.notes,
+          title: 'Beschreibung',
+          value: () => excerpt(_description.text),
+          open: _description.text.isNotEmpty,
+          child: _descriptionField(),
+        ),
+      EditorDetail(
+        icon: Icons.draw_outlined,
+        title: 'Unterschrift',
+        value: () => _signature ? 'Erforderlich' : 'Nicht nötig',
+        open: _signature,
+        child: SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          value: _signature,
+          onChanged: _busy
+              ? null
+              : (value) => setState(() => _signature = value),
+          title: const Text('Unterschrift erforderlich'),
+          subtitle: const Text(
+            'Mitglieder geben ihren Namen an und unterschreiben mit Finger '
+            'oder Maus.',
+          ),
+        ),
+      ),
+      EditorDetail(
+        key: _deleteKey,
+        icon: Icons.event_busy_outlined,
+        title: 'Antworten löschen am',
+        value: () => _deleteAfter == null
+            ? widget.requireDeleteAfter
+                  ? 'Bitte ein Datum wählen'
+                  : 'Spätestens nach einem Jahr'
+            : _deleteAfter!.split('-').reversed.join('.'),
+        open: widget.requireDeleteAfter || _deleteAfter != null,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Wähle einen Termin kurz nach der Veranstaltung. Spätestens nach '
+              'einem Jahr werden Antworten automatisch gelöscht.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: StageSpace.s),
+            Wrap(
+              spacing: StageSpace.s,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: _busy ? null : _chooseDeletionDate,
+                  icon: const Icon(Icons.calendar_month),
+                  label: Text(
+                    _deleteAfter == null ? 'Datum wählen' : 'Datum ändern',
+                  ),
+                ),
+                if (_deleteAfter != null)
+                  TextButton(
+                    onPressed: _busy
+                        ? null
+                        : () => setState(() => _deleteAfter = null),
+                    child: const Text('Löschdatum entfernen'),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    ],
+  );
 
   @override
   Widget build(BuildContext context) => _sessionEnded
@@ -232,357 +454,15 @@ class _FormEditorScreenState extends State<FormEditorScreen> {
           appBar: AppBar(title: const Text('Formular')),
           body: const Center(child: Text('Bitte das Formular erneut öffnen.')),
         )
-      : DiscardGuard(
-          dirty: _dirty && !_busy,
-          child: Form(
-            key: _form,
-            child: AdminPage(
-              controller: widget.controller,
-              title: widget.template == null
-                  ? 'Formular erstellen'
-                  : 'Formular bearbeiten',
-              children: (context) => [
-                if (widget.template != null) ...[
-                  const Text(
-                    'Änderungen gelten für künftige Mitteilungen. Bereits verschickte Formulare und abgegebene Antworten bleiben erhalten.',
-                  ),
-                  const SizedBox(height: 18),
-                ],
-                if (widget.initialDefinition != null) ...[
-                  const Text(
-                    'Diese Startvorlage ist frei bearbeitbar. Prüfe die Fragen und ergänze Datum, Ort und Teilnahmebedingungen für eure Probenfreizeit, bevor du das Formular verwendest.',
-                  ),
-                  const SizedBox(height: 18),
-                ],
-                TextFormField(
-                  controller: _title,
-                  enabled: !_busy,
-                  decoration: const InputDecoration(labelText: 'Formularname'),
-                  maxLength: 160,
-                  textCapitalization: TextCapitalization.sentences,
-                  onChanged: (_) => _changed(),
-                  validator: (value) => value == null || value.trim().isEmpty
-                      ? 'Bitte einen Formularnamen angeben.'
-                      : null,
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _description,
-                  enabled: !_busy,
-                  decoration: InputDecoration(
-                    labelText: widget.requireDescription
-                        ? 'Datum, Ort und Teilnahmebedingungen'
-                        : 'Beschreibung (optional)',
-                    hintText: widget.requireDescription
-                        ? 'Trage hier die Angaben zu eurer Probenfreizeit ein.'
-                        : 'Worum geht es, und was sollen die Mitglieder wissen?',
-                    alignLabelWithHint: true,
-                  ),
-                  minLines: 3,
-                  maxLines: 8,
-                  maxLength: 10000,
-                  textCapitalization: TextCapitalization.sentences,
-                  onChanged: (_) => _changed(),
-                  validator: (value) =>
-                      widget.requireDescription &&
-                          (value == null || value.trim().isEmpty)
-                      ? 'Bitte Datum, Ort und Teilnahmebedingungen ergänzen.'
-                      : null,
-                ),
-                const SectionTitle('Felder'),
-                if (_fields.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.only(bottom: 12),
-                    child: Text(
-                      'Füge die Fragen hinzu, die deine Mitglieder beantworten sollen.',
-                    ),
-                  ),
-                for (var i = 0; i < _fields.length; i++) _fieldCard(i),
-                OutlinedButton.icon(
-                  onPressed: _busy || _fields.length >= 40
-                      ? null
-                      : () => _editField(),
-                  icon: const Icon(Icons.add),
-                  label: const Text('Feld hinzufügen'),
-                ),
-                if (_fieldError)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text(
-                      'Bitte mindestens ein Feld hinzufügen.',
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                      ),
-                    ),
-                  ),
-                const SectionTitle('Abgabe'),
-                TextFormField(
-                  controller: _confirmation,
-                  enabled: !_busy,
-                  decoration: const InputDecoration(
-                    labelText: 'Bestätigung bei der Abgabe',
-                    helperText:
-                        'Dieser Text wird vor dem Absenden ausdrücklich bestätigt.',
-                    helperMaxLines: 3,
-                    alignLabelWithHint: true,
-                  ),
-                  minLines: 2,
-                  maxLines: 6,
-                  maxLength: 2000,
-                  textCapitalization: TextCapitalization.sentences,
-                  onChanged: (_) => _changed(),
-                  validator: (value) => value == null || value.trim().isEmpty
-                      ? 'Bitte den Bestätigungstext angeben.'
-                      : null,
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  value: _signature,
-                  onChanged: _busy
-                      ? null
-                      : (value) => setState(() {
-                          _signature = value;
-                          _dirty = true;
-                        }),
-                  title: const Text('Unterschrift erforderlich'),
-                  subtitle: const Text(
-                    'Mitglieder geben ihren Namen an und unterschreiben mit Finger oder Maus.',
-                  ),
-                ),
-                const SizedBox(height: 16),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.event_busy_outlined),
-                  title: const Text('Antworten löschen am'),
-                  subtitle: Text(
-                    _deleteAfter == null
-                        ? widget.requireDeleteAfter
-                              ? 'Bitte ein Datum wählen'
-                              : 'Kein früheres Löschdatum gewählt'
-                        : _deleteAfter!.split('-').reversed.join('.'),
-                  ),
-                  onTap: _busy ? null : _chooseDeletionDate,
-                  trailing: _deleteAfter == null
-                      ? const Icon(Icons.chevron_right)
-                      : IconButton(
-                          tooltip: 'Löschdatum entfernen',
-                          onPressed: _busy
-                              ? null
-                              : () => setState(() {
-                                  _deleteAfter = null;
-                                  _dirty = true;
-                                }),
-                          icon: const Icon(Icons.close),
-                        ),
-                ),
-                Text(
-                  'Wähle einen Termin kurz nach der Veranstaltung. Spätestens nach einem Jahr werden Antworten automatisch gelöscht.',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-                const SizedBox(height: 24),
-                FilledButton.icon(
-                  onPressed: _busy ? null : _save,
-                  icon: _busy
-                      ? const SizedBox.square(
-                          dimension: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.check),
-                  label: const Text('Formular speichern'),
-                ),
-              ],
-            ),
-          ),
+      : EditorPage(
+          controller: widget.controller,
+          title: widget.template == null
+              ? 'Formular erstellen'
+              : 'Formular bearbeiten',
+          listenable: _typed,
+          status: _status,
+          saveLabel: 'Formular speichern',
+          onSave: _save,
+          children: _editor,
         );
-
-  Widget _fieldCard(int index) {
-    final field = _fields[index];
-    final type = textValue(field['type']);
-    return Card(
-      margin: const EdgeInsets.only(bottom: 10),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 12, 8, 4),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '${index + 1}. ${textValue(field['label'])}',
-              style: Theme.of(context).textTheme.titleSmall,
-            ),
-            const SizedBox(height: 4),
-            Text(
-              '${_fieldNames[type] ?? type}${field['required'] == true ? ' · Pflichtfeld' : ' · Optional'}',
-            ),
-            if (type == 'choice') Text(jsonList(field['options']).join(' / ')),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                IconButton(
-                  tooltip: 'Feld nach oben',
-                  onPressed: _busy || index == 0
-                      ? null
-                      : () => _move(index, index - 1),
-                  icon: const Icon(Icons.arrow_upward, size: 20),
-                ),
-                IconButton(
-                  tooltip: 'Feld nach unten',
-                  onPressed: _busy || index == _fields.length - 1
-                      ? null
-                      : () => _move(index, index + 1),
-                  icon: const Icon(Icons.arrow_downward, size: 20),
-                ),
-                IconButton(
-                  tooltip: 'Feld bearbeiten',
-                  onPressed: _busy ? null : () => _editField(index),
-                  icon: const Icon(Icons.edit_outlined, size: 20),
-                ),
-                IconButton(
-                  tooltip: 'Feld entfernen',
-                  onPressed: _busy
-                      ? null
-                      : () => setState(() {
-                          _fields.removeAt(index);
-                          _dirty = true;
-                        }),
-                  icon: const Icon(Icons.delete_outline, size: 20),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _FieldEditor extends StatefulWidget {
-  const _FieldEditor({this.field, required this.newId});
-  final JsonMap? field;
-  final String newId;
-
-  @override
-  State<_FieldEditor> createState() => _FieldEditorState();
-}
-
-class _FieldEditorState extends State<_FieldEditor> {
-  final _form = GlobalKey<FormState>();
-  late final _label = TextEditingController(
-    text: textValue(widget.field?['label']),
-  );
-  late final _options = TextEditingController(
-    text: jsonList(widget.field?['options']).join('\n'),
-  );
-  late String _type = textValue(widget.field?['type'], 'text');
-  late bool _required = widget.field?['required'] != false;
-
-  List<String> get _choices => _options.text
-      .split('\n')
-      .map((value) => value.trim())
-      .where((value) => value.isNotEmpty)
-      .toList();
-
-  @override
-  void dispose() {
-    _label.dispose();
-    _options.dispose();
-    super.dispose();
-  }
-
-  void _save() {
-    if (_form.currentState?.validate() != true) return;
-    Navigator.pop(context, <String, dynamic>{
-      'id': widget.field?['id'] ?? widget.newId,
-      'type': _type,
-      'label': _label.text.trim(),
-      'required': _required,
-      if (_type == 'choice') 'options': _choices,
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.field == null ? 'Feld hinzufügen' : 'Feld bearbeiten'),
-    content: SizedBox(
-      width: 460,
-      child: Form(
-        key: _form,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              DropdownButtonFormField<String>(
-                initialValue: _type,
-                decoration: const InputDecoration(labelText: 'Feldtyp'),
-                items: [
-                  for (final type in _fieldNames.entries)
-                    DropdownMenuItem(value: type.key, child: Text(type.value)),
-                ],
-                onChanged: (value) => setState(() => _type = value ?? 'text'),
-              ),
-              const SizedBox(height: 18),
-              TextFormField(
-                controller: _label,
-                decoration: const InputDecoration(
-                  labelText: 'Frage oder Beschriftung',
-                ),
-                textCapitalization: TextCapitalization.sentences,
-                maxLength: _type == 'checkbox' ? 2000 : 200,
-                minLines: 1,
-                maxLines: 3,
-                validator: (value) => value == null || value.trim().isEmpty
-                    ? 'Bitte eine Beschriftung angeben.'
-                    : null,
-              ),
-              if (_type == 'choice') ...[
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _options,
-                  decoration: const InputDecoration(
-                    labelText: 'Antwortmöglichkeiten',
-                    helperText: 'Eine Antwort pro Zeile, mindestens zwei.',
-                    alignLabelWithHint: true,
-                  ),
-                  minLines: 3,
-                  maxLines: 8,
-                  maxLength: 8040,
-                  validator: (_) {
-                    final values = _choices;
-                    if (values.length < 2 || values.length > 40) {
-                      return 'Bitte 2 bis 40 Antworten angeben.';
-                    }
-                    if (values.any((value) => value.length > 200)) {
-                      return 'Eine Antwort darf höchstens 200 Zeichen haben.';
-                    }
-                    if (values.toSet().length != values.length) {
-                      return 'Bitte jede Antwort nur einmal angeben.';
-                    }
-                    return null;
-                  },
-                ),
-              ],
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Pflichtfeld'),
-                subtitle: _type == 'checkbox'
-                    ? const Text(
-                        'Das Häkchen muss für die Abgabe gesetzt sein.',
-                      )
-                    : null,
-                value: _required,
-                onChanged: (value) => setState(() => _required = value),
-              ),
-            ],
-          ),
-        ),
-      ),
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Abbrechen'),
-      ),
-      FilledButton(onPressed: _save, child: const Text('Übernehmen')),
-    ],
-  );
 }

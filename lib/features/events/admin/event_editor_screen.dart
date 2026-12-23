@@ -1,21 +1,20 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
 import '../../../core/account_permissions.dart';
 import '../../../core/app_controller.dart';
 import '../../../core/models.dart';
-import '../../../shared/audience/audience_pickers.dart';
 import '../../../shared/feedback.dart';
 import '../../../shared/navigation.dart';
-import '../../../shared/widgets/admin_page.dart';
+import '../../../shared/widgets.dart';
 import '../../../shared/widgets/one_line_segmented_button.dart';
-import '../../../shared/widgets/page_header.dart';
 import '../../slots/ui/slot_pools_screen.dart';
 import '../domain/event_places.dart';
 import '../domain/event_series.dart';
 import '../domain/event_types.dart';
+import 'editor_parts.dart';
 import 'event_cancel.dart';
 import 'event_place_field.dart';
+import 'event_time_fields.dart';
 
 /// Matches `changePushWindowDays` on the server.
 const changePushWindowDays = 14;
@@ -58,6 +57,11 @@ class EventEditorScreen extends StatefulWidget {
 
 class _EventEditorScreenState extends State<EventEditorScreen> {
   late final TextEditingController _title, _place, _description;
+  late final _typed = Listenable.merge([_title, _place, _description]);
+  final _titleFocus = FocusNode();
+
+  /// Where the save bar jumps to.
+  final _timeKey = GlobalKey(), _audienceKey = GlobalKey();
   late DateTime _start, _end;
   late bool _locked;
 
@@ -80,13 +84,32 @@ class _EventEditorScreenState extends State<EventEditorScreen> {
         _production;
   }
 
-  late Set<String> _roleIds;
-  late Set<int> _personIds;
-  late Set<String> _productionIds;
+  /// Who is invited. The event stores three lists; all of them empty mean
+  /// everyone, so a selection without anybody is never saved.
+  late Recipients _to;
+  Set<String> get _roleIds => _to.everyone ? const {} : _to.roleIds;
+  Set<int> get _personIds => _to.everyone ? const {} : _to.personIds;
+  Set<String> get _productionIds => _to.everyone ? const {} : _to.productionIds;
   bool _busy = false;
+
+  /// Why the last attempt to save failed, and what it tried to save: the
+  /// message goes once something changed.
+  String? _error, _failedState;
 
   /// The title error shows only once the field has been edited.
   bool _titleTouched = false;
+
+  /// Places of earlier events, worked out again only for a new plan.
+  List<TheaterEvent>? _placesOf;
+  List<String> _places = const [];
+  List<String> get _knownPlaces {
+    final events = widget.controller.events;
+    if (!identical(events, _placesOf)) {
+      _placesOf = events;
+      _places = knownPlaces(events);
+    }
+    return _places;
+  }
 
   /// Everything the member can change, to detect unsaved input.
   late final String _initialState;
@@ -196,18 +219,22 @@ class _EventEditorScreenState extends State<EventEditorScreen> {
   bool get _titleMissing => _title.text.trim().isEmpty;
   bool get _endBeforeStart => !_end.isAfter(_start);
 
-  /// What in the form keeps the event from being saved, as one short line;
-  /// series problems show beside the series summary instead.
-  String? get _formProblem {
-    if (_titleMissing) return 'Noch fehlt: Titel';
-    if (_endBeforeStart) return 'Das Ende muss nach dem Beginn liegen.';
-    return null;
-  }
-
-  bool get _valid =>
-      _formProblem == null &&
-      _series?.problem == null &&
-      _endChange?.problem == null;
+  EditorStatus _status() => EditorStatus(
+    dirty: _dirty && !_busy,
+    isNew: widget.event == null,
+    saving: _busy,
+    missing: _titleMissing
+        ? EditorGap('Titel', focus: _titleFocus)
+        : !_to.chosen
+        ? EditorGap('Eingeladene', field: _audienceKey)
+        : null,
+    problem: _endBeforeStart
+        ? EditorGap('Das Ende muss nach dem Beginn liegen.', field: _timeKey)
+        : _series?.problem != null || _endChange?.problem != null
+        ? EditorGap('Das Ende der Serie passt nicht.', field: _timeKey)
+        : null,
+    error: _error != null && _failedState == _state ? _error : null,
+  );
 
   String get _state => [
     _title.text,
@@ -223,6 +250,7 @@ class _EventEditorScreenState extends State<EventEditorScreen> {
     _until,
     _wholeSeries,
     _seriesEnd,
+    _to.everyone,
     (_roleIds.toList()..sort()).join(','),
     (_personIds.toList()..sort()).join(','),
     (_productionIds.toList()..sort()).join(','),
@@ -234,9 +262,11 @@ class _EventEditorScreenState extends State<EventEditorScreen> {
   void initState() {
     super.initState();
     final e = widget.event;
-    _roleIds = {...?e?.roleIds};
-    _personIds = {...?e?.personIds};
-    _productionIds = {...?e?.productionIds};
+    _to = Recipients.fromIds(
+      e?.roleIds ?? const [],
+      e?.personIds ?? const [],
+      e?.productionIds ?? const [],
+    );
     _title = TextEditingController(text: e?.title);
     _description = TextEditingController(text: e?.description);
     _place = TextEditingController(text: e?.place ?? 'Kolpingheim');
@@ -260,42 +290,59 @@ class _EventEditorScreenState extends State<EventEditorScreen> {
     _initialState = _state;
     _title.addListener(() {
       if (_title.text != (e?.title ?? '')) _titleTouched = true;
-      setState(() {});
     });
-    _place.addListener(_changed);
-    _description.addListener(_changed);
   }
-
-  void _changed() => setState(() {});
 
   @override
   void dispose() {
     _title.dispose();
     _description.dispose();
     _place.dispose();
+    _titleFocus.dispose();
     super.dispose();
   }
 
-  Future<void> _pick(bool start) async {
-    final current = start ? _start : _end;
-    // For the whole series only the time changes; each date stays.
-    final d = _wholeSeries
-        ? current
-        : await showDatePicker(
-            context: context,
-            initialDate: current,
-            firstDate: DateTime(2020),
-            lastDate: DateTime(2100),
-          );
+  Future<DateTime?> _day(DateTime initial, {DateTime? first}) => showDatePicker(
+    context: context,
+    initialDate: initial,
+    firstDate: first ?? DateTime(2020),
+    lastDate: DateTime(2100),
+  );
+
+  /// Moves the event to another day, with its times.
+  Future<void> _pickDay() async {
+    final d = await _day(_start);
     if (d == null || !mounted) return;
+    setState(() {
+      // Calendar arithmetic, as a Duration would shift at DST.
+      final nights = DateTime.utc(
+        _end.year,
+        _end.month,
+        _end.day,
+      ).difference(DateTime.utc(_start.year, _start.month, _start.day)).inDays;
+      _start = DateTime(d.year, d.month, d.day, _start.hour, _start.minute);
+      _end = DateTime(d.year, d.month, d.day + nights, _end.hour, _end.minute);
+    });
+  }
+
+  Future<void> _pickTime(bool start) async {
+    final current = start ? _start : _end;
     final time = await showTimePicker(
       context: context,
       initialTime: TimeOfDay.fromDateTime(current),
+      helpText: start ? 'Beginn' : 'Ende',
     );
     if (time == null || !mounted) return;
     setState(() {
-      final value = DateTime(d.year, d.month, d.day, time.hour, time.minute);
+      final value = DateTime(
+        current.year,
+        current.month,
+        current.day,
+        time.hour,
+        time.minute,
+      );
       if (start) {
+        // The event keeps its length.
         final duration = _end.difference(_start);
         _start = value;
         _end = value.add(duration);
@@ -303,6 +350,16 @@ class _EventEditorScreenState extends State<EventEditorScreen> {
         _end = value;
       }
     });
+  }
+
+  void _setEndDay(DateTime day) => setState(
+    () => _end = DateTime(day.year, day.month, day.day, _end.hour, _end.minute),
+  );
+
+  Future<void> _pickEndDay() async {
+    final first = DateUtils.dateOnly(_start);
+    final d = await _day(_end.isBefore(first) ? first : _end, first: first);
+    if (d != null && mounted) _setEndDay(d);
   }
 
   Future<void> _pickUntil() async {
@@ -365,7 +422,7 @@ class _EventEditorScreenState extends State<EventEditorScreen> {
         ? ' Wer eingeladen ist und nicht abgesagt hat, erfährt per Push von '
               'der Absage.'
         : '';
-    final day = DateFormat('d. MMMM', 'de').format(_seriesEnd);
+    final day = Fmt.dayMonth.format(_seriesEnd);
     return confirmDestructive(
       context,
       title: 'Serie verkürzen?',
@@ -382,7 +439,11 @@ class _EventEditorScreenState extends State<EventEditorScreen> {
     final whole = _wholeSeries, end = _endChange;
     final ending = end != null && end.removed.isNotEmpty;
     if (ending && (!await _confirmSeriesEnd(end.removed) || !mounted)) return;
-    setState(() => _busy = true);
+    final state = _state;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
     final push =
         _push &&
         widget.controller.pushConfigured &&
@@ -466,7 +527,8 @@ class _EventEditorScreenState extends State<EventEditorScreen> {
       );
       Navigator.pop(context, EventEditorResult.saved);
     } catch (e) {
-      if (mounted) showProblem(context, e);
+      _error = userMessage(e);
+      _failedState = state;
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -524,11 +586,21 @@ class _EventEditorScreenState extends State<EventEditorScreen> {
   /// edits of the form are not kept.
   Future<void> _cancel({required bool undo}) async {
     final event = widget.event!;
-    setState(() => _busy = true);
+    void sending() => setState(() => _busy = true);
     try {
       final done = undo
-          ? await uncancelEvent(context, widget.controller, event)
-          : await cancelEvent(context, widget.controller, event);
+          ? await uncancelEvent(
+              context,
+              widget.controller,
+              event,
+              onSending: sending,
+            )
+          : await cancelEvent(
+              context,
+              widget.controller,
+              event,
+              onSending: sending,
+            );
       if (done && mounted) Navigator.pop(context, EventEditorResult.saved);
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -564,7 +636,7 @@ class _EventEditorScreenState extends State<EventEditorScreen> {
   }
 
   /// "Nur dieser Termin" or "Ganze Serie", with what the choice means.
-  Widget _seriesScope(ThemeData theme) {
+  Widget _seriesScope() {
     final upcoming = _upcoming.length;
     final String hint;
     if (!_wholeSeries) {
@@ -581,329 +653,293 @@ class _EventEditorScreenState extends State<EventEditorScreen> {
           'übrigen Angaben. Jeder Termin behält sein Datum, nur die Uhrzeit '
           'lässt sich ändern.';
     }
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          OneLineSegmentedButton<bool>(
-            key: const ValueKey('event-series-scope'),
-            segments: const [
-              ButtonSegment(
-                value: false,
-                label: Text('Nur dieser Termin'),
-                icon: Icon(Icons.event_outlined),
-              ),
-              ButtonSegment(
-                value: true,
-                label: Text('Ganze Serie'),
-                icon: Icon(Icons.repeat),
-              ),
-            ],
-            selected: {_wholeSeries},
-            onSelectionChanged: _busy
-                ? null
-                : (selection) => _setWholeSeries(selection.single),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            hint,
-            key: const ValueKey('event-series-scope-hint'),
-            style: theme.textTheme.bodySmall,
-          ),
-        ],
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        OneLineSegmentedButton<bool>(
+          key: const ValueKey('event-series-scope'),
+          segments: const [
+            ButtonSegment(
+              value: false,
+              label: Text('Nur dieser Termin'),
+              icon: Icon(Icons.event_outlined),
+            ),
+            ButtonSegment(
+              value: true,
+              label: Text('Ganze Serie'),
+              icon: Icon(Icons.repeat),
+            ),
+          ],
+          selected: {_wholeSeries},
+          onSelectionChanged: _busy
+              ? null
+              : (selection) => _setWholeSeries(selection.single),
+        ),
+        const SizedBox(height: StageSpace.s),
+        Text(
+          hint,
+          key: const ValueKey('event-series-scope-hint'),
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ],
     );
   }
 
+  /// A line about the series below its rows: what saving does, or why it
+  /// cannot be saved.
+  Widget _seriesNote(Key key, {String? problem, required String summary}) =>
+      Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: StageSpace.l,
+          vertical: StageSpace.m,
+        ),
+        child: Text(
+          problem ?? summary,
+          key: key,
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            color: problem == null ? null : Theme.of(context).colorScheme.error,
+          ),
+        ),
+      );
+
+  /// How a new event repeats.
+  List<Widget> _repeatRows() => [
+    Padding(
+      padding: const EdgeInsets.symmetric(horizontal: StageSpace.l),
+      child: DropdownButtonFormField<SeriesRhythm?>(
+        key: const ValueKey('event-repeat'),
+        initialValue: _repeat,
+        decoration: const InputDecoration(
+          labelText: 'Wiederholen',
+          filled: false,
+          border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          contentPadding: EdgeInsets.symmetric(vertical: 10),
+        ),
+        items: [
+          const DropdownMenuItem(value: null, child: Text('Nie')),
+          for (final r in SeriesRhythm.values)
+            DropdownMenuItem(value: r, child: Text(r.label)),
+        ],
+        onChanged: (r) => setState(() => _repeat = r),
+      ),
+    ),
+    if (_series case final series?) ...[
+      ValueCell(
+        key: const ValueKey('event-repeat-until'),
+        label: 'Wiederholen bis',
+        value: Fmt.weekdayDateYear.format(_until),
+        onTap: _pickUntil,
+      ),
+      _seriesNote(
+        const ValueKey('event-repeat-summary'),
+        problem: series.problem,
+        summary: series.summary,
+      ),
+    ],
+  ];
+
   /// The rhythm of the series (read-only) and its end, which extends or
   /// shortens the series; an unknown rhythm only allows editing.
-  List<Widget> _seriesEndTiles(ThemeData theme) {
+  List<Widget> _seriesEndRows() {
     final rhythm = _rhythm, end = _endChange;
     final starts = [for (final e in _occurrences) e.startsAt!];
     return [
-      const Divider(),
-      ListTile(
+      ValueCell(
         key: const ValueKey('event-series-rhythm'),
-        leading: const Icon(Icons.repeat),
-        title: const Text('Wiederholung'),
-        subtitle: Text(
-          rhythm == null || starts.isEmpty
-              ? 'Unregelmäßig – das Serienende lässt sich hier nicht ändern.'
-              : seriesRhythmLabel(rhythm, starts),
-        ),
+        label: 'Wiederholung',
+        value: rhythm == null || starts.isEmpty
+            ? 'Unregelmäßig – das Serienende lässt sich hier nicht ändern.'
+            : seriesRhythmLabel(rhythm, starts),
       ),
       if (end != null) ...[
-        ListTile(
+        ValueCell(
           key: const ValueKey('event-series-until'),
-          leading: const Icon(Icons.event_repeat),
-          title: const Text('Wiederholen bis'),
-          subtitle: Text(
-            DateFormat('EEEE, d. MMMM yyyy', 'de').format(_seriesEnd),
-          ),
+          label: 'Wiederholen bis',
+          value: Fmt.weekdayDateYear.format(_seriesEnd),
           onTap: _busy ? null : _pickSeriesEnd,
         ),
         if ((end.problem ?? end.summary).isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-            child: Text(
-              end.problem ?? end.summary,
-              key: const ValueKey('event-series-end-summary'),
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: end.problem == null ? null : theme.colorScheme.error,
-              ),
-            ),
+          _seriesNote(
+            const ValueKey('event-series-end-summary'),
+            problem: end.problem,
+            summary: end.summary,
           ),
       ],
     ];
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final error = theme.colorScheme.error;
-    final audience = widget.controller.audienceLabel(
-      _roleIds,
-      _personIds,
-      _productionIds,
-    );
-    return DiscardGuard(
-      dirty: _dirty && !_busy,
-      child: AdminPage(
-        controller: widget.controller,
-        permission: eventsPermission,
-        title: widget.event == null
-            ? 'Termin anlegen'
-            : _wholeSeries
-            ? 'Serie bearbeiten'
-            : 'Termin bearbeiten',
-        children: (context) => [
-          if (widget.event?.cancelled == true)
-            Padding(
-              key: const ValueKey('event-editor-cancelled'),
-              padding: const EdgeInsets.only(bottom: 16),
-              child: Row(
-                children: [
-                  Icon(Icons.event_busy_outlined, size: 18, color: error),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Dieser Termin ist abgesagt. Änderungen werden nicht '
-                      'gepusht.',
-                      style: theme.textTheme.bodySmall,
-                    ),
-                  ),
-                ],
-              ),
+  List<Widget> _fields(BuildContext context) {
+    final event = widget.event;
+    return [
+      EditorFields(
+        children: [
+          if (event?.cancelled == true)
+            const NoticeBar(
+              key: ValueKey('event-editor-cancelled'),
+              'Dieser Termin ist abgesagt. Änderungen werden nicht gepusht.',
+              icon: Icons.event_busy_outlined,
+              tone: NoticeTone.error,
             ),
           if (_canEditSeries)
-            _seriesScope(theme)
-          else if (widget.event?.inSeries == true)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 16),
-              child: Row(
-                children: [
-                  Icon(Icons.repeat, size: 18, color: theme.hintColor),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Teil einer Serie – Änderungen gelten nur für diesen Termin.',
-                      style: theme.textTheme.bodySmall,
-                    ),
-                  ),
-                ],
+            _seriesScope()
+          else if (event?.inSeries == true)
+            const NoticeBar(
+              'Teil einer Serie – Änderungen gelten nur für diesen Termin.',
+              icon: Icons.repeat,
+              tone: NoticeTone.neutral,
+            ),
+          ListenableBuilder(
+            listenable: _title,
+            builder: (context, _) => TextField(
+              controller: _title,
+              focusNode: _titleFocus,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: InputDecoration(
+                label: const RequiredLabel('Titel'),
+                errorText: _titleTouched && _titleMissing
+                    ? 'Bitte einen Titel eingeben.'
+                    : null,
               ),
             ),
-          TextField(
-            controller: _title,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: InputDecoration(
-              labelText: 'Titel',
-              errorText: _titleTouched && _titleMissing
-                  ? 'Bitte einen Titel eingeben.'
-                  : null,
-            ),
           ),
-          const SizedBox(height: 20),
           DropdownButtonFormField<String>(
             key: const ValueKey('event-kind'),
             initialValue: _kind,
+            isExpanded: true,
             decoration: const InputDecoration(labelText: 'Art des Termins'),
-            items: eventTypes.entries
-                .map(
-                  (e) => DropdownMenuItem(value: e.key, child: Text(e.value)),
-                )
-                .toList(),
+            items: [
+              for (final MapEntry(:key, :value) in eventTypes.entries)
+                DropdownMenuItem(value: key, child: Text(value)),
+            ],
             onChanged: (s) => setState(() => _kind = s!),
           ),
-          const SizedBox(height: 20),
-          Card(
-            child: Column(
-              children: [
-                ListTile(
-                  key: const ValueKey('event-start'),
-                  leading: const Icon(Icons.calendar_month),
-                  title: const Text('Beginn'),
-                  subtitle: Text(
-                    // Each occurrence keeps its date; only the time changes.
-                    _wholeSeries
-                        ? '${DateFormat('HH:mm', 'de').format(_start)} Uhr · '
-                              'Datum je Termin'
-                        : DateFormat(
-                            'EEEE, d. MMMM yyyy · HH:mm',
-                            'de',
-                          ).format(_start),
+          EventTimeFields(
+            key: _timeKey,
+            start: _start,
+            end: _end,
+            dayPerEvent: _wholeSeries,
+            onDay: _pickDay,
+            onStart: () => _pickTime(true),
+            onEnd: () => _pickTime(false),
+            onNextDay: _wholeSeries
+                ? null
+                : () => _setEndDay(
+                    DateTime(_start.year, _start.month, _start.day + 1),
                   ),
-                  onTap: () => _pick(true),
-                ),
-                const Divider(),
-                ListTile(
-                  leading: Icon(
-                    Icons.schedule,
-                    color: _endBeforeStart ? error : null,
-                  ),
-                  title: const Text('Ende'),
-                  subtitle: Text(
-                    _endBeforeStart
-                        ? '${DateFormat(_wholeSeries ? 'HH:mm' : 'd. MMMM yyyy · HH:mm', 'de').format(_end)}'
-                              ' – das Ende muss nach dem Beginn liegen'
-                        : _wholeSeries
-                        ? '${DateFormat('HH:mm', 'de').format(_end)} Uhr'
-                        : DateFormat('d. MMMM yyyy · HH:mm', 'de').format(_end),
-                    style: _endBeforeStart ? TextStyle(color: error) : null,
-                  ),
-                  onTap: () => _pick(false),
-                ),
-                if (widget.event == null) ...[
-                  const Divider(),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                    child: DropdownButtonFormField<SeriesRhythm?>(
-                      key: const ValueKey('event-repeat'),
-                      initialValue: _repeat,
-                      decoration: const InputDecoration(
-                        labelText: 'Wiederholen',
-                        prefixIcon: Icon(Icons.repeat),
-                      ),
-                      items: [
-                        const DropdownMenuItem(value: null, child: Text('Nie')),
-                        for (final r in SeriesRhythm.values)
-                          DropdownMenuItem(value: r, child: Text(r.label)),
-                      ],
-                      onChanged: (r) => setState(() => _repeat = r),
-                    ),
-                  ),
-                  if (_series case final series?) ...[
-                    ListTile(
-                      key: const ValueKey('event-repeat-until'),
-                      leading: const Icon(Icons.event_repeat),
-                      title: const Text('bis'),
-                      subtitle: Text(
-                        DateFormat('EEEE, d. MMMM yyyy', 'de').format(_until),
-                      ),
-                      onTap: _pickUntil,
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-                      child: Text(
-                        series.problem ?? series.summary,
-                        key: const ValueKey('event-repeat-summary'),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: series.problem == null ? null : error,
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-                if (_wholeSeries) ..._seriesEndTiles(theme),
-              ],
-            ),
+            repetition: event == null
+                ? _repeatRows()
+                : _wholeSeries
+                ? _seriesEndRows()
+                : const [],
           ),
-          const SizedBox(height: 20),
-          EventPlaceField(
-            controller: _place,
-            places: knownPlaces(widget.controller.events),
-          ),
-          const SectionTitle('Eingeladen'),
-          AudiencePicker(
+          EventPlaceField(controller: _place, places: _knownPlaces),
+        ],
+      ),
+      EditorFields(
+        key: _audienceKey,
+        title: 'Eingeladen',
+        children: [
+          AudienceField(
             controller: widget.controller,
-            label: 'Eingeladene Rollen',
-            allowEveryone: _personIds.isEmpty && _productionIds.isEmpty,
-            selected: _roleIds,
-            onChanged: (value) => setState(() => _roleIds = value),
+            value: _to,
+            pickerTitle: 'Eingeladene',
+            enabled: !_busy,
+            onChanged: (value) => setState(() => _to = value),
           ),
-          const SizedBox(height: 16),
-          ProductionAudiencePicker(
-            controller: widget.controller,
-            selected: _productionIds,
-            onChanged: (value) => setState(() => _productionIds = value),
-          ),
-          const SizedBox(height: 16),
-          PersonPicker(
-            controller: widget.controller,
-            selected: _personIds,
-            onChanged: (value) => setState(() => _personIds = value),
-          ),
-          const SizedBox(height: 8),
-          Text('Eingeladen: $audience', style: theme.textTheme.bodySmall),
           // A play's event for everyone is often meant for its ensemble only.
-          if (_roleIds.isEmpty &&
-              _personIds.isEmpty &&
-              _productionIds.isEmpty &&
+          if (_to.everyone &&
               widget.controller.activeProductions.any(
                 (p) => p.id == _production,
               ))
-            Padding(
+            NoticeBar(
               key: const ValueKey('event-audience-everyone-hint'),
-              padding: const EdgeInsets.only(top: 8),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
-                    Icons.info_outline,
-                    size: 18,
-                    color: theme.colorScheme.primary,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Dieser Termin gilt für alle Mitglieder. Nur fürs '
-                      'Ensemble? Dann Ensemble des Stücks wählen.',
-                      style: theme.textTheme.bodySmall,
-                    ),
-                  ),
-                ],
+              'Dieser Termin gilt für alle Mitglieder. Nur fürs Ensemble?',
+              icon: Icons.info_outline,
+              actionLabel: 'Ensemble wählen',
+              onAction: () => setState(
+                () => _to = Recipients(
+                  everyone: false,
+                  productionIds: {_production!},
+                ),
               ),
             ),
-          const SizedBox(height: 24),
-          TextField(
+        ],
+      ),
+      // Its rows show what is typed into them.
+      ListenableBuilder(
+        listenable: _typed,
+        builder: (context, _) => _details(),
+      ),
+    ];
+  }
+
+  EditorDetails _details() {
+    final c = widget.controller;
+    final autoAccept = c.supports('autoAccept');
+    final otherDay = !DateUtils.isSameDay(_start, _end);
+    return EditorDetails(
+      children: [
+        EditorDetail(
+          icon: Icons.notes,
+          title: 'Beschreibung',
+          value: () => excerpt(_description.text),
+          open: _description.text.isNotEmpty,
+          child: TextField(
             controller: _description,
             minLines: 3,
             maxLines: 8,
             maxLength: 5000,
+            buildCounter: nearLimitCounter,
             textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(labelText: 'Beschreibung'),
-          ),
-          const SectionTitle('Optionen'),
-          SwitchListTile(
-            value: _locked,
-            onChanged: (v) => setState(() => _locked = v),
-            title: const Text('Rückmeldungen geschlossen'),
-          ),
-          if (widget.controller.supports('autoAccept'))
-            SwitchListTile(
-              key: const ValueKey('event-auto-accept'),
-              value: _autoAccept,
-              onChanged: (v) => setState(() => _autoAccept = v),
-              title: const Text('Alle gelten als zugesagt'),
-              subtitle: Text(_autoAcceptHint),
+            decoration: const InputDecoration(
+              labelText: 'Beschreibung',
+              alignLabelWithHint: true,
             ),
-          // A cancelled event stays quiet (server).
-          if (widget.event?.cancelled != true)
-            SwitchListTile(
+          ),
+        ),
+        EditorDetail(
+          icon: Icons.how_to_reg_outlined,
+          title: 'Rückmeldungen',
+          value: () => [
+            _locked ? 'Geschlossen' : 'Offen',
+            if (_autoAccept)
+              'alle gelten als zugesagt'
+            else if (autoAccept && !_locked)
+              'ausdrückliche Antwort nötig',
+          ].join(' · '),
+          open: _locked || _autoAccept,
+          child: Column(
+            children: [
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                value: _locked,
+                onChanged: (v) => setState(() => _locked = v),
+                title: const Text('Rückmeldungen geschlossen'),
+              ),
+              if (autoAccept)
+                SwitchListTile(
+                  key: const ValueKey('event-auto-accept'),
+                  contentPadding: EdgeInsets.zero,
+                  value: _autoAccept,
+                  onChanged: (v) => setState(() => _autoAccept = v),
+                  title: const Text('Alle gelten als zugesagt'),
+                  subtitle: Text(_autoAcceptHint),
+                ),
+            ],
+          ),
+        ),
+        // A cancelled event stays quiet (server).
+        if (widget.event?.cancelled != true)
+          EditorDetail(
+            icon: Icons.notifications_active_outlined,
+            title: 'Push',
+            value: _pushValue,
+            child: SwitchListTile(
               key: const ValueKey('event-push'),
-              value: _push && widget.controller.pushConfigured && _changeIsNear,
-              onChanged: widget.controller.pushConfigured && _changeIsNear
+              contentPadding: EdgeInsets.zero,
+              value: _push && c.pushConfigured && _changeIsNear,
+              onChanged: c.pushConfigured && _changeIsNear
                   ? (v) => setState(() => _push = v)
                   : null,
               title: Text(
@@ -911,84 +947,137 @@ class _EventEditorScreenState extends State<EventEditorScreen> {
                     ? 'Eingeladene per Push benachrichtigen'
                     : 'Neue Zeit oder neuen Ort per Push melden',
               ),
-              subtitle: Text(
-                !_changeIsNear
-                    ? '${_wholeSeries ? 'Die kommenden Termine liegen' : 'Der Termin liegt'} '
-                          'mehr als $changePushWindowDays Tage in der '
-                          'Zukunft. Änderungen werden erst ab $changePushWindowDays '
-                          'Tagen vorher gepusht.'
-                    : widget.controller.pushConfigured
-                    ? widget.event == null
-                          ? '${_series == null ? '' : 'Eine Benachrichtigung für die ganze Serie. '}'
-                                'Geht an: $audience'
-                          // Like a new series: one push for all new dates.
-                          : _extending
-                          ? 'Eine Benachrichtigung für die neuen Termine'
-                                '${_relevantTimeOrPlace ? ', eine weitere für die neue Zeit oder den neuen Ort' : ''}. '
-                                'Geht an: $audience'
-                          // Changes only reach people who accepted (server).
-                          : !_relevantChange
-                          ? 'Datum, Uhrzeit und Ort sind unverändert, daher geht '
-                                'kein Push raus. Änderungen an Titel oder '
-                                'Beschreibung werden nie gepusht.'
-                          : _autoAccept
-                          ? 'Geht an alle Eingeladenen, die nicht abgesagt '
-                                'haben ($audience). Ausgeschaltet geht kein Push '
-                                'raus.'
-                          : 'Geht an alle, die zugesagt haben ($audience). '
-                                'Ausgeschaltet geht kein Push raus.'
-                    : 'Push ist noch nicht eingerichtet.',
-              ),
-            ),
-          const SizedBox(height: 24),
-          FilledButton(
-            onPressed: _busy || !_valid ? null : _save,
-            child: Text(
-              _series != null
-                  ? 'Terminserie speichern'
-                  : _wholeSeries
-                  ? 'Serie speichern'
-                  : 'Termin speichern',
+              subtitle: Text(_pushHint),
             ),
           ),
-          if (_formProblem case final problem?)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(
-                problem,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodySmall,
-              ),
+        // A whole series only changes its times. Last, so that the rows above
+        // stay in place, and open or closed, when it comes and goes.
+        if (!_wholeSeries)
+          EditorDetail(
+            icon: Icons.date_range_outlined,
+            title: 'Mehrere Tage',
+            value: () => otherDay
+                ? 'Endet am ${Fmt.weekdayDateYear.format(_end)}'
+                : 'Nein, endet am selben Tag',
+            open: otherDay,
+            child: Wrap(
+              spacing: StageSpace.s,
+              children: [
+                OutlinedButton(
+                  key: const ValueKey('event-end-day'),
+                  onPressed: _busy ? null : _pickEndDay,
+                  child: Text(
+                    otherDay ? 'Anderes Enddatum' : 'Enddatum wählen',
+                  ),
+                ),
+                if (otherDay)
+                  TextButton(
+                    onPressed: _busy ? null : () => _setEndDay(_start),
+                    child: const Text('Endet am selben Tag'),
+                  ),
+              ],
             ),
-          if (widget.event case final event?
-              when canCancelEvent(widget.controller, event) ||
-                  canUncancelEvent(widget.controller, event))
-            Padding(
-              padding: const EdgeInsets.only(top: 16),
-              child: event.cancelled
-                  ? TextButton(
-                      key: const ValueKey('event-editor-uncancel'),
-                      onPressed: _busy ? null : () => _cancel(undo: true),
-                      child: const Text('Absage zurücknehmen'),
-                    )
-                  : TextButton(
-                      key: const ValueKey('event-editor-cancel'),
-                      style: TextButton.styleFrom(foregroundColor: error),
-                      onPressed: _busy ? null : () => _cancel(undo: false),
-                      child: const Text('Termin absagen'),
-                    ),
-            ),
-          if (widget.event != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 16),
-              child: TextButton(
-                style: TextButton.styleFrom(foregroundColor: error),
-                onPressed: _busy ? null : _delete,
-                child: const Text('Termin löschen'),
-              ),
-            ),
-        ],
-      ),
+          ),
+      ],
     );
   }
+
+  /// Whether saving now sends a push, and to whom, in a few words.
+  String _pushValue() {
+    if (!widget.controller.pushConfigured) return 'Noch nicht eingerichtet';
+    if (!_changeIsNear) return 'Nein, erst $changePushWindowDays Tage vorher';
+    if (!_relevantChange) return 'Nein, Zeit und Ort sind unverändert';
+    if (!_push) return 'Aus';
+    if (widget.event == null || _extending) {
+      return !_to.chosen
+          ? 'An'
+          : 'An, ${Fmt.count(_to.members(widget.controller).length, 'Person', 'Personen')}';
+    }
+    return _autoAccept
+        ? 'An alle, die nicht abgesagt haben'
+        : 'An alle, die zugesagt haben';
+  }
+
+  /// What the push switch does.
+  String get _pushHint {
+    if (!_changeIsNear) {
+      return '${_wholeSeries ? 'Die kommenden Termine liegen' : 'Der Termin liegt'} '
+          'mehr als $changePushWindowDays Tage in der Zukunft. Änderungen '
+          'werden erst ab $changePushWindowDays Tagen vorher gepusht.';
+    }
+    if (!widget.controller.pushConfigured) {
+      return 'Push ist noch nicht eingerichtet.';
+    }
+    final audience = _to.chosen
+        ? widget.controller.audienceLabel(_roleIds, _personIds, _productionIds)
+        : 'noch niemand ausgewählt';
+    if (widget.event == null) {
+      return '${_series == null ? '' : 'Eine Benachrichtigung für die ganze Serie. '}'
+          'Geht an: $audience';
+    }
+    // Like a new series: one push for all new dates.
+    if (_extending) {
+      return 'Eine Benachrichtigung für die neuen Termine'
+          '${_relevantTimeOrPlace ? ', eine weitere für die neue Zeit oder den neuen Ort' : ''}. '
+          'Geht an: $audience';
+    }
+    // Changes only reach people who accepted (server).
+    if (!_relevantChange) {
+      return 'Datum, Uhrzeit und Ort sind unverändert, daher geht kein Push '
+          'raus. Änderungen an Titel oder Beschreibung werden nie gepusht.';
+    }
+    return _autoAccept
+        ? 'Geht an alle Eingeladenen, die nicht abgesagt haben ($audience). '
+              'Ausgeschaltet geht kein Push raus.'
+        : 'Geht an alle, die zugesagt haben ($audience). Ausgeschaltet geht '
+              'kein Push raus.';
+  }
+
+  /// Ends the event for good; apart from what is saved with the button.
+  List<Widget> _ending(BuildContext context) {
+    final event = widget.event!;
+    return [
+      const SectionHead('Termin beenden', top: 0),
+      RowSheet(
+        leading: false,
+        children: [
+          if (canCancelEvent(widget.controller, event))
+            DangerRow(
+              key: const ValueKey('event-editor-cancel'),
+              label: 'Termin absagen',
+              onPressed: _busy ? null : () => _cancel(undo: false),
+            )
+          else if (canUncancelEvent(widget.controller, event))
+            DangerRow(
+              key: const ValueKey('event-editor-uncancel'),
+              label: 'Absage zurücknehmen',
+              danger: false,
+              onPressed: _busy ? null : () => _cancel(undo: true),
+            ),
+          DangerRow(label: 'Termin löschen', onPressed: _busy ? null : _delete),
+        ],
+      ),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) => EditorPage(
+    controller: widget.controller,
+    permission: eventsPermission,
+    title: widget.event == null
+        ? 'Termin anlegen'
+        : _wholeSeries
+        ? 'Serie bearbeiten'
+        : 'Termin bearbeiten',
+    listenable: _typed,
+    status: _status,
+    saveLabel: _series != null
+        ? 'Terminserie speichern'
+        : _wholeSeries
+        ? 'Serie speichern'
+        : 'Termin speichern',
+    onSave: _save,
+    aside: widget.event == null ? null : _ending,
+    children: _fields,
+  );
 }

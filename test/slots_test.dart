@@ -295,7 +295,7 @@ void main() {
       find.widgetWithText(TextField, 'Titel'),
       'Fototermin',
     );
-    expect(find.text('Eingeladen: Alle'), findsOneWidget);
+    expect(find.textContaining('Erreicht 5 Personen'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('slot-to')));
     await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.keyboard_outlined));
@@ -313,12 +313,15 @@ void main() {
       find.text('Ergibt 3 Zeitfenster von 10:00 bis 10:45 Uhr.'),
       findsOneWidget,
     );
-    await tester.tap(find.text('Slots hinzufügen'));
+    await tester.tap(find.text('Zeitfenster hinzufügen'));
     await tester.pumpAndSettle();
     expect(find.text('Zeitfenster (3)'), findsOneWidget);
+    await tester.tap(find.text('Sonntag, 13. September'));
+    await tester.pumpAndSettle();
     expect(find.byTooltip('Zeitfenster entfernen'), findsNWidgets(3));
     // Adding the same day again does not duplicate windows.
-    await tester.tap(find.text('Slots hinzufügen'));
+    expect(find.text('Diese Zeitfenster sind schon angelegt.'), findsOneWidget);
+    await tester.tap(find.text('Zeitfenster hinzufügen'));
     await tester.pumpAndSettle();
     expect(find.text('Zeitfenster (3)'), findsOneWidget);
     await tester.tap(find.text('Speichern'));

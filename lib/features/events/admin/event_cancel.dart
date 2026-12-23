@@ -36,18 +36,21 @@ String cancelPushNotice(AppController controller, TheaterEvent event) {
 }
 
 /// Asks for the optional reason and calls [event] off; true once done or
-/// queued. The event stays visible as cancelled.
+/// queued. The event stays visible as cancelled. [onSending] is called once
+/// confirmed.
 Future<bool> cancelEvent(
   BuildContext context,
   AppController controller,
-  TheaterEvent event,
-) async {
+  TheaterEvent event, {
+  VoidCallback? onSending,
+}) async {
   final reason = await showDialog<String>(
     context: context,
     builder: (context) =>
         _CancelDialog(notice: cancelPushNotice(controller, event)),
   );
   if (reason == null || !context.mounted) return false;
+  onSending?.call();
   try {
     final result = await controller.performActionWithResult({
       'action': 'event.cancel',
@@ -86,11 +89,13 @@ Future<bool> cancelEvent(
 }
 
 /// Withdraws the cancellation of [event] after asking; nobody is notified.
+/// [onSending] is called once confirmed.
 Future<bool> uncancelEvent(
   BuildContext context,
   AppController controller,
-  TheaterEvent event,
-) async {
+  TheaterEvent event, {
+  VoidCallback? onSending,
+}) async {
   final confirmed = await confirmAction(
     context,
     title: 'Absage zurücknehmen?',
@@ -100,6 +105,7 @@ Future<bool> uncancelEvent(
     confirmLabel: 'Zurücknehmen',
   );
   if (!confirmed || !context.mounted) return false;
+  onSending?.call();
   try {
     final outcome = await controller.performAction({
       'action': 'event.uncancel',

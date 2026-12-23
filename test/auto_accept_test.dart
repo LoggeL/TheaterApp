@@ -14,6 +14,7 @@ import 'package:theater_app/features/rehearsal/rehearsal.dart';
 import 'package:theater_app/features/settings/settings.dart';
 
 import 'app_controller_test.dart' show TestServer, fixedNow, signIn;
+import 'editor_requests_test.dart' show detailValue, openDetail;
 import 'app_platform_test.dart' show demoController;
 
 // "Alle gelten als zugesagt": invitees without an own answer attend unless
@@ -85,11 +86,7 @@ void main() {
   }
 
   Future<void> scrollTo(WidgetTester tester, Finder target) async {
-    await tester.dragUntilVisible(
-      target,
-      find.byType(ListView).first,
-      const Offset(0, -300),
-    );
+    await tester.ensureVisible(target);
     await tester.pumpAndSettle();
   }
 
@@ -200,7 +197,11 @@ void main() {
     await signIn(controller);
     await openRoute(tester, () => EventEditorScreen(controller: controller));
     final toggle = find.byKey(const ValueKey('event-auto-accept'));
-    await scrollTo(tester, toggle);
+    expect(
+      detailValue(tester, 'Rückmeldungen'),
+      'Offen · ausdrückliche Antwort nötig',
+    );
+    await openDetail(tester, 'Rückmeldungen');
     expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
     expect(
       find.text(
@@ -244,6 +245,8 @@ void main() {
     );
     await tester.tap(find.text('Ganze Serie'));
     await tester.pumpAndSettle();
+    // It differs from the default, so its row is open from the start and
+    // stays so although a row goes with the switch to the series.
     final toggle = find.byKey(const ValueKey('event-auto-accept'));
     await scrollTo(tester, toggle);
     expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
