@@ -3,6 +3,7 @@ import 'package:theater_app/features/script_editor/domain/script_editor.dart';
 import 'package:theater_app/features/script_editor/domain/script_model.dart';
 import 'package:theater_app/features/script_editor/domain/script_ops.dart';
 import 'package:theater_app/features/script_editor/domain/script_source.dart';
+import 'package:theater_app/features/script_editor/domain/story/story_card.dart';
 
 /// An invented play. Lines read `ROLE: text`, `(direction)` or
 /// `LICHT: text`; `#` begins a scene with number, title, place, status and
@@ -168,7 +169,7 @@ class MemoryScriptEditor extends ChangeNotifier implements ScriptEditor {
   MemoryScriptEditor(ScriptSource source, {this.isDraft = true})
     : _model = ScriptModel.of(source);
   final ScriptModel _model;
-  final _structure = _Signal(), _notes = _Signal();
+  final _structure = _Signal(), _notes = _Signal(), _cards = _Signal();
   final _undo = <List<ScriptOp>>[], _redo = <List<ScriptOp>>[];
   final _lines = <String, ValueNotifier<SourceBlock?>>{};
   int _ids = 0;
@@ -187,6 +188,10 @@ class MemoryScriptEditor extends ChangeNotifier implements ScriptEditor {
   @override
   Listenable get notes => _notes;
   @override
+  Listenable get cards => _cards;
+  @override
+  StoryCard? card(String id) => _model.card(id);
+  @override
   ValueListenable<SourceBlock?> block(String id) =>
       _lines[id] ??= ValueNotifier(_model.block(id));
   @override
@@ -198,12 +203,13 @@ class MemoryScriptEditor extends ChangeNotifier implements ScriptEditor {
 
   void _apply(List<ScriptOp> ops, {List<List<ScriptOp>>? into}) {
     final back = <ScriptOp>[];
-    var structure = false, notes = false;
+    var structure = false, notes = false, cards = false;
     for (final op in ops) {
       final result = _model.apply(op);
       back.insertAll(0, result.undo);
       structure |= result.structure;
       notes |= result.notes;
+      cards |= result.cards;
       for (final id in result.blocks) {
         _lines[id]?.value = _model.block(id);
       }
@@ -219,11 +225,13 @@ class MemoryScriptEditor extends ChangeNotifier implements ScriptEditor {
     if (isDraft && structure) _model.apply(const SceneRenumber());
     if (structure) _structure();
     if (notes) _notes();
+    if (cards) _cards();
     notifyListeners();
   }
 
   @override
   T together<T>(T Function() edits) {
+    if (_step != null) return edits();
     final step = _step = [];
     final result = edits();
     _step = null;
@@ -395,6 +403,29 @@ class MemoryScriptEditor extends ChangeNotifier implements ScriptEditor {
       _update(EntryType.note, id, {'text': text, 'done': done});
   @override
   void deleteNote(String id) => _apply([NoteDelete(id)]);
+
+  @override
+  String addCard(
+    CardKind kind, {
+    String? id,
+    Map<String, Object?> fields = const {},
+  }) {
+    final card = StoryCard.of(
+      kind,
+      id: id ?? 'card${++_ids}',
+      fields: plainCardFields(fields),
+    );
+    _model.card(card.id) == null
+        ? _apply([CardInsert(card)])
+        : updateCard(card.id, fields);
+    return card.id;
+  }
+
+  @override
+  void updateCard(String id, Map<String, Object?> fields) =>
+      _update(EntryType.card, id, plainCardFields(fields));
+  @override
+  void deleteCard(String id) => _apply([CardDelete(id)]);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

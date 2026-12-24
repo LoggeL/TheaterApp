@@ -4,11 +4,14 @@ import '../script_source.dart';
 /// that nobody touched stay the same objects, so comparing them costs next to
 /// nothing, however long the script is.
 class SourceMemo<T> {
-  SourceMemo(this._make, {this.notes = false});
+  SourceMemo(this._make, {this.notes = false, this.cards = false});
   final T Function(ScriptSource source) _make;
 
   /// Whether the notes in the margin matter as well.
   final bool notes;
+
+  /// Whether the cards of the story matter as well.
+  final bool cards;
 
   ScriptSource? _source;
   late T _value;
@@ -25,7 +28,8 @@ class SourceMemo<T> {
       sameEntries(a.blocks, b.blocks) &&
           sameEntries(a.scenes, b.scenes) &&
           sameEntries(a.roles, b.roles) &&
-          (!notes || sameEntries(a.notes, b.notes));
+          (!notes || sameEntries(a.notes, b.notes)) &&
+          (!cards || sameEntries(a.cards, b.cards));
 }
 
 /// Whether both lists hold the very same objects.

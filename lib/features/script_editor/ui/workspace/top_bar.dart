@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
 
 import '../../../../app/theme/stage_tokens.dart';
-import '../../../../shared/widgets/one_line_segmented_button.dart';
 import '../../domain/script_editor.dart';
 import '../actions/line_actions.dart';
 import '../manuscript/row_marks.dart' show PresenceDot;
 import '../panels/panel_parts.dart';
 import '../planning/planning_parts.dart' show commandKey;
 import '../watch.dart';
+import 'tab_line.dart';
+import 'view_tabs.dart';
 import 'workbench.dart';
 
 /// Above everything: which play, whether it is saved, how it is looked at.
@@ -23,6 +24,7 @@ class TopBar extends StatelessWidget {
     required this.onRail,
     required this.onSide,
     required this.onFind,
+    required this.onCapture,
     required this.onPublish,
     required this.actions,
     this.showViews = true,
@@ -35,13 +37,18 @@ class TopBar extends StatelessWidget {
   final bool wide, railOpen, sideOpen;
   final VoidCallback onRail, onSide, onFind;
 
+  /// Takes down a thought, from any view.
+  final VoidCallback onCapture;
+
   /// Null as long as there is nothing to publish.
   final VoidCallback? onPublish;
   final List<DeskAction> Function() actions;
 
-  /// Narrow, the views have a line of their own; it goes while the keyboard
-  /// needs the room.
+  /// Whether the views may have a line of their own where they do not fit
+  /// beside the title; it goes while the keyboard needs the room.
   final bool showViews;
+
+  static const _button = 48.0;
 
   @override
   Widget build(BuildContext context) {
@@ -49,55 +56,93 @@ class TopBar extends StatelessWidget {
     final editor = bench.editor;
     final writing = view == EditorView.write;
     final large = StageText.isLarge(context);
-    // In large type they need a line of their own.
-    final apart = !wide || large;
-    final views = OneLineSegmentedButton<EditorView>(
-      showSelectedIcon: false,
-      segments: const [
-        ButtonSegment(value: EditorView.write, label: Text('Schreiben')),
-        ButtonSegment(value: EditorView.plan, label: Text('Szenenplan')),
-        ButtonSegment(value: EditorView.characters, label: Text('Figuren')),
-      ],
-      selected: {view},
-      onSelectionChanged: (s) => onView(s.single),
-    );
     return Material(
       color: scheme.surface,
       child: SafeArea(
         bottom: false,
         child: LayoutBuilder(
           builder: (context, box) {
-            final roomy = wide && box.maxWidth >= 1080 && !large;
-            final back = Navigator.canPop(context)
-                ? IconButton(
-                    tooltip: 'Zurück',
-                    onPressed: () => Navigator.maybePop(context),
-                    icon: const BackButtonIcon(),
-                  )
-                : const SizedBox(width: StageSpace.s);
+            final width = box.maxWidth;
+            final roomy = wide && width >= 1080 && !large;
+            final tablet = width >= 600;
+            final tabs = TabLine.widthOf(
+              context,
+              ViewTabs.tabs,
+              spread: wide ? 8 : 5,
+            );
+            // Beside the title where that keeps its room, else on a line of
+            // their own. On a low screen a line costs more than the title.
+            final beside =
+                !large &&
+                (wide
+                    ? width - tabs - 9 * _button - 176 >= 2 * 160
+                    : !showViews && width - tabs - 7 * _button >= 112);
+            final below = !beside && showViews;
+            final views = ViewTabs(view: view, onView: onView);
+            Widget button(
+              String tooltip,
+              IconData icon,
+              VoidCallback? onPressed, {
+              bool? selected,
+            }) => IconButton(
+              tooltip: tooltip,
+              isSelected: selected,
+              onPressed: onPressed,
+              icon: Icon(icon),
+            );
+            final undo = Watch(
+              on: editor,
+              what: () => [editor.canUndo],
+              builder: (context) => button(
+                'Rückgängig ($commandKey+Z)',
+                Icons.undo_rounded,
+                editor.canUndo ? bench.desk.undo : null,
+              ),
+            );
+            final side = button(
+              wide && sideOpen
+                  ? 'Spalte ausblenden'
+                  : 'Story, Rollen, Prüfung, Notizen, Verlauf',
+              Icons.view_sidebar_outlined,
+              onSide,
+              selected: wide && sideOpen,
+            );
             return Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 ConstrainedBox(
                   constraints: const BoxConstraints(minHeight: 56),
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: StageSpace.xs,
-                    ),
+                    padding: const EdgeInsets.all(StageSpace.xs),
                     child: Row(
                       children: [
-                        back,
-                        _Kept(
-                          shown: writing || !wide,
-                          child: IconButton(
-                            tooltip: wide && railOpen
-                                ? 'Szenen ausblenden'
-                                : 'Szenen',
-                            isSelected: wide && railOpen,
-                            onPressed: onRail,
-                            icon: const Icon(Icons.view_sidebar_outlined),
+                        if (Navigator.canPop(context))
+                          IconButton(
+                            tooltip: 'Zurück',
+                            // Out of the editor, from any view.
+                            onPressed: () => Navigator.pop(context),
+                            icon: const BackButtonIcon(),
+                          )
+                        else
+                          const SizedBox(width: StageSpace.s),
+                        // Both columns belong to the manuscript.
+                        // On a phone large type needs the room.
+                        if (writing || tablet || !large)
+                          _Kept(
+                            shown: writing,
+                            // The column is on the other side of the picture.
+                            child: Transform.flip(
+                              flipX: true,
+                              child: button(
+                                wide && railOpen
+                                    ? 'Szenen ausblenden'
+                                    : 'Szenen',
+                                Icons.view_sidebar_outlined,
+                                onRail,
+                                selected: wide && railOpen,
+                              ),
+                            ),
                           ),
-                        ),
                         const SizedBox(width: StageSpace.xs),
                         Expanded(
                           child: Watch(
@@ -112,9 +157,9 @@ class TopBar extends StatelessWidget {
                                 _Title(title: bench.title, editor: editor),
                           ),
                         ),
-                        if (!apart) ...[
+                        if (beside) ...[
                           const SizedBox(width: StageSpace.s),
-                          SizedBox(width: 316, child: views),
+                          SizedBox(width: tabs, child: views),
                           const SizedBox(width: StageSpace.s),
                         ],
                         if (roomy)
@@ -130,54 +175,43 @@ class TopBar extends StatelessWidget {
                               builder: (context) => _others(editor),
                             ),
                           ),
-                        if (wide)
-                          Watch(
-                            on: editor,
-                            what: () => [editor.canUndo],
-                            builder: (context) => IconButton(
-                              tooltip: 'Rückgängig ($commandKey+Z)',
-                              onPressed: editor.canUndo
-                                  ? bench.desk.undo
-                                  : null,
-                              icon: const Icon(Icons.undo_rounded),
-                            ),
-                          ),
+                        // On a phone it takes the place of the column.
+                        if (tablet || !writing) undo,
                         if (roomy)
                           Watch(
                             on: editor,
                             what: () => [editor.canRedo],
-                            builder: (context) => IconButton(
-                              tooltip: 'Wiederholen ($commandKey+Umschalt+Z)',
-                              onPressed: editor.canRedo
-                                  ? bench.desk.redo
-                                  : null,
-                              icon: const Icon(Icons.redo_rounded),
+                            builder: (context) => button(
+                              'Wiederholen ($commandKey+Umschalt+Z)',
+                              Icons.redo_rounded,
+                              editor.canRedo ? bench.desk.redo : null,
                             ),
                           ),
-                        if (!wide || roomy)
+                        if (!wide && tablet || roomy)
                           _Kept(
                             shown: writing,
-                            child: IconButton(
-                              tooltip: 'Suchen und ersetzen ($commandKey+F)',
-                              onPressed: onFind,
-                              icon: const Icon(Icons.search_rounded),
+                            child: button(
+                              'Suchen und ersetzen ($commandKey+F)',
+                              Icons.search_rounded,
+                              onFind,
                             ),
                           ),
-                        _Kept(
-                          shown: writing || !wide,
-                          child: IconButton(
-                            tooltip: wide && sideOpen
-                                ? 'Spalte ausblenden'
-                                : 'Rollen, Prüfung, Notizen, Verlauf',
-                            isSelected: wide && sideOpen,
-                            onPressed: onSide,
-                            icon: const Icon(Icons.people_outline_rounded),
-                          ),
+                        if (tablet)
+                          _Kept(shown: writing, child: side)
+                        else if (writing)
+                          side,
+                        button(
+                          'Gedanke festhalten ($commandKey+J)',
+                          Icons.lightbulb_outline_rounded,
+                          onCapture,
                         ),
                         MoreButton(
                           title: bench.title,
                           touch: bench.desk.touchKeyboard || !wide,
-                          actions: actions,
+                          actions: () => [
+                            if (!beside && !below) _views(),
+                            ...actions(),
+                          ],
                         ),
                         if (wide)
                           Padding(
@@ -205,13 +239,12 @@ class TopBar extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (apart && showViews)
+                if (below)
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      StageSpace.l,
-                      0,
-                      StageSpace.l,
-                      StageSpace.s,
+                    padding: EdgeInsetsDirectional.only(
+                      start: tablet ? StageSpace.m : StageSpace.xs,
+                      end: StageSpace.xs,
+                      bottom: StageSpace.xs,
                     ),
                     child: SizedBox(width: double.infinity, child: views),
                   ),
@@ -226,6 +259,23 @@ class TopBar extends StatelessWidget {
       ),
     );
   }
+
+  /// The way to the other views while there is no room for their tabs.
+  DeskAction _views() => DeskAction(
+    Icons.space_dashboard_outlined,
+    'Ansicht wechseln',
+    null,
+    children: [
+      for (final other in EditorView.values)
+        DeskAction(
+          other.icon,
+          other.label,
+          () => onView(other),
+          keys: viewKeys(other),
+          checked: other == view,
+        ),
+    ],
+  );
 
   Widget _others(ScriptEditor editor) {
     final names = {for (final other in editor.others) other.id: other.name};

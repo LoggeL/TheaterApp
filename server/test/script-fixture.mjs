@@ -1,8 +1,10 @@
 // A small invented play in the form of the old table, and a theater to write in. No real script
 // text belongs into this repository (docs/script-editor.md).
+import assert from 'node:assert/strict';
 import { Store } from '../src/store.mjs';
 import { Theater } from '../src/theater.mjs';
 import { createHttpServer } from '../src/http.mjs';
+import { publishScript, restoreScript, saveScriptOps, scriptChanges, scriptSource } from '../src/script-source.mjs';
 
 export const row = (Szene, Kategorie, Charakter, text, Mikrofon = '') => ({ Szene, Kategorie, Charakter, Mikrofon, 'Text/Anweisung': text });
 
@@ -72,3 +74,50 @@ export async function serve(t, options) {
     return { status: response.status, body: await response.json() };
   };
 }
+
+let n = 0;
+/** Working with one play as `uid`, always from its present state unless `base` says otherwise. */
+export function desk(theater, uid, id) {
+  const read = () => scriptSource(theater, uid, id);
+  return {
+    read, id,
+    block: text => read().source.blocks.find(b => b.text === text),
+    save: (ops, { base = read().source.seq, live, batchId = `batch-${++n}` } = {}) => saveScriptOps(theater, uid, id, { batchId, base, ops: [ops].flat(), ...(live === undefined ? {} : { live }) }),
+    publish: (note, seq = read().source.seq) => publishScript(theater, uid, id, { seq, note }),
+    restore: (which, seq = read().source.seq) => restoreScript(theater, uid, id, { ...which, seq }),
+    changes: (since, editing) => scriptChanges(theater, uid, id, { since: String(since), editing }),
+  };
+}
+
+/** Another device: it knows nothing but the script it loaded and the changes as the server tells them. */
+export function device(source) {
+  const all = structuredClone(source), of = { role: all.roles, scene: all.scenes, note: all.notes, card: all.cards }, blocks = new Map(all.blocks.map(b => [b.id, b])), lines = new Map(all.scenes.map(x => [x.id, all.blocks.filter(b => b.sceneId === x.id).map(b => b.id)]));
+  const behind = (list, id, after) => { const i = after === null ? -1 : list.indexOf(after); assert.ok(after === null || i >= 0, 'the anchor is there'); list.splice(i + 1, 0, ...[id].flat()); };
+  const out = (list, id) => { const i = list.indexOf(id); assert.ok(i >= 0, 'what goes away was there'); return list.splice(i, 1)[0]; };
+  const drop = ids => { for (const id of ids) out(lines.get(blocks.get(id).sceneId), id); };
+  const order = () => all.scenes.map(x => x.id);
+  const sort = ids => all.scenes.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+  return {
+    follow({ op, ...fields }) {
+      const [type, what] = op.split('.'), { after, ...entry } = fields;
+      if (op === 'block.insert') { assert.ok(!blocks.has(entry.id)); blocks.set(entry.id, entry); return behind(lines.get(entry.sceneId), entry.id, after); }
+      if (op === 'block.delete') { drop(entry.ids); for (const id of entry.ids) blocks.delete(id); return; }
+      if (op === 'block.move') { drop(entry.ids); behind(lines.get(entry.sceneId), entry.ids, after); for (const id of entry.ids) blocks.get(id).sceneId = entry.sceneId; return; }
+      if (op === 'scene.renumber') { let i = 0; for (const x of all.scenes) if (!x.parked && x.number !== String(++i)) { x.number = String(i); x.rev++; } return; }
+      if (op === 'role.merge') { for (const b of blocks.values()) if (b.roles.includes(entry.from)) { b.roles = [...new Set(b.roles.map(r => r === entry.from ? entry.into : r))]; b.rev++; } return void of.role.splice(of.role.findIndex(r => r.id === entry.from), 1); }
+      if (what === 'update') {
+        const there = Object.assign(type === 'block' ? blocks.get(entry.id) : of[type].find(x => x.id === entry.id), entry.set, { rev: entry.rev });
+        // A card goes without what is empty.
+        if (type === 'card') for (const [field, value] of Object.entries(entry.set)) if (!value || value.length === 0) delete there[field];
+        return;
+      }
+      if (what === 'insert') { of[type].push(entry); if (type !== 'scene') return; lines.set(entry.id, []); const ids = order().slice(0, -1); behind(ids, entry.id, after); return void sort(ids); }
+      if (op === 'scene.move') { const ids = order(); out(ids, entry.id); behind(ids, entry.id, after); return void sort(ids); }
+      if (what === 'delete') { if (type === 'scene') { for (const id of lines.get(entry.id)) blocks.delete(id); lines.delete(entry.id); } of[type].splice(of[type].findIndex(x => x.id === entry.id), 1); return; }
+      assert.fail(op);
+    },
+    get source() { return { ...all, blocks: all.scenes.flatMap(x => lines.get(x.id).map(id => blocks.get(id))) }; },
+  };
+}
+/** A script for comparing: roles, notes and cards stand in no particular order. */
+export const sorted = ({ seq, roles, notes, cards, ...x }) => { const by = (a, b) => (a.id < b.id ? -1 : 1); return { ...x, roles: [...roles].sort(by), notes: [...notes].sort(by), cards: [...cards].sort(by) }; };

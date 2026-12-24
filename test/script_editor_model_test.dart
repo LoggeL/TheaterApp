@@ -42,6 +42,41 @@ final oneOfEach = <ScriptOp>[
   ),
   const UpdateOp(EntryType.note, 'n1', set: {'text': 'Kürzer', 'done': true}),
   const NoteDelete('n1'),
+  CardInsert(
+    StoryCard.of(CardKind.scene, id: 'scene:s1', fields: {'scene': 's1'}),
+  ),
+  const UpdateOp(
+    EntryType.card,
+    'paar',
+    set: {
+      'text': 'Vertraut',
+      'done': true,
+      'links': ['role:otto'],
+    },
+  ),
+  const CardDelete('figure:ida'),
+];
+
+/// Sheets for two roles, one of which nobody plays, and what connects them.
+final _cards = [
+  StoryCard.of(
+    CardKind.figure,
+    id: 'figure:ida',
+    fields: {'title': 'IDA', 'role': 'ida', 'want': 'Ruhe'},
+  ),
+  StoryCard.of(
+    CardKind.figure,
+    id: 'figure:gast',
+    fields: {'role': 'gast', 'fear': 'Regen'},
+  ),
+  StoryCard.of(
+    CardKind.relation,
+    id: 'paar',
+    fields: {
+      'title': 'Fremd',
+      'links': ['role:ida', 'role:gast', 'scene:s1'],
+    },
+  ),
 ];
 
 ScriptSource start() {
@@ -59,6 +94,7 @@ ScriptSource start() {
     ],
     blocks: play.blocks,
     notes: play.notes,
+    cards: _cards,
   );
 }
 
@@ -185,6 +221,91 @@ void main() {
         expect(fingerprint(other.source), fingerprint(server.source));
       }
     }
+  });
+
+  group('Karten', () {
+    test('gehen mit der Rolle, auch wenn sie später kommen', () {
+      final model = ScriptModel.of(start())
+        ..apply(const RoleMerge('gast', 'otto'));
+      expect(model.card('figure:gast')!.role, 'otto');
+      expect(model.card('paar')!.links, ['role:ida', 'role:otto', 'scene:s1']);
+      final late = model.apply(
+        const UpdateOp(
+          EntryType.card,
+          'paar',
+          set: {
+            'links': ['role:gast', 'role:otto', 'role:weg'],
+          },
+          was: {
+            'links': ['role:ida', 'role:gast', 'scene:s1'],
+          },
+        ),
+      );
+      expect(late.reason, isNull);
+      expect(model.card('paar')!.links, ['role:otto', 'role:weg']);
+      // Otto has a sheet by now; the late one becomes an idea.
+      model.apply(
+        CardInsert(
+          StoryCard.of(
+            CardKind.figure,
+            id: 'spät',
+            fields: {'title': 'Gast', 'role': 'gast'},
+          ),
+        ),
+      );
+      expect(model.card('spät')!.role, '');
+      // Its own sheet may say again whose it is.
+      expect(
+        model
+            .apply(
+              const UpdateOp(
+                EntryType.card,
+                'figure:gast',
+                set: {'role': 'gast', 'fear': 'Schnee'},
+                was: {'role': 'gast', 'fear': 'Regen'},
+              ),
+            )
+            .op!
+            .fields['set'],
+        {'fear': 'Schnee'},
+      );
+    });
+
+    test('Beim Server zählt die Fassung, hier der alte Wert', () {
+      final model = ScriptModel.of(start());
+      applyAll(model, [
+        const UpdateOp(EntryType.card, 'paar', rev: 1, set: {'title': 'Nah'}),
+      ]);
+      final (:applied, :rejected) = applyAll(model, [
+        const UpdateOp(EntryType.card, 'paar', rev: 1, set: {'back': 'Na ja'}),
+        const UpdateOp(EntryType.card, 'paar', rev: 1, set: {'title': 'Fern'}),
+        CardInsert(
+          StoryCard.of(CardKind.relation, id: 'paar', fields: {'title': 'Eh'}),
+        ),
+        const CardDelete('nirgends'),
+        // Says nothing that is not there already.
+        CardInsert(
+          StoryCard.of(CardKind.relation, id: 'paar', fields: {'title': 'Nah'}),
+        ),
+      ]);
+      expect(applied, hasLength(1));
+      expect(
+        [for (final r in rejected) (r.index, r.reason)],
+        [(1, 'conflict'), (2, 'exists'), (3, 'missing')],
+      );
+      expect(rejected.first.current!['title'], 'Nah');
+      final refused = model.apply(
+        const UpdateOp(
+          EntryType.card,
+          'paar',
+          set: {'title': 'Fern', 'color': 'red'},
+          was: {'title': 'Fremd', 'color': ''},
+        ),
+      );
+      expect(refused.reason, 'conflict');
+      expect(model.card('paar')!.color, 'red');
+      expect(model.card('paar')!.title, 'Nah');
+    });
   });
 
   group('Regeln des Servers', () {
@@ -368,7 +489,8 @@ ScriptOp randomOp(Random random, ScriptModel model) {
   int rev(int? now) => max(0, (now ?? 1) - random.nextInt(3));
   final word = pick(['Tee', 'Kanne', 'Tasse', '']);
   final moved = {pick(blocks), pick(blocks)}.toList();
-  return switch (random.nextInt(18)) {
+  final cards = ['figure:ida', 'figure:gast', 'paar', 'x6'];
+  return switch (random.nextInt(21)) {
     0 || 1 || 2 => BlockInsert(
       line(pick(blocks), pick(scenes), word, [
         if (random.nextBool()) pick(roles),
@@ -414,6 +536,26 @@ ScriptOp randomOp(Random random, ScriptModel model) {
       random.nextBool()
           ? RoleMerge(pick(roles), pick(roles))
           : RoleDelete(pick(roles)),
+    17 => CardInsert(
+      StoryCard.of(
+        CardKind.figure,
+        id: pick(cards),
+        fields: {
+          'title': word,
+          'role': pick(roles),
+          'links': ['role:${pick(roles)}', 'card:paar'],
+        },
+      ),
+    ),
+    18 => _update(EntryType.card, pick(cards), rev, model, switch (random
+        .nextInt(3)) {
+      0 => {'title': word, 'done': random.nextBool()},
+      1 => {
+        'links': ['role:${pick(roles)}', 'role:${pick(roles)}'],
+      },
+      _ => {'role': pick(roles), 'want': word},
+    }),
+    19 => CardDelete(pick(cards)),
     _ => switch (random.nextInt(3)) {
       0 => NoteInsert(
         SourceNote(
@@ -443,6 +585,7 @@ UpdateOp _update(
     EntryType.scene => model.scene(id)?.rev,
     EntryType.role => model.role(id)?.rev,
     EntryType.note => model.note(id)?.rev,
+    EntryType.card => model.card(id)?.rev,
   }),
   set: set,
 );

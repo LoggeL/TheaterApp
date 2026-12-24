@@ -27,6 +27,7 @@ class OpResult {
     this.blocks = const [],
     this.structure = false,
     this.notes = false,
+    this.cards = false,
   });
 
   /// As it was applied: without what is missing and at the place actually
@@ -58,6 +59,9 @@ class OpResult {
 
   /// Whether a note changed.
   final bool notes;
+
+  /// Whether a card of the story changed.
+  final bool cards;
   bool get changed => op != null;
 }
 
@@ -75,6 +79,7 @@ class ScriptModel {
       _lines = {for (final s in source.scenes) s.id: []},
       _blocks = {for (final b in source.blocks) b.id: b},
       _notes = {for (final n in source.notes) n.id: n},
+      _cards = {for (final c in source.cards) c.id: c},
       _gone = {},
       _merged = {},
       _deleted = {},
@@ -94,6 +99,7 @@ class ScriptModel {
       },
       _blocks = {...other._blocks},
       _notes = {...other._notes},
+      _cards = {...other._cards},
       _gone = {...other._gone},
       _merged = {...other._merged},
       _deleted = {...other._deleted},
@@ -109,6 +115,7 @@ class ScriptModel {
   final Map<String, List<String>> _lines;
   final Map<String, SourceBlock> _blocks;
   final Map<String, SourceNote> _notes;
+  final Map<String, StoryCard> _cards;
 
   /// What stood before a block or scene when it left its place, so that
   /// something put after it still finds the nearest place.
@@ -140,6 +147,7 @@ class ScriptModel {
         for (final id in _lines[scene]!) _blocks[id]!,
     ]),
     notes: List.unmodifiable(_notes.values),
+    cards: List.unmodifiable(_cards.values),
   );
 
   SourceBlock? block(String id) => _blocks[id];
@@ -152,6 +160,8 @@ class ScriptModel {
   Iterable<SourceRole> get roles => _roles.values;
   SourceNote? note(String id) => _notes[id];
   Iterable<SourceNote> get noteList => _notes.values;
+  StoryCard? card(String id) => _cards[id];
+  Iterable<StoryCard> get cards => _cards.values;
   Iterable<SourceBlock> get blocks => _blocks.values;
 
   /// The scenes that are played, then the parked ones; not to be changed.
@@ -182,6 +192,8 @@ class ScriptModel {
     RoleDelete() => _deleteRole(op),
     NoteInsert() => _insertNote(op, check),
     NoteDelete() => _deleteNote(op),
+    CardInsert() => _insertCard(op, check),
+    CardDelete() => _deleteCard(op),
     UnknownOp() => const OpResult(reason: 'unknown'),
   };
 
@@ -191,6 +203,7 @@ class ScriptModel {
     EntryType.scene => _scenes[id]?.toJson(),
     EntryType.role => _roles[id]?.toJson(),
     EntryType.note => _notes[id]?.toJson(),
+    EntryType.card => _cards[id]?.toFullJson(),
   };
 
   OpResult _update(UpdateOp op, OpCheck check) {
@@ -198,6 +211,7 @@ class ScriptModel {
     if (before == null) return _missing;
     final rev = intValue(before['rev']);
     final set = {...op.set};
+    var expected = op.was;
     if (check != OpCheck.accepted) {
       switch (op.type) {
         case EntryType.block:
@@ -229,6 +243,9 @@ class ScriptModel {
           if (name != before['name'] && named(name, except: op.id) != null) {
             return const OpResult(reason: 'duplicate');
           }
+        case EntryType.card:
+          set.addAll(_followRoles(op.id, op.set));
+          expected = {...expected, ..._followRoles(op.id, expected)};
         default:
       }
     }
@@ -237,8 +254,8 @@ class ScriptModel {
         for (final field in set.keys)
           if (!sameForServer(field, before[field], set[field]) &&
               (check == OpCheck.before
-                  ? op.was.containsKey(field) &&
-                        !sameForServer(field, before[field], op.was[field])
+                  ? expected.containsKey(field) &&
+                        !sameForServer(field, before[field], expected[field])
                   : (_fieldRevs[op.id]?[field] ?? 0) > op.rev &&
                         !_touched.contains('${op.id}/$field')))
             field,
@@ -256,7 +273,7 @@ class ScriptModel {
             set: {for (final f in against) f: set[f]},
             was: {
               for (final f in against)
-                if (op.was.containsKey(f)) f: op.was[f],
+                if (expected.containsKey(f)) f: expected[f],
             },
           );
     if (conflict != null && check == OpCheck.rev) {
@@ -309,10 +326,11 @@ class ScriptModel {
       structure: switch (op.type) {
         EntryType.block =>
           changed.containsKey('kind') || changed.containsKey('roles'),
-        EntryType.note => false,
+        EntryType.note || EntryType.card => false,
         _ => true,
       },
       notes: op.type == EntryType.note,
+      cards: op.type == EntryType.card,
     );
   }
 
@@ -334,6 +352,8 @@ class ScriptModel {
         _roles.remove(id);
       case EntryType.note:
         _notes.remove(id);
+      case EntryType.card:
+        _cards.remove(id);
     }
   }
 
@@ -364,6 +384,8 @@ class ScriptModel {
         _roles[id] = SourceRole.fromJson(json);
       case EntryType.note:
         _notes[id] = SourceNote.fromJson(json);
+      case EntryType.card:
+        _cards[id] = StoryCard.fromJson(json);
     }
   }
 
@@ -379,6 +401,36 @@ class ScriptModel {
     }
     return null;
   }
+
+  /// Whatever is said of the role [from] from now on is about [into]: somebody
+  /// else had added it first.
+  void alias(String from, String into) {
+    if (!_roles.containsKey(from) && from != into) _merged[from] = into;
+  }
+
+  /// `role` and `links` of the card [id] with the roles that others went into
+  /// meanwhile, as if it had been there; like `followRoles` of the server.
+  JsonMap _followRoles(String id, JsonMap fields) {
+    if (_merged.isEmpty) return const {};
+    String? into(String role) => _roles.containsKey(role) ? null : _role(role);
+    return {
+      if (fields['role'] case final String role)
+        if (into(role) case final now?) 'role': _hasSheet(now, id) ? '' : now,
+      if (fields['links'] case final List<Object?> links)
+        'links': {
+          for (final link in links)
+            if ('$link'.startsWith('role:'))
+              'role:${into('$link'.substring(5)) ?? '$link'.substring(5)}'
+            else
+              '$link',
+        }.toList(),
+    };
+  }
+
+  /// Whether the role has a sheet other than the card [except].
+  bool _hasSheet(String role, [String? except]) => _cards.values.any(
+    (c) => c.kind == CardKind.figure && c.role == role && c.id != except,
+  );
 
   /// Those of [ids] that are roles.
   List<String> _known(Iterable<Object?> ids) =>
@@ -735,13 +787,46 @@ class ScriptModel {
             UpdateOp(EntryType.role, into.id, rev: into.rev, set: set),
             check,
           );
+    final cards = check == OpCheck.accepted
+        ? const <OpResult>[]
+        : _relinkCards(from, into.id, check);
     return OpResult(
       op: RoleMerge(from.id, into.id),
-      also: [?filled?.op],
-      undo: [...undo, ...?filled?.undo],
+      also: [?filled?.op, for (final card in cards) ?card.op],
+      undo: [...undo, ...?filled?.undo, for (final card in cards) ...card.undo],
       blocks: changed,
       structure: true,
+      cards: cards.isNotEmpty,
     );
+  }
+
+  /// What the story says about the role [from] now belongs to [into]. If that
+  /// has a sheet already, the other one stays as a character without a role.
+  List<OpResult> _relinkCards(SourceRole from, String into, OpCheck check) {
+    final old = 'role:${from.id}', now = 'role:$into';
+    var sheet = _hasSheet(into);
+    final results = <OpResult>[];
+    for (final card in [..._cards.values]) {
+      final set = <String, Object?>{};
+      if (card.kind == CardKind.figure && card.role == from.id) {
+        set['role'] = sheet ? '' : into;
+        if (sheet && card.title.isEmpty) set['title'] = from.name;
+        sheet = true;
+      }
+      if (card.links.contains(old)) {
+        set['links'] = {
+          for (final link in card.links) link == old ? now : link,
+        }.toList();
+      }
+      if (set.isEmpty) continue;
+      results.add(
+        _update(
+          UpdateOp(EntryType.card, card.id, rev: card.rev, set: set),
+          check,
+        ),
+      );
+    }
+    return results;
   }
 
   OpResult _deleteRole(RoleDelete op) {
@@ -786,6 +871,40 @@ class ScriptModel {
     if (note == null) return _missing;
     _drop(EntryType.note, op.id);
     return OpResult(op: op, undo: [NoteInsert(note)], notes: true);
+  }
+
+  OpResult _insertCard(CardInsert op, OpCheck check) {
+    final there = _cards[op.card.id];
+    final card = check == OpCheck.accepted
+        ? op.card
+        : StoryCard.fromJson({
+            ...op.card.toJson(),
+            ..._followRoles(op.card.id, op.card.fields),
+          });
+    if (there != null) {
+      // Somebody who says no more than what stands there already, is fine.
+      return (check == OpCheck.accepted
+              ? there.sameAs(card)
+              : there.type == card.type &&
+                    card.fields.entries.every(
+                      (e) => sameField(e.value, there.fields[e.key]),
+                    ))
+          ? const OpResult()
+          : const OpResult(reason: 'exists');
+    }
+    _add(EntryType.card, card.toFullJson(), check);
+    return OpResult(
+      op: CardInsert(_cards[card.id]!),
+      undo: [CardDelete(card.id)],
+      cards: true,
+    );
+  }
+
+  OpResult _deleteCard(CardDelete op) {
+    final card = _cards[op.id];
+    if (card == null) return _missing;
+    _drop(EntryType.card, op.id);
+    return OpResult(op: op, undo: [CardInsert(card)], cards: true);
   }
 }
 

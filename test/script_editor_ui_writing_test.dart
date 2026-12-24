@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:theater_app/app/theme/stage_theme.dart';
 import 'package:theater_app/features/script_editor/domain/script_ops.dart';
 import 'package:theater_app/features/script_editor/domain/script_source.dart';
+import 'package:theater_app/features/script_editor/domain/story/scene_order.dart';
+import 'package:theater_app/features/script_editor/domain/story/story_edits.dart';
 import 'package:theater_app/features/script_editor/ui/desk/line_menu.dart';
 import 'package:theater_app/features/script_editor/ui/desk/writing_desk.dart';
 import 'package:theater_app/features/script_editor/ui/line_look.dart';
@@ -302,6 +304,30 @@ void main() {
     expect(line(second), 'direction: ');
     await press(tester, LogicalKeyboardKey.keyZ, control: true);
     expect(line(second), '$before(');
+  });
+
+  testWidgets('a planned scene without a title does not go without a word', (
+    tester,
+  ) async {
+    await open(tester);
+    final said = <(String, bool)>[];
+    desk.onNotice = (message, {undoable = false}) =>
+        said.add((message, undoable));
+    final first = desk.scenes.first.id;
+    for (final planned in [false, true]) {
+      final id = editor.addScene((act: null, after: first));
+      if (planned) editor.writeSceneSheet(id, {'goal': 'Er will heim'});
+      await tester.pump();
+      desk.write(WritingPlace(id, LinePart.title));
+      await tester.pump();
+      await press(tester, LogicalKeyboardKey.backspace);
+      expect(desk.scenes.map((scene) => scene.id), isNot(contains(id)));
+      expect(said, planned ? [('Szene 2 gelöscht', true)] : isEmpty);
+      if (!planned) continue;
+      desk.undo();
+      expect(desk.scenes.map((scene) => scene.id), contains(id));
+      expect(editor.story.sheetOf(id)!['goal'], 'Er will heim');
+    }
   });
 
   testWidgets('beside the line a sentence is no name', (tester) async {

@@ -1,6 +1,6 @@
 # Drehbuch-Editor
 
-Die Theater-App ist die Quelle der Drehbücher. Geschrieben wird im Editor der App, nicht mehr in der Google-Tabelle. Dieses Dokument legt Datenmodell, Schnittstellen und Bedienung fest.
+Die Theater-App ist die Quelle der Drehbücher. Geschrieben wird im Editor der App, nicht mehr in der Google-Tabelle. Dieses Dokument legt Datenmodell, Schnittstellen und Bedienung fest. Was neben dem Text entsteht (Stoff, Figuren, Stränge, Aufbau, Zeitleiste, Notizbuch), beschreibt [story-writer.md](story-writer.md).
 
 ## Grundsätze
 
@@ -175,7 +175,17 @@ Vorbereitet ist das im Skript-Projekt hinter der Umgebungsvariable `REDIRECT_TAR
 
 Ziel: Sebastian schreibt ein ganzes Stück, ohne die Hände von der Tastatur zu nehmen, und findet sich nach Monaten sofort zurecht. Vorbild sind gute Schreibprogramme, nicht Tabellen oder Formulare. Die Seite sieht aus wie ein Manuskript: Rollenname, Text, Regieanweisung kursiv, Cues als schmale farbige Zeilen in den Farben aus `cue_category.dart`.
 
-**Aufbau.** Breit: links die Szenen (Nummer, Titel, Länge, Rollen; ziehen zum Umsortieren), Mitte das Manuskript, rechts eine einklappbare Spalte mit Rollen, Prüfung und Verlauf. Schmal: nur das Manuskript, Szenen und Spalte als Blätter, über der Bildschirmtastatur eine Leiste mit Zeilenart, Rollenvorschlägen und Rückgängig. „Nur schreiben“ blendet alles außer der Seite aus.
+**Aufbau.** Oben sechs Ansichten desselben Stücks: Schreiben, Szenen, Figuren, Stränge, Notizbuch, Stoff. Bei „Schreiben“ stehen breit links die Szenen (Nummer, Titel, Länge, Rollen; ziehen zum Umsortieren), in der Mitte das Manuskript, rechts eine einklappbare Spalte mit Story, Rollen, Prüfung, Notizen, Besetzung und Verlauf. Schmal: nur das Manuskript, Szenen und Spalte als Blätter, über der Bildschirmtastatur eine Leiste mit Zeilenart, Rollenvorschlägen und Rückgängig. „Nur schreiben“ blendet alles außer der Seite aus. Die anderen Ansichten haben die ganze Breite.
+
+**Zwischen den Ansichten.**
+
+- Jede Ansicht bleibt, wie man sie verlassen hat (`ui/workspace/kept_pages.dart`). Was verdeckt ist, baut nicht mit.
+- Passen die Reiter nicht nebeneinander, rücken sie erst zusammen, dann lassen sie sich schieben, und „Alle Ansichten“ zeigt sie als Liste (`tab_line.dart`; ebenso in der rechten Spalte). Wo ihnen auch dafür die Höhe fehlt, etwa quer auf dem Handy oder über der Bildschirmtastatur, steht „Ansicht wechseln“ unter „Mehr“.
+- „Zurück“ am Handy und im Browser schließt erst Suche und „Nur schreiben“, geht dann den Weg der Verweise zurück, dann dorthin, wo man angefangen hat, und verlässt erst danach den Editor. Der Pfeil oben links verlässt ihn sofort.
+- Ein Verweis schließt, was über dem Editor liegt und sein Ziel verdecken würde.
+- Rückgängig führt dorthin, wo sich etwas geändert hat, außer es ist schon zu sehen (`undo_trail.dart`). In den Feldern der Ansichten gilt Strg/Cmd+Z dem Stück, nicht dem einzelnen Feld (`ui/story/story_undo.dart`).
+
+**Der Anfang.** Ein leeres Stück bietet fünf gleichwertige Einstiege: losschreiben, eine Idee, eine Figur, den Stoff in einem Satz, vorhandenen Text. Solange es nur Geplantes gibt und keinen Text, öffnet es sich dort, wo man zuletzt war; das merkt sich das Gerät (`script_view:<Stück>`, mit dem Abmelden gelöscht). Danach beginnt es immer beim Text.
 
 **Schreiben.**
 
@@ -196,18 +206,19 @@ Ziel: Sebastian schreibt ein ganzes Stück, ohne die Hände von der Tastatur zu 
 | Alt+Pfeil hoch/runter | Zeile verschieben |
 | Strg/Cmd+Enter | Neue Szene |
 | Strg/Cmd+Z, Umschalt dazu | Rückgängig, wiederholen |
-| Strg/Cmd+F | Suchen und ersetzen |
-| Strg/Cmd+K | Zu Szene oder Rolle springen |
+| Strg/Cmd+F | Suchen und ersetzen; im Notizbuch dessen Suche, in den anderen Ansichten wie Strg/Cmd+K |
+| Strg/Cmd+K | Springen: findet Ansichten, Szenen, Figuren, Schritte, Notizen und alles andere im Stück, auch nach dem, was darin steht, dazu Aktionen. Bei Rollen führt Umschalt+Enter zur nächsten Zeile |
+| Strg/Cmd+J | Einen Gedanken festhalten, aus jeder Ansicht |
+| Alt+1 bis Alt+6, am Mac Ctrl+1 bis Ctrl+6 | Ansicht wechseln |
 | Umschalt+Klick | Mehrere Zeilen wählen: verschieben, löschen, kopieren, Rolle ändern |
+
+Die Tasten der anderen Ansichten stehen in der Tastenhilfe unter „Mehr“, die der offenen Ansicht zuerst (`dialogs/keys_help.dart`).
 
 **Einfügen.** Mehrzeiliger Text wird erkannt: `ROLLE: Text`, Rollenname allein in Großbuchstaben mit Text darunter, `(Regieanweisung)`, `Szene 3 – Titel`, `LICHT: …`, `TON: …` sowie aus einer Tabelle kopierte Zeilen mit den Spalten Szene, Kategorie, Charakter, Mikrofon, Text. Vor dem Übernehmen zeigt eine Vorschau das Ergebnis, erkannte neue Rollen und Unklares. Rückgängig nimmt das Einfügen in einem Schritt zurück.
 
 **Überblick.** Je Rolle Zeilen, Wörter und Szenen; Rollenmatrix Szene × Rolle; geschätzte Spieldauer je Szene und gesamt. Prüfung mit Sprung zur Stelle: Rolle ohne Text, fast gleiche Rollennamen, leere Szene oder Zeile, ungewöhnliche Mikrofonnummer. Gezählt wird erst, wenn etwas geschrieben ist.
 
-**Planen.** Neben „Schreiben“ gibt es zwei weitere Ansichten desselben Stücks:
-
-- *Szenenplan:* jede Szene als Karte mit Nummer, Titel, Inhalt, Ort und Zeit, Stand (Idee, Rohfassung, fertig), Rollen und Dauer; umsortieren durch Ziehen, in die Ablage legen und zurückholen. Szenen lassen sich planen, bevor eine Zeile Text steht.
-- *Figuren:* je Rolle Notiz, Zahlen, gemeinsame Szenen und alle ihre Zeilen hintereinander, um den Ton der Figur zu prüfen.
+**Planen.** Szenen lassen sich als Karten planen, bevor eine Zeile Text steht: Nummer, Titel, Inhalt, Ort und Zeit, Stand (Idee, Rohfassung, fertig), Rollen und Dauer; umsortieren durch Ziehen, in die Ablage legen und zurückholen. Was der Plan darüber hinaus zeigt und was die anderen Ansichten können, steht in [story-writer.md](story-writer.md).
 
 **Randnotizen.** An Zeile, Szene oder Rolle, mit Person und Datum, abhakbar, gesammelt in einer Liste mit Sprung zur Stelle. Das Ensemble sieht sie nicht.
 
@@ -215,7 +226,7 @@ Ziel: Sebastian schreibt ein ganzes Stück, ohne die Hände von der Tastatur zu 
 
 **Leseprobe.** Das Stück oder eine Szene Zeile für Zeile durchgehen, im Browser auch vorgelesen mit verschiedenen Stimmen je Rolle. Nur Stimmen, die auf dem Gerät selbst laufen, damit kein Text an fremde Server geht. Misst die Dauer.
 
-**Drucken.** Manuskript (Arbeitsfassung mit dem Vermerk „Entwurf“), Rollenheft je Rolle mit Stichworten, Cue-Liste für die Technik.
+**Drucken.** Manuskript (Arbeitsfassung mit dem Vermerk „Entwurf“), Rollenheft je Rolle mit Stichworten, Cue-Liste für die Technik, dazu die Stoffmappe. Sie lässt sich drucken, sobald etwas geplant ist, auch ohne Text.
 
 **Dialoge.** Escape und ein Klick daneben fragen nach, sobald etwas getippt ist; nur „Abbrechen“ verwirft ohne Rückfrage. Ein Notizentwurf in der Seitenspalte bleibt beim Wechsel des Reiters stehen.
 
@@ -249,8 +260,9 @@ Umsortieren und Stand einer Szene fragen nicht nach. Wer etwas löscht und zurü
 | Server: veröffentlichtes Dokument, Rohzeilen zur Quelle | `server/src/script-document.mjs` |
 | Server: Tests, erfundenes Beispielstück | `server/test/script-*.test.mjs`, `server/fixtures/example-script.mjs` |
 | Quelle, Ops, Rückgängig, Abgleich, Einfügen-Erkennung, Auswertung, Prüfung | `lib/features/script_editor/domain`, `…/state`, `…/data` |
-| Oberfläche des Editors | `lib/features/script_editor/ui` |
-| Szenenplan, Figuren, Randnotizen, Besetzung, Leseprobe, Drucken | `lib/features/script_editor/ui/planning`, `…/domain/planning` |
+| Oberfläche des Editors | `lib/features/script_editor/ui`; Rahmen, Reiter, Startseite und Wege in `…/ui/workspace` |
+| Szenenplan, Randnotizen, Besetzung, Leseprobe, Drucken | `lib/features/script_editor/ui/planning`, `…/domain/planning` |
+| Figuren, Stränge, Notizbuch, Stoff | `…/ui/story`, `…/domain/story`, siehe [story-writer.md](story-writer.md) |
 | Leser, Produktionen, Rechte, Einstieg in den Editor | `lib/features/scripts`, `lib/features/productions`, `lib/features/accounts` |
 
 Die Nahtstelle zwischen Zustand und Oberfläche ist `lib/features/script_editor/domain/script_editor.dart`. Ein Dialog, der ein Textfeld speichert, nimmt dafür `writeText` mit dem Text, den er beim Öffnen gezeigt hat; so überschreibt er nichts, was inzwischen jemand anders geändert hat.

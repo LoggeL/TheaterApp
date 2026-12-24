@@ -8,7 +8,8 @@ extension DeskLines on WritingDesk {
   void redo() => _travel(editor.redo);
 
   void _travel(String? Function() step) {
-    final before = {for (final b in editor.source.blocks) b.id: b.text};
+    final source = editor.source;
+    final before = {for (final b in source.blocks) b.id: b.text};
     _command = false;
     _proposedIn = null;
     _bracket = null;
@@ -16,27 +17,32 @@ extension DeskLines on WritingDesk {
     final place = _place, at = text.extent;
     final id = step();
     final now = id == null ? null : block(id);
-    if (now == null) {
-      // The change was in no line, or took the line away.
-      if (place != null && _place == place) {
-        final line = _textAt(place);
-        if (line != null) write(place, offset: math.min(at, line.length));
+    void show() {
+      if (now == null) {
+        // The change was in no line, or took the line away.
+        if (place != null && _place == place) {
+          final line = _textAt(place);
+          if (line != null) write(place, offset: math.min(at, line.length));
+        }
+        return;
       }
-      return;
+      final change = textChange(before[id] ?? '', now.text);
+      final same = change.inserted.isEmpty && change.start == change.oldEnd;
+      if (place == null && _chosen.isNotEmpty) {
+        chooseOnly(id!);
+      } else {
+        if (_place?.part == LinePart.role) _setText('', offset: 0);
+        write(
+          WritingPlace(id!),
+          offset: same
+              ? (place?.id == id ? at : null)
+              : change.start + change.inserted.length,
+        );
+      }
     }
-    final change = textChange(before[id] ?? '', now.text);
-    final same = change.inserted.isEmpty && change.start == change.oldEnd;
-    if (place == null && _chosen.isNotEmpty) {
-      chooseOnly(id!);
-    } else {
-      if (place?.part == LinePart.role) _setText('', offset: 0);
-      write(
-        WritingPlace(id!),
-        offset: same
-            ? (place?.id == id ? at : null)
-            : change.start + change.inserted.length,
-      );
-    }
+
+    if (onTravel?.call(source, now?.id, show) ?? false) return;
+    show();
   }
 
   // --------------------------------------------------------------- Lines
@@ -211,7 +217,7 @@ extension DeskLines on WritingDesk {
       rest();
     }
     final name = sceneName(scene);
-    editor.parkScene(id);
+    editor.shelveScene(id);
     onNotice?.call('$name liegt in der Ablage', undoable: true);
   }
 
@@ -354,17 +360,25 @@ extension DeskLines on WritingDesk {
     }
     final before = _sceneOrder[at - 1], end = linesOf(before).lastOrNull;
     final lines = linesOf(id);
-    if (_scenes[before]!.parked != _scenes[id]!.parked) return;
+    final scene = _scenes[id]!;
+    if (_scenes[before]!.parked != scene.parked) return;
+    // The page shows only the title: the rest must not go without a word.
+    final planned =
+        scene.summary.isNotEmpty ||
+        scene.setting.isNotEmpty ||
+        editor.story.isPlanned(id);
+    final name = sceneName(scene);
     _leave();
     editor.together(() {
       if (lines.isNotEmpty) {
         editor.moveBlocks(lines, sceneId: before, after: end);
       }
-      editor.deleteScene(id);
+      editor.removeScene(id);
     });
     write(
       end == null ? WritingPlace(before, LinePart.title) : WritingPlace(end),
     );
+    if (planned) onNotice?.call('$name gelöscht', undoable: true);
   }
 
   void deleteScene(String id) {
@@ -377,7 +391,7 @@ extension DeskLines on WritingDesk {
       _leave();
       _setText('', offset: 0);
     }
-    editor.deleteScene(id);
+    editor.removeScene(id);
     if (inside) {
       if (!touchKeyboard) page.requestFocus();
       _tell();

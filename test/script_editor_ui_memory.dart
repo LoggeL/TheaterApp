@@ -5,6 +5,7 @@ import 'package:theater_app/features/script_editor/domain/script_model.dart';
 import 'package:theater_app/features/script_editor/domain/script_ops.dart';
 import 'package:theater_app/features/script_editor/domain/script_parser.dart';
 import 'package:theater_app/features/script_editor/domain/script_source.dart';
+import 'package:theater_app/features/script_editor/domain/story/story_card.dart';
 
 import 'script_editor_planning_fixture.dart' show readPlay;
 
@@ -61,7 +62,7 @@ class MemoryEditor extends ChangeNotifier
   }
 
   ScriptModel _model;
-  final _structure = _Signal(), _notes = _Signal();
+  final _structure = _Signal(), _notes = _Signal(), _cards = _Signal();
   final _undo = <_Step>[], _redo = <_Step>[];
   final _lines = <String, ValueNotifier<SourceBlock?>>{};
   final _editions = <({ScriptEdition edition, ScriptSource source})>[];
@@ -84,6 +85,10 @@ class MemoryEditor extends ChangeNotifier
   Listenable get structure => _structure;
   @override
   Listenable get notes => _notes;
+  @override
+  Listenable get cards => _cards;
+  @override
+  StoryCard? card(String id) => _model.card(id);
   @override
   ValueListenable<SourceBlock?> block(String id) =>
       _lines[id] ??= ValueNotifier(_model.block(id));
@@ -150,13 +155,14 @@ class MemoryEditor extends ChangeNotifier
 
   List<ScriptOp> _run(List<ScriptOp> ops) {
     final back = <ScriptOp>[];
-    var structure = false, notes = false, changed = false;
+    var structure = false, notes = false, cards = false, changed = false;
     final lines = <String>{};
     for (final op in ops) {
       final result = _model.apply(op);
       back.insertAll(0, result.undo);
       structure |= result.structure;
       notes |= result.notes;
+      cards |= result.cards;
       changed |= result.changed;
       lines.addAll(result.blocks);
     }
@@ -168,7 +174,9 @@ class MemoryEditor extends ChangeNotifier
     }
     if (structure) _structure();
     if (notes) _notes();
-    hasUnpublished = true;
+    if (cards) _cards();
+    // The story never gets to the ensemble.
+    if (structure || notes || !cards) hasUnpublished = true;
     return back;
   }
 
@@ -447,6 +455,29 @@ class MemoryEditor extends ChangeNotifier
       _update(EntryType.note, id, {'text': text, 'done': done});
   @override
   void deleteNote(String id) => _apply([NoteDelete(id)]);
+
+  @override
+  String addCard(
+    CardKind kind, {
+    String? id,
+    Map<String, Object?> fields = const {},
+  }) {
+    final card = StoryCard.of(
+      kind,
+      id: id ?? 'card${++_ids}',
+      fields: plainCardFields(fields),
+    );
+    _model.card(card.id) == null
+        ? _apply([CardInsert(card)])
+        : updateCard(card.id, fields);
+    return card.id;
+  }
+
+  @override
+  void updateCard(String id, Map<String, Object?> fields) =>
+      _update(EntryType.card, id, plainCardFields(fields));
+  @override
+  void deleteCard(String id) => _apply([CardDelete(id)]);
 
   @override
   List<SourceRole> suggestRoles({required String sceneId, String? after}) {

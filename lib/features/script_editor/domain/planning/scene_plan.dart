@@ -26,7 +26,7 @@ class PlanCard {
   final int lines, words, blocks, notes;
   final Duration duration;
 
-  /// Nothing written at all: it can go without a question.
+  /// Nothing written on the card itself.
   bool get isBlank =>
       blocks == 0 &&
       scene.title.trim().isEmpty &&

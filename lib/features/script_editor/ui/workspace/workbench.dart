@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart' show IconData, Icons;
 
 import '../../../../core/app_controller.dart';
 import '../../domain/script_checks.dart';
@@ -10,14 +11,35 @@ import '../../domain/script_source.dart';
 import '../../domain/script_statistics.dart';
 import '../desk/writing_desk.dart';
 import '../manuscript/manuscript_list.dart';
+import '../story/story_desk.dart';
 
 export '../desk/writing_desk.dart';
 
 /// The ways to look at a script.
-enum EditorView { write, plan, characters }
+enum EditorView {
+  write('Schreiben', Icons.edit_note_rounded),
+  plan('Szenen', Icons.curtains_outlined),
+  characters('Figuren', Icons.people_outline_rounded),
+  strands('Stränge', Icons.timeline_rounded),
+  notebook('Notizbuch', Icons.menu_book_rounded),
+  concept('Stoff', Icons.auto_stories_outlined);
+
+  const EditorView(this.label, this.icon);
+  final String label;
+  final IconData icon;
+
+  /// The view that shows a page of the story.
+  static EditorView of(StoryArea area) => switch (area) {
+    StoryArea.scenes => plan,
+    StoryArea.figures || StoryArea.relations || StoryArea.wishes => characters,
+    StoryArea.strands || StoryArea.structure || StoryArea.timeline => strands,
+    StoryArea.notebook => notebook,
+    StoryArea.concept => concept,
+  };
+}
 
 /// The tabs of the column on the right.
-enum SideTab { roles, checks, notes, casting, history }
+enum SideTab { story, roles, checks, notes, casting, history }
 
 /// What the parts around the manuscript share.
 abstract interface class Workbench {
@@ -25,6 +47,12 @@ abstract interface class Workbench {
   WritingDesk get desk;
   ManuscriptListController get list;
   ScriptInsight get insight;
+
+  /// The story behind the script and the ways to its pages.
+  StoryDesk get story;
+
+  /// The scene one is in on the page.
+  ValueListenable<String?> get reading;
 
   /// The name of the play.
   String get title;

@@ -16,6 +16,7 @@ import '../domain/script_model.dart';
 import '../domain/script_ops.dart';
 import '../domain/script_parser.dart';
 import '../domain/script_source.dart';
+import '../domain/story/story_card.dart';
 import 'script_sync.dart';
 import 'script_undo.dart';
 
@@ -46,7 +47,7 @@ class ScriptEditorSession extends ChangeNotifier
       onChange: _rebuilt,
       onStatus: _tellStatus,
       onForeign: _foreign.note,
-      onReload: _foreign.compare,
+      onReload: (before, after) => _foreign.compare(before, after, _model),
     );
   }
 
@@ -183,7 +184,7 @@ class ScriptEditorSession extends ChangeNotifier
 
   // ------------------------------------------------------------ Listening
 
-  final _structure = _Signal(), _notes = _Signal();
+  final _structure = _Signal(), _notes = _Signal(), _cards = _Signal();
   final _lines = <String, _Line>{};
   ScriptSource? _source;
 
@@ -191,6 +192,10 @@ class ScriptEditorSession extends ChangeNotifier
   Listenable get structure => _structure;
   @override
   Listenable get notes => _notes;
+  @override
+  Listenable get cards => _cards;
+  @override
+  StoryCard? card(String id) => _model.card(id);
   @override
   ValueListenable<SourceBlock?> block(String id) =>
       _lines[id] ??= _Line(this, id);
@@ -265,6 +270,11 @@ class ScriptEditorSession extends ChangeNotifier
     )) {
       _notes.tell();
     }
+    final cards = now.cards.toList(), old = before.cards.toList();
+    if (cards.length != old.length ||
+        cards.indexed.any((e) => !e.$2.sameAs(old[e.$1]))) {
+      _cards.tell();
+    }
     _tellStatus();
   }
 
@@ -312,7 +322,7 @@ class ScriptEditorSession extends ChangeNotifier
   String? _stepBlock;
   bool _stepScenes = false;
   final _toldLines = <String>{};
-  bool _toldStructure = false, _toldNotes = false;
+  bool _toldStructure = false, _toldNotes = false, _toldCards = false;
 
   /// Applies [op]; only within [_edit].
   OpResult _do(ScriptOp op) {
@@ -323,6 +333,7 @@ class ScriptEditorSession extends ChangeNotifier
       _toldLines.addAll(result.blocks);
       _toldStructure |= result.structure;
       _toldNotes |= result.notes;
+      _toldCards |= result.cards;
       _stepBlock ??= _blockOf(result.op!);
       _stepScenes |= switch (op) {
         SceneInsert() || SceneMove() || SceneDelete() => true,
@@ -361,22 +372,35 @@ class ScriptEditorSession extends ChangeNotifier
   void _tell() {
     if (_toldStructure) _speakers = null;
     final lines = [..._toldLines];
-    final structure = _toldStructure, notes = _toldNotes;
+    final structure = _toldStructure, notes = _toldNotes, cards = _toldCards;
     _toldLines.clear();
-    _toldStructure = _toldNotes = false;
+    _toldStructure = _toldNotes = _toldCards = false;
     for (final id in lines) {
       _lines[id]?.tell();
     }
     if (structure) _structure.tell();
     if (notes) _notes.tell();
+    if (cards) _cards.tell();
     _tellStatus();
   }
 
   T _edit<T>(T Function() edits) => _step != null
       ? edits()
       : _run(edits, (undo) {
-          _push(UndoStep(undo, stamp: _foreign.stamp, blockId: _stepBlock));
+          if (_onCards(undo) case (final field, final was, final now)?) {
+            return _pushTyped(undo, field, was, now);
+          }
+          _push(_stepOf(undo, _stepBlock)..typing = _begun(undo));
         });
+
+  UndoStep _stepOf(List<ScriptOp> undo, String? blockId) =>
+      UndoStep(undo, stamp: _foreign.stamp, blockId: blockId)
+        ..written = _writtenOn(undo);
+
+  Map<String, JsonMap> _writtenOn(List<ScriptOp> undo) => {
+    for (final op in undo.whereType<CardDelete>())
+      op.id: ?_model.card(op.id)?.fields,
+  };
 
   void _push(UndoStep step) {
     _undo.lastOrNull?.typing = null;
@@ -400,44 +424,110 @@ class ScriptEditorSession extends ChangeNotifier
     final typed =
         set.length == 1 &&
         set.values.single is String &&
-        !const {'kind', 'status'}.contains(set.keys.single);
+        !const {'kind', 'status'}.contains(set.keys.single) &&
+        cardFields[set.keys.single] != CardFieldKind.choice;
     if (_step != null || !typed) {
       _edit(() => _do(op));
       return;
     }
-    final field = '$id/${set.keys.single}';
-    final last = _undo.lastOrNull, typing = last?.typing;
     _run(() => _do(op), (undo) {
       final change = undo.single as UpdateOp;
-      final was = change.set.values.single as String,
-          now = change.was.values.single as String;
-      final at = _clock();
-      final growing = now.length == was.length ? null : now.length > was.length;
-      final length = (now.length - was.length).abs();
-      if (typing != null &&
-          typing.field == field &&
-          at.difference(typing.at) < const Duration(seconds: 2) &&
-          (growing == null ||
-              typing.growing == null ||
-              growing == typing.growing) &&
-          !(typing.length >= 25 && _startsWord(was, now))) {
-        final first = last!.ops.single as UpdateOp;
-        last.ops = [UpdateOp(type, change.id, set: first.set, was: change.was)];
-        last.typing = (
-          field: field,
-          at: at,
-          length: typing.length + length,
-          growing: growing ?? typing.growing,
-        );
-        _redo.clear();
-        return;
-      }
-      _push(
-        UndoStep(undo, stamp: _foreign.stamp, blockId: _stepBlock)
-          ..typing = (field: field, at: at, length: length, growing: growing),
+      _pushTyped(
+        undo,
+        '$id/${set.keys.single}',
+        change.set.values.single as String,
+        change.was.values.single as String,
       );
     });
   }
+
+  /// A step somebody typed: joins the one before while they go on in [field].
+  void _pushTyped(List<ScriptOp> undo, String field, String was, String now) {
+    final last = _undo.lastOrNull, typing = last?.typing, at = _clock();
+    final growing = now.length == was.length ? null : now.length > was.length;
+    final length = (now.length - was.length).abs();
+    if (typing != null &&
+        typing.field == field &&
+        at.difference(typing.at) < const Duration(seconds: 2) &&
+        (growing == null ||
+            typing.growing == null ||
+            growing == typing.growing) &&
+        !(typing.length >= 25 && _startsWord(was, now))) {
+      // Without the card, what is on it is gone as well.
+      if (last!.ops.first is CardDelete) {
+        last.written = _writtenOn(last.ops);
+      } else {
+        final written = {for (final op in undo.cast<UpdateOp>()) op.id: op.was};
+        last.ops = [
+          for (final op in last.ops.cast<UpdateOp>())
+            UpdateOp(op.type, op.id, set: op.set, was: written[op.id]!),
+        ];
+      }
+      last.typing = (
+        field: field,
+        at: at,
+        length: typing.length + length,
+        growing: growing ?? typing.growing,
+      );
+      _redo.clear();
+      return;
+    }
+    _push(
+      _stepOf(undo, _stepBlock)
+        ..typing = (field: field, at: at, length: length, growing: growing),
+    );
+  }
+
+  /// What was typed on cards, if a step is nothing else: where, and the text
+  /// before and after. The same text on several is typed once, like the name
+  /// of a folder.
+  static (String field, String was, String now)? _onCards(List<ScriptOp> undo) {
+    (String, String)? change;
+    final fields = <String>[];
+    for (final op in undo) {
+      if (op is! UpdateOp || op.type != EntryType.card || op.set.length != 1) {
+        return null;
+      }
+      final MapEntry(key: field, value: was) = op.set.entries.single;
+      final now = op.was[field];
+      if (!_isTyped(field) || was is! String || now is! String) return null;
+      if ((change ??= (was, now)) != (was, now)) return null;
+      fields.add('${op.id}/$field');
+    }
+    if (change == null) return null;
+    return ((fields..sort()).join(' '), change.$1, change.$2);
+  }
+
+  /// A card that came with the first letter typed on it. What follows belongs
+  /// to it, or taking it back would leave that letter.
+  ({String field, DateTime at, int length, bool? growing})? _begun(
+    List<ScriptOp> undo,
+  ) {
+    if (undo.length != 1 || undo.single is! CardDelete) return null;
+    final card = _model.card((undo.single as CardDelete).id);
+    final short = [
+      for (final MapEntry(key: field, :value) in {...?card?.fields}.entries)
+        if (_isTyped(field) &&
+            value is String &&
+            value.length <= 2 &&
+            // The sheet of a role only repeats its name.
+            !(field == 'title' && card!.role.isNotEmpty))
+          field,
+    ];
+    return short.length != 1
+        ? null
+        : (
+            field: '${card!.id}/${short.single}',
+            at: _clock(),
+            length: 1,
+            growing: true,
+          );
+  }
+
+  static bool _isTyped(String field) => switch (cardFields[field]) {
+    CardFieldKind.text || CardFieldKind.line => true,
+    _ => false,
+  };
 
   /// Whether what was typed begins a new word.
   static bool _startsWord(String was, String now) {
@@ -469,7 +559,12 @@ class ScriptEditorSession extends ChangeNotifier
       _run(
         () {
           for (final op in step.ops) {
-            final allowed = _foreign.allowed(op, step.stamp, _model);
+            final allowed = _foreign.allowed(
+              op,
+              step.stamp,
+              _model,
+              step.written,
+            );
             if (allowed == null) continue;
             if (allowed is BlockDelete) at ??= _beside(allowed.ids);
             _do(allowed);
@@ -478,7 +573,7 @@ class ScriptEditorSession extends ChangeNotifier
         },
         (undo) {
           done = true;
-          to.add(UndoStep(undo, stamp: _foreign.stamp, blockId: at));
+          to.add(_stepOf(undo, at));
         },
       );
       if (!done) continue;
@@ -869,6 +964,51 @@ class ScriptEditorSession extends ChangeNotifier
   @override
   void deleteNote(String id) => _edit(() => _do(NoteDelete(id)));
 
+  // ---------------------------------------------------------------- Story
+
+  /// [fields] as the server takes them: for a wrong type it refuses whatever
+  /// else is on its way at that moment.
+  static JsonMap _cardFields(Map<String, Object?> fields) {
+    assert(
+      fields.keys.every(cardFields.containsKey),
+      'Not a field of a card: $fields',
+    );
+    return plainCardFields({
+      for (final MapEntry(key: field, :value) in fields.entries)
+        if (value != null && cardFields.containsKey(field))
+          field: switch (cardFields[field]) {
+            CardFieldKind.choice => '$value',
+            CardFieldKind.flag => value == true,
+            _ => value,
+          },
+    });
+  }
+
+  @override
+  String addCard(
+    CardKind kind, {
+    String? id,
+    Map<String, Object?> fields = const {},
+  }) {
+    final card = StoryCard.of(
+      kind,
+      id: id ?? newScriptId(),
+      fields: _cardFields(fields),
+    );
+    if (_model.card(card.id) != null) {
+      updateCard(card.id, fields);
+    } else {
+      _edit(() => _do(CardInsert(card)));
+    }
+    return card.id;
+  }
+
+  @override
+  void updateCard(String id, Map<String, Object?> fields) =>
+      _update(EntryType.card, id, _cardFields(fields));
+  @override
+  void deleteCard(String id) => _edit(() => _do(CardDelete(id)));
+
   // -------------------------------------------------------------- Pasting
 
   @override
@@ -1058,7 +1198,11 @@ class ScriptEditorSession extends ChangeNotifier
         throw ApiException(problem ?? 'Speichern fehlgeschlagen.');
       default:
     }
-    if (conflicts.isNotEmpty || textConflicts.any((t) => t.theirs != null)) {
+    if (conflicts.isNotEmpty ||
+        // The ensemble does not see the story.
+        textConflicts.any(
+          (t) => t.theirs != null && t.type != EntryType.card,
+        )) {
       throw const ApiException(
         'An einer Stelle habt ihr zu zweit geschrieben. Entscheide zuerst, '
         'welcher Text gilt.',

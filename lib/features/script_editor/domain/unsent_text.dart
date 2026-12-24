@@ -1,12 +1,91 @@
 import '../../../core/json.dart';
 import '../../scripts/domain/cue_category.dart';
+import 'script_editor.dart';
 import 'script_model.dart';
 import 'script_ops.dart';
 import 'script_source.dart';
+import 'story/story_card.dart';
+import 'story/story_words.dart';
+
+/// A [TextConflict] that also knows which [kind] of card it is about, if it
+/// is one: the fields are called after it.
+class StoryTextConflict extends TextConflict {
+  const StoryTextConflict({
+    required super.id,
+    required super.type,
+    required super.field,
+    required super.mine,
+    super.theirs,
+    super.where,
+    super.by,
+    this.kind,
+  });
+  final CardKind? kind;
+}
+
+/// What a scene is called: `Szene 2 – Der Gast`.
+String sceneInWords(JsonMap? scene) => [
+  for (final number in _words(scene, const ['number'])) 'Szene $number',
+  ..._words(scene, const ['title']),
+].join(' – ');
+
+/// Which card it is, to somebody who does not see it: `Strang – Der kalte
+/// Tee`. [scene] and [role] say what those are called, empty when they are
+/// gone.
+String cardInWords(
+  StoryCard card, {
+  required String Function(String id) scene,
+  required String Function(String id) role,
+  required StoryCard? Function(String id) other,
+}) {
+  final title = card.title.trim();
+  String named(String what) => title.isEmpty ? what : '$what – $title';
+  String figure(StoryCard card) {
+    final name = card.role.isEmpty ? '' : role(card.role);
+    return name.isEmpty ? card.title.trim() : name;
+  }
+
+  final place = card.scene.isEmpty ? '' : scene(card.scene);
+  switch (card.kind) {
+    case CardKind.concept:
+      return 'Stoff';
+    case CardKind.page:
+      return named('Notizbuch');
+    case CardKind.figure:
+      final name = figure(card);
+      return name.isEmpty ? 'Figur ohne Namen' : name;
+    case CardKind.scene:
+      return place.isEmpty ? 'Szenenbogen' : place;
+    case CardKind.strand:
+      return named('Strang');
+    case CardKind.beat:
+      return named('Schritt');
+    case CardKind.act:
+      return title.isEmpty && place.isNotEmpty ? 'Akt ab $place' : named('Akt');
+    case CardKind.event:
+      return named('Zeitleiste');
+    case CardKind.relation:
+      final both = [
+        for (final link in card.links.take(2))
+          if (link.startsWith('role:'))
+            role(link.substring(5))
+          else if (link.startsWith('card:'))
+            switch (other(link.substring(5))) {
+              final found? => figure(found),
+              _ => '',
+            },
+      ];
+      return both.length == 2 && both.every((name) => name.isNotEmpty)
+          ? both.join(' und ')
+          : named('Beziehung');
+    case CardKind.other:
+      return title;
+  }
+}
 
 /// What [ops], the lines [held] back and other [texts] say, to be read and
-/// copied when their script is gone. [script] is the script with all of it, if this device
-/// still has it: it knows the order, the scenes and who speaks.
+/// copied when their script is gone. [script] is the script with all of it,
+/// if this device still has it: it knows the order, the scenes and who speaks.
 String unsentText(
   Iterable<ScriptOp> ops, {
   Iterable<SourceBlock> held = const [],
@@ -20,6 +99,7 @@ String unsentText(
   final scenes = written[EntryType.scene]!;
   final roles = written[EntryType.role]!;
   final notes = written[EntryType.note]!;
+  final cards = written[EntryType.card]!;
   final order = <String>[];
   for (final op in ops) {
     switch (op) {
@@ -34,6 +114,8 @@ String unsentText(
         roles[role.id] = role.toJson();
       case NoteInsert(:final note):
         notes[note.id] = note.toJson();
+      case CardInsert(:final card):
+        cards[card.id] = card.toJson();
       case UpdateOp(:final type, :final id, :final set):
         (written[type]![id] ??= {}).addAll(set);
         if (type == EntryType.block && !order.contains(id)) order.add(id);
@@ -49,6 +131,8 @@ String unsentText(
         roles.remove(id);
       case NoteDelete(:final id):
         notes.remove(id);
+      case CardDelete(:final id):
+        cards.remove(id);
       case SceneMove() || SceneRenumber() || RoleMerge() || UnknownOp():
     }
   }
@@ -91,13 +175,46 @@ String unsentText(
         _words(scenes[id], const ['title']).isEmpty) {
       continue;
     }
-    final scene = script?.scene(id)?.toJson() ?? scenes[id];
-    final heading = [
-      for (final number in _words(scene, const ['number'])) 'Szene $number',
-      ..._words(scene, const ['title']),
-    ].join(' – ');
+    final heading = sceneInWords(script?.scene(id)?.toJson() ?? scenes[id]);
     parts.add([if (heading.isNotEmpty) heading, ...about, ...said].join('\n'));
   }
+  StoryCard? card(String id) =>
+      script?.card(id) ??
+      switch (cards[id]) {
+        final fields? when fields.containsKey('kind') => StoryCard.fromJson(
+          fields,
+        ),
+        _ => null,
+      };
+  String story(String id, JsonMap fields) {
+    final found = card(id);
+    final heading = found == null
+        ? ''
+        : cardInWords(
+            found,
+            scene: (id) =>
+                sceneInWords(script?.scene(id)?.toJson() ?? scenes[id]),
+            role: name,
+            other: card,
+          );
+    final title = textValue(fields['title']).trim();
+    final said = [
+      for (final MapEntry(key: field, value: kind) in cardFields.entries)
+        if (kind == CardFieldKind.text || kind == CardFieldKind.line)
+          if (field != 'title' || !heading.contains(title))
+            for (final text in _words(fields, [field]))
+              // The page itself needs no name.
+              found?.kind == CardKind.page && field == 'text'
+                  ? text
+                  : '${cardFieldLabel(field, found?.kind)}: $text',
+    ];
+    // The sheet of a role takes its name by itself.
+    if (said.isEmpty && (title.isEmpty || (found?.role ?? '').isNotEmpty)) {
+      return '';
+    }
+    return [if (heading.isNotEmpty) heading, ...said].join('\n');
+  }
+
   parts
     ..add(
       [
@@ -115,6 +232,10 @@ String unsentText(
           for (final text in _words(fields, const ['text'])) 'Notiz: $text',
       ].join('\n'),
     )
+    ..addAll([
+      for (final MapEntry(key: id, value: fields) in cards.entries)
+        story(id, fields),
+    ])
     ..add(
       [
         for (final (:where, :text) in texts)

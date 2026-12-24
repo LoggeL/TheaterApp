@@ -1,4 +1,7 @@
 import '../../../core/json.dart';
+import 'story/story_card.dart';
+
+export 'story/story_card.dart' show CardKind, StoryCard;
 
 /// What a block of a script is. The names are the server's `kind`.
 enum BlockKind {
@@ -327,6 +330,7 @@ class ScriptSource {
     this.scenes = const [],
     this.blocks = const [],
     this.notes = const [],
+    this.cards = const [],
   });
   final String productionId;
   final int seq;
@@ -337,14 +341,18 @@ class ScriptSource {
   final List<SourceBlock> blocks;
   final List<SourceNote> notes;
 
-  /// The script without what is parked and without the notes: what counts
+  /// The story behind the script, in the order it was written; read it
+  /// through `StoryBook`.
+  final List<StoryCard> cards;
+
+  /// The script without what is parked, the notes and the story: what counts
   /// and is published.
   ScriptSource get played {
     final parked = {
       for (final s in scenes)
         if (s.parked) s.id,
     };
-    if (parked.isEmpty && notes.isEmpty) return this;
+    if (parked.isEmpty && notes.isEmpty && cards.isEmpty) return this;
     return ScriptSource(
       productionId: productionId,
       seq: seq,
@@ -377,6 +385,9 @@ class ScriptSource {
     notes: jsonList(
       json['notes'],
     ).map((e) => SourceNote.fromJson(jsonMap(e))).toList(),
+    cards: jsonList(
+      json['cards'],
+    ).map((e) => StoryCard.fromJson(jsonMap(e))).toList(),
   );
   JsonMap toJson() => {
     'productionId': productionId,
@@ -385,6 +396,7 @@ class ScriptSource {
     'scenes': [for (final s in scenes) s.toJson()],
     'blocks': [for (final b in blocks) b.toJson()],
     'notes': [for (final n in notes) n.toJson()],
+    'cards': [for (final c in cards) c.toJson()],
   };
 }
 

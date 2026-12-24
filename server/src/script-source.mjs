@@ -1,13 +1,13 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { AppError, can, mayDeleteScript } from './theater.mjs';
 import { ScriptServiceError, toScriptDocument } from './mobile-scripts.mjs';
-import { ScriptDraft, emptySource, nameKey, publicEntry, readOps } from './script-ops.mjs';
+import { ScriptDraft, emptySource, isTyped, nameKey, publicEntry, readOps } from './script-ops.mjs';
 import { linesWithoutRole, playedScenes, publishedDocument, publishedRoles, sourceFromRows } from './script-document.mjs';
 
 // The scripts written in the app (docs/script-editor.md): the working copy everybody with the right
 // `script` edits, its changes, the editions made from it and the published document of the last one.
 //
-//   script_sources   working copy without its lines: roles, scenes, notes, and how far it is (`seq`)
+//   script_sources   working copy without its lines: roles, scenes, notes, cards, and how far it is (`seq`)
 //   script_scenes    the lines of a scene; a change writes the scenes it touches, not the whole play
 //   script_batches   the changes as they took effect, for other devices and as history
 //   script_gone      what was deleted or moved away: where it stood, and how it was
@@ -44,7 +44,7 @@ function load(s, productionId) {
   if (!row) return null;
   const { formerCasting = {}, ...head } = JSON.parse(row.head);
   const stored = new Map(s.db.prepare('SELECT scene_id, blocks FROM script_scenes WHERE production_id=?').all(productionId).map(r => [r.scene_id, r.blocks]));
-  return { seq: row.seq, resetSeq: row.reset_seq, formerCasting, stored, source: { ...head, blocks: head.scenes.flatMap(x => JSON.parse(stored.get(x.id) ?? '[]')) } };
+  return { seq: row.seq, resetSeq: row.reset_seq, formerCasting, stored, source: { cards: [], ...head, blocks: head.scenes.flatMap(x => JSON.parse(stored.get(x.id) ?? '[]')) } };
 }
 /** Writes the working copy; of the lines only the scenes that are not stored like this. */
 function save(s, productionId, { seq, resetSeq, formerCasting, stored, source }, at) {
@@ -76,8 +76,8 @@ function remember(s, productionId, gone, seq, of = '') {
 
 const editionFields = 'edition, seq, person_id, at, note, scenes, blocks';
 const lastEdition = (s, productionId) => s.db.prepare(`SELECT ${editionFields} FROM script_editions WHERE production_id=? ORDER BY edition DESC LIMIT 1`).get(productionId) ?? null;
-/** An edition keeps no notes: they are remarks on the work, not a part of what was published. */
-const withoutNotes = source => ({ ...source, notes: [] });
+/** An edition keeps no notes and no cards: they are thoughts on the work, not a part of what was published. */
+const withoutPlans = source => ({ ...source, notes: [], cards: [] });
 const playedBlocks = source => { const parked = new Set(source.scenes.filter(x => x.parked === true).map(x => x.id)); return source.blocks.filter(b => !parked.has(b.sceneId)).length; };
 
 function backup(s, productionId, kind, personId, at, data) {
@@ -88,7 +88,7 @@ function backup(s, productionId, kind, personId, at, data) {
 // --- what clients see ---
 
 const person = s => id => { const m = id == null ? null : s.get('members', id); return m ? { id: m.id, name: m.name } : { id: null, name: 'Ehemaliges Mitglied' }; };
-const publicSource = (s, productionId, seq, source) => ({ productionId, seq, ...Object.fromEntries([['role', 'roles'], ['scene', 'scenes'], ['block', 'blocks'], ['note', 'notes']].map(([type, list]) => [list, source[list].map(x => publicEntry(type, x, person(s)))])) });
+const publicSource = (s, productionId, seq, source) => ({ productionId, seq, ...Object.fromEntries([['role', 'roles'], ['scene', 'scenes'], ['block', 'blocks'], ['note', 'notes'], ['card', 'cards']].map(([type, list]) => [list, (source[list] ?? []).map(x => publicEntry(type, x, person(s)))])) });
 const publicEdition = (s, e) => e && { edition: e.edition, seq: e.seq, at: e.at, by: person(s)(e.person_id), note: e.note };
 const publicBatch = (s, row) => ({ id: row.batch_id, seq: row.seq, at: row.at, by: person(s)(row.person_id), ops: JSON.parse(row.ops).map(op => op.op === 'note.insert' ? { ...op, by: person(s)(op.by) } : op) });
 /** All changes after `since`, or null when a device has to start again from the whole script. */
@@ -360,6 +360,8 @@ export function saveScriptOps(theater, uid, productionId, { batchId, base, ops, 
     const applied = [], rejected = [];
     read.forEach((op, index) => {
       const type = op.op.split('.')[0];
+      // Whoever has left stays forgotten, also when a device was offline or takes something back.
+      if (op.values?.people) op.values.people = op.values.people.filter(id => s.get('members', id));
       const result = shown ? applyLive(draft, shown, op, last.edition) : draft.apply(op);
       if (result.reason) { rejected.push({ index, reason: result.reason, type, current: structuredClone(result.current) }); return; }
       for (const done of result.applied) applied.push(structuredClone(done));
@@ -376,6 +378,7 @@ export function saveScriptOps(theater, uid, productionId, { batchId, base, ops, 
     save(s, productionId, { ...script, seq, formerCasting, source }, at);
     remember(s, productionId, draft.gone.values(), seq);
     s.db.prepare('INSERT INTO script_batches VALUES(?,?,?,?,?,?,?,?)').run(productionId, seq, batchId, hash, a.personId, at, JSON.stringify(applied), JSON.stringify(rejected.map(x => ({ ...x, current: x.current && stripped(x.current) }))));
+    shortenHistory(s, productionId, { seq, personId: a.personId, applied });
     if (shown?.changed) {
       const { auto, origin } = JSON.parse(edition.published), next = shown.source, before = s.get('scripts', productionId), cues = new Map(before.cues.map(c => [c.id, c]));
       // A line that comes back is not marked as changed for it.
@@ -392,6 +395,17 @@ export function saveScriptOps(theater, uid, productionId, { batchId, base, ops, 
   });
 }
 const stripped = ({ fields, legacy, ...entry }) => entry;
+/**
+ * Somebody typing on a card sends the whole text every second. Of such changes in a row only the last
+ * one, `seq`, keeps it: whoever follows from before them comes to the same card.
+ */
+function shortenHistory(s, productionId, { seq, personId, applied }) {
+  const typing = ops => { const [{ op, id, set } = {}] = ops; return ops.length === 1 && op === 'card.update' && Object.keys(set).every(isTyped) ? JSON.stringify([id, ...Object.keys(set).sort()]) : null; };
+  const now = typing(applied);
+  if (!now) return;
+  const before = s.db.prepare('SELECT ops FROM script_batches WHERE production_id=? AND seq=? AND person_id=?').get(productionId, seq - 1, personId);
+  if (before && typing(JSON.parse(before.ops)) === now) s.db.prepare("UPDATE script_batches SET ops='[]' WHERE production_id=? AND seq=?").run(productionId, seq - 1);
+}
 
 /** What others changed after `since`, and where they are; says where the caller is. */
 export function scriptChanges(theater, uid, productionId, { since, editing }) {
@@ -430,7 +444,7 @@ export function publishScript(theater, uid, productionId, { seq, note }) {
     return { edition, revision: result.document.revision };
   });
 }
-const insertEdition = (s, productionId, { edition, seq, personId, at, note, source, published }) => s.db.prepare('INSERT INTO script_editions VALUES(?,?,?,?,?,?,?,?,?,?)').run(productionId, edition, seq, personId, at, note, playedScenes(source), playedBlocks(source), JSON.stringify(withoutNotes(source)), JSON.stringify(published));
+const insertEdition = (s, productionId, { edition, seq, personId, at, note, source, published }) => s.db.prepare('INSERT INTO script_editions VALUES(?,?,?,?,?,?,?,?,?,?)').run(productionId, edition, seq, personId, at, note, playedScenes(source), playedBlocks(source), JSON.stringify(withoutPlans(source)), JSON.stringify(published));
 
 /** All editions, the newest first, and the working copies that were replaced by one. */
 export function scriptEditions(theater, uid, productionId) {
@@ -447,7 +461,7 @@ const storedVersion = (s, productionId, { edition, backup: backupId }) => {
   else if (isCount(backupId)) { const row = s.db.prepare("SELECT data FROM script_backups WHERE production_id=? AND id=? AND kind='restore'").get(productionId, backupId); if (row) return JSON.parse(row.data); }
   return fail(404, 'Diese Ausgabe gibt es nicht.');
 };
-/** One of them in the form of the working copy, without notes. */
+/** One of them in the form of the working copy, without notes and cards. */
 export function scriptVersion(theater, uid, productionId, which) {
   theater.permitted(uid, 'script');
   scriptProduction(theater, productionId);
@@ -478,7 +492,14 @@ function restoredSource(old, now, memory) {
     if (named) alias.set(id, named.id); else roles.push(role);
   }
   const merged = [...new Map([...now.merged ?? [], ...old.merged ?? [], ...alias].filter(([from]) => !roles.some(r => r.id === from)))];
-  return { ...old, roles, scenes: [...scenes, ...parked], notes: now.notes, merged, blocks: [...blocks, ...aside.map(b => b.roles.some(id => alias.has(id)) ? { ...b, roles: [...new Set(b.roles.map(id => alias.get(id) ?? id))] } : b)] };
+  const source = { ...old, roles, scenes: [...scenes, ...parked], notes: now.notes, cards: now.cards, merged, blocks: [...blocks, ...aside.map(b => b.roles.some(id => alias.has(id)) ? { ...b, roles: [...new Set(b.roles.map(id => alias.get(id) ?? id))] } : b)] };
+  // What the story says about somebody goes to the role that has the name now.
+  const draft = new ScriptDraft(source);
+  for (const role of now.roles) {
+    const named = roles.some(r => r.id === role.id) ? null : roles.find(r => nameKey(r.name) === nameKey(role.name));
+    if (named) draft.relinkCards(role, named.id);
+  }
+  return source;
 }
 
 /** Puts an edition or backup into the working copy, which itself becomes a backup. Answers like `scriptSource`. */
@@ -490,7 +511,7 @@ export function restoreScript(theater, uid, productionId, { edition, backup: bac
     const a = theater.permitted(uid, 'script'), p = scriptProduction(theater, productionId), script = load(s, productionId);
     if (seq !== script.seq) fail(409, 'Das Drehbuch wurde inzwischen geändert. Bitte den neuen Stand ansehen und erneut versuchen.', 'version_conflict');
     const { source: old } = storedVersion(s, productionId, { edition, backup: backupId }), { source: now } = script, at = new Date(+theater.clock()).toISOString();
-    backup(s, productionId, 'restore', a.personId, at, { seq, scenes: playedScenes(now), blocks: playedBlocks(now), source: withoutNotes(now) });
+    backup(s, productionId, 'restore', a.personId, at, { seq, scenes: playedScenes(now), blocks: playedBlocks(now), source: withoutPlans(now) });
     const source = restoredSource(old, now, memoryOf(s, productionId));
     const gone = [], left = Object.fromEntries(['blocks', 'scenes', 'roles'].map(list => [list, new Set(source[list].map(x => x.id))]));
     now.blocks.forEach((b, i) => { if (!left.blocks.has(b.id)) gone.push({ type: 'block', id: b.id, sceneId: b.sceneId, prev: now.blocks[i - 1]?.sceneId === b.sceneId ? now.blocks[i - 1].id : null, entry: b }); });
@@ -557,24 +578,48 @@ export function takeoverRows(s, productionId) {
 
 // --- cleaning up ---
 
-/** Forgets who wrote what; the script itself stays (forgetMember). */
+/** Forgets who wrote what and who was wished for a part; the script itself stays (forgetMember). */
 export function forgetScriptAuthor(s, personId) {
   for (const table of ['script_batches', 'script_editions', 'script_backups']) s.db.prepare(`UPDATE ${table} SET person_id=NULL WHERE person_id=?`).run(personId);
   s.db.prepare('UPDATE script_sources SET created_by=NULL WHERE created_by=?').run(personId);
-  for (const row of s.db.prepare('SELECT production_id, head FROM script_sources').all()) {
-    const head = JSON.parse(row.head), former = Object.entries(head.formerCasting ?? {}).filter(([, id]) => id !== personId);
-    if (!head.notes.some(n => n.by === personId) && former.length === Object.keys(head.formerCasting ?? {}).length) continue;
-    for (const n of head.notes) if (n.by === personId) n.by = null;
-    if (former.length) head.formerCasting = Object.fromEntries(former); else delete head.formerCasting;
-    s.db.prepare('UPDATE script_sources SET head=? WHERE production_id=?').run(JSON.stringify(head), row.production_id);
+  // Members are numbers, but text in the `people` of a card. `set` of an update names the field even when nobody is left.
+  const wished = card => card?.people?.some(id => Number(id) === personId) === true;
+  const unwish = (card, isSet = false) => { if (!wished(card)) return false; card.people = card.people.filter(id => Number(id) !== personId); if (!card.people.length && !isSet) delete card.people; return true; };
+  const forgetAuthor = note => note?.by === personId && ((note.by = null), true);
+  const inOp = op => (op.op === 'note.insert' ? forgetAuthor(op) : op.op === 'card.insert' ? unwish(op) : op.op === 'card.update' && unwish(op.set, true));
+  const inRejected = ({ type, current }) => (type === 'note' ? forgetAuthor(current) : type === 'card' && unwish(current));
+  const change = (list, forget) => list.map(forget).includes(true);
+  for (const row of s.db.prepare(`SELECT production_id, seq, ops, rejected FROM script_batches WHERE instr(ops, '"note.insert"') OR instr(rejected, '"note"') OR instr(ops, '"people"') OR instr(rejected, '"people"')`).all()) {
+    const ops = JSON.parse(row.ops), rejected = JSON.parse(row.rejected);
+    const changed = [change(ops, inOp), change(rejected, inRejected)];
+    if (changed.includes(true)) s.db.prepare('UPDATE script_batches SET ops=?, rejected=? WHERE production_id=? AND seq=?').run(JSON.stringify(ops), JSON.stringify(rejected), row.production_id, row.seq);
   }
   s.db.prepare("UPDATE script_gone SET entry=json_set(entry, '$.by', NULL) WHERE type='note' AND json_extract(entry, '$.by')=?").run(personId);
-  const without = (value, change) => { let found = false; for (const x of value) if (change(x)) found = true; return found; };
-  for (const row of s.db.prepare(`SELECT production_id, seq, ops, rejected FROM script_batches WHERE instr(ops, '"note.insert"') OR instr(rejected, '"note"')`).all()) {
-    const ops = JSON.parse(row.ops), rejected = JSON.parse(row.rejected);
-    const inOps = without(ops, op => op.op === 'note.insert' && op.by === personId && ((op.by = null), true)), inRejected = without(rejected, x => x.type === 'note' && x.current?.by === personId && ((x.current.by = null), true));
-    if (inOps || inRejected) s.db.prepare('UPDATE script_batches SET ops=?, rejected=? WHERE production_id=? AND seq=?').run(JSON.stringify(ops), JSON.stringify(rejected), row.production_id, row.seq);
+  for (const row of s.db.prepare(`SELECT production_id, id, entry FROM script_gone WHERE type='card' AND instr(entry, '"people"')`).all()) {
+    const card = JSON.parse(row.entry);
+    if (unwish(card)) s.db.prepare("UPDATE script_gone SET entry=? WHERE production_id=? AND type='card' AND id=?").run(JSON.stringify(card), row.production_id, row.id);
   }
+  for (const row of s.db.prepare('SELECT production_id, head FROM script_sources').all()) {
+    const head = JSON.parse(row.head), former = Object.entries(head.formerCasting ?? {}).filter(([, id]) => id !== personId);
+    if (head.notes.some(n => n.by === personId) || former.length !== Object.keys(head.formerCasting ?? {}).length) {
+      for (const n of head.notes) forgetAuthor(n);
+      if (former.length) head.formerCasting = Object.fromEntries(former); else delete head.formerCasting;
+      s.db.prepare('UPDATE script_sources SET head=? WHERE production_id=?').run(JSON.stringify(head), row.production_id);
+    }
+    if (head.cards?.some(wished)) unwishCards(s, row.production_id, personId);
+  }
+}
+/**
+ * Takes somebody out of the wishes of a script. Other than the author of a note, that is a field
+ * people edit: a device that heard nothing of it would go on showing them, and send them back with
+ * the next wish. So it is a change like any other, made by nobody, and open devices follow it.
+ */
+function unwishCards(s, productionId, personId) {
+  const script = load(s, productionId), draft = new ScriptDraft(script.source), ops = draft.forgetPerson(personId), seq = script.seq + 1, at = new Date().toISOString(), last = lastEdition(s, productionId);
+  save(s, productionId, { ...script, seq, source: draft.source }, at);
+  s.db.prepare('INSERT INTO script_batches VALUES(?,?,?,?,?,?,?,?)').run(productionId, seq, `forgotten-${randomUUID()}`, '', null, at, JSON.stringify(ops), '[]');
+  // Nothing the ensemble could see.
+  if (last?.seq === script.seq) s.db.prepare('UPDATE script_editions SET seq=? WHERE production_id=? AND edition=?').run(seq, productionId, last.edition);
 }
 
 /** Deletes changes from before `before` and the traces of what they deleted. Returns how many. */

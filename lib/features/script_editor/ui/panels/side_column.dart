@@ -3,6 +3,9 @@ import 'package:flutter/material.dart';
 import '../../../../app/theme/stage_theme.dart';
 import '../../../../app/theme/stage_tokens.dart';
 import '../planning/planning.dart';
+import '../story/panel/story_panel.dart';
+import '../story/story_undo.dart';
+import '../workspace/tab_line.dart';
 import '../workspace/workbench.dart';
 import 'checks_panel.dart';
 import 'history_panel.dart';
@@ -26,12 +29,36 @@ class SideColumn extends StatelessWidget {
   final VoidCallback? onOpened, onClose;
 
   static String _label(SideTab tab) => switch (tab) {
+    SideTab.story => 'Story',
     SideTab.roles => 'Rollen',
     SideTab.checks => 'Prüfung',
     SideTab.notes => 'Notizen',
     SideTab.casting => 'Besetzung',
     SideTab.history => 'Verlauf',
   };
+
+  static IconData _icon(SideTab tab) => switch (tab) {
+    SideTab.story => Icons.auto_stories_outlined,
+    SideTab.roles => Icons.people_outline_rounded,
+    SideTab.checks => Icons.fact_check_outlined,
+    SideTab.notes => Icons.sticky_note_2_outlined,
+    SideTab.casting => Icons.theater_comedy_outlined,
+    SideTab.history => Icons.history_rounded,
+  };
+
+  /// How much was found, in red when it keeps the script from being
+  /// published.
+  (String, Color)? _findings(BuildContext context) {
+    final theme = Theme.of(context), issues = bench.insight.issues;
+    final count = issues.length + bench.insight.stale.length;
+    if (count == 0) return null;
+    return (
+      '$count',
+      issues.any((i) => i.blocksPublishing)
+          ? theme.colorScheme.error
+          : StageTheme.amberTone.of(theme.brightness),
+    );
+  }
 
   void _block(String id) {
     onOpened?.call();
@@ -52,20 +79,28 @@ class SideColumn extends StatelessWidget {
         Row(
           children: [
             Expanded(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: StageSpace.xs),
-                child: Row(
-                  children: [
-                    for (final other in SideTab.values)
-                      if (other != SideTab.casting || controller != null)
-                        _Tab(
-                          label: _label(other),
-                          chosen: other == tab,
-                          badge: other == SideTab.checks ? bench.insight : null,
-                          onTap: () => onTab(other),
-                        ),
-                  ],
+              child: Padding(
+                padding: const EdgeInsetsDirectional.only(start: StageSpace.xs),
+                child: ListenableBuilder(
+                  listenable: bench.insight,
+                  builder: (context, _) => TabLine(
+                    height: 48,
+                    tabs: [
+                      for (final other in SideTab.values)
+                        if (other != SideTab.casting || controller != null)
+                          LineTab(
+                            other,
+                            _label(other),
+                            icon: _icon(other),
+                            badge: other == SideTab.checks
+                                ? _findings(context)
+                                : null,
+                          ),
+                    ],
+                    chosen: tab,
+                    onChosen: onTab,
+                    all: 'Alle Reiter',
+                  ),
                 ),
               ),
             ),
@@ -79,109 +114,37 @@ class SideColumn extends StatelessWidget {
         ),
         const Divider(height: 1),
         Expanded(
-          child: switch (tab) {
-            SideTab.roles => RolesPanel(bench: bench, onOpened: onOpened),
-            SideTab.checks => ChecksPanel(bench: bench, onOpened: onOpened),
-            SideTab.notes => ListenableBuilder(
-              listenable: bench.desk,
-              builder: (context, _) => NotesPanel(
+          child: StoryUndo(
+            story: bench.story,
+            child: switch (tab) {
+              SideTab.story => StoryPanel(
+                story: bench.story,
+                scene: bench.reading,
+                onOpened: onOpened,
+              ),
+              SideTab.roles => RolesPanel(bench: bench, onOpened: onOpened),
+              SideTab.checks => ChecksPanel(bench: bench, onOpened: onOpened),
+              SideTab.notes => ListenableBuilder(
+                listenable: bench.desk,
+                builder: (context, _) => NotesPanel(
+                  editor: bench.editor,
+                  currentBlockId: bench.desk.subject.firstOrNull,
+                  onOpenBlock: _block,
+                  onOpenScene: _scene,
+                ),
+              ),
+              SideTab.casting when controller != null => CastingPanel(
                 editor: bench.editor,
-                currentBlockId: bench.desk.subject.firstOrNull,
+                controller: controller,
                 onOpenBlock: _block,
                 onOpenScene: _scene,
               ),
-            ),
-            SideTab.casting when controller != null => CastingPanel(
-              editor: bench.editor,
-              controller: controller,
-              onOpenBlock: _block,
-              onOpenScene: _scene,
-            ),
-            SideTab.casting => const SizedBox.shrink(),
-            SideTab.history => HistoryPanel(bench: bench, onOpened: onOpened),
-          },
-        ),
-      ],
-    );
-  }
-}
-
-class _Tab extends StatelessWidget {
-  const _Tab({
-    required this.label,
-    required this.chosen,
-    required this.onTap,
-    this.badge,
-  });
-  final String label;
-  final bool chosen;
-  final VoidCallback onTap;
-
-  /// Counts what was found next to the label.
-  final ScriptInsight? badge;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context), scheme = theme.colorScheme;
-    final text = Text(
-      label,
-      style: StageText.chip.copyWith(
-        color: chosen ? scheme.onSurface : scheme.onSurfaceVariant,
-      ),
-    );
-    return Semantics(
-      container: true,
-      button: true,
-      selected: chosen,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: StageRadius.controlAll,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              border: Border(
-                bottom: BorderSide(
-                  width: 2,
-                  color: chosen ? scheme.primary : Colors.transparent,
-                ),
-              ),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              child: Center(
-                child: badge == null
-                    ? text
-                    : ListenableBuilder(
-                        listenable: badge!,
-                        builder: (context, _) {
-                          final issues = badge!.issues;
-                          final count = issues.length + badge!.stale.length;
-                          if (count == 0) return text;
-                          final urgent = issues.any((i) => i.blocksPublishing);
-                          return Row(
-                            children: [
-                              text,
-                              const SizedBox(width: 4),
-                              Text(
-                                '$count',
-                                style: StageText.small.copyWith(
-                                  color: urgent
-                                      ? scheme.error
-                                      : StageTheme.amberTone.of(
-                                          theme.brightness,
-                                        ),
-                                ),
-                              ),
-                            ],
-                          );
-                        },
-                      ),
-              ),
-            ),
+              SideTab.casting => const SizedBox.shrink(),
+              SideTab.history => HistoryPanel(bench: bench, onOpened: onOpened),
+            },
           ),
         ),
-      ),
+      ],
     );
   }
 }

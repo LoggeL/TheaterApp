@@ -7,11 +7,14 @@ import 'package:flutter/foundation.dart';
 import '../../../core/json.dart';
 import '../../../data/api_client.dart';
 import '../data/script_backend.dart';
+import '../domain/script_diff.dart';
 import '../domain/script_editor.dart';
 import '../domain/script_ids.dart';
 import '../domain/script_model.dart';
 import '../domain/script_ops.dart';
 import '../domain/script_source.dart';
+import '../domain/story/story_card.dart';
+import '../domain/story/story_words.dart';
 import '../domain/unsent_text.dart';
 
 /// How long the editor waits for what.
@@ -77,6 +80,7 @@ class _Text {
     required this.mine,
     this.where = '',
     this.shown = false,
+    this.kind,
   });
   _Text.fromJson(JsonMap json)
     : type = EntryType.values.byName(textValue(json['type'])),
@@ -84,7 +88,8 @@ class _Text {
       field = textValue(json['field']),
       mine = textValue(json['mine']),
       where = textValue(json['where']),
-      shown = json['shown'] == true;
+      shown = json['shown'] == true,
+      kind = json['kind'] == null ? null : CardKind.parse(json['kind']);
   JsonMap toJson() => {
     'type': type.name,
     'entry': entry,
@@ -92,6 +97,7 @@ class _Text {
     'mine': mine,
     'where': where,
     'shown': shown,
+    'kind': ?kind?.name,
   };
 
   final String id = newScriptId();
@@ -104,6 +110,9 @@ class _Text {
 
   /// The page shows it in its field, where one may go on writing.
   bool shown;
+
+  /// Of a card: what its fields are called depends on it.
+  final CardKind? kind;
 
   bool isAt(EntryType type, String entry, String field) =>
       this.type == type && this.entry == entry && this.field == field;
@@ -301,7 +310,7 @@ class ScriptSync {
 
   List<TextConflict> get textConflicts => [
     for (final text in _texts)
-      TextConflict(
+      StoryTextConflict(
         id: text.id,
         type: text.type,
         field: text.field,
@@ -311,6 +320,7 @@ class ScriptSync {
         by: _isMe(text.type, text.entry)
             ? ''
             : _by[(text.type, text.entry)]?.name ?? '',
+        kind: text.kind,
       ),
     // In a script without a scene a line has no place.
     for (final MapEntry(key: id, value: held) in _held.entries)
@@ -368,6 +378,8 @@ class ScriptSync {
     published = _readPublished(stored['published']);
     _relevantSeq = intValue(stored['relevant'], _confirmed.seq);
     canDelete = stored['canDelete'] == true;
+    // Stored by an app that knew nothing of the story: it left it out.
+    _stale = !jsonMap(stored['source']).containsKey('cards');
     for (final e in jsonMap(stored['names']).entries) {
       for (final name in jsonList(e.value)) {
         _wasCalled(e.key, '$name');
@@ -515,6 +527,7 @@ class ScriptSync {
     _confirmed = ScriptModel.of(
       ScriptSource.fromJson(jsonMap(answer['source'])),
     );
+    _aliases.forEach(_confirmed.alias);
     _loaded = true;
     canDelete = answer['canDelete'] == true;
     if (before != null) {
@@ -523,7 +536,13 @@ class ScriptSync {
     }
     _lookAtRemoved();
     _readAnswer(answer);
-    _relevantSeq = _confirmed.seq;
+    // Notes and the story change without the ensemble having anything new. An
+    // edition since then may have come from a state in between.
+    if (before == null ||
+        (published?.seq ?? 0) > before.seq ||
+        !diffScripts(before.source, _confirmed.source).isEmpty) {
+      _relevantSeq = _confirmed.seq;
+    }
     _stale = false;
     _storeSource();
   }
@@ -548,7 +567,7 @@ class ScriptSync {
         }
       }
       for (final MapEntry(key: field, :value) in now.entries) {
-        if (!_written.contains(field)) continue;
+        if (!_isKept(type, field)) continue;
         if (own.containsKey(field) && sameField(value, own[field])) {
           removed.base[field] = value;
         } else if (!sameField(
@@ -772,7 +791,16 @@ class ScriptSync {
     final text = unsentText(
       [for (final batch in _batches) ...batch.ops, ..._pending],
       held: held.map((h) => h.mine),
-      texts: [for (final t in _texts) (where: t.where, text: t.mine)],
+      texts: [
+        for (final t in _texts)
+          (
+            where: [
+              if (t.where.isNotEmpty) t.where,
+              if (t.type == EntryType.card) cardFieldLabel(t.field, t.kind),
+            ].join(', '),
+            text: t.mine,
+          ),
+      ],
       script: _shows ? working : null,
     );
     _write(() async {
@@ -790,8 +818,15 @@ class ScriptSync {
   // ------------------------------------------------------ Own changes
 
   /// Applies a change made here and puts it on its way.
-  OpResult perform(ScriptOp op) {
-    final result = working.apply(mapped(op));
+  OpResult perform(ScriptOp change) {
+    final op = mapped(change), result = working.apply(op);
+    if (op is CardInsert && result.reason == 'exists') {
+      // It was to come back, but somebody has begun it anew meanwhile.
+      final id = op.card.id, card = op.card.toFullJson();
+      final rest = _putInto(EntryType.card, id, card, working);
+      _storeSoon();
+      return rest.isEmpty ? result : perform(rest.single);
+    }
     if (result.op case final done?) {
       if (_takesOut(done)) {
         for (final (type, entry) in result.undo.map(_inserted).nonNulls) {
@@ -814,7 +849,8 @@ class ScriptSync {
       op is BlockDelete ||
       op is SceneDelete ||
       op is RoleDelete ||
-      op is NoteDelete;
+      op is NoteDelete ||
+      op is CardDelete;
 
   /// What was deleted here and comes back with [op], unless there is nothing
   /// to look after.
@@ -867,6 +903,7 @@ class ScriptSync {
       ),
       RoleInsert() => RoleInsert(SourceRole.fromJson(entry)),
       NoteInsert() => NoteInsert(SourceNote.fromJson(entry)),
+      CardInsert() => CardInsert(StoryCard.fromJson(entry)),
       _ => op,
     };
   }
@@ -890,12 +927,21 @@ class ScriptSync {
     );
   }
 
-  /// [op] with the roles that took the place of own ones.
-  ScriptOp mapped(ScriptOp op) {
+  /// The own role [id] is the one somebody else had added first.
+  void _alias(String id, String theirs) {
+    _aliases[id] = theirs;
+    _confirmed.alias(id, theirs);
+  }
+
+  /// [op] with the roles that took the place of own ones, as [on], which it
+  /// is meant for, does not know those. Cards and speakers the model follows
+  /// by itself.
+  ScriptOp mapped(ScriptOp op, [ScriptModel? on]) {
     if (_aliases.isEmpty) return op;
+    final model = on ?? working;
     String role(String id) {
       var now = id;
-      for (var i = 0; i < 9 && working.role(now) == null; i++) {
+      for (var i = 0; i < 9 && model.role(now) == null; i++) {
         final next = _aliases[now];
         if (next == null) break;
         now = next;
@@ -937,6 +983,20 @@ class ScriptSync {
   void _enqueue(ScriptOp change) {
     final op = _held.isEmpty && _texts.isEmpty ? change : _besidesHeld(change);
     if (op == null) return;
+    if (op is CardDelete) {
+      // One that never left this device just goes: what others may have begun
+      // under the same id is not meant.
+      final at = _pending.lastIndexWhere(
+        (p) => p is CardInsert && p.card.id == op.id,
+      );
+      if (at >= 0) {
+        _pending = [
+          for (final (i, p) in _pending.indexed)
+            if (i < at || _cardOf(p) != op.id) p,
+        ];
+        return;
+      }
+    }
     if (op is UpdateOp) {
       // Typing goes on in the change that waits already.
       for (var i = _pending.length - 1; i >= 0; i--) {
@@ -955,6 +1015,13 @@ class ScriptSync {
     _pending.add(op);
   }
 
+  /// The card [op] is about.
+  static String? _cardOf(ScriptOp op) => switch (op) {
+    CardInsert(:final card) => card.id,
+    CardDelete(:final id) || UpdateOp(type: EntryType.card, :final id) => id,
+    _ => null,
+  };
+
   /// Everything is back as it was.
   static bool _isIdle(UpdateOp op) => op.set.entries.every(
     (e) => op.was.containsKey(e.key) && sameField(e.value, op.was[e.key]),
@@ -962,6 +1029,13 @@ class ScriptSync {
 
   /// Whether [op] must stay behind [earlier] because it needs what that did.
   static bool _between(ScriptOp earlier, UpdateOp op) => switch (earlier) {
+    // Merging roles changes the cards about them.
+    RoleMerge() when op.type == EntryType.card => true,
+    // Sent before the role, a card would go on naming one that somebody else
+    // had added first.
+    RoleInsert(:final role) when op.type == EntryType.card =>
+      op.set['role'] == role.id ||
+          jsonList(op.set['links']).contains('role:${role.id}'),
     RoleInsert() || RoleMerge() || RoleDelete() =>
       op.type == EntryType.role ||
           op.set.containsKey('roles') ||
@@ -995,6 +1069,9 @@ class ScriptSync {
     NoteInsert(:final note)
         when op.type == EntryType.note && note.id == op.id =>
       NoteInsert(SourceNote.fromJson({...note.toJson(), ...op.set})),
+    CardInsert(:final card)
+        when op.type == EntryType.card && card.id == op.id =>
+      CardInsert(StoryCard.fromJson({...card.toJson(), ...op.set})),
     _ => null,
   };
 
@@ -1069,6 +1146,9 @@ class ScriptSync {
         return op;
       case NoteDelete(:final id):
         _dropShown(EntryType.note, id);
+        return op;
+      case CardDelete(:final id):
+        _dropShown(EntryType.card, id);
         return op;
       case UpdateOp(:final type, :final id):
         final rest = {...op.set};
@@ -1187,12 +1267,24 @@ class ScriptSync {
     final before = working, model = _confirmed.copy();
     for (final batch in _batches) {
       for (final op in batch.ops) {
-        model.apply(mapped(op));
+        model.apply(mapped(op, model));
       }
     }
     final pending = <ScriptOp>[];
-    for (final original in _pending) {
-      final op = mapped(_insertWith(original, _writtenSince(original)));
+    // Begun and deleted again, while somebody else had begun the same.
+    final theirs = <String>{};
+    for (final (index, original) in _pending.indexed) {
+      if (_cardOf(original) case final id? when theirs.contains(id)) {
+        if (original is CardDelete) theirs.remove(id);
+        continue;
+      }
+      if (original case CardInsert(
+        card: StoryCard(:final id),
+      ) when model.card(id) != null && _deletedAfter(index, id)) {
+        theirs.add(id);
+        continue;
+      }
+      final op = mapped(_insertWith(original, _writtenSince(original)), model);
       final result = model.apply(op);
       if (result.op != null) pending.add(result.op!);
       if (result.reason == null) continue;
@@ -1271,7 +1363,7 @@ class ScriptSync {
   }
 
   /// What people write; the rest of an entry is order and state.
-  static const _written = {
+  static final _written = {
     'title',
     'number',
     'summary',
@@ -1281,7 +1373,16 @@ class ScriptSync {
     'microphone',
     'description',
     'text',
+    // Of the cards.
+    for (final e in cardFields.entries)
+      if (e.value == CardFieldKind.text || e.value == CardFieldKind.line) e.key,
   };
+
+  /// Whether what others make of [field] outlasts that the entry was deleted
+  /// and comes back: what they write, and all there is to a card.
+  static bool _isKept(EntryType type, String field) =>
+      _written.contains(field) ||
+      type == EntryType.card && cardFields.containsKey(field);
 
   static String? _textIn(
     ScriptModel model,
@@ -1299,6 +1400,7 @@ class ScriptSync {
     SceneInsert(:final scene) => (EntryType.scene, scene.toJson()),
     RoleInsert(:final role) => (EntryType.role, role.toJson()),
     NoteInsert(:final note) => (EntryType.note, note.toJson()),
+    CardInsert(:final card) => (EntryType.card, card.toFullJson()),
     _ => null,
   };
 
@@ -1310,17 +1412,18 @@ class ScriptSync {
           _ => '',
         };
     return switch (type) {
-      EntryType.scene => [
-        if (textValue(entry['number']) case final number when number.isNotEmpty)
-          'Szene $number',
-        if (textValue(entry['title']) case final title when title.isNotEmpty)
-          title,
-      ].join(' – '),
+      EntryType.scene => sceneInWords(entry),
       EntryType.role => textValue(entry['name']),
       EntryType.block => of(EntryType.scene, entry['sceneId']),
       EntryType.note => of(
         EntryType.values.byName(textValue(entry['on'])),
         entry['target'],
+      ),
+      EntryType.card => cardInWords(
+        StoryCard.fromJson(entry),
+        scene: (id) => of(EntryType.scene, id),
+        role: (id) => of(EntryType.role, id),
+        other: (id) => model.card(id) ?? working.card(id),
       ),
     };
   }
@@ -1332,6 +1435,10 @@ class ScriptSync {
       _notice =
           'Eine Änderung hat der Server nicht angenommen, zum Beispiel weil '
           'ein Text zu lang ist.';
+      final id = _cardOf(op);
+      if (id != null && !_givenUp(EntryType.card, id)) {
+        if (_shortened(op, id, model) case final rest?) return rest;
+      }
     }
     if (op is UpdateOp) {
       final UpdateOp(:type, :id) = op;
@@ -1340,7 +1447,7 @@ class ScriptSync {
       }
       final set = {
         for (final e in op.set.entries)
-          if (!_goesOn(op, e.key)) e.key: e.value,
+          if (_goesOn(type, id, e.key, e.value) < 0) e.key: e.value,
       };
       if (type == EntryType.block) {
         _refuseLine(id, set, reason, model);
@@ -1366,7 +1473,7 @@ class ScriptSync {
     if (reason == 'duplicate') {
       final theirs = model.named(textValue(mine['name']));
       if (theirs != null) {
-        _aliases[id] = theirs.id;
+        _alias(id, theirs.id);
         return _putInto(type, theirs.id, {...mine}..remove('name'), model);
       }
     }
@@ -1384,19 +1491,85 @@ class ScriptSync {
     return const [];
   }
 
+  /// What is left of [op], a change of the card [id], without what is too long
+  /// for the server; null when that was not the reason. The texts are kept.
+  List<ScriptOp>? _shortened(ScriptOp op, String id, ScriptModel model) {
+    final fields = switch (op) {
+      CardInsert(:final card) => card.toJson(),
+      UpdateOp(:final set) => set,
+      _ => const <String, dynamic>{},
+    };
+    final long = {
+      for (final MapEntry(key: field, :value) in fields.entries)
+        if (switch (value) {
+          _ when !cardFields.containsKey(field) => false,
+          final String text => text.length > cardFieldLimit(field),
+          final List<Object?> ids => ids.length > cardFieldLimit(field),
+          _ => false,
+        })
+          field,
+    };
+    if (long.isEmpty) return null;
+    final before = {
+      ...const StoryCard(id: '', type: '').toFullJson(),
+      if (op is UpdateOp) ...op.was,
+    };
+    for (final field in long) {
+      final at = _goesOn(EntryType.card, id, field, fields[field]);
+      if (at >= 0) {
+        // Written further, it may fit: the server knows only what was before.
+        final later = _pending[at] as UpdateOp;
+        _pending = [..._pending]
+          ..[at] = UpdateOp(
+            later.type,
+            id,
+            rev: later.rev,
+            set: later.set,
+            was: {...later.was, field: before[field]},
+          );
+        continue;
+      }
+      _keep(
+        EntryType.card,
+        id,
+        field,
+        fields[field],
+        model,
+        entry: {...?working.entry(EntryType.card, id), ...fields},
+        stays: true,
+      );
+    }
+    final rest = {
+      for (final e in fields.entries)
+        if (!long.contains(e.key)) e.key: e.value,
+    };
+    return [
+      if (op is UpdateOp) ...[
+        if (rest.isNotEmpty) UpdateOp(op.type, id, set: rest, was: op.was),
+      ] else
+        CardInsert(StoryCard.fromJson(rest)),
+    ];
+  }
+
+  /// Whether the card [id], which waits at [index] to be new, was deleted here
+  /// again, also when it came back after that.
+  bool _deletedAfter(int index, String id) =>
+      _pending.skip(index + 1).any((op) => op is CardDelete && op.id == id);
+
   bool _givenUp(EntryType type, String id) =>
       (_removed[(type, id)]?.deleted ?? false) &&
       working.entry(type, id) == null;
 
-  /// Whether a later change starts from what [op] made of [field].
-  bool _goesOn(UpdateOp op, String field) => _pending.any(
-    (later) =>
-        later is UpdateOp &&
-        later.type == op.type &&
-        later.id == op.id &&
-        later.was.containsKey(field) &&
-        sameField(later.was[field], op.set[field]),
-  );
+  /// The change that waits and starts from [value] in [field]; -1 if none.
+  int _goesOn(EntryType type, String id, String field, Object? value) =>
+      _pending.indexWhere(
+        (later) =>
+            later is UpdateOp &&
+            later.type == type &&
+            later.id == id &&
+            later.was.containsKey(field) &&
+            sameField(later.was[field], value),
+      );
 
   /// [mine] was to be new, but the entry [id] is there already: what it lacks
   /// is added, and where both say something it is a conflict.
@@ -1410,13 +1583,18 @@ class ScriptSync {
     final set = {
       for (final MapEntry(key: field, :value) in mine.entries)
         if (_written.contains(field) ||
-            isLine && (field == 'kind' || field == 'roles'))
+            isLine && (field == 'kind' || field == 'roles') ||
+            // Two people began the same sheet: what one of them left open.
+            type == EntryType.card &&
+                cardFields.containsKey(field) &&
+                (_isEmpty(theirs[field]) || theirs[field] == false))
           if (!_isEmpty(value) && !sameForServer(field, theirs[field], value))
             field: value,
     };
     bool adds(String field) => switch ((theirs[field], set[field])) {
       (final String old, final String now) => now.contains(old),
       (final List<Object?> old, _) => old.isEmpty,
+      (final bool old, _) => !old,
       _ => false,
     };
     if (isLine) {
@@ -1426,7 +1604,11 @@ class ScriptSync {
       }
     } else {
       for (final field in [...set.keys.where((f) => !adds(f))]) {
-        _keep(type, id, field, set.remove(field), model);
+        final value = set.remove(field);
+        // Written further, that is the version to choose.
+        if (_goesOn(type, id, field, value) < 0) {
+          _keep(type, id, field, value, model);
+        }
       }
     }
     if (set.isEmpty) return const [];
@@ -1486,7 +1668,8 @@ class ScriptSync {
     onStatus();
   }
 
-  /// Keeps a text that has no place in the script, or one that is taken.
+  /// Keeps a text that has no place in the script, or one that is taken. An
+  /// entry that [stays] is only missing in [model] for the moment.
   void _keep(
     EntryType type,
     String id,
@@ -1494,6 +1677,7 @@ class ScriptSync {
     Object? value,
     ScriptModel model, {
     JsonMap? entry,
+    bool stays = false,
   }) {
     if (value is! String || value.trim().isEmpty || !_written.contains(field)) {
       return;
@@ -1504,7 +1688,7 @@ class ScriptSync {
       return;
     }
     var shown =
-        now != null &&
+        (now != null || stays) &&
         type != EntryType.block &&
         _textIn(working, type, id, field) == value;
     for (final text in [..._texts.where((t) => t.isAt(type, id, field))]) {
@@ -1525,6 +1709,9 @@ class ScriptSync {
         mine: value,
         where: known == null ? '' : _whereIs(model, type, known),
         shown: shown,
+        kind: type == EntryType.card && known != null
+            ? CardKind.parse(known['kind'])
+            : null,
       ),
     );
   }
@@ -1672,7 +1859,9 @@ class ScriptSync {
         // These change such fields too, and within one batch the server would
         // not notice that somebody else had changed them before.
         if (merged &&
-                (op.type == EntryType.role || op.set.containsKey('roles')) ||
+                (op.type == EntryType.role ||
+                    op.type == EntryType.card ||
+                    op.set.containsKey('roles')) ||
             renumbered && op.set.containsKey('number')) {
           break;
         }
@@ -1687,11 +1876,14 @@ class ScriptSync {
         inserted.add((EntryType.role, id));
       } else if (op case NoteInsert(note: SourceNote(:final id))) {
         inserted.add((EntryType.note, id));
+      } else if (op case CardInsert(card: StoryCard(:final id))) {
+        inserted.add((EntryType.card, id));
       }
       size += switch (op) {
         BlockInsert(:final block) => block.text.length + 200,
         BlockDelete(:final ids) || BlockMove(:final ids) => ids.length * 40,
         UpdateOp(:final set) => jsonEncode(set).length + 100,
+        CardInsert(:final card) => jsonEncode(card.toJson()).length + 100,
         _ => 200,
       };
       ops.add(op is UpdateOp ? op.withRev(_revOf(op)) : op);
@@ -1707,6 +1899,7 @@ class ScriptSync {
         EntryType.scene => _confirmed.scene(op.id)?.rev,
         EntryType.role => _confirmed.role(op.id)?.rev,
         EntryType.note => _confirmed.note(op.id)?.rev,
+        EntryType.card => _confirmed.card(op.id)?.rev,
       } ??
       0;
 
@@ -1755,6 +1948,8 @@ class ScriptSync {
       await _loadSource();
     }
     _batches.remove(sent);
+    final foreign = _notBegunHere(sent, batches, rejected);
+    if (foreign.isNotEmpty) _pending = [...foreign, ..._pending];
     _limit = min(_maxOps, _limit * 2);
     if (rejected.isEmpty) {
       _refused.clear();
@@ -1767,6 +1962,31 @@ class ScriptSync {
     _storeConfirmed();
     _storeOpen();
     onStatus();
+  }
+
+  /// The cards of [sent] that are deleted here again, but were there already
+  /// with all they said, so that the server had nothing to refuse: with their
+  /// insert, putting the script together sees that the delete is not meant.
+  List<ScriptOp> _notBegunHere(
+    _Batch sent,
+    List<JsonMap> batches,
+    List<JsonMap> rejected,
+  ) {
+    final own = batches.where((b) => b['id'] == sent.id).firstOrNull;
+    bool isMine(StoryCard card) => own == null
+        ? _confirmed.card(card.id)?.sameAs(card) ?? true
+        : jsonList(own['ops'])
+              .map(jsonMap)
+              .any((op) => op['op'] == 'card.insert' && op['id'] == card.id);
+    final refused = {for (final r in rejected) intValue(r['index'], -1)};
+    return [
+      for (final (index, op) in sent.ops.indexed)
+        if (op is CardInsert &&
+            !refused.contains(index) &&
+            _pending.any((p) => p is CardDelete && p.id == op.card.id) &&
+            !isMine(op.card))
+          op,
+    ];
   }
 
   /// Whether the server applied [sent] exactly as it was meant.
@@ -1795,6 +2015,11 @@ class ScriptSync {
     return true;
   }
 
+  JsonMap? _entryOf(ScriptOp op) => switch (_inserted(op)) {
+    (final type, final entry) => _confirmed.entry(type, '${entry['id']}'),
+    _ => const {},
+  };
+
   void _takeBack(_Batch sent, List<JsonMap> rejected) {
     final back = <ScriptOp>[];
     for (final json in rejected) {
@@ -1804,6 +2029,8 @@ class ScriptSync {
       final id = op is UpdateOp ? op.id : _inserted(op)?.$2['id'];
       if (id != null &&
           const {'conflict', 'missing', 'exists'}.contains(reason)) {
+        // It is there, but not here: this copy is not what it claims to be.
+        if (reason == 'exists' && _entryOf(op) == null) _stale = true;
         // Putting the script together shows whether it is a real conflict or
         // only an older `rev`. Refused over and over, it is one.
         final key = '${op.name}/$id';
@@ -1815,7 +2042,7 @@ class ScriptSync {
       }
       if (op is RoleInsert && reason == 'duplicate') {
         final theirs = jsonMap(json['current'])['id'];
-        if (theirs != null) _aliases[op.role.id] = textValue(theirs);
+        if (theirs != null) _alias(op.role.id, textValue(theirs));
       }
       back.addAll(_refuse(op, reason, _confirmed));
     }
@@ -1871,6 +2098,8 @@ class ScriptSync {
         }
         final changed = [
           if (op case UpdateOp(:final type, :final id)) (type, id),
+          if (_inserted(op) case (final type, final entry))
+            (type, textValue(entry['id'])),
         ];
         if (_takesOut(op)) {
           for (final (type, entry) in result.undo.map(_inserted).nonNulls) {
@@ -1893,7 +2122,7 @@ class ScriptSync {
           if (removed != null && seq > removed.since) {
             (foreign ? removed.theirs : removed.base).addAll({
               for (final e in set.entries)
-                if (_written.contains(e.key)) e.key: e.value,
+                if (_isKept(type, e.key)) e.key: e.value,
             });
           }
         }
@@ -1938,6 +2167,7 @@ class ScriptSync {
   /// Whether the ensemble gets to see [op] with the next edition.
   static bool _isPublished(ScriptOp op) => switch (op) {
     NoteInsert() || NoteDelete() || UpdateOp(type: EntryType.note) => false,
+    CardInsert() || CardDelete() || UpdateOp(type: EntryType.card) => false,
     UpdateOp(type: EntryType.block) => true,
     UpdateOp(:final set) => set.keys.any(
       const {

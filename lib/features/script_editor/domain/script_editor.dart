@@ -139,6 +139,11 @@ abstract interface class ScriptEditor implements Listenable {
   Listenable get notes;
   ValueListenable<SourceBlock?> block(String id);
 
+  /// The cards of the story ([ScriptSource.cards]). Pages read them through
+  /// `StoryBook` and change them with `StoryEdits`.
+  Listenable get cards;
+  StoryCard? card(String id);
+
   SaveState get saveState;
   DateTime? get savedAt;
   List<EditorPresence> get others;
@@ -227,6 +232,16 @@ abstract interface class ScriptEditor implements Listenable {
   });
   void updateNote(String id, {String? text, bool? done});
   void deleteNote(String id);
+
+  /// Adds a card with [fields] as in [cardFields]; one that has the [id]
+  /// already is changed instead. Returns its id.
+  String addCard(
+    CardKind kind, {
+    String? id,
+    Map<String, Object?> fields = const {},
+  });
+  void updateCard(String id, Map<String, Object?> fields);
+  void deleteCard(String id);
 
   /// The roles to offer for a new line after [blockId], likeliest first.
   List<SourceRole> suggestRoles({required String sceneId, String? after});
@@ -404,6 +419,8 @@ extension ScriptEditorTextConflicts on ScriptEditor {
         );
       case EntryType.note:
         updateNote(id, text: only('text'));
+      case EntryType.card:
+        updateCard(id, {field: text});
     }
   }
 }

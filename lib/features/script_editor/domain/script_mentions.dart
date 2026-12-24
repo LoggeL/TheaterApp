@@ -289,9 +289,20 @@ extension RoleMentions on ScriptEditor {
   int renameRole(String id, String name, {bool mentions = true}) => together(
     () {
       final hits = mentions ? mentionsOf(id, newName: name) : const <Mention>[];
+      String? called() =>
+          source.roles.where((r) => r.id == id).firstOrNull?.name;
+      final was = called();
       updateRole(id, name: name);
-      final now = source.roles.where((r) => r.id == id).firstOrNull?.name;
+      final now = called();
       if (now == null || roleName(now) != roleName(name)) return 0;
+      // Its sheet has the name as well, for the time without the role.
+      for (final card in source.cards) {
+        if (card.kind == CardKind.figure &&
+            card.role == id &&
+            roleName(card.title) == roleName(was!)) {
+          updateCard(card.id, {'title': now});
+        }
+      }
       return hits.isEmpty ? 0 : replaceMentions(this, hits, name);
     },
   );

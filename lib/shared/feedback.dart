@@ -218,7 +218,11 @@ Future<bool> confirmAction(
       return AlertDialog(
         scrollable: scrollable,
         title: Text(title),
-        content: Text(message),
+        // A long message else takes the whole width of a desktop.
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 480),
+          child: Text(message),
+        ),
         actions: [
           TextButton(
             autofocus: true,

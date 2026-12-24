@@ -13,6 +13,7 @@ import '../../../domain/planning/read_through.dart';
 import '../../../domain/planning/scene_plan.dart';
 import '../../../domain/planning/script_timeline.dart';
 import '../../../domain/script_source.dart';
+import '../../../domain/story/story_dossier.dart';
 import '../../line_look.dart';
 import 'print_job.dart';
 import 'typesetter.dart';
@@ -44,6 +45,7 @@ Future<Uint8List> buildPrintout(PrintJob job) async {
     for (final r in played.roles) ...[r.name, r.actor],
     for (final s in played.scenes) ...[s.title, s.setting],
     for (final b in played.blocks) b.text,
+    ...?job.dossier?.texts,
   ]);
   final document = pw.Document(
     title: '${job.title} – ${job.kind.label}',
@@ -57,6 +59,8 @@ Future<Uint8List> buildPrintout(PrintJob job) async {
       printout.parts();
     case PrintKind.cues:
       printout.cues();
+    case PrintKind.dossier:
+      printout.dossier();
   }
   return document.save();
 }
@@ -158,7 +162,7 @@ class _Printout {
           crossAxisAlignment: pw.CrossAxisAlignment.end,
           mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
           children: [
-            set.single([_small(_draft ?? job.title)]),
+            set.single([_small(_foot)]),
             set.single([
               _small('${pages.numberOf(context.pageNumber)} / ${pages.count}'),
             ]),
@@ -172,6 +176,12 @@ class _Printout {
   String? get _draft => switch (job.draft) {
     final day? => 'Entwurf vom ${Fmt.numericDate.format(day)}',
     null => null,
+  };
+
+  /// What every page says at its foot, in case it gets lost.
+  String get _foot => switch (job.dossier) {
+    final dossier? => '${StoryDossier.remark} · ${dossier.date}',
+    null => _draft ?? job.title,
   };
 
   static Run _small(String text) => Run(text, size: 8.5, color: _grey);
@@ -374,7 +384,9 @@ class _Printout {
         _section('Szenen'),
         for (final scene in played.scenes)
           // The pages are known once all of them are laid out.
-          pw.DelayedWidget(build: (_) => _contents(scene, starts[scene.id])),
+          pw.DelayedWidget(
+            build: (_) => _contents(sceneName(scene), starts[scene.id]),
+          ),
       ],
       pw.NewPage(),
       for (final scene in played.scenes) ...[
@@ -392,8 +404,8 @@ class _Printout {
     ]);
   }
 
-  pw.Widget _contents(SourceScene scene, int? page) {
-    final lines = set.lay([Run(sceneName(scene), size: 11)], _width - 40);
+  pw.Widget _contents(String title, int? page) {
+    final lines = set.lay([Run(title, size: 11)], _width - 40);
     return pw.Row(
       crossAxisAlignment: pw.CrossAxisAlignment.end,
       children: [
@@ -594,5 +606,184 @@ class _Printout {
         color: _grey,
       ),
     ];
+  }
+
+  // ----------------------------------------------------------- dossier
+
+  /// What a text answers, or where a beat is, stands in a column of its own.
+  static const _label = 104.0;
+  static const double _beside = 14;
+  double get _answer => _width - _label - _beside;
+
+  void dossier() {
+    final dossier = job.dossier!, pages = _Pages();
+    final starts = <DossierSection, int>{};
+    _add(pages, title: '${dossier.title} · ${StoryDossier.name}', [
+      ..._titleBlock(dossier.title, [
+        '${StoryDossier.name} vom ${dossier.date}',
+        StoryDossier.remark,
+      ], subtitle: dossier.subtitle),
+      if (dossier.sections.length > 1) ...[
+        _section('Inhalt'),
+        for (final section in dossier.sections)
+          pw.DelayedWidget(
+            build: (_) => _contents(section.title, starts[section]),
+          ),
+      ],
+      for (final section in dossier.sections)
+        ..._dossierSection(
+          section,
+          pages,
+          on: (page) => starts[section] = page,
+        ),
+    ]);
+  }
+
+  List<pw.Widget> _dossierSection(
+    DossierSection section,
+    _Pages pages, {
+    required void Function(int page) on,
+  }) {
+    final rows = <pw.Widget>[];
+    // Headings wait for the first lines below them, so that none ends a page.
+    // A deeper one waits along; one of the same level ends an entry of which
+    // nothing but the name is known.
+    var waiting = <pw.Widget>[_placed(_sectionTitle(section.title), on)];
+    var level = 0;
+    var name = section.title;
+    pw.Widget placed(pw.Widget row) {
+      final title = name;
+      return _placed(row, (page) => pages.at(page, title));
+    }
+
+    void add(List<pw.Widget> content, {double gap = 0}) {
+      if (waiting.isNotEmpty) {
+        content = [
+          pw.Inseparable(
+            child: pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [...waiting, ...content.take(1)],
+            ),
+          ),
+          ...content.skip(1),
+        ];
+        waiting = [];
+      }
+      rows
+        ..addAll(content.map(placed))
+        ..add(pw.SizedBox(height: gap));
+    }
+
+    for (final (i, item) in section.items.indexed) {
+      switch (item) {
+        case DossierHeading():
+          if (level > 0 && item.level <= level) {
+            if (waiting.isNotEmpty) add(const []);
+          }
+          if (item.level == 1) name = '${section.title} · ${item.text}';
+          // Not above the first one: there it belongs to the title.
+          if (i > 0) {
+            // Bare names one after the other are a list.
+            final bare = switch (section.items[i - 1]) {
+              DossierHeading(note: '', :final level) => level == item.level,
+              _ => false,
+            };
+            final gap = pw.SizedBox(
+              height: bare
+                  ? 2
+                  : item.level == 1
+                  ? 18
+                  : 12,
+            );
+            waiting.isEmpty ? rows.add(gap) : waiting.add(gap);
+          }
+          waiting.add(_dossierHeading(item));
+          level = item.level;
+        case DossierText(:final text, :final lead):
+          for (final paragraph in text.split('\n\n')) {
+            add(
+              lead
+                  ? [
+                      for (final line in set.lay([
+                        Run(paragraph, size: 14),
+                      ], _width))
+                        pw.SizedBox(height: 20, child: set.single(line)),
+                    ]
+                  : _paragraph([Run(paragraph)]),
+              gap: lead ? 12 : 7,
+            );
+          }
+        case DossierField(:final label, :final text):
+          add(
+            set.rows([
+              _column(
+                [Run(label, face: Face.bold, size: 9.5, color: _grey)],
+                _label,
+                lead: 11,
+              ),
+              _column([Run(text)], _answer),
+            ], gap: _beside),
+            gap: 5,
+          );
+        case DossierPoint(:final mark, :final title, :final note, :final text):
+          if (i > 0 && section.items[i - 1] is DossierField) {
+            rows.add(pw.SizedBox(height: 6));
+          }
+          add(
+            set.rows([
+              _column([Run(mark, size: 9.5, color: _grey)], _label, lead: 11),
+              _column([
+                if (title.isNotEmpty) Run(title, face: Face.bold),
+                if (note.isNotEmpty)
+                  Run(
+                    title.isEmpty ? note : ' · $note',
+                    size: 9.5,
+                    color: _grey,
+                  ),
+                if (text.isNotEmpty)
+                  Run(title.isEmpty && note.isEmpty ? text : '\n$text'),
+              ], _answer),
+            ], gap: _beside),
+            gap: 6,
+          );
+      }
+    }
+    if (waiting.isNotEmpty) add(const []);
+    return [
+      // A part begins on a page of its own unless there is room for some of it.
+      pw.NewPage(freeSpace: 260),
+      pw.SizedBox(height: 30),
+      ...rows,
+    ];
+  }
+
+  pw.Widget _sectionTitle(String title) => pw.Column(
+    crossAxisAlignment: pw.CrossAxisAlignment.start,
+    children: [
+      pw.SizedBox(
+        height: 25,
+        child: set.single([Run(title, face: Face.bold, size: 19)]),
+      ),
+      _rule(top: 3, bottom: 10),
+    ],
+  );
+
+  pw.Widget _dossierHeading(DossierHeading heading) {
+    final first = heading.level == 1;
+    return pw.Column(
+      crossAxisAlignment: pw.CrossAxisAlignment.start,
+      children: [
+        for (final line in set.lay([
+          Run(heading.text, face: Face.bold, size: first ? 15 : 12),
+        ], _width))
+          pw.SizedBox(height: first ? 20 : 17, child: set.single(line)),
+        if (heading.note.isNotEmpty)
+          for (final line in set.lay([
+            Run(heading.note, size: 10, color: _grey),
+          ], _width))
+            pw.SizedBox(height: 14, child: set.single(line)),
+        pw.SizedBox(height: first ? 5 : 3),
+      ],
+    );
   }
 }

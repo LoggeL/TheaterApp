@@ -6,6 +6,8 @@ import '../../../../app/theme/stage_tokens.dart';
 import '../../../../shared/feedback.dart';
 import '../../../../shared/widgets/notice_bar.dart';
 import '../../domain/script_editor.dart';
+import '../../domain/story/story_words.dart';
+import '../../domain/unsent_text.dart';
 
 /// Says that there are texts to decide about; [onOpen] shows them.
 class TextConflictsBar extends StatelessWidget {
@@ -153,6 +155,10 @@ class _TextConflictCardState extends State<_TextConflictCard> {
   }
 
   static String _what(TextConflict text) => switch (text.field) {
+    final field when text.type == EntryType.card => cardFieldLabel(
+      field,
+      text is StoryTextConflict ? text.kind : null,
+    ),
     'title' => 'Titel',
     'number' => 'Nummer',
     'summary' => 'Inhalt',
@@ -161,14 +167,15 @@ class _TextConflictCardState extends State<_TextConflictCard> {
     'actor' => 'Gespielt von',
     'microphone' => 'Mikrofon',
     'description' => 'Figurennotiz',
-    _ => text.type == EntryType.note ? 'Notiz' : 'Zeile',
+    _ => text.type == EntryType.note ? 'Randnotiz' : 'Zeile',
   };
 
   static String _gone(EntryType type) => switch (type) {
     EntryType.block => 'Diese Zeile gibt es nicht mehr.',
     EntryType.scene => 'Diese Szene gibt es nicht mehr.',
     EntryType.role => 'Diese Rolle gibt es nicht mehr.',
-    EntryType.note => 'Die Notiz oder ihre Stelle gibt es nicht mehr.',
+    EntryType.note => 'Die Randnotiz oder ihre Stelle gibt es nicht mehr.',
+    EntryType.card => 'Diesen Eintrag gibt es nicht mehr.',
   };
 
   @override

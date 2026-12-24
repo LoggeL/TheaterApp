@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 
 import '../../../../app/theme/stage_theme.dart';
 import '../../../../app/theme/stage_tokens.dart';
+import '../../../../shared/format.dart';
 import '../../domain/planning/script_timeline.dart' show aboutTime, playingTime;
 import '../../domain/script_source.dart';
+import '../../domain/story/scene_order.dart';
 import '../actions/line_actions.dart';
 import '../watch.dart';
 import '../workspace/workbench.dart';
@@ -100,7 +102,7 @@ class _SceneRailState extends State<SceneRail> {
   void _move(int from, int to) {
     final scenes = _played;
     final moved = scenes.removeAt(from);
-    _bench.editor.moveScene(
+    _bench.editor.orderScene(
       moved.id,
       after: to == 0 ? null : scenes[to - 1].id,
     );
@@ -299,7 +301,7 @@ class _SceneItemState extends State<_SceneItem> {
     ];
     return [
       if (scene.parked)
-        '${bench.desk.linesOf(scene.id).length} Zeilen'
+        Fmt.count(bench.desk.linesOf(scene.id).length, 'Zeile', 'Zeilen')
       else if (counted == null || counted.lines == 0)
         'Noch kein Text'
       else
