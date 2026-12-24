@@ -181,7 +181,9 @@ const _permissionTexts = <String, _PermissionTexts>{
     still: 'eigene Storys schreiben',
     gain:
         'kann danach Stücke schreiben und eigene Storys anlegen. Niemand '
-        'sonst sieht sie, auch kein Admin, bis etwas davon freigegeben ist.',
+        'sonst sieht sie, auch kein Admin, bis etwas davon freigegeben ist. '
+        'Das gilt dann auch für eigene Entwürfe, an denen sonst niemand '
+        'geschrieben hat.',
     loss:
         'kommt danach nicht mehr an die eigenen Storys. Sie bleiben '
         'gespeichert und für alle anderen verschlossen.',

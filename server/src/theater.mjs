@@ -2,7 +2,7 @@ import { berlinDateTime, customReminderMinutes, defaultReminders, eventNotificat
 import { berlinDay, berlinParts, fromBerlin, seriesExtension, seriesOccurrences, seriesRetime, seriesRhythm, seriesSummary, seriesUntil } from './event-series.mjs';
 import { compareProductionsNewestFirst } from './production-order.mjs';
 import { forgetScriptAuthor } from './script-source.mjs';
-import { authorChanged, forgetShares, ownsStory, seesDraft, storiesOwned, storyOwner } from './story-access.mjs';
+import { authorChanged, claimDrafts, forgetShares, isSecret, ownsStory, seesScript, storiesOwned, storyOwner } from './story-access.mjs';
 import { leadPushKinds, memberPushKinds } from './push-kinds.mjs';
 import { migrateSharedSpeakers, sharedSpeakersMigrationId, splitSharedSpeakers } from './shared-speakers.mjs';
 import { feedbackList, feedbackTicketsMigrationId, forgetFeedbackAccount, forgetFeedbackPerson, migrateFeedbackTickets, setFeedbackStatus, submitFeedback } from './feedback-tickets.mjs';
@@ -222,10 +222,12 @@ export const migrateGroupsToRoles = store => {
   store.put('settings', 'groupsMigrated', { at: now() });
 };
 // Where the script of a production comes from; those of the old service carry no mark of their own.
-// As long as the first edition of a script is missing, only those who write know that there is one.
-const productionView = (p, writes = true) => {
+// As long as the first edition of a script is missing, only those who may write in it know that there
+// is one, and whether it is a secret even among those who edit scripts.
+const productionView = (store, a, p) => {
   if (!p.scriptSource) return p.revision ? { ...p, scriptSource: 'legacy' } : p;
-  if (writes || p.scriptEdition) return p;
+  if (p.scriptEdition) return p;
+  if (seesScript(store, a, p)) return isSecret(store, p) ? { ...p, scriptSecret: true } : p;
   const { scriptSource, ...rest } = p;
   return rest;
 };
@@ -389,11 +391,11 @@ export class Theater {
     const inactive = new Set(members.filter(m => m.active === false).map(m => m.id));
     const writes = can(a, 'script'), deletable = p => writes && p.scriptSource === 'app' && !p.scriptEdition && mayDeleteScript(this.store, a, p.id);
     const receipts = this.store.all('receipts').filter(r => r.personId === a.personId), formSubmissions = this.store.all('formSubmissions');
-    return { apiVersion: 1, user: this.profile(a), events: visibleEvents, attendanceByEvent: Object.fromEntries(own.map(r => [r.eventId, r.status])), declineReasons: Object.fromEntries(own.map(r => [r.eventId, r.reason])), expectedArrivals: Object.fromEntries(own.map(r => [r.eventId, r.expectedArrivalAt])), absences: this.store.all('absences').filter(x => x.personId === a.personId), polls: this.polls(a, admin ? nudges : null), slotPools: this.slotPools(a, nudges), personRoles: this.store.all('personRoles'), members: members.filter(m => !inactive.has(m.id)), productions: this.store.all('productions').filter(p => this.seesProduction(a, p)).sort(compareProductionsNewestFirst).map(p => ({ ...ensembleProduction(productionView(p, writes), inactive, admin), ...(deletable(p) ? { canDelete: true } : {}) })), checkinsByEvent, autoCheckinsByEvent, memberAttendanceByEvent, implicitAttendanceByEvent, arrivalsByEvent, checkinVersions: events ? Object.fromEntries(this.store.all('checkins').map(c => [`${c.eventId}:${c.personId}`, c.version])) : {}, reminders: { ...defaultReminders, ...this.store.get('reminders', a.personId) }, messages: this.store.all('messages').filter(m => this.canReadMessage(a, m)).map(m => ({ ...m, ...(inactive.has(m.authorId) ? { authorName: 'Ehemaliges Mitglied', authorId: null } : {}), read: receipts.some(r => r.messageId === m.id) || m.authorId === a.personId, addressedToMe: this.messageAddresses(member, m), ...formStatus(a, m, formSubmissions, this.clock()), ...(admin ? { ...this.messageReach(m), ...this.reminded(nudges, 'message', m.id) } : {}) })).sort((x, y) => y.createdAt.localeCompare(x.createdAt)), pendingAccounts: admin ? this.store.accounts().filter(x => x.status === 'pending') : [], capabilities: { pushConfigured: this.pushEnabled, emailConfigured: this.emailEnabled, firebaseAuth: true, checkins: true, admin: true, sampleData: this.store.get('settings', 'sampleData')?.enabled === true, features: [...apiFeatures] }, serverTime: now() };
+    return { apiVersion: 1, user: this.profile(a), events: visibleEvents, attendanceByEvent: Object.fromEntries(own.map(r => [r.eventId, r.status])), declineReasons: Object.fromEntries(own.map(r => [r.eventId, r.reason])), expectedArrivals: Object.fromEntries(own.map(r => [r.eventId, r.expectedArrivalAt])), absences: this.store.all('absences').filter(x => x.personId === a.personId), polls: this.polls(a, admin ? nudges : null), slotPools: this.slotPools(a, nudges), personRoles: this.store.all('personRoles'), members: members.filter(m => !inactive.has(m.id)), productions: this.store.all('productions').filter(p => this.seesProduction(a, p)).sort(compareProductionsNewestFirst).map(p => ({ ...ensembleProduction(productionView(this.store, a, p), inactive, admin), ...(deletable(p) ? { canDelete: true } : {}) })), checkinsByEvent, autoCheckinsByEvent, memberAttendanceByEvent, implicitAttendanceByEvent, arrivalsByEvent, checkinVersions: events ? Object.fromEntries(this.store.all('checkins').map(c => [`${c.eventId}:${c.personId}`, c.version])) : {}, reminders: { ...defaultReminders, ...this.store.get('reminders', a.personId) }, messages: this.store.all('messages').filter(m => this.canReadMessage(a, m)).map(m => ({ ...m, ...(inactive.has(m.authorId) ? { authorName: 'Ehemaliges Mitglied', authorId: null } : {}), read: receipts.some(r => r.messageId === m.id) || m.authorId === a.personId, addressedToMe: this.messageAddresses(member, m), ...formStatus(a, m, formSubmissions, this.clock()), ...(admin ? { ...this.messageReach(m), ...this.reminded(nudges, 'message', m.id) } : {}) })).sort((x, y) => y.createdAt.localeCompare(x.createdAt)), pendingAccounts: admin ? this.store.accounts().filter(x => x.status === 'pending') : [], capabilities: { pushConfigured: this.pushEnabled, emailConfigured: this.emailEnabled, firebaseAuth: true, checkins: true, admin: true, sampleData: this.store.get('settings', 'sampleData')?.enabled === true, features: [...apiFeatures] }, serverTime: now() };
   }
   /** A play nobody published yet is a draft of those who write it. */
-  seesProduction(a, p) { return p.scriptDraft !== true || seesDraft(this.store, a, p.id); }
-  /** The production as an admin may handle it, or null: a draft with a story is not theirs to see. */
+  seesProduction(a, p) { return p.scriptDraft !== true || seesScript(this.store, a, p); }
+  /** The production as an admin may handle it, or null: the draft of an author is not theirs to see. */
   adminProduction(a, productionId) { const p = this.store.get('productions', productionId); return p && this.seesProduction(a, p) ? p : null; }
   /** A production others can be pointed to: by an event, a gallery or an audience. Drafts are not. */
   shownProduction(productionId, message = 'Produktion nicht gefunden.') {
@@ -551,7 +553,7 @@ export class Theater {
     });
     return { ...doc, roles, fetchedAt: now(), stale: false };
   }
-  adminData(uid) { const a = this.account(uid, true); return { accounts: this.store.accounts().map(x => { const stories = storiesOwned(this.store, x.uid); return stories ? { ...x, stories } : x; }), members: this.store.all('members'), productions: this.store.all('productions').filter(p => this.seesProduction(a, p)).sort(compareProductionsNewestFirst).map(p => productionView(p)) }; }
+  adminData(uid) { const a = this.account(uid, true); return { accounts: this.store.accounts().map(x => { const stories = storiesOwned(this.store, x.uid); return stories ? { ...x, stories } : x; }), members: this.store.all('members'), productions: this.store.all('productions').filter(p => this.seesProduction(a, p)).sort(compareProductionsNewestFirst).map(p => productionView(this.store, a, p)) }; }
   eventDetails(uid, eventId) {
     this.permitted(uid, 'events');
     const e = this.store.get('events', eventId);
@@ -853,6 +855,7 @@ export class Theater {
         // Rights on top of the member role; admins have all of them anyway. Older apps send none.
         const permissions = b.permissions === undefined ? [] : permissionSet(b.permissions).filter(p => b.role === 'member' || p === 'author');
         s.saveAccount({ ...target, personId: member.id, status: 'approved', role: b.role, permissions, approvedBy: a.uid, approvedAt: now(), version: target.version + 1 });
+        claimDrafts(s, s.account(target.uid));
         // Reaches devices registered while the account was still waiting.
         this.enqueuePush({ title: 'Zugang freigegeben', body: 'Dein Theaterzugang ist jetzt freigeschaltet.', data: {}, recipientPersonIds: [member.id] }); return {};
       }
@@ -864,7 +867,8 @@ export class Theater {
         if (b.status === 'approved' && (!target.personId || !target.identityReady)) fail(409, 'Das Konto benötigt erst eine bestätigte Identität und Personenzuordnung.');
         if (target.role === 'admin' && target.status === 'approved' && s.accounts().filter(x => x.status === 'approved' && x.role === 'admin').length <= 1) fail(409, 'Der letzte Admin muss erhalten bleiben.');
         // A suspended account keeps its rights for a later return (they are shown as resting); a rejected one loses them.
-        s.saveAccount({ ...target, status: b.status, ...(b.status === 'rejected' ? { permissions: [] } : {}), statusChangedAt: now(), version: target.version + 1 }); return {};
+        s.saveAccount({ ...target, status: b.status, ...(b.status === 'rejected' ? { permissions: [] } : {}), statusChangedAt: now(), version: target.version + 1 });
+        claimDrafts(s, s.account(target.uid)); return {};
       }
       case 'account.role': {
         // Admin rights of a linked account after its approval; the role is read on every request,

@@ -316,9 +316,7 @@ class _ProductionEditorScreenState extends State<ProductionEditorScreen> {
         key: const ValueKey('production-editor-start'),
         icon: Icons.edit_document,
         title: 'Drehbuch schreiben',
-        subtitle:
-            'Bis zur ersten Veröffentlichung sehen es nur alle, die '
-            'Drehbücher bearbeiten.',
+        subtitle: seenUntilPublished(widget.controller),
         onTap: _busy
             ? null
             : () => writeScript(context, widget.controller, script.id),

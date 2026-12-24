@@ -68,13 +68,13 @@ Das Recht `script` gilt für alle Drehbücher, die in der App liegen, nicht nur 
 - `GET …/script/source`, `…/changes`, `…/editions` und `…/backups/:n` (Arbeitsfassung samt Randnotizen, Verlauf, Ausgaben)
 - `POST …/script/ops` (Zeilen, Cues, Szenen, Rollen, Notizen; auch die sofort sichtbaren Änderungen aus dem Leser), `…/publish` und `…/restore`
 - `DELETE …/script/draft`: nur Entwürfe, die nie veröffentlicht wurden, und nur wer sie angelegt hat; Admins alle, außer solche mit der Story eines anderen
-- im Snapshot Entwürfe und begonnene Drehbücher, die alle anderen nicht sehen
+- im Snapshot Entwürfe und begonnene Drehbücher, die alle anderen nicht sehen, außer den privaten eines Autors
 
 Es gibt keine Regierechte: Eine Regiesitzung führen weiter nur Admins und die Regie des Stücks. Ebenso wenig erlaubt es Besetzung, Archiv, Übernahme aus dem alten Skriptdienst (`…/script/takeover`) und Import; das bleibt Admins vorbehalten. Lesen dürfen veröffentlichte Drehbücher weiterhin alle freigegebenen Mitglieder.
 
 Die App bietet es nur an, wenn der Server `scriptEditor` meldet, denn ein älterer Server lehnt eine Rechteänderung mit einem unbekannten Recht ganz ab. Umgekehrt kennt die App bis 0.18.1 das Recht nicht: Speichert ein Admin dort die Rechte eines Kontos, bleibt `script`, wie es war (`known`, siehe unten).
 
-Das Recht `author` erlaubt, eigene Storys anzulegen: alles, was neben dem Text entsteht, von Figuren bis Notizbuch. Was darin steht, sieht nur das Konto, dem die Story gehört, und wem es Bereiche freigibt; das Recht öffnet keine fremde Story, auch nicht für Admins. Die Regeln stehen in [story-writer.md](story-writer.md) unter „Wer was sieht“. Vergeben und entziehen können es Admins. Nach dem Entzug ist die Story für den Besitzer zu, bis er es wieder hat; gelöscht wird nichts. Die App bietet es nur an, wenn der Server `storyShares` meldet.
+Das Recht `author` erlaubt, eigene Storys anzulegen: alles, was neben dem Text entsteht, von Figuren bis Notizbuch. Was darin steht, sieht nur das Konto, dem die Story gehört, und wem es Bereiche freigibt; das Recht öffnet keine fremde Story, auch nicht für Admins. Die Regeln stehen in [story-writer.md](story-writer.md) unter „Wer was sieht“. Vergeben und entziehen können es Admins. Nach dem Entzug ist die Story für den Besitzer zu, bis er es wieder hat; gelöscht wird nichts. Wer das Recht bekommt, dem gehören ab dann auch die eigenen, nie veröffentlichten Entwürfe, in denen sonst niemand geschrieben hat. Die App bietet es nur an, wenn der Server `storyShares` meldet.
 
 Admin-only bleiben Konten (`account.*`, `/admin/accounts`, Kontolöschung), Personen, Rollen, Produktionen einschließlich `production.scopeEvents`, Drehbuchimport und -übernahme, Mitteilungen, eigene Pushes, Abstimmungen, Feedback, Galerien, Website-Profile, offene Registrierungen, die Teilnahmeübersicht aller Personen sowie die Push-Arten „Neue Registrierungen“ und „Feedback“. Der Admin-Bereich der App bleibt Admins vorbehalten; Inhaber von `events` erreichen die Terminverwaltung über den Reiter „Termine“.
 

@@ -18,7 +18,7 @@ class ShareEditor extends StatefulWidget {
     super.key,
     required this.person,
     required this.saved,
-    required this.isDraft,
+    required this.isSecret,
     required this.send,
     required this.onRefused,
     required this.onClose,
@@ -28,8 +28,8 @@ class ShareEditor extends StatefulWidget {
   /// What they see now; empty for somebody new.
   final StoryAccess saved;
 
-  /// Nobody has published the play yet: who writes along sees its text, too.
-  final bool isDraft;
+  /// Until it is published, only who writes along sees the script, too.
+  final bool isSecret;
 
   /// Changes the share; without areas it takes it back. The page goes once
   /// that is done.
@@ -123,13 +123,13 @@ class _ShareEditorState extends State<ShareEditor> {
   }
 
   Future<void> _takeBack() async {
-    final alsoText = widget.isDraft && widget.saved.writes;
+    final alsoText = widget.isSecret && widget.saved.writes;
     final confirmed = await confirmDestructive(
       context,
       title: 'Freigabe zurücknehmen?',
       message: alsoText
-          ? '$_name sieht danach nichts mehr von der Story und auch das Stück '
-                'nicht mehr, solange es nicht veröffentlicht ist.'
+          ? '$_name sieht danach nichts mehr von der Story und auch das '
+                'Drehbuch nicht mehr, solange es nicht veröffentlicht ist.'
           : '$_name sieht danach nichts mehr von der Story.',
       confirmLabel: 'Zurücknehmen',
     );
@@ -194,11 +194,11 @@ class _ShareEditorState extends State<ShareEditor> {
               '$_name darf keine Drehbücher bearbeiten und kann deshalb nur '
               'lesen. Das Recht „Drehbuch bearbeiten“ vergibt ein Admin.',
             ),
-          if (_writes && widget.isDraft) ...[
+          if (_writes && widget.isSecret) ...[
             const SizedBox(height: StageSpace.s),
             NoticeBar(
-              'Das Stück ist noch nicht veröffentlicht. Als Co-Autor sieht '
-              '$_name auch den Drehbuchtext.',
+              'Das Drehbuch ist noch nicht veröffentlicht. Als Co-Autor sieht '
+              '$_name auch seinen Text.',
               icon: Icons.visibility_outlined,
             ),
           ],

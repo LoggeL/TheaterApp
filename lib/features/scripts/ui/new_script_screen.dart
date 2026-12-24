@@ -7,6 +7,7 @@ import '../../../shared/navigation.dart';
 import '../../../shared/widgets.dart';
 import '../data/script_writing.dart';
 import 'open_editor.dart';
+import 'writing_actions.dart';
 
 /// Asks for a title, creates the draft and goes on in the editor.
 Future<void> writeNewScript(
@@ -120,9 +121,8 @@ class _NewScriptScreenState extends State<NewScriptScreen> {
         ],
       ),
       const SizedBox(height: StageSpace.l),
-      const Text(
-        'Das Stück ist zuerst ein Entwurf: Nur wer Drehbücher bearbeiten darf, '
-        'sieht es, bis du es zum ersten Mal veröffentlichst.',
+      Text(
+        'Das Stück ist zuerst ein Entwurf. ${seenUntilPublished(widget.controller)}',
         style: StageText.note,
       ),
     ],

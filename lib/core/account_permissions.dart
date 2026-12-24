@@ -32,8 +32,9 @@ const accountPermissionLabels = <String, (String, String)>{
   ),
   authorPermission: (
     'Autor',
-    'Eigene Storys schreiben, die niemand sonst sieht, auch kein Admin, bis '
-        'etwas freigegeben ist; schließt „Drehbuch bearbeiten“ ein',
+    'Eigene Storys und Stücke schreiben, die niemand sonst sieht, auch kein '
+        'Admin, bis etwas freigegeben oder veröffentlicht ist; schließt '
+        '„Drehbuch bearbeiten“ ein',
   ),
 };
 

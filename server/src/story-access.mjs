@@ -1,12 +1,13 @@
 import { AppError, can } from './theater.mjs';
 
-// Who gets to see the story of a play (docs/story-writer.md): its cards, and the play itself as long
-// as it is a draft. A story belongs to the account that began it. Nobody else sees any of it, admins
+// Who gets to see the story of a play (docs/story-writer.md): its cards, and the script itself as long
+// as nobody published it. A story belongs to the account that began it. Nobody else sees any of it, admins
 // included, unless the owner shares single areas with them. Everything here goes by the account, not
 // by the person: linking another login to that person opens nothing.
 //
 //   script_stories   whose story it is; an empty owner is nobody's any more
 //   script_shares    what the owner shares with whom: areas, and whether they write or only read
+//   script_secrets   scripts for a production that was there before, which only its owner knows of
 
 /** The areas that can be shared, like `StoryArea` in the app. */
 export const storyAreas = Object.freeze(['concept', 'notebook', 'figures', 'relations', 'wishes', 'scenes', 'strands', 'structure', 'timeline']);
@@ -23,6 +24,7 @@ export const createStoryTables = db => db.exec(`
   CREATE TABLE IF NOT EXISTS script_stories(production_id TEXT PRIMARY KEY, owner_uid TEXT NOT NULL, created_at TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS script_shares(production_id TEXT NOT NULL, uid TEXT NOT NULL, areas TEXT NOT NULL, writes INTEGER NOT NULL, at TEXT NOT NULL, PRIMARY KEY(production_id, uid));
   CREATE INDEX IF NOT EXISTS script_shares_uid ON script_shares(uid);
+  CREATE TABLE IF NOT EXISTS script_secrets(production_id TEXT PRIMARY KEY);
 `);
 
 export const storyOwner = (s, productionId) => s.db.prepare('SELECT owner_uid FROM script_stories WHERE production_id=?').get(productionId)?.owner_uid ?? null;
@@ -44,12 +46,16 @@ export const writingAccess = (s, a, productionId) => { const access = storyAcces
 export const publicAccess = ({ owner, writes, areas }) => ({ owner, writes, areas: storyAreas.filter(x => areas.has(x)) });
 const seesAll = access => access.areas.size === storyAreas.length;
 
-/** Whether `a` sees a play nobody has published: one with a story only its owner and who writes along. */
-export function seesDraft(s, a, productionId) {
-  if (!can(a, 'script')) return false;
-  const owner = storyOwner(s, productionId);
-  return owner === null || ownsStory(s, a, productionId) || shareOf(s, productionId, a.uid)?.writes === true;
-}
+/**
+ * Whether the script of the production `p` is a secret of the story's owner and who writes along.
+ * Until its first edition a play created for the script is one as soon as the story is somebody's.
+ * Of a production that was there before everybody knows, and only the script can be one.
+ */
+export const isSecret = (s, p) => p.scriptSource === 'app' && !p.scriptEdition && (p.scriptDraft === true ? storyOwner(s, p.id) !== null : s.db.prepare('SELECT 1 FROM script_secrets WHERE production_id=?').get(p.id) !== undefined);
+/** Whether `a` may write in the script of `p` and so knows of it before it is published. */
+export const seesScript = (s, a, p) => can(a, 'script') && (!isSecret(s, p) || ownsStory(s, a, p.id) || shareOf(s, p.id, a.uid)?.writes === true);
+/** Whether only the owner may publish it: from then on everybody sees the play, so that is up to whose secret it was. */
+export const mayPublish = (s, a, p) => !isSecret(s, p) || ownsStory(s, a, p.id);
 
 /** The card as somebody with this access sees it, or null. */
 export function visibleCard(access, card) {
@@ -111,10 +117,48 @@ function startAgain(s, productionId) {
 /** The right to be an author came or went: the account's own stories open or close with it. */
 export function authorChanged(s, uid) {
   for (const row of s.db.prepare('SELECT production_id FROM script_stories WHERE owner_uid=?').all(uid)) startAgain(s, row.production_id);
+  claimDrafts(s, s.account(uid));
+}
+
+/** Keeps the script of a production that was there before to the owner of the story, until it is published. */
+const keepSecret = (s, productionId) => s.db.prepare('INSERT INTO script_secrets VALUES(?) ON CONFLICT(production_id) DO NOTHING').run(productionId);
+/**
+ * Whether nobody but this person has changed anything in the script. The first changes are deleted
+ * some day (retention.mjs); then nobody can say any more, and that is a no.
+ */
+function wroteAlone(s, productionId, personId) {
+  if (s.db.prepare('SELECT seq FROM script_sources WHERE production_id=?').get(productionId).seq > 0 && !s.db.prepare('SELECT 1 FROM script_batches WHERE production_id=? AND seq=1').get(productionId)) return false;
+  // Without a hash are those the server made itself, for a person who was deleted.
+  return !s.db.prepare("SELECT 1 FROM script_batches WHERE production_id=? AND person_id IS NOT ? AND ops<>'[]' AND hash<>'' LIMIT 1").get(productionId, personId);
+}
+/** `a`, an author, starts the script of a production that was there before: theirs from the first word. */
+export function beginSecret(s, a, productionId, at) { beginStory(s, a, productionId, at); keepSecret(s, productionId); }
+/**
+ * The first card in a script makes the story its author's, and with it the script, too, unless
+ * somebody else has written in it: nobody is locked out of their own work.
+ */
+export function beginWithCard(s, a, p, at) {
+  if (storyOwner(s, p.id) !== null) return;
+  beginStory(s, a, p.id, at);
+  if (p.scriptDraft !== true && !p.scriptEdition && wroteAlone(s, p.id, a.personId)) keepSecret(s, p.id);
+}
+/**
+ * Gives an author the drafts from before they were one: those they created, as long as nobody else
+ * has written in them. Those stay open to all who may edit scripts, like before.
+ */
+export function claimDrafts(s, a) {
+  if (!a || !can(a, 'author') || !approved(s, a)) return;
+  for (const { production_id: id, created_by: by } of s.db.prepare('SELECT production_id, created_by FROM script_sources WHERE production_id NOT IN (SELECT production_id FROM script_editions)').all()) {
+    const p = s.get('productions', id), owner = storyOwner(s, id);
+    if (!p || isSecret(s, p) || (owner === null ? by !== a.personId : owner !== a.uid) || !wroteAlone(s, id, a.personId)) continue;
+    beginStory(s, a, id, new Date().toISOString());
+    if (p.scriptDraft !== true) keepSecret(s, id);
+    startAgain(s, id);
+  }
 }
 /** What is shared with an account goes with it. Its own stories stay closed: nobody inherits them. */
 export const forgetShares = (s, uid) => s.db.prepare('DELETE FROM script_shares WHERE uid=?').run(uid);
-export const forgetStory = (s, productionId) => { for (const table of ['script_stories', 'script_shares']) s.db.prepare(`DELETE FROM ${table} WHERE production_id=?`).run(productionId); };
+export const forgetStory = (s, productionId) => { for (const table of ['script_stories', 'script_shares', 'script_secrets']) s.db.prepare(`DELETE FROM ${table} WHERE production_id=?`).run(productionId); };
 export const storiesOwned = (s, uid) => s.db.prepare('SELECT count(*) AS n FROM script_stories WHERE owner_uid=?').get(uid).n;
 /** Whether taking over the login would open somebody's story. */
 export const guardsStory = (s, a) => can(a, 'author') || storiesOwned(s, a.uid) > 0 || s.db.prepare('SELECT 1 FROM script_shares WHERE uid=?').get(a.uid) !== undefined;

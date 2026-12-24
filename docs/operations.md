@@ -55,9 +55,9 @@ Unter "Drehbücher" stehen die aktuellen Produktionen. "Drehbucharchiv" öffnet 
 
 Alles hier braucht das Server-Feature `scriptEditor` und das Recht „Drehbuch bearbeiten“; ohne beides bleibt die App beim Lesen. Datenmodell und Editor stehen in [script-editor.md](script-editor.md).
 
-- **Neues Stück:** „Drehbücher“ → Plus. Bis zur ersten Veröffentlichung ist es ein Entwurf, steht unter „Entwürfe“ und wird nie als aktuelles Stück vorgeschlagen.
-- **Stück ohne Drehbuch:** „Drehbuch schreiben“ am Stück oder unter „Produktionen & Besetzung“. Das Stück bleibt für alle, wie es ist; vom Drehbuch und seinen Rollen erfahren sie erst mit der ersten Ausgabe. Vorher lassen sich nur Regie und Team zuordnen.
-- **Entwurf löschen:** im Menü der Zeile unter „Entwürfe“ oder in der Produktion, solange nichts veröffentlicht ist. Nur für Admins und wer ihn angelegt hat, ohne Rückgängig. Ein neues Stück verschwindet ganz, sonst nur das Drehbuch.
+- **Neues Stück:** „Drehbücher“ → Plus. Bis zur ersten Veröffentlichung ist es ein Entwurf, steht unter „Entwürfe“ und wird nie als aktuelles Stück vorgeschlagen. Legt ihn jemand mit dem Recht „Autor“ an, sehen ihn nur diese Person und wer mitschreiben darf, auch Admins nicht.
+- **Stück ohne Drehbuch:** „Drehbuch schreiben“ am Stück oder unter „Produktionen & Besetzung“. Das Stück bleibt für alle, wie es ist; vom Drehbuch und seinen Rollen erfahren sie erst mit der ersten Ausgabe. Vorher lassen sich nur Regie und Team zuordnen. Beginnt es ein Autor, erfahren davon auch die anderen Schreibenden und Admins nichts. Wer dann selbst eins beginnen will, liest: „Für dieses Stück schreibt schon jemand ein Drehbuch, das noch privat ist.“ Klären lässt sich das nur im Gespräch; der Autor kann es löschen, jemanden mitschreiben lassen oder veröffentlichen.
+- **Entwurf löschen:** im Menü der Zeile unter „Entwürfe“ oder in der Produktion, solange nichts veröffentlicht ist. Nur für Admins und wer ihn angelegt hat, bei privaten nur für den Autor, dem er gehört, ohne Rückgängig. Ein neues Stück verschwindet ganz, sonst nur das Drehbuch.
 - **Übernehmen (Admin):** „Produktionen & Besetzung“ → Stück → „In die App übernehmen“. Das geht einmal und lässt sich nicht zurücknehmen. Danach zeigt die App, was an der Tabelle auffällig war, mit den Tabellenzeilen. Übernommene Stücke bietet der Import nicht mehr an.
 - **Kleine Änderungen im Leser:** Textstelle gedrückt halten → „Zeile bearbeiten“, „Cue eintragen“ oder „Cue löschen“. Nur mit Verbindung; alle sehen es sofort. Automatische Mikrofon-Cues und Szenentitel ändert man nur im Editor.
 - **Feste Zeilen-IDs:** Notizen, Lesezeichen, Kommentare, Leseposition und Regie hängen bei diesen Stücken an der Zeile und gelten in jeder neuen Fassung weiter. Zeilen, die sich in der neuesten Ausgabe geändert haben, tragen einen Strich am rechten Rand.
@@ -322,10 +322,10 @@ Server bis 0.18.1 starten auf der neuen Datenbank ohne Fehlermeldung, kennen abe
 Vor einem Rückfall deshalb von Hand:
 
 1. Backup anlegen (`python3 tool/backup.py`).
-2. Im neuen Server jeden Entwurf prüfen (unter „Produktionen“ als Entwurf markiert, Admins sehen alle). Verrät er etwas, als Admin löschen; er ist dann nur noch im Backup. Sonst mit den Schreibenden klären, ob ihn alle sehen dürfen.
+2. Im neuen Server jeden Entwurf prüfen (unter „Produktionen“ als Entwurf markiert; Admins sehen alle außer den privaten der Autoren, die müssen ihre selbst prüfen). Verrät er etwas, als Admin löschen; er ist dann nur noch im Backup. Sonst mit den Schreibenden klären, ob ihn alle sehen dürfen.
 3. Den Admins sagen, dass sie bis zur Rückkehr kein Drehbuch importieren und keine Rechte ändern.
 
-Der Auto-Deploy fällt ohne Rückfrage zurück, wenn eine neue Release nicht gesund wird. Dann gleich danach prüfen, welche Produktionen sichtbar sind, und zügig wieder auf eine neue Version gehen. Für einen Rückfall auf eine Version, die Entwürfe schon kennt, gilt das alles nicht.
+Der Auto-Deploy fällt ohne Rückfrage zurück, wenn eine neue Release nicht gesund wird. Dann gleich danach prüfen, welche Produktionen sichtbar sind, und zügig wieder auf eine neue Version gehen. Für einen Rückfall auf eine Version, die Entwürfe schon kennt, gilt das alles nicht. Bis 0.20.0 sehen aber alle mit dem Recht „Drehbuch bearbeiten“ auch die privaten Entwürfe samt Story, und 0.21.0 zeigt ihnen Drehbücher, die ein Autor zu einer vorhandenen Produktion begonnen hat.
 
 ### Lokaler Seed
 

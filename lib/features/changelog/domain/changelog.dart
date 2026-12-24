@@ -27,6 +27,15 @@ class ChangelogEntry {
 /// matches the app version.
 const changelog = [
   ChangelogEntry(
+    version: '0.21.1',
+    date: '24. Dezember 2026',
+    items: [
+      'Für Autoren: Was du neu beginnst, sieht von Anfang an nur, wem du das Mitschreiben erlaubst. Das gilt schon für ein leeres Stück und auch, wenn du zu einem vorhandenen Stück das Drehbuch beginnst. Mit der ersten Veröffentlichung lesen es alle.',
+      'Bekommst du das Recht „Autor“ erst später, werden deine bisherigen Entwürfe privat, solange niemand sonst daran geschrieben hat.',
+      'Für die Theaterleitung: Ein Stück mit privatem Drehbuch verwaltet ihr wie immer. Ein zweites Drehbuch lässt sich dafür nicht beginnen, und die App sagt euch das.',
+    ],
+  ),
+  ChangelogEntry(
     version: '0.21.0',
     date: '24. Dezember 2026',
     items: [

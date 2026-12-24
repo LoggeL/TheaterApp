@@ -67,11 +67,15 @@ export function writers(t, { tables = {}, productionId = 'garten', rows = plainT
 
 /** Makes `uid` an author, on top of the rights they have. */
 export const author = ({ store, action }, uid) => { const { permissions = [], version } = store.account(uid); action({ action: 'account.permissions', uid, permissions: [...new Set([...permissions, 'author'])], known: ['events', 'script', 'author'], version }); };
-/** Sam writes the story of the play `id`, Robin writes along everywhere. */
-export function writeTogether(all, id) {
-  author(all, 'sam');
-  all.store.db.prepare('INSERT INTO script_stories VALUES(?,?,?)').run(id, 'sam', '2026-12-01T18:00:00.000Z');
-  all.store.db.prepare('INSERT INTO script_shares VALUES(?,?,?,?,?)').run(id, 'robin', JSON.stringify(storyAreas), 1, '2026-12-01T18:00:00.000Z');
+/**
+ * Sam writes the story of the play `id`, Robin writes along everywhere. As if it had always been so:
+ * giving the right would let every device start again.
+ */
+export function writeTogether({ store }, id) {
+  const sam = store.account('sam');
+  store.saveAccount({ ...sam, permissions: [...sam.permissions, 'author'] });
+  store.db.prepare('INSERT INTO script_stories VALUES(?,?,?)').run(id, 'sam', '2026-12-01T18:00:00.000Z');
+  store.db.prepare('INSERT INTO script_shares VALUES(?,?,?,?,?)').run(id, 'robin', JSON.stringify(storyAreas), 1, '2026-12-01T18:00:00.000Z');
 }
 
 /** An HTTP client per person: `api('sam')('GET', '/snapshot')` gives `{ status, body }`. */

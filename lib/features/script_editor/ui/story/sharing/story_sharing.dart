@@ -122,7 +122,11 @@ class _StorySharingState extends State<_StorySharing> {
         key: ValueKey('share-editor-${person.id}'),
         person: person,
         saved: shares.of(person.id),
-        isDraft: production?.scriptDraft ?? false,
+        // A server up to 0.21.0 only keeps plays secret that were created here.
+        isSecret: switch (production) {
+          final p? => p.scriptSecret || p.scriptDraft,
+          null => false,
+        },
         send: (areas, {required writes}) =>
             _send(person, areas, writes: writes),
         onRefused: _refused,

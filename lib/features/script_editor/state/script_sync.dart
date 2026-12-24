@@ -2222,8 +2222,9 @@ class ScriptSync {
       401 => 'Deine Anmeldung ist abgelaufen. $kept',
       403 => 'Du darfst dieses Drehbuch nicht mehr bearbeiten. $kept',
       404 =>
-        'Dieses Drehbuch wurde inzwischen gelöscht. Es wird nichts mehr '
-            'gespeichert, aber du kannst den Text noch lesen und kopieren.',
+        'Dieses Drehbuch wurde gelöscht oder ist jetzt privat. Es wird nichts '
+            'mehr gespeichert, aber du kannst den Text noch lesen und '
+            'kopieren.',
       null => 'Beim Abgleich ist etwas schiefgegangen. $kept',
       _ => 'Der Server hat die Änderungen abgelehnt: ${api?.message} $kept',
     };

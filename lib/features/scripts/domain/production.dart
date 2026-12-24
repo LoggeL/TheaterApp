@@ -48,6 +48,7 @@ class Production {
     this.scriptSource = '',
     this.scriptEdition,
     this.scriptDraft = false,
+    this.scriptSecret = false,
     this.canDeleteScript = false,
     this.sceneNumbers = const {},
   });
@@ -70,6 +71,10 @@ class Production {
 
   /// Never published so far; only sent to those who may write it.
   final bool scriptDraft;
+
+  /// Until it is published, only the author of the script knows of it, and who
+  /// writes along; only sent to these.
+  final bool scriptSecret;
 
   /// The signed-in member may delete the script, which nobody has published.
   final bool canDeleteScript;
@@ -143,6 +148,7 @@ class Production {
         ? null
         : intValue(json['scriptEdition']),
     scriptDraft: json['scriptDraft'] == true,
+    scriptSecret: json['scriptSecret'] == true,
     canDeleteScript: json['canDelete'] == true,
     sceneNumbers: {
       for (final e in jsonMap(json['sceneNumbers']).entries)
@@ -167,6 +173,7 @@ class Production {
     scriptSource: scriptSource,
     scriptEdition: scriptEdition,
     scriptDraft: scriptDraft,
+    scriptSecret: scriptSecret,
     canDeleteScript: canDeleteScript,
     sceneNumbers: sceneNumbers,
   );
@@ -185,6 +192,7 @@ class Production {
     if (scriptSource.isNotEmpty) 'scriptSource': scriptSource,
     'scriptEdition': ?scriptEdition,
     if (scriptDraft) 'scriptDraft': true,
+    if (scriptSecret) 'scriptSecret': true,
     if (canDeleteScript) 'canDelete': true,
     if (sceneNumbers.isNotEmpty) 'sceneNumbers': sceneNumbers,
   };

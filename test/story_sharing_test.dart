@@ -234,7 +234,7 @@ void main() {
           : 'has nothing to say about the text of a published play',
       (tester) async {
         final controller = await _open(tester, SharingServer(draft: draft));
-        final warning = find.textContaining('auch den Drehbuchtext');
+        final warning = find.textContaining('auch seinen Text');
         await _tap(tester, _key('share-add'));
         await _tap(tester, _key('share-person-3'));
         expect(warning, findsNothing);
@@ -244,6 +244,24 @@ void main() {
       },
     );
   }
+
+  testWidgets('a secret script goes with the share, the play does not', (
+    tester,
+  ) async {
+    final server = SharingServer()
+      ..describe(playId, {'scriptEdition': null, 'scriptSecret': true})
+      ..shares[3] = {
+        'areas': ['concept'],
+        'writes': true,
+      };
+    final controller = await _open(tester, server);
+    await _tap(tester, _key('share-3'));
+    expect(find.textContaining('auch seinen Text'), findsOneWidget);
+    await _tap(tester, _key('share-take-back'));
+    expect(find.textContaining('auch das Drehbuch nicht mehr'), findsOneWidget);
+    await _tap(tester, find.text('Abbrechen'));
+    await _close(tester, controller);
+  });
 
   testWidgets('takes a share back once that is confirmed', (tester) async {
     final server = SharingServer()

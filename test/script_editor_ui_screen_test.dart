@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:theater_app/app/theme/stage_theme.dart';
 import 'package:theater_app/core/app_controller.dart';
+import 'package:theater_app/features/script_editor/domain/script_source.dart';
+import 'package:theater_app/features/script_editor/domain/story/story_access.dart';
 import 'package:theater_app/features/script_editor/script_editor.dart';
 import 'package:theater_app/features/script_editor/ui/manuscript/manuscript_view.dart';
 import 'package:theater_app/features/script_editor/ui/workspace/view_tabs.dart';
@@ -226,4 +228,63 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
     controller.dispose();
   }, variant: desktop);
+
+  for (final secret in [true, false]) {
+    testWidgets(
+      secret
+          ? 'the first edition ends the secret of its author'
+          : 'the first edition of an open draft was read by all who write',
+      (tester) async {
+        final lake = lakeSource();
+        final editor =
+            MemoryEditor(
+                ScriptSource(
+                  productionId: playId,
+                  roles: lake.roles,
+                  scenes: lake.scenes,
+                  blocks: lake.blocks,
+                ),
+                isDraft: true,
+              )
+              ..access.value = StoryAccess(
+                isOwner: true,
+                writes: true,
+                areas: StoryArea.values.toSet(),
+              );
+        setDevice(tester, const Size(1440, 900));
+        final server = ScriptServer(draft: true);
+        if (secret) server.describe(playId, {'scriptSecret': true});
+        final controller = server.controller();
+        await signIn(controller);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: StageTheme.build(Brightness.light),
+            home: ScriptEditorScreen(
+              controller: controller,
+              productionId: playId,
+              open: () async => editor,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(FilledButton, 'Veröffentlichen'));
+        await tester.pumpAndSettle();
+        expect(
+          find.textContaining(
+            secret
+                ? 'sehen es nur du und deine Co-Autoren.'
+                : 'sehen es nur alle, die mitschreiben.',
+          ),
+          findsOneWidget,
+        );
+        await tester.tap(find.text('Abbrechen'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump(const Duration(seconds: 5));
+        controller.dispose();
+      },
+      variant: desktop,
+    );
+  }
 }

@@ -235,6 +235,9 @@ Future<bool> _release(
 Future<bool> releaseAccount(BuildContext context, AppController c, JsonMap a) =>
     _release(ScaffoldMessenger.of(context), c, a);
 
+const _draftsToo =
+    'Das gilt auch für Drehbücher dazu, die noch nicht veröffentlicht sind.';
+
 /// Deletes the login [a] after a confirmation; the person stays.
 Future<bool> deleteAccount(
   BuildContext context,
@@ -245,10 +248,10 @@ Future<bool> deleteAccount(
     < 1 => '',
     1 =>
       '\n\nDem Konto gehört eine Story. Danach kann sie niemand mehr öffnen, '
-          'auch kein Admin.',
+          'auch kein Admin. $_draftsToo',
     final n =>
       '\n\nDem Konto gehören $n Storys. Danach kann sie niemand mehr öffnen, '
-          'auch kein Admin.',
+          'auch kein Admin. $_draftsToo',
   };
   final ok = await confirmDestructive(
     context,

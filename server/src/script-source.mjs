@@ -3,7 +3,7 @@ import { AppError, can, mayDeleteScript } from './theater.mjs';
 import { ScriptServiceError, toScriptDocument } from './mobile-scripts.mjs';
 import { ScriptDraft, emptySource, isTyped, nameKey, publicEntry, readOps } from './script-ops.mjs';
 import { linesWithoutRole, playedScenes, publishedDocument, publishedRoles, sourceFromRows } from './script-document.mjs';
-import { assignStories, beginStory, createStoryTables, forgetStory, mayWriteCard, ownsStory, publicAccess, seesDraft, storyOwner, visibleCard, visibleOps, writingAccess } from './story-access.mjs';
+import { assignStories, beginSecret, beginStory, beginWithCard, claimDrafts, createStoryTables, forgetStory, mayPublish, mayWriteCard, publicAccess, seesScript, storyOwner, visibleCard, visibleOps, writingAccess } from './story-access.mjs';
 
 // The scripts written in the app (docs/script-editor.md): the working copy everybody with the right
 // `script` edits, its changes, the editions made from it and the published document of the last one.
@@ -27,7 +27,7 @@ const presenceMs = 30 * 1000;
 const backupsKept = 20;
 export const editionNoteMaxLength = 500;
 
-export const createScriptTables = store => { createTables(store.db); createStoryTables(store.db); assignStories(store); };
+export const createScriptTables = store => { createTables(store.db); createStoryTables(store.db); assignStories(store); for (const a of store.accounts()) claimDrafts(store, a); };
 const createTables = db => db.exec(`
   CREATE TABLE IF NOT EXISTS script_sources(production_id TEXT PRIMARY KEY, seq INTEGER NOT NULL, reset_seq INTEGER NOT NULL, head TEXT NOT NULL, request_key TEXT UNIQUE, created_by INTEGER, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS script_scenes(production_id TEXT NOT NULL, scene_id TEXT NOT NULL, blocks TEXT NOT NULL, PRIMARY KEY(production_id, scene_id));
@@ -119,15 +119,18 @@ function batchesSince(s, productionId, { seq, reset_seq: resetSeq }, since, acce
 /** A production whose script is written in the app or that has none; those of the old service have to be taken over. */
 function appProduction(theater, a, productionId) {
   const s = theater.store, p = s.get('productions', productionId);
-  // A draft with a story is a secret of those who write it.
-  if (!p || (p.scriptDraft === true && !seesDraft(s, a, p.id))) fail(404, 'Produktion nicht gefunden.');
+  // A draft of an author is a secret of those who write it.
+  if (!p || (p.scriptDraft === true && !seesScript(s, a, p))) fail(404, 'Produktion nicht gefunden.');
   if (p.scriptSource !== 'app' && (p.revision || s.get('scripts', productionId))) fail(409, 'Dieses Stück kommt noch aus der bisherigen Drehbuchquelle. Ein Admin muss es zuerst in die App übernehmen.', 'legacy_script');
   return p;
 }
+/** There can be only one script, so whoever wants to begin another has to hear of the secret one, but not whose it is. */
+const secretScript = () => fail(409, 'Für dieses Stück schreibt schon jemand ein Drehbuch, das noch privat ist. Ein zweites lässt sich nicht beginnen.', 'secret_script');
 /** The production if its script is written in the app; says why not otherwise. */
 function scriptProduction(theater, a, productionId) {
   const p = appProduction(theater, a, productionId);
-  if (p.scriptSource !== 'app') fail(404, 'Für dieses Stück gibt es kein Drehbuch.', 'no_script');
+  // The same answer whether there is none or it is the secret of somebody else.
+  if (p.scriptSource !== 'app' || !seesScript(theater.store, a, p)) fail(404, 'Für dieses Stück gibt es kein Drehbuch.', 'no_script');
   return p;
 }
 
@@ -302,14 +305,17 @@ export function createScript(theater, uid, { title, subtitle, requestId }) {
 /**
  * Starts a script for a production that has none: `{ id }`; again it changes nothing. The production
  * was there for everybody and stays so, therefore it is no draft like those of `createScript`. That
- * a script is being written only those who write see (`productionView` in theater.mjs).
+ * a script is being written only those who write see (`productionView` in theater.mjs), and if an
+ * author began it, only those the author lets write along.
  */
 export function startScript(theater, uid, productionId) {
   const s = theater.store;
   return s.transaction(() => {
     const a = theater.permitted(uid, 'script'), p = appProduction(theater, a, productionId);
-    if (p.scriptSource === 'app') return { id: p.id };
-    start(s, p.id, { personId: a.personId, at: new Date(+theater.clock()).toISOString() });
+    if (p.scriptSource === 'app') return seesScript(s, a, p) ? { id: p.id } : secretScript();
+    const at = new Date(+theater.clock()).toISOString();
+    start(s, p.id, { personId: a.personId, at });
+    if (can(a, 'author')) beginSecret(s, a, p.id, at);
     s.put('productions', p.id, { ...p, scriptSource: 'app' });
     s.audit(uid, 'script.start', p.id);
     return { id: p.id };
@@ -390,7 +396,6 @@ export function saveScriptOps(theater, uid, productionId, { batchId, base, ops, 
       if (result.reason) { rejected.push({ index, reason: result.reason, type, current: structuredClone(result.current) }); return; }
       for (const done of result.applied) applied.push(structuredClone(done));
     });
-    if (applied.some(op => op.op === 'card.insert')) beginStory(s, a, productionId, at);
     const seq = script.seq + 1, source = draft.source;
     let { formerCasting } = script;
     // A draft can be cast, too, so the production knows its roles. Its version stays: nothing
@@ -403,6 +408,7 @@ export function saveScriptOps(theater, uid, productionId, { batchId, base, ops, 
     save(s, productionId, { ...script, seq, formerCasting, source }, at);
     remember(s, productionId, draft.gone.values(), seq);
     s.db.prepare('INSERT INTO script_batches VALUES(?,?,?,?,?,?,?,?)').run(productionId, seq, batchId, hash, a.personId, at, JSON.stringify(applied), JSON.stringify(rejected.map(x => ({ ...x, current: x.current && stripped(x.current) }))));
+    if (applied.some(op => op.op === 'card.insert')) beginWithCard(s, a, p, at);
     shortenHistory(s, productionId, { seq, personId: a.personId, applied });
     if (shown?.changed) {
       const { auto, origin } = JSON.parse(edition.published), next = shown.source, before = s.get('scripts', productionId), cues = new Map(before.cues.map(c => [c.id, c]));
@@ -452,8 +458,7 @@ export function publishScript(theater, uid, productionId, { seq, note }) {
   if (text.length > editionNoteMaxLength) fail(400, `Die Notiz darf höchstens ${editionNoteMaxLength} Zeichen haben.`);
   return s.transaction(() => {
     const a = theater.permitted(uid, 'script'), p = scriptProduction(theater, a, productionId), script = load(s, productionId), last = lastEdition(s, productionId);
-    // From then on everybody sees the play, so that is up to whose secret it was.
-    if (p.scriptDraft === true && storyOwner(s, p.id) !== null && !ownsStory(s, a, p.id)) fail(403, 'Zum ersten Mal veröffentlichen kann dieses Stück nur, wem die Story gehört.', 'not_your_story');
+    if (!mayPublish(s, a, p)) fail(403, 'Zum ersten Mal veröffentlichen kann dieses Stück nur, wem die Story gehört.', 'not_your_story');
     if (seq !== script.seq) fail(409, 'Das Drehbuch wurde inzwischen geändert. Bitte den neuen Stand ansehen und erneut veröffentlichen.', 'version_conflict');
     if (last?.seq === script.seq) return { edition: last.edition, revision: p.revision };
     // From its second edition on, a play of the table counts for microphones like any other.
@@ -561,9 +566,9 @@ export function restoreScript(theater, uid, productionId, { edition, backup: bac
 export async function takeOverScript(theater, uid, productionId, scriptService) {
   const s = theater.store;
   const check = () => {
-    theater.account(uid, true);
-    const p = s.get('productions', productionId);
-    if (!p) fail(404, 'Produktion nicht gefunden.');
+    const a = theater.account(uid, true), p = s.get('productions', productionId);
+    if (!p || !theater.seesProduction(a, p)) fail(404, 'Produktion nicht gefunden.');
+    if (p.scriptSource === 'app' && !seesScript(s, a, p)) secretScript();
     if (p.scriptSource === 'app') fail(409, 'Dieses Stück ist schon in der App.', 'already_taken_over');
     return p;
   };

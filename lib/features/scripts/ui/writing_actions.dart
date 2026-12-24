@@ -10,8 +10,15 @@ import 'open_editor.dart';
 /// Plays with a request on its way: a second tap does nothing.
 final _busy = <String>{};
 
+/// Who gets to see a script the member begins, before it is published.
+String seenUntilPublished(AppController controller) => controller.writesInSecret
+    ? 'Nur du siehst es, bis du es veröffentlichst oder jemanden mitschreiben '
+          'lässt.'
+    : 'Bis du es veröffentlichst, sehen es nur alle, die Drehbücher '
+          'bearbeiten.';
+
 /// Opens the editor of a play. One without a script gets an empty one first,
-/// which only those who write scripts see until it is published.
+/// see [seenUntilPublished].
 Future<void> writeScript(
   BuildContext context,
   AppController controller,
@@ -56,6 +63,8 @@ Future<bool> deleteDraft(
         draft.published
             ? '„${production.title}“ ist inzwischen veröffentlicht und lässt '
                   'sich nicht mehr löschen.'
+            : production.scriptSecret
+            ? 'Löschen kann diesen Entwurf nur, wem er gehört.'
             : 'Löschen können diesen Entwurf nur Admins und wer ihn angelegt '
                   'hat.',
       );

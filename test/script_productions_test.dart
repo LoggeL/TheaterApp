@@ -379,6 +379,65 @@ void main() {
       await _close(tester, controller);
     });
 
+    for (final (who, server, says) in [
+      ('an author', () => SharingServer(permissions: const ['author']), true),
+      ('an editor', () => SharingServer(permissions: const ['script']), false),
+      ('an admin', () => SharingServer(role: 'admin'), false),
+      (
+        'an author on an older server',
+        () => SharingServer(permissions: const ['author'], sharing: false),
+        false,
+      ),
+    ]) {
+      testWidgets('$who is told who sees what they begin', (tester) async {
+        final mine = find.textContaining('Nur du siehst es, bis du es');
+        final all = find.textContaining('sehen es nur alle, die Drehbücher');
+        void check() {
+          expect(mine, says ? findsOneWidget : findsNothing);
+          expect(all, says ? findsNothing : findsOneWidget);
+        }
+
+        final controller = await _pump(
+          tester,
+          server()..clear(playId),
+          (c) => ScriptReaderScreen(controller: c, productionId: playId),
+        );
+        check();
+        Future<void> show(Widget page) async {
+          final theme = StageTheme.build(Brightness.light);
+          await tester.pumpWidget(MaterialApp(theme: theme, home: page));
+          await tester.pumpAndSettle();
+        }
+
+        await show(NewScriptScreen(controller: controller));
+        check();
+        if (controller.user!.isAdmin) {
+          await show(_admin(controller));
+          await _editor(tester);
+          check();
+        }
+        await _close(tester, controller);
+      });
+    }
+
+    testWidgets('a secret nobody told of is refused in plain words', (
+      tester,
+    ) async {
+      const refusal = 'Für dieses Stück schreibt schon jemand ein Drehbuch.';
+      final server = ScriptServer()
+        ..clear(playId)
+        ..refuse = jsonResponse({
+          'error': refusal,
+          'code': 'secret_script',
+        }, 409);
+      final controller = await _pump(tester, server, _scripts);
+      await tester.tap(_edit(playId));
+      await tester.pumpAndSettle();
+      expect(find.text(refusal), findsOneWidget);
+      expect(find.byType(ScriptEditorScreen), findsNothing);
+      await _close(tester, controller);
+    });
+
     testWidgets('without the right a missing script is as before', (
       tester,
     ) async {
