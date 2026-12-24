@@ -67,6 +67,7 @@ typedef _Looks = ({
   bool canOpen,
   bool open,
   bool beginsAct,
+  bool acts,
   SceneStory? story,
 });
 
@@ -645,11 +646,12 @@ class _ScenePlanViewState extends State<ScenePlanView> {
         'Eine Szene später beginnen',
         first == null ? null : () => _place(first, _endOf(before)),
       ),
-      DeskAction(
-        Icons.show_chart_rounded,
-        'Im Aufbau zeigen',
-        () => widget.story?.open(cardRef(act.id)),
-      ),
+      if (widget.story?.has(StoryArea.structure) ?? false)
+        DeskAction(
+          Icons.show_chart_rounded,
+          'Im Aufbau zeigen',
+          () => widget.story?.open(cardRef(act.id)),
+        ),
       DeskAction(
         Icons.delete_outline_rounded,
         'Akt entfernen',
@@ -752,6 +754,7 @@ class _ScenePlanViewState extends State<ScenePlanView> {
       canOpen: widget.onOpenScene != null,
       open: _open == id,
       beginsAct: beginsAct,
+      acts: _editor.access.value.mayWrite(CardKind.act),
       story: play.stories[id],
     );
     final built = _built[id];

@@ -36,10 +36,57 @@ enum EditorView {
     StoryArea.notebook => notebook,
     StoryArea.concept => concept,
   };
+
+  /// The pages of the story that share it, the usual one first.
+  List<StoryArea> get _areas => [
+    for (final area in const [
+      StoryArea.scenes,
+      StoryArea.figures,
+      StoryArea.relations,
+      StoryArea.wishes,
+      StoryArea.strands,
+      StoryArea.structure,
+      StoryArea.timeline,
+      StoryArea.notebook,
+      StoryArea.concept,
+    ])
+      if (of(area) == this) area,
+  ];
+
+  /// Those of them somebody with this [access] has.
+  List<StoryArea> areasFor(StoryAccess access) => [
+    for (final area in _areas)
+      if (access.hasPage(area)) area,
+  ];
+  bool isOpen(StoryAccess access) =>
+      this == write || areasFor(access).isNotEmpty;
+
+  /// The views there are for somebody with this [access].
+  static List<EditorView> openFor(StoryAccess access) => [
+    for (final view in values)
+      if (view.isOpen(access)) view,
+  ];
+
+  /// What it is called: by what is on it, should that be a single page.
+  String nameFor(StoryAccess access) => switch (areasFor(access)) {
+    [StoryArea.timeline] => StoryArea.timeline.label,
+    _ => label,
+  };
 }
 
 /// The tabs of the column on the right.
-enum SideTab { story, roles, checks, notes, casting, history }
+enum SideTab {
+  story,
+  roles,
+  checks,
+  notes,
+  casting,
+  history;
+
+  /// Of the story only what belongs to a scene is there.
+  bool isOpen(StoryAccess access) =>
+      this != story || access.takesThoughts || access.opens(StoryArea.scenes);
+}
 
 /// What the parts around the manuscript share.
 abstract interface class Workbench {

@@ -27,6 +27,16 @@ class ChangelogEntry {
 /// matches the app version.
 const changelog = [
   ChangelogEntry(
+    version: '0.21.0',
+    date: '24. Dezember 2026',
+    items: [
+      'Für alle, die Stücke schreiben: Was du neben dem Text festhältst, von Figuren bis Notizbuch, gehört jetzt dir allein. Sonst sieht es niemand in der App, auch kein Admin.',
+      'Du entscheidest je Stück und je Person, welche Teile jemand lesen oder daran mitschreiben darf. Das geht im Drehbuch-Editor unter „Story freigeben …“, und du kannst es jederzeit zurücknehmen.',
+      'Hat jemand dir etwas aus einem Stück freigegeben, findest du es unter „Drehbücher“ bei „Für dich freigegeben“.',
+      'Für die Theaterleitung: Eigene Storys schreibt nur, wer das neue Recht „Autor“ hat. Ihr vergebt es unter „Personen & Zugänge“, auch an Admins.',
+    ],
+  ),
+  ChangelogEntry(
     version: '0.20.0',
     date: '24. Dezember 2026',
     items: [

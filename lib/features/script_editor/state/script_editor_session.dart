@@ -16,6 +16,7 @@ import '../domain/script_model.dart';
 import '../domain/script_ops.dart';
 import '../domain/script_parser.dart';
 import '../domain/script_source.dart';
+import '../domain/story/story_access.dart';
 import '../domain/story/story_card.dart';
 import 'script_sync.dart';
 import 'script_undo.dart';
@@ -196,6 +197,8 @@ class ScriptEditorSession extends ChangeNotifier
   Listenable get cards => _cards;
   @override
   StoryCard? card(String id) => _model.card(id);
+  @override
+  ValueListenable<StoryAccess> get access => _sync.access;
   @override
   ValueListenable<SourceBlock?> block(String id) =>
       _lines[id] ??= _Line(this, id);
@@ -997,17 +1000,24 @@ class ScriptEditorSession extends ChangeNotifier
     );
     if (_model.card(card.id) != null) {
       updateCard(card.id, fields);
-    } else {
+    } else if (access.value.mayWrite(kind)) {
       _edit(() => _do(CardInsert(card)));
     }
     return card.id;
   }
 
   @override
-  void updateCard(String id, Map<String, Object?> fields) =>
-      _update(EntryType.card, id, _cardFields(fields));
+  void updateCard(String id, Map<String, Object?> fields) {
+    final kind = _model.card(id)?.kind ?? CardKind.other;
+    if (!access.value.mayWrite(kind, fields.keys)) return;
+    _update(EntryType.card, id, _cardFields(fields));
+  }
+
   @override
-  void deleteCard(String id) => _edit(() => _do(CardDelete(id)));
+  void deleteCard(String id) {
+    if (!access.value.mayWrite(_model.card(id)?.kind ?? CardKind.other)) return;
+    _edit(() => _do(CardDelete(id)));
+  }
 
   // -------------------------------------------------------------- Pasting
 

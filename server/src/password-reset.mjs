@@ -1,4 +1,5 @@
 import { AppError } from './theater.mjs';
+import { guardsStory } from './story-access.mjs';
 
 // Firebase owns the action code and its browser form. Only the resulting link
 // leaves this call; neither the code nor the link is stored in our database.
@@ -8,6 +9,8 @@ export async function createPasswordResetLink(theater, uid, targetUid, version, 
     const target = theater.store.account(targetUid);
     if (!target || target.version !== version) throw new AppError(409, 'Das Konto hat sich geändert. Bitte neu laden.', 'version_conflict');
     if (targetUid === uid) throw new AppError(409, 'Für dein eigenes Konto nutze bitte „Passwort vergessen“ bei der Anmeldung.');
+    // With the link an admin could sign in as them and read what is kept from admins.
+    if (guardsStory(theater.store, target)) throw new AppError(409, 'Dieses Konto hat Zugriff auf eine geschützte Story. Einen Passwort-Link gibt es dafür nicht: Die Person setzt ihr Passwort selbst über „Passwort vergessen“ zurück.', 'story_protected');
     return target;
   };
   const target = check();

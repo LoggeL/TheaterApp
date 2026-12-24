@@ -34,7 +34,7 @@ class StoryDossier {
   final List<DossierSection> sections;
 
   static const name = 'Stoffmappe';
-  static const remark = 'Nur für Schreibende';
+  static const remark = 'Vertraulich';
 
   String get date =>
       '${'${day.day}'.padLeft(2, '0')}.${'${day.month}'.padLeft(2, '0')}.'

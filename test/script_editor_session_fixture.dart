@@ -7,6 +7,7 @@ import 'package:theater_app/features/script_editor/data/script_backend.dart';
 import 'package:theater_app/features/script_editor/domain/script_model.dart';
 import 'package:theater_app/features/script_editor/domain/script_ops.dart';
 import 'package:theater_app/features/script_editor/domain/script_source.dart';
+import 'package:theater_app/features/script_editor/domain/story/story_access.dart';
 import 'package:theater_app/features/script_editor/domain/story/story_card.dart';
 import 'package:theater_app/features/script_editor/state/script_editor_session.dart';
 
@@ -67,6 +68,35 @@ class ScriptServer {
   final _editors = <String, ({String name, String? blockId})>{};
   int applied = 0;
   static final now = DateTime.utc(2026, 12, 20, 18);
+
+  /// Who may see only part of the story, as the server decides it; everybody
+  /// else has all of it, from a server that says nothing about it.
+  final _shares = <String, StoryAccess>{};
+
+  /// From now on [member] sees that much of the story. All devices have to
+  /// load the script again.
+  void share(String member, StoryAccess access) {
+    _shares[member] = access;
+    resetSeq = ++model.seq;
+    batches.clear();
+  }
+
+  JsonMap _story(String member) => {
+    if (_shares[member] case final access?) 'story': access.toJson(),
+  };
+
+  bool _hides(String member, CardKind? kind) => switch (_shares[member]) {
+    final access? => kind == null || !access.mayWrite(kind),
+    _ => false,
+  };
+
+  JsonMap _sourceFor(String member) => {
+    ...model.source.toJson(),
+    'cards': [
+      for (final card in model.cards)
+        if (!_hides(member, card.kind)) card.toJson(),
+    ],
+  };
 
   JsonMap? get published => editions.isEmpty
       ? null
@@ -216,7 +246,8 @@ class ScriptServer {
     switch ('$method $what') {
       case 'GET source':
         return {
-          'source': model.source.toJson(),
+          'source': _sourceFor(member),
+          ..._story(member),
           'status': editions.isEmpty ? 'draft' : 'published',
           'published': published,
           'editors': _others(member),
@@ -229,6 +260,7 @@ class ScriptServer {
         final since = int.parse(uri.queryParameters['since']!);
         final list = _since(since);
         return {
+          ..._story(member),
           if (list == null) 'reset': true else 'batches': list,
           'seq': model.seq,
           'editors': _others(member),
@@ -300,9 +332,16 @@ class ScriptServer {
       final list = jsonList(body['ops']).map(jsonMap).toList();
       if (list.isEmpty) _refuse(400, 'Das Paket ist leer.');
       list.forEach(_check);
-      final invalid = <int>{}, valid = <int>[];
+      final invalid = <int>{}, hidden = <int>{}, valid = <int>[];
       for (final (i, op) in list.map(_clean).indexed) {
-        _isInvalid(op) ? invalid.add(i) : valid.add(i);
+        final kind = op['op'] == 'card.insert'
+            ? CardKind.parse(op['kind'])
+            : model.card('${op['id']}')?.kind;
+        if ('${op['op']}'.startsWith('card.') && _hides(member, kind)) {
+          hidden.add(i);
+        } else {
+          _isInvalid(op) ? invalid.add(i) : valid.add(i);
+        }
       }
       final result = applyAll(model, [
         for (final op in valid.map((i) => list[i]))
@@ -317,6 +356,8 @@ class ScriptServer {
       rejected = [
         for (final index in invalid)
           {'index': index, 'reason': 'invalid', 'current': null},
+        for (final index in hidden)
+          {'index': index, 'reason': 'missing', 'current': null},
         for (final r in result.rejected)
           {'index': valid[r.index], 'reason': r.reason, 'current': r.current},
       ];
@@ -345,6 +386,7 @@ class ScriptServer {
       'batches': list ?? const [],
       'rejected': rejected,
       'published': published,
+      ..._story(member),
     };
   }
 

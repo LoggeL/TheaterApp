@@ -126,7 +126,7 @@ List<DeskAction> lineActions(
       keys: 'Alt+Pfeil runter',
     ),
     DeskAction(Icons.copy_rounded, 'Kopieren', () => on(desk.copyLines)),
-    if (story != null) ...[
+    if (story != null && story.has(StoryArea.notebook)) ...[
       DeskAction(
         Icons.lightbulb_outline_rounded,
         'Ins Notizbuch …',

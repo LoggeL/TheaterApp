@@ -402,7 +402,7 @@ class _SceneCardState extends State<_SceneCard> {
           parked ? 'Zurück ins Stück …' : 'Verschieben …',
         ),
         item(_CardAction.note, Icons.sticky_note_2_outlined, 'Randnotiz …'),
-        if (looks.story != null && !parked) ...[
+        if (looks.story != null && looks.acts && !parked) ...[
           const PopupMenuDivider(),
           if (looks.beginsAct) ...[
             item(_CardAction.renameAct, Icons.edit_outlined, 'Akt umbenennen'),

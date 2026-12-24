@@ -348,6 +348,40 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('"Autor" is given with the approval, also to an admin', (
+    tester,
+  ) async {
+    final server = TestServer();
+    server.data['capabilities'] = {
+      'features': ['accountPermissions', 'scriptEditor', 'storyShares'],
+    };
+    await _pumpApproval(tester, server, _account('Sam Vorhang'));
+    final author = find.byKey(const ValueKey('approval-permission-author'));
+    final script = find.byKey(const ValueKey('approval-permission-script'));
+    await tester.ensureVisible(author);
+    await tester.tap(author);
+    await tester.pumpAndSettle();
+    // It brings the script along.
+    expect(tester.widget<SwitchListTile>(script).value, isTrue);
+    expect(tester.widget<SwitchListTile>(script).onChanged, isNull);
+    final role = find.byType(DropdownButtonFormField<String>);
+    await tester.ensureVisible(role);
+    await tester.tap(role);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Admin').last);
+    await tester.pumpAndSettle();
+    expect(script, findsNothing);
+    expect(tester.widget<SwitchListTile>(author).value, isTrue);
+    expect(find.text('Admin · Autor'), findsOneWidget);
+    await tester.tap(
+      find.widgetWithText(FilledButton, 'Verknüpfen & freigeben'),
+    );
+    await tester.pumpAndSettle();
+    expect(server.actionBodies.last['role'], 'admin');
+    expect(server.actionBodies.last['permissions'], ['author']);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('the access level is called "Rechte" next to the status', (
     tester,
   ) async {

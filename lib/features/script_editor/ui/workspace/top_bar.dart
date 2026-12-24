@@ -37,8 +37,8 @@ class TopBar extends StatelessWidget {
   final bool wide, railOpen, sideOpen;
   final VoidCallback onRail, onSide, onFind;
 
-  /// Takes down a thought, from any view.
-  final VoidCallback onCapture;
+  /// Takes down a thought, from any view; null where none can be kept.
+  final VoidCallback? onCapture;
 
   /// Null as long as there is nothing to publish.
   final VoidCallback? onPublish;
@@ -54,6 +54,7 @@ class TopBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final editor = bench.editor;
+    final access = editor.access.value;
     final writing = view == EditorView.write;
     final large = StageText.isLarge(context);
     return Material(
@@ -67,7 +68,7 @@ class TopBar extends StatelessWidget {
             final tablet = width >= 600;
             final tabs = TabLine.widthOf(
               context,
-              ViewTabs.tabs,
+              ViewTabs.tabsFor(access),
               spread: wide ? 8 : 5,
             );
             // Beside the title where that keeps its room, else on a line of
@@ -78,7 +79,7 @@ class TopBar extends StatelessWidget {
                     ? width - tabs - 9 * _button - 176 >= 2 * 160
                     : !showViews && width - tabs - 7 * _button >= 112);
             final below = !beside && showViews;
-            final views = ViewTabs(view: view, onView: onView);
+            final views = ViewTabs(view: view, onView: onView, access: access);
             Widget button(
               String tooltip,
               IconData icon,
@@ -200,11 +201,12 @@ class TopBar extends StatelessWidget {
                           _Kept(shown: writing, child: side)
                         else if (writing)
                           side,
-                        button(
-                          'Gedanke festhalten ($commandKey+J)',
-                          Icons.lightbulb_outline_rounded,
-                          onCapture,
-                        ),
+                        if (onCapture != null)
+                          button(
+                            'Gedanke festhalten ($commandKey+J)',
+                            Icons.lightbulb_outline_rounded,
+                            onCapture,
+                          ),
                         MoreButton(
                           title: bench.title,
                           touch: bench.desk.touchKeyboard || !wide,
@@ -266,10 +268,10 @@ class TopBar extends StatelessWidget {
     'Ansicht wechseln',
     null,
     children: [
-      for (final other in EditorView.values)
+      for (final other in EditorView.openFor(bench.editor.access.value))
         DeskAction(
           other.icon,
-          other.label,
+          other.nameFor(bench.editor.access.value),
           () => onView(other),
           keys: viewKeys(other),
           checked: other == view,

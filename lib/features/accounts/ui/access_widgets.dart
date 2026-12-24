@@ -6,6 +6,7 @@ import '../../../core/app_controller.dart';
 import '../../../core/models.dart';
 import '../../../data/api_client.dart';
 import '../../../shared/feedback.dart';
+import '../../../shared/format.dart';
 import '../../../shared/widgets/state_pill.dart';
 import '../domain/account_roster.dart';
 
@@ -49,6 +50,7 @@ String rightsSummary(AccessRights rights) {
 const _permissionIcons = {
   eventsPermission: Icons.edit_calendar_outlined,
   scriptPermission: Icons.history_edu_outlined,
+  authorPermission: Icons.auto_stories_outlined,
 };
 
 /// The rights of an entry as pills: "Admin", each granted right, "Regie:
@@ -115,11 +117,12 @@ Future<bool> showAccountRightsSheet(
     true;
 
 /// Edits the role and rights of one account in one place: "Admin" holds
-/// every right; below it each right of [accountPermissionLabels]. Saving
-/// confirms once and then sends `account.role` (with the kept rights when
-/// an admin becomes a member) if the role changed, else
-/// `account.permissions`. It needs a connection and sends past the outbox:
-/// offline, saving is disabled with a note in the sheet.
+/// every right but "Autor", which stays a choice of its own; below it each
+/// right of [accountPermissionLabels]. Saving confirms once and then sends
+/// `account.role` (with the kept rights when an admin becomes a member) if
+/// the role changed, else `account.permissions`. It needs a connection and
+/// sends past the outbox: offline, saving is disabled with a note in the
+/// sheet.
 class AccountRightsSheet extends StatefulWidget {
   const AccountRightsSheet({
     super.key,
@@ -134,9 +137,12 @@ class AccountRightsSheet extends StatefulWidget {
   State<AccountRightsSheet> createState() => _AccountRightsSheetState();
 }
 
-/// What granting or taking a single right asks and reports, each after the
-/// person's name; [still] ends the sentence on what a former admin keeps.
+/// What granting or taking a single right asks and reports: the questions
+/// [give] and [take], the others each after the person's name. [still] ends
+/// the sentence on what a former admin keeps.
 typedef _PermissionTexts = ({
+  String give,
+  String take,
   String still,
   String gain,
   String loss,
@@ -146,6 +152,8 @@ typedef _PermissionTexts = ({
 
 const _permissionTexts = <String, _PermissionTexts>{
   eventsPermission: (
+    give: 'Termine verwalten erlauben?',
+    take: 'Termine verwalten entziehen?',
     still: 'alle Termine verwalten',
     gain:
         'kann danach alle Termine, Serien und Terminfinder verwalten und '
@@ -157,6 +165,8 @@ const _permissionTexts = <String, _PermissionTexts>{
     lost: 'verwaltet keine Termine mehr.',
   ),
   scriptPermission: (
+    give: 'Drehbuch bearbeiten erlauben?',
+    take: 'Drehbuch bearbeiten entziehen?',
     still: 'alle Drehbücher bearbeiten',
     gain:
         'kann danach Drehbücher schreiben und in allen Stücken Zeilen und '
@@ -165,15 +175,27 @@ const _permissionTexts = <String, _PermissionTexts>{
     gained: 'darf jetzt Drehbücher bearbeiten.',
     lost: 'bearbeitet keine Drehbücher mehr.',
   ),
+  authorPermission: (
+    give: 'Zum Autor machen?',
+    take: 'Autor-Rolle entziehen?',
+    still: 'eigene Storys schreiben',
+    gain:
+        'kann danach Stücke schreiben und eigene Storys anlegen. Niemand '
+        'sonst sieht sie, auch kein Admin, bis etwas davon freigegeben ist.',
+    loss:
+        'kommt danach nicht mehr an die eigenen Storys. Sie bleiben '
+        'gespeichert und für alle anderen verschlossen.',
+    gained: 'ist jetzt Autor.',
+    lost: 'ist kein Autor mehr.',
+  ),
 };
 
 class _AccountRightsSheetState extends State<AccountRightsSheet> {
   late final bool _wasAdmin = widget.account['role'] == 'admin';
-  late final Set<String> _before = {
-    for (final p in jsonList(widget.account['permissions']))
-      if (accountPermissionLabels.containsKey(p)) p.toString(),
-  };
+  late final Set<String> _before = accountPermissionsOf(widget.account).toSet();
   late bool _admin = _wasAdmin;
+
+  /// What is ticked by itself, also while the role covers it.
   late final Set<String> _selected = {..._before};
   bool _busy = false;
 
@@ -187,14 +209,44 @@ class _AccountRightsSheetState extends State<AccountRightsSheet> {
   List<String> get _grantable =>
       grantablePermissions(widget.controller.supports);
 
+  /// The rights that are a choice: for an admin only what the role lacks.
+  Iterable<String> get _open =>
+      _admin ? grantedToAdmins(_grantable) : _grantable;
+
+  /// The rights to be sent.
+  List<String> get _kept => [
+    for (final p in _open)
+      if (_selected.contains(p)) p,
+  ];
+
+  /// What the choice adds and takes, apart from the role: one that another
+  /// right includes is neither.
+  Set<String> get _gained => {
+    for (final p in _kept)
+      if (!(_wasAdmin && p != authorPermission) && !isGranted(p, _before)) p,
+  };
+  Set<String> get _lost => {
+    for (final p in _before)
+      if (!(_admin && p != authorPermission) && !isGranted(p, _selected)) p,
+  };
+
   bool get _changed =>
-      _admin != _wasAdmin ||
-      (!_admin &&
-          (_selected.length != _before.length ||
-              !_selected.containsAll(_before)));
+      _admin != _wasAdmin || _gained.isNotEmpty || _lost.isNotEmpty;
+
+  /// What goes with the right to be an author, if that was all there was.
+  String get _loss =>
+      '${widget.name} ${_permissionTexts[_lost.single]!.loss}'
+      '${_lost.single == authorPermission && !_admin && !_selected.contains(scriptPermission) ? ' Drehbücher bearbeiten geht dann auch nicht mehr.' : ''}';
 
   Future<bool> _confirm() {
     final name = widget.name;
+    final gained = _gained, lost = _lost;
+    // The role is one question; whether they are an author goes with it.
+    final author = gained.contains(authorPermission)
+        ? '\n\n$name ${_permissionTexts[authorPermission]!.gain}'
+        : lost.contains(authorPermission)
+        ? '\n\n$name ${_permissionTexts[authorPermission]!.loss}'
+        : '';
     if (_admin && !_wasAdmin) {
       return confirmAction(
         context,
@@ -203,34 +255,35 @@ class _AccountRightsSheetState extends State<AccountRightsSheet> {
             '$name kann danach Termine, Mitteilungen, Produktionen, '
             'Personen und Konten verwalten und anderen Admin-Rechte geben '
             'oder entziehen. Die Änderung gilt in der App ab der nächsten '
-            'Aktualisierung.',
+            'Aktualisierung.$author',
         confirmLabel: 'Admin-Rechte geben',
+        scrollable: true,
       );
     }
     if (!_admin && _wasAdmin) {
-      final still = [
+      final still = Fmt.listed([
         for (final p in _grantable)
-          if (_selected.contains(p)) _permissionTexts[p]!.still,
-      ].join(' und ');
+          if (isGranted(p, _kept) && !gained.contains(p))
+            _permissionTexts[p]!.still,
+      ]);
       return confirmDestructive(
         context,
         title: 'Admin-Rechte entziehen?',
         message: still.isNotEmpty
             ? '$name behält den Zugang als Mitglied und verliert den '
                   'Admin-Bereich, kann aber weiterhin $still. Die Änderung '
-                  'gilt in der App ab der nächsten Aktualisierung.'
+                  'gilt in der App ab der nächsten Aktualisierung.$author'
             : '$name behält den Zugang als Mitglied, kann die Verwaltung '
                   'aber nicht mehr nutzen. Die Änderung gilt in der App ab '
-                  'der nächsten Aktualisierung.',
+                  'der nächsten Aktualisierung.$author',
         confirmLabel: 'Entziehen',
+        scrollable: true,
       );
     }
-    final gained = _selected.difference(_before),
-        lost = _before.difference(_selected);
     if (gained.length == 1 && lost.isEmpty) {
       return confirmAction(
         context,
-        title: '${accountPermissionLabels[gained.single]!.$1} erlauben?',
+        title: _permissionTexts[gained.single]!.give,
         message: '$name ${_permissionTexts[gained.single]!.gain}',
         confirmLabel: 'Erlauben',
       );
@@ -238,8 +291,8 @@ class _AccountRightsSheetState extends State<AccountRightsSheet> {
     if (lost.length == 1 && gained.isEmpty) {
       return confirmDestructive(
         context,
-        title: '${accountPermissionLabels[lost.single]!.$1} entziehen?',
-        message: '$name ${_permissionTexts[lost.single]!.loss}',
+        title: _permissionTexts[lost.single]!.take,
+        message: _loss,
         confirmLabel: 'Entziehen',
       );
     }
@@ -261,8 +314,7 @@ class _AccountRightsSheetState extends State<AccountRightsSheet> {
     if (_admin != _wasAdmin) {
       return _admin ? '$name ist jetzt Admin.' : '$name ist jetzt Mitglied.';
     }
-    final gained = _selected.difference(_before),
-        lost = _before.difference(_selected);
+    final gained = _gained, lost = _lost;
     return switch ((gained.length, lost.length)) {
       (1, 0) => '$name ${_permissionTexts[gained.single]!.gained}',
       (0, 1) => '$name ${_permissionTexts[lost.single]!.lost}',
@@ -276,10 +328,6 @@ class _AccountRightsSheetState extends State<AccountRightsSheet> {
     setState(() => _busy = true);
     final messenger = ScaffoldMessenger.of(context);
     final a = widget.account;
-    final permissions = [
-      for (final p in _grantable)
-        if (_selected.contains(p)) p,
-    ];
     final body = _admin != _wasAdmin
         ? {
             'action': 'account.role',
@@ -287,15 +335,18 @@ class _AccountRightsSheetState extends State<AccountRightsSheet> {
             'version': a['version'],
             'role': _admin ? 'admin' : 'member',
             // Older servers without rights only know the role.
-            if (!_admin && _grantable.isNotEmpty) 'permissions': permissions,
+            if (_grantable.isNotEmpty) ...{
+              'permissions': _kept,
+              'known': _grantable,
+            },
           }
         : {
             'action': 'account.permissions',
             'uid': a['uid'],
             'version': a['version'],
-            'permissions': permissions,
+            'permissions': _kept,
             // The server keeps rights this app does not show.
-            'known': _grantable,
+            'known': [..._open],
           };
     String text;
     try {
@@ -351,31 +402,36 @@ class _AccountRightsSheetState extends State<AccountRightsSheet> {
                     : (v) => setState(() {
                         _admin = v;
                         // Leaving admin keeps the rights the switch showed;
-                        // a former admin keeps them all by default.
+                        // a former admin keeps them all by default. To be an
+                        // author was a choice before and stays one.
                         if (!v) {
+                          final kept = _wasAdmin && _grantable.isNotEmpty
+                              ? _grantable
+                              : _before;
                           _selected
-                            ..clear()
-                            ..addAll(
-                              _wasAdmin && _grantable.isNotEmpty
-                                  ? _grantable
-                                  : _before,
-                            );
+                            ..retainAll(const {authorPermission})
+                            ..addAll(kept.where((p) => p != authorPermission));
                         }
                       }),
                 title: const Text('Admin'),
                 subtitle: Text(
-                  _roleEditable
-                      ? 'Alle Rechte, auch Konten, Mitteilungen, Produktionen '
-                            'und Termine'
-                      : 'Admin-Rechte gibt es nur für freigegebene Zugänge',
+                  !_roleEditable
+                      ? 'Admin-Rechte gibt es nur für freigegebene Zugänge'
+                      : _grantable.contains(authorPermission)
+                      ? 'Alle Rechte außer „Autor“, auch Konten, '
+                            'Mitteilungen, Produktionen und Termine'
+                      : 'Alle Rechte, auch Konten, Mitteilungen, Produktionen '
+                            'und Termine',
                 ),
               ),
               for (final p in _grantable)
                 CheckboxListTile(
                   key: ValueKey('rights-permission-$p'),
                   contentPadding: EdgeInsets.zero,
-                  value: _admin || _selected.contains(p),
-                  onChanged: _busy || _admin
+                  value: !_open.contains(p) || isGranted(p, _kept),
+                  // One that comes with the role or another right is no choice.
+                  onChanged:
+                      _busy || !_open.contains(p) || isIncluded(p, _selected)
                       ? null
                       : (v) => setState(
                           () => v == true
@@ -384,8 +440,10 @@ class _AccountRightsSheetState extends State<AccountRightsSheet> {
                         ),
                   title: Text(accountPermissionLabels[p]!.$1),
                   subtitle: Text(
-                    _admin
-                        ? 'Admins haben alle Rechte'
+                    !_open.contains(p)
+                        ? 'Haben Admins immer'
+                        : isIncluded(p, _selected)
+                        ? 'In „Autor“ enthalten'
                         : accountPermissionLabels[p]!.$2,
                   ),
                 ),

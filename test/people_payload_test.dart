@@ -413,6 +413,10 @@ void main() {
           'uid': 'dana',
           'version': 4,
           'role': 'admin',
+          // An admin has every right by role; `known` tells the server which
+          // ones the app has decided about.
+          'permissions': <Object>[],
+          'known': ['events'],
         },
       ],
       [

@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../../../domain/planning/scene_plan.dart' show sceneName;
 import '../../../domain/script_editor.dart';
 import '../../../domain/script_source.dart';
+import '../../../domain/story/story_access.dart';
 import '../../../domain/story/story_book.dart';
 import '../../../domain/story/story_edits.dart';
 import '../../../domain/story/story_text.dart';
@@ -21,6 +22,18 @@ enum ThoughtKind {
 
   const ThoughtKind(this.label);
   final String label;
+
+  /// Those that have a place in what the member sees of the story.
+  static List<ThoughtKind> of(StoryAccess access) => [
+    for (final kind in values)
+      if (switch (kind) {
+        note || question || task => access.opens(StoryArea.notebook),
+        figure => access.opens(StoryArea.figures),
+        step => access.opens(StoryArea.strands),
+        scene => true,
+      })
+        kind,
+  ];
 }
 
 /// Something that came to mind, as far as it is written down.

@@ -91,7 +91,7 @@ class _FigureSheetState extends State<FigureSheet> {
       DeskAction(
         Icons.merge_rounded,
         'Zusammenführen mit …',
-        widget.book.figures.length < 2 ? null : _chooseMerge,
+        _partners.isEmpty ? null : _chooseMerge,
       ),
       DeskAction(
         Icons.delete_outline_rounded,
@@ -125,13 +125,26 @@ class _FigureSheetState extends State<FigureSheet> {
     );
   }
 
+  /// Whom it can become one with. An idea is gone with that, and what others
+  /// wrote about it where the member cannot look would lead nowhere: so ideas
+  /// only where nothing of the story is kept from them.
+  List<Figure> get _partners => [
+    for (final other in widget.book.figures)
+      if (other.ref != _figure.ref && _joins(other)) other,
+  ];
+  bool _joins(Figure other) =>
+      _figure.inPlay && other.inPlay || _editor.access.value.isWhole;
+
   Future<void> _chooseMerge() async {
     final ref = await pickRef(
       context,
       widget.book,
       kinds: const {RefKind.figure},
       title: '$_name zusammenführen mit',
-      without: {_figure.ref},
+      without: {
+        for (final other in widget.book.figures)
+          if (other.ref == _figure.ref || !_joins(other)) other.ref,
+      },
     );
     if (ref == null || !mounted) return;
     if (_editor.story.figure(ref) case final other?) _merge(other);
@@ -174,6 +187,15 @@ class _FigureSheetState extends State<FigureSheet> {
       );
     }
     final role = _editor.roleCalled(name);
+    if (role != null && !_editor.access.value.isWhole) {
+      return (
+        text:
+            '${role.name} gibt es im Stück schon. Zusammenführen kann beide, '
+            'wer die ganze Story sieht.',
+        action: null,
+        there: null,
+      );
+    }
     if (role != null) {
       return (
         text:
@@ -195,8 +217,8 @@ class _FigureSheetState extends State<FigureSheet> {
           '$_name steht dann in der Rollenliste und kann im Manuskript '
           'sprechen. Nach dem ${_editor.isDraft ? '' : 'nächsten '}'
           'Veröffentlichen sieht das Ensemble den Namen, auch wenn die Rolle '
-          'noch keinen Text hat. Was hier im Bogen steht, sehen weiter nur '
-          'Schreibende.',
+          'noch keinen Text hat. Was hier im Bogen steht, bleibt in der '
+          'Story.',
       action: 'Ins Stück übernehmen',
       there: null,
     );
@@ -298,15 +320,20 @@ class _FigureSheetState extends State<FigureSheet> {
               ),
           ],
         ),
-        FigureQuestionPart(story: _story, figure: figure),
-        _fields('Antrieb', _drive),
-        _fields('Herkunft', _origin),
-        _fields('Auftreten', _manner),
-        _fields('Im Lauf des Stücks', _course),
-        const SizedBox(height: StageSpace.l),
-        RelationsPart(story: _story, book: widget.book, figure: figure),
-        StrandsPart(story: _story, book: widget.book, figure: figure),
-        NotesPart(story: _story, book: widget.book, figure: figure),
+        if (_editor.opens(StoryArea.figures)) ...[
+          FigureQuestionPart(story: _story, figure: figure),
+          _fields('Antrieb', _drive),
+          _fields('Herkunft', _origin),
+          _fields('Auftreten', _manner),
+          _fields('Im Lauf des Stücks', _course),
+          const SizedBox(height: StageSpace.l),
+        ],
+        if (_editor.opens(StoryArea.relations))
+          RelationsPart(story: _story, book: widget.book, figure: figure),
+        if (_editor.opens(StoryArea.strands))
+          StrandsPart(story: _story, book: widget.book, figure: figure),
+        if (_editor.opens(StoryArea.notebook))
+          NotesPart(story: _story, book: widget.book, figure: figure),
         if (role != null)
           SheetPart(
             'Rollenliste',

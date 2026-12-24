@@ -5,6 +5,7 @@ import { Store } from '../src/store.mjs';
 import { Theater } from '../src/theater.mjs';
 import { createHttpServer } from '../src/http.mjs';
 import { publishScript, restoreScript, saveScriptOps, scriptChanges, scriptSource } from '../src/script-source.mjs';
+import { storyAreas } from '../src/story-access.mjs';
 
 export const row = (Szene, Kategorie, Charakter, text, Mikrofon = '') => ({ Szene, Kategorie, Charakter, Mikrofon, 'Text/Anweisung': text });
 
@@ -62,6 +63,15 @@ export function writers(t, { tables = {}, productionId = 'garten', rows = plainT
   people.admin = store.account('admin').personId;
   const service = { configured: true, getRows: async id => structuredClone({ [productionId]: rows, ...tables }[id]) };
   return { store, theater, action, people, service, productionId, tick: ms => { at += ms; } };
+}
+
+/** Makes `uid` an author, on top of the rights they have. */
+export const author = ({ store, action }, uid) => { const { permissions = [], version } = store.account(uid); action({ action: 'account.permissions', uid, permissions: [...new Set([...permissions, 'author'])], known: ['events', 'script', 'author'], version }); };
+/** Sam writes the story of the play `id`, Robin writes along everywhere. */
+export function writeTogether(all, id) {
+  author(all, 'sam');
+  all.store.db.prepare('INSERT INTO script_stories VALUES(?,?,?)').run(id, 'sam', '2026-12-01T18:00:00.000Z');
+  all.store.db.prepare('INSERT INTO script_shares VALUES(?,?,?,?,?)').run(id, 'robin', JSON.stringify(storyAreas), 1, '2026-12-01T18:00:00.000Z');
 }
 
 /** An HTTP client per person: `api('sam')('GET', '/snapshot')` gives `{ status, body }`. */

@@ -95,7 +95,7 @@ void main() {
     controller.dispose();
   }
 
-  test('the user carries its rights; admins hold all of them', () {
+  test('the user carries its rights; admins hold all but an author\'s', () {
     final holder = AppUser.fromJson({
       'userId': 'u',
       'displayName': 'Leo',
@@ -112,6 +112,18 @@ void main() {
     expect(member.canManageEvents, isFalse);
     const admin = AppUser(id: 'a', name: 'A', email: '', role: 'admin');
     expect(admin.canManageEvents, isTrue);
+    expect(admin.can('script'), isTrue);
+    expect(admin.can('author'), isFalse);
+    // An author writes scripts as well, whatever the server lists.
+    for (final role in ['admin', 'member']) {
+      final author = AppUser.fromJson({
+        'userId': 's',
+        'role': role,
+        'permissions': ['author'],
+      });
+      expect([author.can('author'), author.can('script')], [true, true]);
+      expect(author.canManageEvents, role == 'admin');
+    }
   });
 
   test(

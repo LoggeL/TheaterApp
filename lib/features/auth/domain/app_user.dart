@@ -1,3 +1,4 @@
+import '../../../core/account_permissions.dart';
 import '../../../core/json.dart';
 
 class AppUser {
@@ -31,7 +32,7 @@ class AppUser {
   final int profileVersion;
 
   /// Rights on top of the role, e.g. `events` ("Termine verwalten"); the
-  /// server lists all of them for admins. See core/account_permissions.dart.
+  /// server lists what admins hold as well. See core/account_permissions.dart.
   final List<String> permissions;
 
   /// Whether the server offers the ensemble's game in the navigation: set
@@ -40,8 +41,10 @@ class AppUser {
   bool get isApproved => status == 'approved' && identityReady;
   bool get isAdmin => role == 'admin';
 
-  /// Admins hold every right.
-  bool can(String permission) => isAdmin || permissions.contains(permission);
+  /// Admins hold every right but that of an author.
+  bool can(String permission) =>
+      isAdmin && permission != authorPermission ||
+      isGranted(permission, permissions);
 
   /// Planning and running all events, series and Terminfinder.
   bool get canManageEvents => can('events');

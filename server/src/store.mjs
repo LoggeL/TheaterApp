@@ -30,7 +30,7 @@ export class Store {
         created_at TEXT NOT NULL, updated_at TEXT NOT NULL, data TEXT NOT NULL, UNIQUE(person_id, day, slot, rerolled));
       CREATE INDEX IF NOT EXISTS runner_mission_log_day ON runner_mission_log(day);
     `);
-    createScriptTables(this.db);
+    createScriptTables(this);
   }
   get(kind, id) {
     const row = this.db.prepare('SELECT data FROM entities WHERE kind=? AND id=?').get(kind, String(id));

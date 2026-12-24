@@ -3,6 +3,7 @@ import 'package:theater_app/features/script_editor/domain/script_editor.dart';
 import 'package:theater_app/features/script_editor/domain/script_model.dart';
 import 'package:theater_app/features/script_editor/domain/script_ops.dart';
 import 'package:theater_app/features/script_editor/domain/script_source.dart';
+import 'package:theater_app/features/script_editor/domain/story/story_access.dart';
 import 'package:theater_app/features/script_editor/domain/story/story_card.dart';
 
 /// An invented play. Lines read `ROLE: text`, `(direction)` or
@@ -191,6 +192,8 @@ class MemoryScriptEditor extends ChangeNotifier implements ScriptEditor {
   Listenable get cards => _cards;
   @override
   StoryCard? card(String id) => _model.card(id);
+  @override
+  final ValueNotifier<StoryAccess> access = ValueNotifier(StoryAccess.all);
   @override
   ValueListenable<SourceBlock?> block(String id) =>
       _lines[id] ??= ValueNotifier(_model.block(id));

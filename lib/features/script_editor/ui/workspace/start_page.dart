@@ -164,50 +164,54 @@ class _StartPageState extends State<StartPage> {
                 ),
               ],
       ),
-      _WayRow(
-        icon: Icons.lightbulb_outline_rounded,
-        title: 'Eine Idee festhalten',
-        note: 'Ein Bild, ein Satz, eine Frage. Kommt ins Notizbuch',
-        onTap: widget.onCapture,
-      ),
-      _WayRow(
-        icon: Icons.person_outline_rounded,
-        title: 'Eine Figur',
-        note: 'Wer geht dir nicht aus dem Kopf?',
-        onTap: () => _way == _Way.figure ? _addFigure() : _open(_Way.figure),
-        below: _way != _Way.figure
-            ? null
-            : [
-                field(
-                  text: _name,
-                  label: 'Name der Figur',
-                  done: 'Figur anlegen',
-                  onDone: _addFigure,
-                  onChanged: _nameFigure,
-                  length: roleNameLimit,
-                  capitals: TextCapitalization.words,
-                ),
-              ],
-      ),
-      _WayRow(
-        icon: Icons.auto_stories_outlined,
-        title: 'Der Stoff in einem Satz',
-        note: 'Wer will was, und was steht im Weg?',
-        onTap: () =>
-            _way == _Way.logline ? _writeLogline() : _open(_Way.logline),
-        below: _way != _Way.logline
-            ? null
-            : [
-                field(
-                  text: _logline,
-                  label: 'Worum geht es?',
-                  done: 'Satz festhalten',
-                  onDone: _writeLogline,
-                  onChanged: (text) => _editor.writeConcept({'logline': text}),
-                  length: cardFieldLimit('logline'),
-                ),
-              ],
-      ),
+      if (_editor.opens(StoryArea.notebook))
+        _WayRow(
+          icon: Icons.lightbulb_outline_rounded,
+          title: 'Eine Idee festhalten',
+          note: 'Ein Bild, ein Satz, eine Frage. Kommt ins Notizbuch',
+          onTap: widget.onCapture,
+        ),
+      if (_editor.opens(StoryArea.figures))
+        _WayRow(
+          icon: Icons.person_outline_rounded,
+          title: 'Eine Figur',
+          note: 'Wer geht dir nicht aus dem Kopf?',
+          onTap: () => _way == _Way.figure ? _addFigure() : _open(_Way.figure),
+          below: _way != _Way.figure
+              ? null
+              : [
+                  field(
+                    text: _name,
+                    label: 'Name der Figur',
+                    done: 'Figur anlegen',
+                    onDone: _addFigure,
+                    onChanged: _nameFigure,
+                    length: roleNameLimit,
+                    capitals: TextCapitalization.words,
+                  ),
+                ],
+        ),
+      if (_editor.opens(StoryArea.concept))
+        _WayRow(
+          icon: Icons.auto_stories_outlined,
+          title: 'Der Stoff in einem Satz',
+          note: 'Wer will was, und was steht im Weg?',
+          onTap: () =>
+              _way == _Way.logline ? _writeLogline() : _open(_Way.logline),
+          below: _way != _Way.logline
+              ? null
+              : [
+                  field(
+                    text: _logline,
+                    label: 'Worum geht es?',
+                    done: 'Satz festhalten',
+                    onDone: _writeLogline,
+                    onChanged: (text) =>
+                        _editor.writeConcept({'logline': text}),
+                    length: cardFieldLimit('logline'),
+                  ),
+                ],
+        ),
       _WayRow(
         icon: Icons.content_paste_rounded,
         title: 'Vorhandenen Text einfügen',

@@ -52,4 +52,9 @@ abstract final class Fmt {
   /// "1 Person", "3 Personen", "0 Personen"
   static String count(int count, String one, String many) =>
       '${integer.format(count)} ${count == 1 ? one : many}';
+
+  /// "a", "a und b", "a, b und c"
+  static String listed(List<String> words) => words.length < 2
+      ? words.join()
+      : '${words.take(words.length - 1).join(', ')} und ${words.last}';
 }
