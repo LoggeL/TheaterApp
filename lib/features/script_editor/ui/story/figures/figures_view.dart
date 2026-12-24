@@ -39,11 +39,13 @@ class _FiguresViewState extends State<FiguresView> {
     selected: widget.story.figure,
     pageTitle: 'Figuren',
     first: _first,
-    empty: (context) => const StoryEmpty(
+    empty: (context) => StoryEmpty(
       icon: Icons.theater_comedy_outlined,
-      text:
-          'Leg links die erste Figur an, oder schreib im Manuskript drauflos: '
-          'Neue Namen kommen von selbst dazu.',
+      text: widget.story.editor.opens(StoryArea.figures)
+          ? 'Leg links die erste Figur an, oder schreib im Manuskript '
+                'drauflos: Neue Namen kommen von selbst dazu.'
+          : 'Schreib im Manuskript drauflos: Neue Namen kommen von selbst '
+                'dazu.',
     ),
     list: (context, book, shown) => FigureList(
       story: widget.story,

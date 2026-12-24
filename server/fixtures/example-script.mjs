@@ -50,6 +50,9 @@ const cards = [
 
 /** Creates the play as `uid`, two editions and a draft beyond them. Does nothing the second time. */
 export function seedExampleScript(theater, uid) {
+  const account = theater.store.account(uid);
+  // The story of it belongs to somebody, and that is an author.
+  if (!account.permissions?.includes('author')) theater.store.saveAccount({ ...account, permissions: [...account.permissions ?? [], 'author'].sort() });
   const { id } = createScript(theater, uid, { title: 'Das zwölfte Stück', subtitle: 'Ein Café, drei Szenen', requestId: 'example-script' });
   if (scriptSource(theater, uid, id).source.seq > 0) return id;
   let n = 0;

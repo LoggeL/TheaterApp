@@ -51,16 +51,18 @@ class _StandColumnState extends State<StandColumn> {
     if (!TickerMode.valuesOf(context).enabled) _ticked.clear();
   }
 
+  static StoryArea _areaOf(StoryNext next) => switch (next.kind) {
+    NextKind.concept => StoryArea.concept,
+    NextKind.figure => StoryArea.figures,
+    NextKind.strand || NextKind.beat => StoryArea.strands,
+    NextKind.scene || NextKind.write || NextKind.read => StoryArea.scenes,
+    NextKind.question || NextKind.task => StoryArea.notebook,
+  };
+
   void _follow(StoryNext next) {
     if (next.kind == NextKind.concept) return widget.onAsk('logline');
     if (next.ref case final ref? when _story.open(ref)) return;
-    _story.show(switch (next.kind) {
-      NextKind.concept => StoryArea.concept,
-      NextKind.figure => StoryArea.figures,
-      NextKind.strand || NextKind.beat => StoryArea.strands,
-      NextKind.scene || NextKind.write || NextKind.read => StoryArea.scenes,
-      NextKind.question || NextKind.task => StoryArea.notebook,
-    });
+    _story.show(_areaOf(next));
   }
 
   void _tick(StoryCard task, bool done) {
@@ -103,13 +105,16 @@ class _StandColumnState extends State<StandColumn> {
           (Icons.timeline_rounded, 'Mit einem Strang', StoryArea.strands),
           (Icons.sticky_note_2_outlined, 'Mit einer Notiz', StoryArea.notebook),
         ])
-          _Way(mark: Icon(icon), text: text, onTap: () => _story.show(area)),
+          if (area == StoryArea.scenes || _story.editor.opens(area))
+            _Way(mark: Icon(icon), text: text, onTap: () => _story.show(area)),
       ],
     ),
   ];
 
   List<Widget> _next() {
-    final next = widget.stand.progress.next;
+    final next = widget.stand.progress.next, area = _areaOf(next);
+    // Whether there are strands or characters nobody may say here.
+    if (area != StoryArea.scenes && !_story.editor.opens(area)) return const [];
     return [
       StorySection(
         'Als Nächstes',

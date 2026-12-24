@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/account_permissions.dart';
 import '../../../core/app_controller.dart';
 import '../../../core/models.dart';
 import '../../../shared/feedback.dart';
@@ -18,13 +19,15 @@ String _accountName(JsonMap a) =>
     textValue(a['name'], textValue(a['email'], 'dieses Konto'));
 
 /// Linked accounts whose rights can be edited: approved ones (role and
-/// rights) and suspended members (their resting rights).
+/// rights) and suspended ones (their resting rights, of admins only what
+/// their role lacks).
 bool accountRightsEditable(AppController c, JsonMap a) {
   if (a['personId'] == null) return false;
-  final rights = c.supports('accountPermissions');
+  final grantable = grantablePermissions(c.supports);
+  final rights = a['role'] == 'admin' ? grantedToAdmins(grantable) : grantable;
   return switch (a['status']) {
-    'approved' => c.supports('accountRole') || (rights && a['role'] != 'admin'),
-    'suspended' => rights && a['role'] != 'admin',
+    'approved' => c.supports('accountRole') || rights.isNotEmpty,
+    'suspended' => rights.isNotEmpty,
     _ => false,
   };
 }
@@ -238,14 +241,24 @@ Future<bool> deleteAccount(
   AppController c,
   JsonMap a,
 ) async {
+  final stories = switch (intValue(a['stories'])) {
+    < 1 => '',
+    1 =>
+      '\n\nDem Konto gehört eine Story. Danach kann sie niemand mehr öffnen, '
+          'auch kein Admin.',
+    final n =>
+      '\n\nDem Konto gehören $n Storys. Danach kann sie niemand mehr öffnen, '
+          'auch kein Admin.',
+  };
   final ok = await confirmDestructive(
     context,
     title: 'Konto löschen?',
     message:
         'Das Anmeldekonto ${textValue(a['email'], textValue(a['name']))} wird gelöscht. '
         'Die Person im Ensemble mit ihren Rückmeldungen und Besetzungen bleibt erhalten. '
-        'Eine erneute Registrierung braucht wieder eine Freigabe.',
+        'Eine erneute Registrierung braucht wieder eine Freigabe.$stories',
     confirmLabel: 'Löschen',
+    scrollable: true,
   );
   if (!ok || !context.mounted) return false;
   final messenger = ScaffoldMessenger.of(context);

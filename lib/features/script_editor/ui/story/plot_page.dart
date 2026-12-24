@@ -15,10 +15,10 @@ class PlotPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => AreaPages(
     shown: story.plotArea,
-    areas: const {
-      StoryArea.strands: 'Stränge',
-      StoryArea.structure: 'Aufbau',
-      StoryArea.timeline: 'Zeitleiste',
+    areas: {
+      if (story.has(StoryArea.strands)) StoryArea.strands: 'Stränge',
+      if (story.has(StoryArea.structure)) StoryArea.structure: 'Aufbau',
+      if (story.has(StoryArea.timeline)) StoryArea.timeline: 'Zeitleiste',
     },
     builder: (area) => switch (area) {
       StoryArea.structure => StructureView(story: story),

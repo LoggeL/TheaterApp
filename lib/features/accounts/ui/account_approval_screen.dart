@@ -84,10 +84,13 @@ class _AccountApprovalScreenState extends State<AccountApprovalScreen> {
   final _chosen = <int>{};
   bool _showLinked = false;
 
-  /// The rights on offer for a member (none on older servers), and the ones
-  /// switched on; admins have them all anyway.
-  List<String> get _grantable =>
-      grantablePermissions(widget.controller.supports);
+  /// The rights on offer (none on older servers), and the ones switched on;
+  /// admins have all but that of an author anyway.
+  List<String> get _grantable {
+    final all = grantablePermissions(widget.controller.supports);
+    return _role == 'admin' ? grantedToAdmins(all).toList() : all;
+  }
+
   final _permissions = <String>{};
   List<String> get _granted => [
     for (final p in _grantable)
@@ -202,8 +205,7 @@ class _AccountApprovalScreenState extends State<AccountApprovalScreen> {
                 'version': widget.account['version'],
                 'personId': _person,
                 'role': _role,
-                if (_role == 'member' && _grantable.isNotEmpty)
-                  'permissions': _granted,
+                if (_grantable.isNotEmpty) 'permissions': _granted,
               }
             : {
                 'action': 'account.status',
@@ -383,8 +385,7 @@ class _AccountApprovalScreenState extends State<AccountApprovalScreen> {
         : widget.controller.memberById(_person!);
     final rights = [
       _role == 'admin' ? 'Admin' : 'Mitglied',
-      if (_role == 'member')
-        for (final p in _granted) accountPermissionLabels[p]!.$1,
+      for (final p in _granted) accountPermissionLabels[p]!.$1,
     ].join(' · ');
     return BottomActionBar(
       message: _busy
@@ -461,13 +462,13 @@ class _AccountApprovalScreenState extends State<AccountApprovalScreen> {
                       ],
                       onChanged: (s) => setState(() => _role = s!),
                     ),
-                    if (_role == 'member')
-                      for (final p in _grantable)
+                    for (final p in _grantable)
+                      if (isIncluded(p, _granted) case final included)
                         SwitchListTile(
                           key: ValueKey('approval-permission-$p'),
                           contentPadding: EdgeInsets.zero,
-                          value: _permissions.contains(p),
-                          onChanged: _busy
+                          value: included || _permissions.contains(p),
+                          onChanged: _busy || included
                               ? null
                               : (v) => setState(
                                   () => v
@@ -475,7 +476,11 @@ class _AccountApprovalScreenState extends State<AccountApprovalScreen> {
                                       : _permissions.remove(p),
                                 ),
                           title: Text(accountPermissionLabels[p]!.$1),
-                          subtitle: Text(accountPermissionLabels[p]!.$2),
+                          subtitle: Text(
+                            included
+                                ? 'In „Autor“ enthalten'
+                                : accountPermissionLabels[p]!.$2,
+                          ),
                         ),
                     const SizedBox(height: StageSpace.xl),
                     Center(

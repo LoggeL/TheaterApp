@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import 'script_ops.dart' show EntryType;
 import 'script_source.dart';
+import 'story/story_access.dart';
 
 export 'script_ops.dart' show EntryType;
 
@@ -143,6 +144,10 @@ abstract interface class ScriptEditor implements Listenable {
   /// `StoryBook` and change them with `StoryEdits`.
   Listenable get cards;
   StoryCard? card(String id);
+
+  /// Which of the story is the member's to see and write. What they have no
+  /// right to is not in [source], and writing it changes nothing.
+  ValueListenable<StoryAccess> get access;
 
   SaveState get saveState;
   DateTime? get savedAt;
@@ -304,6 +309,11 @@ abstract interface class ScriptEditorHistory {
 
   /// What roles were called before, by their ids, as far as known.
   Map<String, Set<String>> get formerRoleNames;
+}
+
+extension ScriptEditorAccess on ScriptEditor {
+  /// Whether the member has all of an [area] of the story.
+  bool opens(StoryArea area) => access.value.opens(area);
 }
 
 extension ScriptEditorBackups on ScriptEditor {

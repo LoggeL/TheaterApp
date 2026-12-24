@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../domain/story/story_access.dart';
 import '../planning/planning_parts.dart' show hasKeyboard;
 import 'tab_line.dart';
 import 'workbench.dart';
@@ -13,18 +14,29 @@ String? viewKeys(EditorView view) =>
 
 /// The ways to look at the play, one beside the other.
 class ViewTabs extends StatelessWidget {
-  const ViewTabs({super.key, required this.view, required this.onView});
+  const ViewTabs({
+    super.key,
+    required this.view,
+    required this.onView,
+    this.access = StoryAccess.all,
+  });
   final EditorView view;
+  final StoryAccess access;
   final ValueChanged<EditorView> onView;
 
-  static List<LineTab<EditorView>> get tabs => [
-    for (final view in EditorView.values)
-      LineTab(view, view.label, icon: view.icon, keys: viewKeys(view)),
+  static List<LineTab<EditorView>> tabsFor(StoryAccess access) => [
+    for (final view in EditorView.openFor(access))
+      LineTab(
+        view,
+        view.nameFor(access),
+        icon: view.icon,
+        keys: viewKeys(view),
+      ),
   ];
 
   @override
   Widget build(BuildContext context) => TabLine(
-    tabs: tabs,
+    tabs: tabsFor(access),
     chosen: view,
     onChosen: onView,
     all: 'Alle Ansichten',

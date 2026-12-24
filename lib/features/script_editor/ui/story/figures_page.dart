@@ -15,10 +15,10 @@ class FiguresPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => AreaPages(
     shown: story.figuresArea,
-    areas: const {
+    areas: {
       StoryArea.figures: 'Bögen',
-      StoryArea.relations: 'Beziehungen',
-      StoryArea.wishes: 'Wunschbesetzung',
+      if (story.has(StoryArea.relations)) StoryArea.relations: 'Beziehungen',
+      if (story.has(StoryArea.wishes)) StoryArea.wishes: 'Wunschbesetzung',
     },
     builder: (area) => switch (area) {
       StoryArea.relations => RelationsView(story: story),

@@ -87,7 +87,8 @@ class SideColumn extends StatelessWidget {
                     height: 48,
                     tabs: [
                       for (final other in SideTab.values)
-                        if (other != SideTab.casting || controller != null)
+                        if (other.isOpen(bench.editor.access.value) &&
+                            (other != SideTab.casting || controller != null))
                           LineTab(
                             other,
                             _label(other),

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { ScriptDraft, readOps, scriptLimits } from '../src/script-ops.mjs';
 import { createScript, saveScriptOps, scriptEditions, scriptVersion } from '../src/script-source.mjs';
-import { desk, device, random, serve, sorted, writers } from './script-fixture.mjs';
+import { desk, device, random, serve, sorted, writers, writeTogether } from './script-fixture.mjs';
 
 // The cards of the story behind a script (docs/story-writer.md).
 
@@ -162,6 +162,7 @@ let plays = 0;
 /** A play in the app with two roles and two scenes, published if `edition` says so. */
 function play(t, { edition = true } = {}) {
   const all = writers(t), { theater } = all, { id } = createScript(theater, 'sam', { title: 'Am See', requestId: `story-${++plays}` }), sam = desk(theater, 'sam', id);
+  writeTogether(all, id);
   sam.save([{ op: 'role.insert', id: 'mia', name: 'Mia' }, { op: 'role.insert', id: 'tom', name: 'Tom' }, { op: 'scene.insert', id: 's1', after: null, number: '1' }, { op: 'scene.insert', id: 's2', after: 's1', number: '2' }, line('l1', 's1', null, 'Kalt heute.'), line('l2', 's2', null, 'Immer noch.')]);
   if (edition) sam.publish('Erste');
   return { ...all, id, sam, robin: desk(theater, 'robin', id), card: cardId => sam.read().source.cards.find(c => c.id === cardId) };
@@ -170,7 +171,7 @@ function play(t, { edition = true } = {}) {
 const tables = store => Object.fromEntries(['script_sources', 'script_batches', 'script_gone', 'script_editions', 'script_backups'].map(table => [table, JSON.stringify(store.db.prepare(`SELECT * FROM ${table}`).all())]));
 const opsOf = (store, productionId) => store.db.prepare('SELECT seq, ops FROM script_batches WHERE production_id=? ORDER BY seq').all(productionId).map(r => [r.seq, JSON.parse(r.ops)]);
 
-test('the story is there for all who write, and scripts from before it have none', async t => {
+test('the story is there for all who write it, and scripts from before it have none', async t => {
   const { sam, robin, store, id, theater } = play(t);
   const head = JSON.parse(store.db.prepare('SELECT head FROM script_sources WHERE production_id=?').get(id).head);
   delete head.cards;

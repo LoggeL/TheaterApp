@@ -6,13 +6,13 @@ Die Theater-App ist die Quelle der Drehbücher. Geschrieben wird im Editor der A
 
 - **Zwei Fassungen je Stück.** Die *Arbeitsfassung* bearbeiten alle mit dem Recht `script` gemeinsam. Die *veröffentlichte Fassung* liest das Ensemble. „Veröffentlichen“ macht die Arbeitsfassung zur neuen Ausgabe.
 - **Kleine Änderungen ohne Veröffentlichen.** Wer im Leser eine Zeile ändert oder einen Cue einträgt, ändert beide Fassungen in einem Schritt, ohne den übrigen Entwurf mit zu veröffentlichen. Andere Leser holen das beim nächsten Abgleich, offene spätestens nach 45 Sekunden.
-- **Neue Stücke sind Entwürfe** und nur mit dem Recht `script` sichtbar, bis sie zum ersten Mal veröffentlicht werden.
+- **Neue Stücke sind Entwürfe** und nur mit dem Recht `script` sichtbar, bis sie zum ersten Mal veröffentlicht werden. Hat der Entwurf eine Story, sehen ihn nur deren Besitzer und wer daran mitschreibt ([story-writer.md](story-writer.md), „Wer was sieht“).
 - **Feste IDs.** Zeilen, Szenen und Rollen behalten ihre ID, egal wie sich Text, Name, Nummer oder Platz ändern. Notizen, Lesezeichen, Kommentare, Besetzung und Terminszenen hängen daran.
 - **Nichts geht verloren.** Jede Änderung steht im Verlauf, jede Ausgabe lässt sich wiederherstellen, ungespeicherte Eingaben überleben Verbindungsabbruch und Neustart. Endgültig löschen lässt sich nur ein Entwurf, den nie jemand veröffentlicht hat.
 
 ## Rechte
 
-`script` („Drehbuch bearbeiten“) gilt für alle Stücke: schreiben, Cues eintragen, neue Stücke anlegen, ein Drehbuch zu einer vorhandenen Produktion beginnen, veröffentlichen, Ausgaben wiederherstellen. Admins haben es immer. Einen Entwurf löschen dürfen Admins und wer ihn angelegt hat. Nur Admins übernehmen Stücke aus dem alten Skriptdienst. Feature-Flag des Servers: `scriptEditor`.
+`script` („Drehbuch bearbeiten“) gilt für alle Stücke: schreiben, Cues eintragen, neue Stücke anlegen, ein Drehbuch zu einer vorhandenen Produktion beginnen, veröffentlichen, Ausgaben wiederherstellen. Admins haben es immer. Einen Entwurf löschen dürfen Admins und wer ihn angelegt hat; einen mit Story nur, wem sie gehört. Auch zum ersten Mal veröffentlichen kann ihn dann nur diese Person (`403 not_your_story`). Nur Admins übernehmen Stücke aus dem alten Skriptdienst. Feature-Flag des Servers: `scriptEditor`.
 
 ## Datenmodell der Quelle
 
@@ -121,7 +121,7 @@ Stücke ohne Drehbuch in der App beantworten diese Wege mit `409 legacy_script` 
 
 Ein Paket in `batches`: `{ id, seq, at, by: { id, name }, ops }`. Die Ops stehen darin so, wie sie angewendet wurden: `after` ist der tatsächlich benutzte Anker, `ids` enthält keine fehlenden Einträge, abgelehnte Ops fehlen. So kommen alle Geräte auf denselben Stand. `*.update` und `*.insert` tragen darin die neue `rev`. `editors`: `[{ id, name, blockId }]`, nur andere und nur der letzten 30 Sekunden.
 
-Im Snapshot trägt eine Produktion `scriptSource` (`app` oder `legacy`), `scriptEdition` und bei Entwürfen `scriptDraft: true`. Entwürfe liefert der Server niemandem ohne das Recht, auch nicht über Umwege wie Termine, Galerien, Kommentare oder Drehbuchabruf.
+Im Snapshot trägt eine Produktion `scriptSource` (`app` oder `legacy`), `scriptEdition` und bei Entwürfen `scriptDraft: true`. Entwürfe liefert der Server niemandem ohne das Recht und solche mit Story nur dem Besitzer und den Mitschreibenden, auch nicht über Umwege wie Termine, Galerien, Kommentare oder Drehbuchabruf.
 
 - `canDelete: true` steht vor der ersten Ausgabe an Stücken, deren Drehbuch das eigene Konto löschen darf, wie in `source`; sonst fehlt es. So braucht die Liste die Quelle nicht.
 - `sceneNumbers` ordnet Szenen-IDs ihre Nummer zu, für alle Szenen der letzten Ausgabe, deren ID nicht schon die Nummer ist. Damit nennen Termine ihre Szenen auch ohne das Drehbuch auf dem Gerät. Gibt es keine solche Szene, fehlt das Feld; was noch nicht veröffentlicht ist, steht für niemanden darin.

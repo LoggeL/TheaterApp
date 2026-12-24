@@ -157,7 +157,9 @@ class _StoryPanelState extends State<StoryPanel> {
                 : StoryEmpty(
                     icon: Icons.auto_stories_outlined,
                     text: shown as String,
-                    action: 'Gedanke festhalten',
+                    action: widget.story.editor.access.value.takesThoughts
+                        ? 'Gedanke festhalten'
+                        : null,
                     onAction: () => _capture(context),
                   ),
           ),
@@ -207,6 +209,7 @@ class _ScenePageState extends State<_ScenePage> {
     final id = view.scene.id, sheet = view.sheet;
     void write(String field, String text) =>
         editor.writeSceneSheet(id, {field: text});
+    final has = editor.opens;
     return ListView(
       padding: const EdgeInsets.only(
         top: StageSpace.l,
@@ -235,78 +238,90 @@ class _ScenePageState extends State<_ScenePage> {
               title: view.title.isNotEmpty
                   ? view.title
                   : view.number.ifEmpty('Szene ohne Titel')!,
-              below: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: ChoiceMenu(
-                  field: 'level',
-                  value: sheet?['level'] ?? '',
-                  onChanged: (level) => write('level', level),
-                ),
+              below: !has(StoryArea.scenes)
+                  ? null
+                  : Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: ChoiceMenu(
+                        field: 'level',
+                        value: sheet?['level'] ?? '',
+                        onChanged: (level) => write('level', level),
+                      ),
+                    ),
+            ),
+          ),
+        ),
+        if (has(StoryArea.scenes))
+          _aim(
+            [sheet],
+            () => Padding(
+              padding: const EdgeInsets.symmetric(horizontal: panelSide),
+              child: QuietFields(
+                kind: CardKind.scene,
+                hints: {
+                  ...sceneQuestions,
+                  if (sheet?.text.isNotEmpty ?? false)
+                    'text': 'Was dir sonst dazu einfällt',
+                },
+                valueOf: (field) => sheet?[field] ?? '',
+                onChanged: write,
               ),
             ),
           ),
-        ),
-        _aim(
-          [sheet],
-          () => Padding(
-            padding: const EdgeInsets.symmetric(horizontal: panelSide),
-            child: QuietFields(
-              kind: CardKind.scene,
-              hints: {
-                ...sceneQuestions,
-                if (sheet?.text.isNotEmpty ?? false)
-                  'text': 'Was dir sonst dazu einfällt',
-              },
-              valueOf: (field) => sheet?[field] ?? '',
-              onChanged: write,
-            ),
-          ),
-        ),
-        _steps([
-          for (final list in [view.strands, view.others])
-            for (final here in list) ...[
-              here.strand,
-              ...here.steps,
-              here.course,
+        if (has(StoryArea.strands))
+          _steps(
+            [
+              for (final list in [view.strands, view.others])
+                for (final here in list) ...[
+                  here.strand,
+                  ...here.steps,
+                  here.course,
+                ],
             ],
-        ], () => StepsHere(editor: editor, view: view, onOpen: widget.onOpen)),
-        if (view.people.isNotEmpty)
+            () => StepsHere(editor: editor, view: view, onOpen: widget.onOpen),
+          ),
+        if (view.people.isNotEmpty && has(StoryArea.figures))
           const Padding(
             key: ValueKey('people'),
             padding: EdgeInsets.symmetric(horizontal: panelSide),
             child: SectionHead('Wer dabei ist'),
           ),
         for (final person in view.people)
-          Kept(
-            key: ValueKey(person.figure.ref),
-            value: (
-              person.figure.role,
-              person.figure.card,
-              person.planned,
-              _open.contains(person.figure.ref),
+          if (has(StoryArea.figures))
+            Kept(
+              key: ValueKey(person.figure.ref),
+              value: (
+                person.figure.role,
+                person.figure.card,
+                person.planned,
+                _open.contains(person.figure.ref),
+              ),
+              builder: (_) => PersonRow(
+                editor: editor,
+                person: person,
+                open: _open.contains(person.figure.ref),
+                onToggle: () => _toggle(person.figure.ref),
+                onOpen: widget.onOpen,
+              ),
             ),
-            builder: (_) => PersonRow(
-              editor: editor,
-              person: person,
-              open: _open.contains(person.figure.ref),
-              onToggle: () => _toggle(person.figure.ref),
-              onOpen: widget.onOpen,
+        if (has(StoryArea.notebook))
+          _pages(
+            [
+              for (final PageHere(:page, :about) in view.pages) ...[
+                page,
+                about,
+              ],
+            ],
+            () => Padding(
+              key: const ValueKey('pages'),
+              padding: const EdgeInsets.only(top: StageSpace.s),
+              child: PagesHere(
+                pages: view.pages,
+                onOpen: widget.onOpen,
+                onAdd: () => widget.onCapture(context),
+              ),
             ),
           ),
-        _pages(
-          [
-            for (final PageHere(:page, :about) in view.pages) ...[page, about],
-          ],
-          () => Padding(
-            key: const ValueKey('pages'),
-            padding: const EdgeInsets.only(top: StageSpace.s),
-            child: PagesHere(
-              pages: view.pages,
-              onOpen: widget.onOpen,
-              onAdd: () => widget.onCapture(context),
-            ),
-          ),
-        ),
       ],
     );
   }

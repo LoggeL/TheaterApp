@@ -88,7 +88,7 @@ test('batches say what took effect, so every device can follow', async t => {
 
 test('a device that is too far behind starts again from the whole script', async t => {
   const { sam, store, theater } = await takenOver(t), { seq } = sam.read().source, [line] = sam.read().source.blocks;
-  assert.deepEqual(Object.keys(sam.changes(0)).sort(), ['editors', 'published', 'reset', 'seq'], 'before the takeover');
+  assert.deepEqual(Object.keys(sam.changes(0)).sort(), ['editors', 'published', 'reset', 'seq', 'story'], 'before the takeover');
   assert.equal(sam.changes(seq + 5).reset, true, 'ahead of the server, after a restored backup of the database');
   sam.save(update(line, { text: 'x' })); sam.save(update(line, { microphone: '1' }));
   assert.equal(sam.changes(seq).batches.length, 2);
@@ -119,7 +119,7 @@ test('a new play is created once and is a draft', t => {
   assert.notEqual(create('zwei').id, id);
   assert.notEqual(createScript(theater, 'robin', { title: 'Von Robin', requestId: 'eins' }).id, id);
   assert.equal(store.all('productions').length, 3);
-  assert.deepEqual(scriptSource(theater, 'sam', id), { source: { productionId: id, seq: 0, roles: [], scenes: [], blocks: [], notes: [], cards: [] }, status: 'draft', canDelete: true, published: null, editors: [] });
+  assert.deepEqual(scriptSource(theater, 'sam', id), { source: { productionId: id, seq: 0, roles: [], scenes: [], blocks: [], notes: [], cards: [] }, story: { owner: false, writes: false, areas: [] }, status: 'draft', canDelete: true, published: null, editors: [] });
   assert.deepEqual(theater.snapshot('sam').productions.find(p => p.id === id).title, 'Neues Stück');
   for (const wrong of [{ title: '' }, { title: '  ' }, { title: 5 }, { title: 'x'.repeat(201) }, { subtitle: {} }]) assert.throws(() => create('drei', wrong), { status: 400 }, JSON.stringify(wrong));
   for (const requestId of [undefined, '', 5, 'x'.repeat(151)]) assert.throws(() => create(requestId), { status: 400 });
@@ -1067,7 +1067,7 @@ test('whatever is changed in whatever order, all devices and the reader keep up'
 });
 
 test('the example play for local work has something of everything', t => {
-  const { theater, store } = writers(t), id = seedExampleScript(theater, 'sam'), { source, published } = scriptSource(theater, 'robin', id);
+  const { theater, store } = writers(t), id = seedExampleScript(theater, 'sam'), { source, published } = scriptSource(theater, 'sam', id);
   assert.deepEqual([published.edition, published.seq < source.seq, source.notes.length], [2, true, 2]);
   assert.deepEqual([...new Set(source.cards.map(c => c.kind))].sort(), ['act', 'beat', 'concept', 'event', 'figure', 'page', 'relation', 'scene', 'strand']);
   // Everything the cards name is there.

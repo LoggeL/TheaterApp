@@ -163,7 +163,7 @@ class _PartPickerState extends State<_PartPicker> {
               const SizedBox(height: StageSpace.xs),
               WholeText(
                 [
-                  'Das sehen nur Schreibende, niemand wird benachrichtigt.',
+                  'Das steht nur in der Story, niemand wird benachrichtigt.',
                   if (settled.isNotEmpty)
                     'In der App besetzt als ${listed(settled)}.',
                 ].join(' '),

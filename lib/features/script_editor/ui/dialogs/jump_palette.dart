@@ -196,15 +196,17 @@ class _PaletteState extends State<_Palette> {
 
   /// Without a word: the other views and all scenes.
   List<_Entry> _first() => [
-    for (final view in EditorView.values)
+    for (final view in EditorView.openFor(_access))
       if (view != widget.view) _view(view),
     for (final scene in widget.bench.desk.scenes)
       _SceneWay(scene, () => widget.bench.openScene(scene.id)),
   ];
 
+  StoryAccess get _access => widget.bench.editor.access.value;
+
   _Way _view(EditorView view, [String query = '']) => _Way(
     view.icon,
-    view.label,
+    view.nameFor(_access),
     () => widget.onView(view),
     word: viewKeys(view) ?? 'Ansicht',
     query: query,
@@ -248,10 +250,15 @@ class _PaletteState extends State<_Palette> {
       }
     }
 
-    for (final view in EditorView.values) {
-      way(view.label, () => _view(view, query));
+    for (final view in EditorView.openFor(_access)) {
+      way(view.nameFor(_access), () => _view(view, query));
     }
     for (final MapEntry(key: area, value: label) in _areas.entries) {
+      // One that is all there is on its view has the name of the view already.
+      if (!_access.hasPage(area) ||
+          EditorView.of(area).nameFor(_access) == label) {
+        continue;
+      }
       way(
         label,
         () => _Way(

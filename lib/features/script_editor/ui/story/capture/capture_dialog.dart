@@ -30,10 +30,14 @@ Future<void> captureThought(
   if (editor.story.scene(thought.sceneId ?? '') == null) {
     thought.sceneId = sceneId;
   }
+  final kinds = ThoughtKind.of(editor.access.value);
+  if (!kinds.contains(thought.kind)) thought.kind = kinds.first;
   final narrow = MediaQuery.sizeOf(context).width < Breakpoints.compact;
   Widget page(BuildContext _) => _Capture(
     thought: thought,
     book: editor.story,
+    kinds: kinds,
+    room: editor.opens(StoryArea.notebook) ? null : _least,
     isDraft: draft != null,
     narrow: narrow,
   );
@@ -99,6 +103,10 @@ Future<void> captureThought(
   }
 }
 
+/// What every kind of thought has room for. What is longer goes on in the
+/// notebook, if there is one.
+const _least = 5000;
+
 /// Takes [ids] out of the play and puts their text into the notebook, with
 /// the names of who speaks. The caret does not stay in what is gone.
 void moveToNotebook(
@@ -139,6 +147,8 @@ class _Capture extends StatefulWidget {
   const _Capture({
     required this.thought,
     required this.book,
+    required this.kinds,
+    required this.room,
     required this.isDraft,
     required this.narrow,
   });
@@ -147,6 +157,10 @@ class _Capture extends StatefulWidget {
   /// window is closed.
   final Thought thought;
   final StoryBook book;
+
+  /// What it can become, and how long it may get; null for any length.
+  final List<ThoughtKind> kinds;
+  final int? room;
   final bool isDraft, narrow;
 
   @override
@@ -268,7 +282,7 @@ class _CaptureState extends State<_Capture> {
                       const SizedBox(height: StageSpace.m),
                       FilterChips<ThoughtKind>(
                         options: [
-                          for (final kind in ThoughtKind.values)
+                          for (final kind in widget.kinds)
                             FilterOption(kind, kind.label),
                         ],
                         selected: _thought.kind,
@@ -364,6 +378,10 @@ class _CaptureState extends State<_Capture> {
           focusNode: _field,
           autofocus: true,
           onChanged: _write,
+          inputFormatters: [
+            if (widget.room case final room?)
+              LengthLimitingTextInputFormatter(room),
+          ],
           style: style,
           minLines: lines,
           maxLines: null,

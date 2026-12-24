@@ -9,13 +9,15 @@ import '../../../shared/navigation.dart';
 import '../../../shared/widgets.dart';
 import '../../../shared/widgets/visible_listenable_builder.dart';
 import '../data/script_writing.dart';
+import '../data/story_sharing.dart';
 import '../domain/current_production.dart';
 import 'lost_script_screen.dart';
 import 'new_script_screen.dart';
 import 'production_card.dart';
+import 'shared_stories.dart';
 
 /// The plays with their scripts: the current one large with everything to do
-/// with it, the others and the archive as rows.
+/// with it, the others, the stories others share and the archive as rows.
 class ProductionsScreen extends StatelessWidget {
   const ProductionsScreen({super.key, required this.controller});
   final AppController controller;
@@ -25,15 +27,24 @@ class ProductionsScreen extends StatelessWidget {
     // Reading on in a script moves the place without a notification: also
     // build when the page is shown again.
     TickerMode.valuesOf(context);
-    return VisibleListenableBuilder(
-      listenable: Listenable.merge([controller, controller.unsentScripts]),
-      builder: (context, _) => LayoutBuilder(
-        builder: (context, constraints) => _page(context, constraints.maxWidth),
+    return SharedStoriesBuilder(
+      controller: controller,
+      builder: (context, shared, reload) => VisibleListenableBuilder(
+        listenable: Listenable.merge([controller, controller.unsentScripts]),
+        builder: (context, _) => LayoutBuilder(
+          builder: (context, constraints) =>
+              _page(context, constraints.maxWidth, shared, reload),
+        ),
       ),
     );
   }
 
-  Widget _page(BuildContext context, double width) {
+  Widget _page(
+    BuildContext context,
+    double width,
+    List<SharedStory> shared,
+    Future<void> Function() reloadShared,
+  ) {
     final archived = controller.archivedProductions.length;
     final current = currentProduction(controller);
     final card = current == null
@@ -89,7 +100,7 @@ class ProductionsScreen extends StatelessWidget {
     ];
     final twoColumns =
         card != null &&
-        (rows.isNotEmpty || drafts.isNotEmpty) &&
+        (rows.isNotEmpty || drafts.isNotEmpty || shared.isNotEmpty) &&
         width - 2 * StageSpace.xl >= Breakpoints.productionsTwoColumn &&
         !StageText.isLarge(context);
     final maxWidth = twoColumns
@@ -104,10 +115,29 @@ class ProductionsScreen extends StatelessWidget {
         SectionHead('Entwürfe', top: twoColumns ? 0 : StageSpace.xl),
         RowSheet(children: drafts),
       ],
+      if (shared.isNotEmpty) ...[
+        SectionHead(
+          'Für dich freigegeben',
+          top: twoColumns && drafts.isEmpty ? 0 : StageSpace.xl,
+        ),
+        RowSheet(
+          children: [
+            for (final story in shared)
+              SharedStoryRow(
+                key: ValueKey('shared-story.${story.productionId}'),
+                story: story,
+                controller: controller,
+                onClosed: reloadShared,
+              ),
+          ],
+        ),
+      ],
       if (rows.isNotEmpty) ...[
         SectionHead(
           'Weitere Stücke',
-          top: twoColumns && drafts.isEmpty ? 0 : StageSpace.xl,
+          top: twoColumns && drafts.isEmpty && shared.isEmpty
+              ? 0
+              : StageSpace.xl,
         ),
         RowSheet(children: rows),
       ],
@@ -127,7 +157,10 @@ class ProductionsScreen extends StatelessWidget {
       ),
       side: side,
       child: RefreshIndicator(
-        onRefresh: () => refreshWithFeedback(context, controller),
+        onRefresh: () => Future.wait([
+          refreshWithFeedback(context, controller),
+          reloadShared(),
+        ]),
         child: ListView(
           key: const PageStorageKey('productions'),
           physics: const AlwaysScrollableScrollPhysics(),

@@ -31,11 +31,13 @@ function setup(t) {
   return { store, app, action, person, grant, clear, admin, leo, sam, kim };
 }
 
-test('the server announces account permissions; admins hold every right', t => {
+test('the server announces account permissions; admins hold every right but that of an author', t => {
   const { app } = setup(t);
   assert.ok(apiFeatures.includes('accountPermissions'));
   assert.ok(app.snapshot('leo').capabilities.features.includes('accountPermissions'));
-  assert.deepEqual(accountPermissions, ['events', 'script']);
+  assert.deepEqual(accountPermissions, ['events', 'script', 'author']);
+  assert.equal(can({ role: 'admin' }, 'author'), false);
+  assert.equal(can({ role: 'member', permissions: ['author'] }, 'script'), true);
   assert.equal(can({ role: 'admin' }, 'events'), true);
   assert.equal(can({ role: 'member', permissions: ['events'] }, 'events'), true);
   assert.equal(can({ role: 'member' }, 'events'), false);

@@ -35,6 +35,7 @@ import '../story/concept/concept_view.dart';
 import '../story/figures_page.dart';
 import '../story/notebook/notebook_view.dart';
 import '../story/plot_page.dart';
+import '../story/sharing/story_sharing.dart';
 import '../story/story_desk.dart';
 import '../story/story_undo.dart';
 import '../undo_message.dart';
@@ -123,7 +124,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
 
   /// Null as long as the width decides.
   bool? _railOpen, _sideOpen;
-  late SideTab _tab = editor.source.cards.isEmpty
+  late SideTab _tab =
+      editor.source.cards.isEmpty || !SideTab.story.isOpen(_access)
       ? SideTab.roles
       : SideTab.story;
 
@@ -141,6 +143,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
   final _first = TextEditingController();
 
   bool get _empty => desk.scenes.isEmpty;
+
+  /// What of the story is shared with the member.
+  StoryAccess get _access => editor.access.value;
 
   @override
   void initState() {
@@ -180,11 +185,16 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     );
     final start = widget.blockId == null && _onlyPlans
         // In place of the first page, which is for a play with nothing yet.
-        ? widget.area ?? (_empty ? _newest : null)
+        ? switch (widget.area) {
+            final area? when story.has(area) => area,
+            _ => _empty ? _newest : null,
+          }
         : null;
+    _choosePages();
     if (start != null) story.choose(start);
     _home = _view = start == null ? EditorView.write : EditorView.of(start);
     _told = start;
+    editor.access.addListener(_shared);
     story.figuresArea.addListener(_tellArea);
     story.plotArea.addListener(_tellArea);
     FocusManager.instance.addEarlyKeyEventHandler(_viewKey);
@@ -204,6 +214,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
   @override
   void dispose() {
     FocusManager.instance.removeEarlyKeyEventHandler(_viewKey);
+    editor.access.removeListener(_shared);
     desk.order.removeListener(_arranged);
     desk.removeListener(_read);
     list.dispose();
@@ -217,6 +228,27 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
   }
 
   // ----------------------------------------------------------- Following
+
+  /// More or less of the story is shared from now on: leaves what is not.
+  void _shared() {
+    if (!mounted) return;
+    _choosePages();
+    _trail.removeWhere((at) => at.area != null && !story.has(at.area!));
+    if (!_tab.isOpen(_access)) _tab = SideTab.roles;
+    if (!_view.isOpen(_access)) _show(EditorView.write);
+    setState(() {});
+  }
+
+  /// Where several pages share a view, one of those there are.
+  void _choosePages() {
+    for (final shown in [story.figuresArea, story.plotArea]) {
+      if (story.has(shown.value)) continue;
+      final view = EditorView.of(shown.value);
+      if (view.areasFor(_access).firstOrNull case final area?) {
+        shown.value = area;
+      }
+    }
+  }
 
   bool _wasEmpty = false;
 
@@ -297,6 +329,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
   StoryArea? get _newest => editor.source.cards.reversed
       .map((card) => areaOf(card.kind))
       .nonNulls
+      .where(story.has)
       .firstOrNull;
 
   void _show(EditorView view) {
@@ -726,6 +759,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
 
   /// A thought that belongs nowhere yet, with the scene one is in.
   Future<void> _capture() async {
+    if (!_access.takesThoughts) return;
     await captureThought(
       context,
       story,
@@ -829,12 +863,13 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
         _empty ? null : _note,
         keys: '$commandKey+Umschalt+M',
       ),
-      DeskAction(
-        Icons.lightbulb_outline_rounded,
-        'Gedanke festhalten …',
-        _capture,
-        keys: '$commandKey+J',
-      ),
+      if (_access.takesThoughts)
+        DeskAction(
+          Icons.lightbulb_outline_rounded,
+          'Gedanke festhalten …',
+          _capture,
+          keys: '$commandKey+J',
+        ),
       DeskAction(
         Icons.grid_on_rounded,
         'Rollenmatrix',
@@ -865,7 +900,18 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
         DeskAction(
           Icons.keyboard_outlined,
           'Tasten',
-          () => showKeysHelp(context, area: _area),
+          () => showKeysHelp(context, area: _area, access: _access),
+        ),
+      if (controller case final controller? when _access.isOwner)
+        DeskAction(
+          Icons.group_add_outlined,
+          'Story freigeben …',
+          () => showStorySharing(
+            context,
+            controller,
+            productionId: editor.productionId,
+            title: title,
+          ),
         ),
       if (controller case final controller?
           when editor.history?.canDelete ?? false)
@@ -944,7 +990,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
         !keys.isMetaPressed &&
         keys.isControlPressed == appleKeys &&
         keys.isAltPressed != appleKeys;
-    return held ? EditorView.values[at] : null;
+    if (!held) return null;
+    final view = EditorView.values[at];
+    return view.isOpen(_access) ? view : null;
   }
 
   /// Another text field undoes by itself. That of the first page has nothing
@@ -997,7 +1045,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
                 onRail: _toggleRail,
                 onSide: _toggleSide,
                 onFind: _find,
-                onCapture: _capture,
+                onCapture: _access.takesThoughts ? _capture : null,
                 onPublish: _empty ? null : _publish,
                 actions: _actions,
                 showViews: !keyboard && size.height > 480,
@@ -1026,6 +1074,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
                           border: BorderDirectional(start: hairline),
                         ),
                         child: SideColumn(
+                          key: _sharedKey,
                           bench: this,
                           tab: _tab,
                           onTab: (tab) => setState(() => _tab = tab),
@@ -1062,19 +1111,23 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
   }
 
   Widget _middle() => KeptPages(
-    pages: EditorView.values,
+    pages: EditorView.openFor(_access),
     shown: _view,
     builder: (_, view) => view == EditorView.write
         // Undoes by itself, with the caret where the change was.
         ? _manuscript()
-        : StoryUndo(story: story, child: _page(view)),
+        : StoryUndo(key: _sharedKey, story: story, child: _page(view)),
   );
+
+  /// The pages begin anew when they have to show more or less than before.
+  Key get _sharedKey => ValueKey(Object.hashAllUnordered(_access.areas));
 
   Widget _page(EditorView view) => switch (view) {
     EditorView.write => _manuscript(),
     EditorView.plan => ScenePlanView(
       editor: editor,
-      story: story,
+      // Without what the story says about them it is a plan of the scenes.
+      story: _access.opens(StoryArea.scenes) ? story : null,
       onOpenBlock: openBlock,
       onOpenScene: openScene,
     ),

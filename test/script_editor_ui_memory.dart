@@ -5,6 +5,7 @@ import 'package:theater_app/features/script_editor/domain/script_model.dart';
 import 'package:theater_app/features/script_editor/domain/script_ops.dart';
 import 'package:theater_app/features/script_editor/domain/script_parser.dart';
 import 'package:theater_app/features/script_editor/domain/script_source.dart';
+import 'package:theater_app/features/script_editor/domain/story/story_access.dart';
 import 'package:theater_app/features/script_editor/domain/story/story_card.dart';
 
 import 'script_editor_planning_fixture.dart' show readPlay;
@@ -89,6 +90,8 @@ class MemoryEditor extends ChangeNotifier
   Listenable get cards => _cards;
   @override
   StoryCard? card(String id) => _model.card(id);
+  @override
+  final ValueNotifier<StoryAccess> access = ValueNotifier(StoryAccess.all);
   @override
   ValueListenable<SourceBlock?> block(String id) =>
       _lines[id] ??= ValueNotifier(_model.block(id));
@@ -462,6 +465,7 @@ class MemoryEditor extends ChangeNotifier
     String? id,
     Map<String, Object?> fields = const {},
   }) {
+    _mayWrite(kind, fields.keys);
     final card = StoryCard.of(
       kind,
       id: id ?? 'card${++_ids}',
@@ -474,10 +478,23 @@ class MemoryEditor extends ChangeNotifier
   }
 
   @override
-  void updateCard(String id, Map<String, Object?> fields) =>
-      _update(EntryType.card, id, plainCardFields(fields));
+  void updateCard(String id, Map<String, Object?> fields) {
+    _mayWrite(_model.card(id)?.kind, fields.keys);
+    _update(EntryType.card, id, plainCardFields(fields));
+  }
+
   @override
-  void deleteCard(String id) => _apply([CardDelete(id)]);
+  void deleteCard(String id) {
+    _mayWrite(_model.card(id)?.kind);
+    _apply([CardDelete(id)]);
+  }
+
+  /// The session drops such a change without a word, so no page may offer it.
+  void _mayWrite(CardKind? kind, [Iterable<String>? fields]) {
+    if (kind != null && !access.value.mayWrite(kind, fields)) {
+      throw StateError('Nicht freigegeben: $kind $fields');
+    }
+  }
 
   @override
   List<SourceRole> suggestRoles({required String sceneId, String? after}) {

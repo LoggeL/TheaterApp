@@ -16,6 +16,7 @@ import 'package:theater_app/shared/widgets.dart';
 
 import 'app_controller_test.dart' show jsonResponse, signIn, tapTwice;
 import 'script_server_fixture.dart';
+import 'story_sharing_fixture.dart';
 
 Future<AppController> _pump(
   WidgetTester tester,
@@ -94,6 +95,19 @@ void main() {
       expect(_edit(playId), findsOneWidget);
       expect(_edit(DemoData.secondProductionId), findsNothing);
       await tester.tap(_edit(playId));
+      await tester.pumpAndSettle();
+      expect(_written(tester), playId);
+      await _close(tester, controller);
+    });
+
+    testWidgets('a story shared for writing along opens in the editor', (
+      tester,
+    ) async {
+      final server = SharingServer()
+        ..stories = [sharedStoryJson(id: playId, writes: true)];
+      final controller = await _pump(tester, server, _scripts);
+      expect(find.text('Von Hannes Vogel · du schreibst mit'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('shared-story.$playId')));
       await tester.pumpAndSettle();
       expect(_written(tester), playId);
       await _close(tester, controller);

@@ -2,15 +2,17 @@ import 'package:flutter/material.dart';
 
 import '../../../../app/theme/stage_tokens.dart';
 import '../planning/planning_parts.dart' show commandKey;
-import '../story/story_desk.dart' show StoryArea;
+import '../story/story_desk.dart';
 import '../workspace/view_tabs.dart' show viewKey;
 import '../workspace/workbench.dart' show EditorView;
 
 /// All keys of the editor on one page, those of [area] first: a page of the
-/// story, or the manuscript.
+/// story, or the manuscript. What is on pages the member does not have is left
+/// out.
 Future<void> showKeysHelp(
   BuildContext context, {
   StoryArea? area,
+  StoryAccess access = StoryAccess.all,
 }) => showDialog<void>(
   context: context,
   builder: (context) {
@@ -41,7 +43,8 @@ Future<void> showKeysHelp(
         ('Bild hoch, runter', 'Seitenweise'),
       ]),
     ];
-    const pages = [
+    final views = EditorView.openFor(access);
+    final pages = const [
       _Keys('Szenen', StoryArea.scenes, [
         ('Enter im Titel', 'Nächste Szene'),
         ('#Enter', 'Neue Szene, aus jedem Feld'),
@@ -84,14 +87,23 @@ Future<void> showKeysHelp(
         ('Alt+Pfeil hoch, runter', 'Notiz verschieben'),
         ('Entf', 'Notiz löschen'),
       ]),
-    ];
+    ].where((keys) => access.hasPage(keys.area!)).toList();
     final always = _Keys('Überall', null, [
-      (
-        '$viewKey+1 bis $viewKey+${EditorView.values.length}',
-        [for (final view in EditorView.values) view.label].join(', '),
-      ),
+      if (views.length == EditorView.values.length)
+        (
+          '$viewKey+1 bis $viewKey+${views.length}',
+          [for (final view in views) view.label].join(', '),
+        )
+      else
+        (
+          '$viewKey+Zahl',
+          [
+            for (final view in views)
+              '${view.index + 1} ${view.nameFor(access)}',
+          ].join(', '),
+        ),
       ('#K', 'Zu Szene, Figur, Notiz oder Ansicht springen'),
-      ('#J', 'Gedanke festhalten'),
+      if (access.takesThoughts) ('#J', 'Gedanke festhalten'),
       ('#Z', 'Rückgängig, mit Umschalt wiederholen'),
       ('#F', 'Suchen; beim Schreiben im Text, mit Ersetzen'),
       ('#Umschalt+M', 'Randnotiz'),

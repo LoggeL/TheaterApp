@@ -186,7 +186,7 @@ class _WishCastViewState extends State<WishCastView> {
               ),
             ),
           WholeText(
-            'Das sehen nur Schreibende, und niemand wird benachrichtigt. '
+            'Das steht nur in der Story, und niemand wird benachrichtigt. '
             '${_settled(board.settled)}',
             style: quiet,
           ),

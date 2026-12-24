@@ -35,6 +35,8 @@ class AccessRights {
     this.resting = false,
   });
   final bool admin;
+
+  /// What was granted on top; of an admin only what their role lacks.
   final List<String> permissions;
 
   /// Titles of the not archived productions this person directs.
@@ -96,6 +98,15 @@ bool withoutBotCheck(JsonMap a) =>
 
 /// Registrations caught by the invisible bot trap of the sign-in forms.
 bool caughtByBotTrap(JsonMap a) => a['botCheck'] == 'trap';
+
+/// The rights granted to the account [a] that this app knows.
+List<String> accountPermissionsOf(JsonMap a) {
+  final known = [
+    for (final p in jsonList(a['permissions']))
+      if (accountPermissionLabels.containsKey(p)) p.toString(),
+  ];
+  return a['role'] == 'admin' ? grantedToAdmins(known).toList() : known;
+}
 
 /// Joins person records, theatrical roles and actual login accounts by stable IDs.
 /// Names and e-mail addresses are never used to grant or infer account access.
@@ -171,12 +182,7 @@ class AccountRoster {
     return AccessRights(
       hasAccess: holds,
       admin: holds && a?['role'] == 'admin',
-      permissions: !holds || a?['role'] == 'admin'
-          ? const []
-          : [
-              for (final p in jsonList(a?['permissions']))
-                if (accountPermissionLabels.containsKey(p)) p.toString(),
-            ],
+      permissions: holds ? accountPermissionsOf(a!) : const [],
       directorOf: id == null
           ? const []
           : [

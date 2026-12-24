@@ -34,7 +34,7 @@ void main() {
     expect(text(storyEditor().story, parts: everything), '''
 Der letzte Bus
 Stoffmappe vom 03.12.2026
-Nur für Schreibende
+Vertraulich
 
 
 STOFF

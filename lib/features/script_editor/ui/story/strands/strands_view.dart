@@ -171,7 +171,9 @@ class _StrandsViewState extends State<StrandsView> {
     if (map.isEmpty && _writer.now == null) {
       return _Empty(
         onAdd: _writer.strand,
-        onStructures: () => _desk.show(StoryArea.structure),
+        onStructures: _desk.has(StoryArea.structure)
+            ? () => _desk.show(StoryArea.structure)
+            : null,
       );
     }
     if (!wide) {
@@ -206,7 +208,10 @@ class _StrandsViewState extends State<StrandsView> {
 /// Invites to begin, freely or with a pattern.
 class _Empty extends StatelessWidget {
   const _Empty({required this.onAdd, required this.onStructures});
-  final VoidCallback onAdd, onStructures;
+  final VoidCallback onAdd;
+
+  /// Null without a page that has them.
+  final VoidCallback? onStructures;
 
   @override
   Widget build(BuildContext context) => Center(
@@ -223,17 +228,18 @@ class _Empty extends StatelessWidget {
             action: 'Ersten Strang anlegen',
             onAction: onAdd,
           ),
-          Transform.translate(
-            offset: const Offset(0, -StageSpace.l),
-            child: TextButton(
-              style: TextButton.styleFrom(minimumSize: const Size(44, 44)),
-              onPressed: onStructures,
-              child: const Text(
-                'Lieber mit einer Vorlage beginnen',
-                textAlign: TextAlign.center,
+          if (onStructures != null)
+            Transform.translate(
+              offset: const Offset(0, -StageSpace.l),
+              child: TextButton(
+                style: TextButton.styleFrom(minimumSize: const Size(44, 44)),
+                onPressed: onStructures,
+                child: const Text(
+                  'Lieber mit einer Vorlage beginnen',
+                  textAlign: TextAlign.center,
+                ),
               ),
             ),
-          ),
         ],
       ),
     ),

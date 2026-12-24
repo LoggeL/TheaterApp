@@ -13,6 +13,7 @@ import '../domain/script_ids.dart';
 import '../domain/script_model.dart';
 import '../domain/script_ops.dart';
 import '../domain/script_source.dart';
+import '../domain/story/story_access.dart';
 import '../domain/story/story_card.dart';
 import '../domain/story/story_words.dart';
 import '../domain/unsent_text.dart';
@@ -227,6 +228,9 @@ class ScriptSync {
   /// The script was deleted at the server: there is nothing to try again.
   bool isGone = false;
   bool canDelete = false;
+
+  /// What the server lets the member see of the story.
+  final access = ValueNotifier(StoryAccess.none);
   bool _due = false, _pollDue = false, _visible = true, _closed = false;
   int _attempts = 0, _limit = _maxOps;
   bool _limitReached = false;
@@ -378,8 +382,9 @@ class ScriptSync {
     published = _readPublished(stored['published']);
     _relevantSeq = intValue(stored['relevant'], _confirmed.seq);
     canDelete = stored['canDelete'] == true;
-    // Stored by an app that knew nothing of the story: it left it out.
-    _stale = !jsonMap(stored['source']).containsKey('cards');
+    // Stored by an app that knew nothing of the story, or not whose it is.
+    _stale = stored['story'] is! Map;
+    access.value = StoryAccess.fromJson(jsonMap(stored['story']));
     for (final e in jsonMap(stored['names']).entries) {
       for (final name in jsonList(e.value)) {
         _wasCalled(e.key, '$name');
@@ -586,6 +591,10 @@ class ScriptSync {
     if (answer.containsKey('published')) {
       published = _readPublished(answer['published']);
     }
+    // A server that says nothing about it keeps it from nobody.
+    access.value = answer['story'] is Map
+        ? StoryAccess.fromJson(jsonMap(answer['story']))
+        : StoryAccess.all;
     final value = answer['editors'];
     if (value is! List) return;
     others = List.unmodifiable([
@@ -661,6 +670,7 @@ class ScriptSync {
     _forgotten = false;
     final source = _confirmed.source, edition = published;
     final relevant = _relevantSeq, mayDelete = canDelete;
+    final story = access.value.toJson();
     final names = {
       for (final e in _formerNames.entries) e.key: e.value.toList(),
     };
@@ -680,6 +690,7 @@ class ScriptSync {
               },
         'relevant': relevant,
         'canDelete': mayDelete,
+        'story': story,
         'names': names,
       });
       await backend.remove(_logKey);

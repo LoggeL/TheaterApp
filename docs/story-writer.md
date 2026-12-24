@@ -8,8 +8,37 @@ Der Drehbuch-Editor ist mehr als die Seite, auf der geschrieben wird: Hier entst
 - **Erst festhalten, dann einordnen.** Ein Gedanke braucht einen Tastendruck und keinen Platz. Einordnen lässt er sich später.
 - **Eine Welt.** Eine Figur ist überall dieselbe: im Bogen, in den Beziehungen, im Strang und im Manuskript. Was zusammengehört, ist verlinkt und einen Klick entfernt.
 - **Neben dem Text.** Beim Schreiben steht rechts, was die Szene leisten soll. Planen und Schreiben sind keine zwei Programme.
-- **Nur für Schreibende.** Nichts davon sieht das Ensemble, nichts davon wird veröffentlicht, auch keine Rollennamen aus Einfällen. Wer das Recht `script` hat, sieht alles. Private Notizen einzelner Personen gibt es hier nicht.
+- **Die Story gehört dem, der sie schreibt.** Niemand sonst sieht davon etwas, auch kein Admin, solange der Autor es nicht freigibt. Nichts davon wird veröffentlicht, auch keine Rollennamen aus Einfällen. Näheres unter „Wer was sieht“.
 - **Nichts geht verloren.** Es gelten dieselben Regeln wie für den Text: automatisch gespeichert, offline weiterschreiben, Rückgängig, bei gleichzeitigen Änderungen beide Fassungen zur Wahl.
+
+## Wer was sieht
+
+Eine Story gehört genau einem Konto. Beginnen kann sie nur, wer das Recht `author` („Autor“) hat, siehe [auth-and-approval.md](auth-and-approval.md). Admins haben es nicht von selbst, und auch mit dem Recht sehen sie nur eigene Storys. Regeln und Freigaben stehen zusammen in `server/src/story-access.mjs`.
+
+- **Besitz.** Legt ein Autor ein Stück an, gehört ihm die Story sofort. Bei einem Stück ohne Story gehört sie dem Autor, der die erste Karte schreibt. Besitz hängt am Konto, nicht an der Person: Wer einer Person ein anderes Konto zuordnet, öffnet damit nichts.
+- **Freigeben** kann nur der Besitzer, je Stück und je Person (Editor, Menü „Story freigeben …“). Er wählt Bereiche und ob die Person liest oder mitschreibt. Mitschreiben verlangt das Recht `script`, lesen nicht.
+- **Bereiche** (`StoryArea`, `storyAreas`): `concept` Stoff, `notebook` Notizbuch, `figures` Figuren, `relations` Beziehungen, `wishes` Wunschbesetzung, `scenes` Szenenbögen, `strands` Stränge mit Schritten, `structure` Aufbau, `timeline` Zeitleiste. Die Wunschbesetzung (`people`, `guest`) steht auf der Karte der Figur und ist trotzdem ein eigener Bereich. Beziehungen und Wunschbesetzung gibt es nur zusammen mit den Figuren. Wer am Aufbau mitschreibt, braucht auch Stoff, Szenenbögen und Stränge, weil diese Seite dort hineinschreibt (`StoryArea.needs`).
+- **Mitschreibende** arbeiten im Editor und sehen dort nur ihre Bereiche. Ohne Freigabe bleibt der Editor, was er ohne Story ist: Text, Szenen, Rollen.
+- **Lesende** öffnen die Story unter „Drehbücher“ in „Für dich freigegeben“, als Stoffmappe zum Lesen. Rollen, Szenen und Personen nennt der Server ihnen nur, wenn eine sichtbare Karte darauf verweist.
+- **Entwürfe mit Story** (nie veröffentlicht) sehen nur der Besitzer und wer mitschreibt, auch in den Listen für Admins. Zum ersten Mal veröffentlichen und löschen kann sie nur der Besitzer.
+- **Was der Server nicht herausgibt, steht auch nicht auf dem Gerät.** `source`, `ops` und `changes` enthalten nur erlaubte Karten. Ändert sich eine Freigabe oder das Recht, laden alle Geräte die Quelle neu (`reset`), und die Kopie auf dem Gerät wird ersetzt. Das gilt auch für Apps vor 0.21. Eine Kopie, die 0.20.0 gespeichert hat, zeigt die App nicht mehr an, bevor der Server gesagt hat, was darin sichtbar ist.
+- **Selbst Geschriebenes bleibt.** Was ein Gerät erst nach dem Entzug sendet, lehnt der Server mit `missing` ab, ohne zu verraten, was dort steht. Die eigenen Worte bietet der Editor zum Kopieren an.
+- **Verweise auf Unsichtbares** werden nicht gezeigt und bleiben beim Bearbeiten stehen. Einen Einfall mit einer anderen Figur zusammenführen kann nur, wer die ganze Story sieht: Sonst gingen Verweise verloren, von denen die Person nichts weiß.
+- **Wird das Konto des Besitzers gelöscht,** bleibt die Story für alle geschlossen, denen er nichts freigegeben hat. Niemand erbt sie. „Personen & Zugänge“ warnt davor (`stories` in `/admin/accounts`).
+- **Storys aus 0.20.0** gehören dem, der die erste Karte geschrieben hat. Lässt sich das nicht mehr feststellen, sind sie für alle zu (`assignStories`).
+
+**Was nicht dazugehört.** Randnotizen (`notes`), Szenentitel mit Zusammenfassung, Rollen mit Kurzbeschreibung und der Text selbst gehören zum Drehbuch: Sie sehen bei einem veröffentlichten Stück weiter alle mit dem Recht `script`.
+
+**Grenze.** Die Karten liegen unverschlüsselt in der Datenbank. Wer Zugang zum Server oder zu seinen Sicherungen hat, kann sie dort lesen. Die Regeln oben gelten für alles, was über die App und ihre Schnittstelle geht.
+
+| Weg | Zweck |
+| --- | --- |
+| `GET /stories` | `{ stories: [{ productionId, title, subtitle, by, writes, areas }] }`: was andere freigegeben haben |
+| `GET /productions/:id/story` | Dazu `cards`, `roles`, `scenes`, `people` zum Lesen; sonst `404 not_shared` |
+| `GET /productions/:id/story/shares` | Nur für den Besitzer (sonst `404 not_your_story`): `{ people, shares }`; `editor` sagt, wer mitschreiben könnte |
+| `PUT /productions/:id/story/shares` `{ personId, areas, writes }` | Setzt die Freigabe einer Person; ohne Bereiche ist sie weg. `409 not_an_editor`, wenn das Recht zum Mitschreiben fehlt |
+
+`script/source`, `script/ops` und `script/changes` nennen dazu `story: { owner, writes, areas }`, das, was im Editor steht. Wer nur liest, bekommt hier leere `areas`. Fehlt `story`, ist der Server älter und alles offen. Feature-Flag: `storyShares`.
 
 ## Datenmodell: Karten
 
@@ -53,7 +82,7 @@ Alle Karten: `title`, `text`, `order`, `color`, `state`, `done`, `links`.
 
 **Verlauf klein halten.** Ein langer Text geht beim Tippen jede Sekunde ganz zum Server. Folgt auf ein Paket, das nur Texte und Zeilen einer Karte ändert, eines derselben Person mit denselben Feldern derselben Karte, leert der Server die Ops des früheren.
 
-**Wunschbesetzung.** `people` (IDs von Mitgliedern, Favorit zuerst) und `guest` (frei) sagen, wen sich jemand beim Schreiben vorstellt. Das ist nicht die Besetzung der App: Niemand wird benachrichtigt, niemand sonst sieht es. Verlässt jemand das Theater, entfernt der Server die Person aus allen Karten, auch aus Verlauf und Gelöschtem. Offene Geräte erfahren das als `card.update` eines eigenen Pakets. IDs, zu denen es kein Mitglied gibt, streicht er beim Speichern, damit weder Rückgängig noch ein Gerät ohne Netz jemanden zurückbringt.
+**Wunschbesetzung.** `people` (IDs von Mitgliedern, Favorit zuerst) und `guest` (frei) sagen, wen sich jemand beim Schreiben vorstellt. Das ist nicht die Besetzung der App: Niemand wird benachrichtigt, und sehen kann es nur, wem der Autor die Wunschbesetzung freigegeben hat. Verlässt jemand das Theater, entfernt der Server die Person aus allen Karten, auch aus Verlauf und Gelöschtem. Offene Geräte erfahren das als `card.update` eines eigenen Pakets. IDs, zu denen es kein Mitglied gibt, streicht er beim Speichern, damit weder Rückgängig noch ein Gerät ohne Netz jemanden zurückbringt.
 
 ## Ansichten
 
@@ -91,8 +120,10 @@ Oben stehen: **Schreiben · Szenen · Figuren · Stränge · Notizbuch · Stoff*
 | Szenen verschieben, ohne dass Akte mitwandern | `domain/story/scene_order.dart` |
 | Bezeichnungen, Kürzen von Texten | `domain/story/story_words.dart`, `story_text.dart` |
 | Dramaturgische Hinweise, Vorlagen, Suche, Stoffmappe, Wunschbesetzung | `domain/story/` |
+| Wer was sieht | `domain/story/story_access.dart`, `ScriptEditor.access`; welche Ansichten es gibt: `EditorView.openFor` in `ui/workspace/workbench.dart` |
+| Freigeben | `ui/story/sharing/` |
 | Wege zwischen den Seiten | `ui/story/story_desk.dart` |
 | Gemeinsame Bausteine | `ui/story/kit/` |
 | Seiten | `ui/story/<Seite>/` |
-| Server | `server/src/script-ops.mjs`, `script-source.mjs` |
+| Server | `server/src/script-ops.mjs`, `script-source.mjs`, `story-access.mjs` |
 | Tests, erfundene Beispielgeschichte | `test/story_*.dart`, `test/story_fixture.dart` |

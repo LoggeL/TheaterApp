@@ -10,6 +10,7 @@ import 'package:theater_app/features/script_editor/domain/script_mentions.dart';
 import 'package:theater_app/features/script_editor/domain/script_model.dart';
 import 'package:theater_app/features/script_editor/domain/script_ops.dart';
 import 'package:theater_app/features/script_editor/domain/script_source.dart';
+import 'package:theater_app/features/script_editor/domain/story/story_access.dart';
 import 'package:theater_app/features/script_editor/domain/story/story_book.dart';
 import 'package:theater_app/features/script_editor/domain/story/story_edits.dart';
 import 'package:theater_app/features/script_editor/domain/unsent_text.dart';
@@ -1623,6 +1624,140 @@ void main() {
         'IDA, Will: Gesellschaft\n'
             'IDA und GAST, So sieht es die eine Seite: Vertraut',
       ]);
+    });
+  });
+
+  group('Wer was sieht', () {
+    const figures = StoryAccess(writes: true, areas: {StoryArea.figures});
+
+    testWidgets('Ohne Angabe des Servers ist alles offen', (tester) async {
+      final editor = await tester.open(Device(server, 'Leo'));
+      await tester.pass(1);
+      expect(editor.access.value, StoryAccess.all);
+      await tester.close(editor);
+    });
+
+    testWidgets('Der Rest kommt nicht an und lässt sich nicht schreiben', (
+      tester,
+    ) async {
+      server.share('Leo', figures);
+      final device = Device(server, 'Leo');
+      final editor = await tester.open(device);
+      await tester.pass(1);
+      expect(editor.access.value, figures);
+      expect({for (final c in editor.source.cards) c.kind}, {CardKind.figure});
+
+      editor
+        ..addPage(title: 'Heimlich')
+        ..addStrand(title: 'Heimlich')
+        ..updateCard('figure:ida', {
+          'people': ['7'],
+        })
+        ..deleteCard('idee');
+      expect(editor.canUndo, isFalse);
+      editor.updateCard('figure:ida', {'want': 'Kuchen'});
+      await tester.pass(3);
+      expect(
+        [for (final op in opsOf(device)) op['set']],
+        [
+          {'want': 'Kuchen'},
+        ],
+      );
+      await tester.close(editor);
+    });
+
+    testWidgets('Eine zurückgenommene Freigabe nimmt die Karten mit', (
+      tester,
+    ) async {
+      server.share('Leo', StoryAccess.all);
+      var device = Device(server, 'Leo');
+      var editor = await tester.open(device);
+      await tester.pass(1);
+      expect(device.stored.values.join(), contains('Trocken.'));
+
+      server.share('Leo', figures);
+      var told = 0;
+      editor.access.addListener(() => told++);
+      await tester.pass(8);
+      expect(told, 1);
+      expect(editor.access.value, figures);
+      expect(editor.card('idee'), isNull);
+      expect(editor.saveState, SaveState.saved);
+
+      server.share('Leo', StoryAccess.none);
+      await tester.pass(8);
+      expect(editor.source.cards, isEmpty);
+      await tester.close(editor);
+      // Not on the device either, where one could look it up without the app.
+      final kept = device.stored.values.join();
+      for (final secret in ['Trocken.', 'Kuchen', 'Der kalte Tee']) {
+        expect(kept, isNot(contains(secret)));
+      }
+
+      // And it is known right away the next time, also without the net.
+      device = device.restarted()..trouble = Trouble.offline;
+      editor = await tester.open(device);
+      expect(editor.access.value, StoryAccess.none);
+      await tester.close(editor);
+    });
+
+    testWidgets(
+      'Was unterwegs war, geht nicht mehr hin, aber auch nicht verloren',
+      (tester) async {
+        server.share('Leo', StoryAccess.all);
+        final device = Device(server, 'Leo');
+        final editor = await tester.open(device);
+        await tester.pass(1);
+        device.trouble = Trouble.offline;
+        editor
+          ..updateCard('idee', {'text': 'Mit Zucker.'})
+          ..addPage(text: 'Noch ein Einfall')
+          ..updateBlock('b1', text: 'Tee?');
+        await tester.pass(2);
+        server.share('Leo', figures);
+        device.trouble = Trouble.none;
+        await tester.pass(40);
+        expect(there('idee').text, 'Trocken.');
+        expect(server.model.block('b1')!.text, 'Tee?');
+        expect(editor.saveState, SaveState.saved);
+        // What one wrote oneself is there to be copied, and only that.
+        expect(editor.textConflicts.map((c) => c.mine), [
+          'Mit Zucker.',
+          'Noch ein Einfall',
+        ]);
+        for (final text in [...editor.textConflicts]) {
+          expect(text.theirs, isNull);
+          editor.resolveText(text.id, keepMine: false);
+        }
+        await tester.pass(2);
+        expect(device.hasUnsent, isFalse, reason: device.unsent);
+        await tester.close(editor);
+      },
+    );
+
+    testWidgets('Eine Kopie ohne Angabe gilt nichts mehr', (tester) async {
+      server.share('Leo', figures);
+      var device = Device(server, 'Leo');
+      var editor = await tester.open(device);
+      await tester.pass(1);
+      await tester.close(editor);
+      // As 0.20.0 has left it.
+      device = device.restarted();
+      for (final key in [...device.stored.keys]) {
+        final copy = decoded(device.stored[key]!);
+        if (!copy.containsKey('source')) continue;
+        copy
+          ..remove('story')
+          ..['source'] = server.model.source.toJson();
+        device.stored[key] = jsonEncode(copy);
+      }
+      editor = await tester.open(device);
+      expect(editor.access.value, isNot(StoryAccess.all));
+      await tester.pass(3);
+      expect(editor.access.value, figures);
+      expect(editor.card('idee'), isNull);
+      expect(device.stored.values.join(), isNot(contains('Trocken.')));
+      await tester.close(editor);
     });
   });
 }

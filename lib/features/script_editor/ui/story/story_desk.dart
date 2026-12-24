@@ -2,20 +2,11 @@ import 'package:flutter/foundation.dart';
 
 import '../../../../core/app_controller.dart';
 import '../../domain/script_editor.dart';
+import '../../domain/story/story_access.dart';
 import '../../domain/story/story_book.dart';
 
-/// The pages of the story.
-enum StoryArea {
-  scenes,
-  figures,
-  relations,
-  wishes,
-  strands,
-  structure,
-  timeline,
-  notebook,
-  concept,
-}
+export '../../domain/script_editor.dart' show ScriptEditorAccess;
+export '../../domain/story/story_access.dart';
 
 /// What the pages of the story share: the script, and the ways from one page
 /// to the other.
@@ -61,8 +52,13 @@ class StoryDesk {
   /// The id of the scene to be shown next on the scene plan.
   final scene = ValueNotifier<String?>(null);
 
-  /// Shows a page of the story.
+  /// Whether there is a page for [area]: not all of the story may be shared
+  /// with the member.
+  bool has(StoryArea area) => editor.access.value.hasPage(area);
+
+  /// Shows a page of the story, if there is one.
   void show(StoryArea area) {
+    if (!has(area)) return;
     // First, while it can still be told which one was in front.
     _show?.call(area);
     choose(area);
@@ -108,6 +104,7 @@ class StoryDesk {
       return true;
     }
     final card = place.card!;
+    if (StoryArea.of(card.kind) case final area? when !has(area)) return false;
     switch (card.kind) {
       case CardKind.page:
         page.value = card.id;

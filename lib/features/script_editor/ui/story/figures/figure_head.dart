@@ -181,45 +181,48 @@ class _FigureHeadState extends State<FigureHead> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           ?_hint(context),
-          Wrap(
-            spacing: StageSpace.s,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              ChoiceMenu(
-                field: 'weight',
-                kind: CardKind.figure,
-                value: figure.weight,
-                onChanged: (value) => write('weight', value),
-              ),
-              ColorMenu(
-                named: figure['color'].isNotEmpty,
-                value: figure['color'],
-                label: 'Farbe der Figur',
-                onChanged: (value) => write('color', value),
-              ),
-              WishCastBuilder(
-                story: story,
-                book: widget.book,
-                builder: (context, cast) {
-                  void pick() => pickWishes(context, story: story, figure: ref);
-                  final person = cast.castOf(ref);
-                  return person == null || person.isOpen
-                      ? AddChip(
-                          'Wer spielt das?',
-                          said: 'Wunschbesetzung wählen',
-                          tooltip: 'Wen stellst du dir beim Schreiben vor?',
-                          onTap: pick,
-                        )
-                      : PersonLabel(
-                          cast: person,
-                          controller: story.controller,
-                          large: true,
-                          onTap: pick,
-                        );
-                },
-              ),
-            ],
-          ),
+          if (_editor.opens(StoryArea.figures))
+            Wrap(
+              spacing: StageSpace.s,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                ChoiceMenu(
+                  field: 'weight',
+                  kind: CardKind.figure,
+                  value: figure.weight,
+                  onChanged: (value) => write('weight', value),
+                ),
+                ColorMenu(
+                  named: figure['color'].isNotEmpty,
+                  value: figure['color'],
+                  label: 'Farbe der Figur',
+                  onChanged: (value) => write('color', value),
+                ),
+                if (_editor.opens(StoryArea.wishes))
+                  WishCastBuilder(
+                    story: story,
+                    book: widget.book,
+                    builder: (context, cast) {
+                      void pick() =>
+                          pickWishes(context, story: story, figure: ref);
+                      final person = cast.castOf(ref);
+                      return person == null || person.isOpen
+                          ? AddChip(
+                              'Wer spielt das?',
+                              said: 'Wunschbesetzung wählen',
+                              tooltip: 'Wen stellst du dir beim Schreiben vor?',
+                              onTap: pick,
+                            )
+                          : PersonLabel(
+                              cast: person,
+                              controller: story.controller,
+                              large: true,
+                              onTap: pick,
+                            );
+                    },
+                  ),
+              ],
+            ),
         ],
       ),
     );

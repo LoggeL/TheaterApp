@@ -53,6 +53,9 @@ class _FigureListState extends State<FigureList> {
     super.dispose();
   }
 
+  /// A new character is a sheet of the story; the roles come by writing.
+  bool get _adds => widget.story.editor.opens(StoryArea.figures);
+
   /// Opens the sheet of [name], begun when nobody is called like that.
   void _add(String name) {
     final plain = plainText(name, line: true).trim();
@@ -211,12 +214,13 @@ class _FigureListState extends State<FigureList> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (StageText.isLarge(context)) ...[
-          field,
+          if (_adds) field,
           Row(mainAxisAlignment: MainAxisAlignment.end, children: tools),
         ] else
           Row(
+            mainAxisAlignment: MainAxisAlignment.end,
             children: [
-              Expanded(child: field),
+              if (_adds) Expanded(child: field),
               const SizedBox(width: StageSpace.xs),
               ...tools,
             ],

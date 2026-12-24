@@ -351,7 +351,7 @@ class _WishPickerState extends State<_WishPicker> {
         ),
         const SizedBox(height: StageSpace.xs),
         WholeText(
-          'Das sehen nur Schreibende, niemand wird benachrichtigt.',
+          'Das steht nur in der Story, niemand wird benachrichtigt.',
           style: quiet,
         ),
         if (settled != null)

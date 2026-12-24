@@ -533,13 +533,15 @@ void main() {
     await tester.tap(admin);
     await tester.pumpAndSettle();
     expect(tester.widget<CheckboxListTile>(events).onChanged, isNull);
-    expect(find.text('Admins haben alle Rechte'), findsOneWidget);
+    expect(find.text('Haben Admins immer'), findsOneWidget);
     await save('Admin-Rechte geben');
     expect(changes.last, {
       'action': 'account.role',
       'uid': 'sam',
       'version': 4,
       'role': 'admin',
+      'permissions': <String>[],
+      'known': ['events'],
     });
     expect(find.text('Sam ist jetzt Admin.'), findsOneWidget);
     expect(_inRow('2', 'Admin'), findsOneWidget);
@@ -562,6 +564,7 @@ void main() {
       'version': 5,
       'role': 'member',
       'permissions': ['events'],
+      'known': ['events'],
     });
     expect(find.text('Sam ist jetzt Mitglied.'), findsOneWidget);
     expect(_inRow('2', 'Termine verwalten'), findsOneWidget);
@@ -675,6 +678,209 @@ void main() {
     );
     expect(changes.last['permissions'], ['events']);
     expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('to be an author is a choice of its own, also for admins', (
+    tester,
+  ) async {
+    final server = TestServer();
+    _features(server, [
+      'accountRole',
+      'accountPermissions',
+      'scriptEditor',
+      'storyShares',
+    ]);
+    final changes = <JsonMap>[];
+    _serve(server, _withSam(), changes);
+    await _pump(tester, server, (c) => AccountsAdminScreen(controller: c));
+    final admin = find.byKey(const ValueKey('rights-admin'));
+    final script = find.byKey(const ValueKey('rights-permission-script'));
+    final author = find.byKey(const ValueKey('rights-permission-author'));
+    CheckboxListTile box(Finder finder) => tester.widget(finder);
+
+    Future<void> open() async {
+      await _menu(tester, '2');
+      await tester.tap(find.text('Rechte bearbeiten…'));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> tap(Finder finder) async {
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> save({
+      required List<String> asks,
+      required String confirm,
+      required String done,
+    }) async {
+      await tap(find.text('Speichern'));
+      for (final text in asks) {
+        expect(find.textContaining(text), findsOneWidget);
+      }
+      await tap(find.widgetWithText(FilledButton, confirm).last);
+      expect(find.text(done), findsOneWidget);
+      _clearSnackBars(tester);
+      await tester.pumpAndSettle();
+    }
+
+    // The right of an author brings the script along.
+    await open();
+    expect(find.textContaining('Alle Rechte außer „Autor“'), findsOneWidget);
+    await tap(author);
+    expect(box(script).value, isTrue);
+    expect(box(script).onChanged, isNull);
+    expect(find.text('In „Autor“ enthalten'), findsOneWidget);
+    await save(
+      asks: ['Zum Autor machen?', 'auch kein Admin, bis etwas davon'],
+      confirm: 'Erlauben',
+      done: 'Sam ist jetzt Autor.',
+    );
+    expect(changes.last, {
+      'action': 'account.permissions',
+      'uid': 'sam',
+      'version': 3,
+      'permissions': ['author'],
+      'known': ['events', 'script', 'author'],
+    });
+    expect(_inRow('2', 'Autor'), findsOneWidget);
+
+    // An admin keeps it, but does not get it by the role.
+    await open();
+    await tap(admin);
+    expect(box(author).value, isTrue);
+    expect(box(author).onChanged, isNotNull);
+    expect(box(script).onChanged, isNull);
+    expect(find.text('Haben Admins immer'), findsNWidgets(2));
+    await save(
+      asks: ['anderen Admin-Rechte geben'],
+      confirm: 'Admin-Rechte geben',
+      done: 'Sam ist jetzt Admin.',
+    );
+    expect(changes.last, {
+      'action': 'account.role',
+      'uid': 'sam',
+      'version': 4,
+      'role': 'admin',
+      'permissions': ['author'],
+      'known': ['events', 'script', 'author'],
+    });
+    expect(_inRow('2', 'Admin'), findsOneWidget);
+    expect(_inRow('2', 'Autor'), findsOneWidget);
+    await _filter(tester, 'right-author');
+    expect(_rows, findsOneWidget);
+    expect(_inRow('2', 'Autor'), findsOneWidget);
+    await _filter(tester, 'right-all');
+
+    // Taken from an admin, whose other rights are not up for choice.
+    await open();
+    await tap(author);
+    await save(
+      asks: ['Autor-Rolle entziehen?', 'für alle anderen verschlossen.'],
+      confirm: 'Entziehen',
+      done: 'Sam ist kein Autor mehr.',
+    );
+    expect(changes.last, {
+      'action': 'account.permissions',
+      'uid': 'sam',
+      'version': 5,
+      'permissions': <String>[],
+      'known': ['author'],
+    });
+    expect(_inRow('2', 'Autor'), findsNothing);
+
+    // Back to member, every right stays but the one admins do not have.
+    await open();
+    expect(box(author).value, isFalse);
+    await tap(admin);
+    expect(box(author).value, isFalse);
+    expect(box(script).value, isTrue);
+    await save(
+      asks: ['weiterhin alle Termine verwalten und alle Drehbücher bearbeiten'],
+      confirm: 'Entziehen',
+      done: 'Sam ist jetzt Mitglied.',
+    );
+    expect(changes.last['permissions'], ['events', 'script']);
+    expect(changes.last['known'], ['events', 'script', 'author']);
+
+    // Without the script as a right of its own it goes with the author.
+    await open();
+    await tap(script);
+    await tap(author);
+    await tester.tap(find.text('Speichern'));
+    await tester.pumpAndSettle();
+    expect(find.text('Zum Autor machen?'), findsOneWidget);
+    await tap(find.widgetWithText(FilledButton, 'Erlauben'));
+    expect(changes.last['permissions'], ['events', 'author']);
+    _clearSnackBars(tester);
+    await tester.pumpAndSettle();
+    await open();
+    await tap(author);
+    expect(box(script).value, isFalse);
+    await save(
+      asks: ['Drehbücher bearbeiten geht dann auch nicht mehr.'],
+      confirm: 'Entziehen',
+      done: 'Sam ist kein Autor mehr.',
+    );
+    expect(changes.last['permissions'], ['events']);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('deleting an account says what becomes of its stories', (
+    tester,
+  ) async {
+    final server = TestServer();
+    final data = _withSam();
+    _serve(server, data, []);
+    await _pump(tester, server, (c) => AccountsAdminScreen(controller: c));
+    Future<void> ask(String key) async {
+      await _menu(tester, key);
+      await tester.tap(find.text('Konto löschen'));
+      await tester.pumpAndSettle();
+    }
+
+    await ask('2');
+    expect(find.textContaining('Story'), findsNothing);
+    await tester.tap(find.text('Abbrechen'));
+    await tester.pumpAndSettle();
+    for (final (count, text) in [
+      (1, 'Dem Konto gehört eine Story. Danach kann sie niemand mehr öffnen'),
+      (3, 'Dem Konto gehören 3 Storys. Danach kann sie niemand mehr öffnen'),
+    ]) {
+      (data['accounts'] as List).cast<JsonMap>().last['stories'] = count;
+      await tester.tap(find.byTooltip('Aktualisieren'));
+      await tester.pumpAndSettle();
+      await ask('2');
+      expect(find.textContaining(text), findsOneWidget);
+      await tester.tap(find.text('Abbrechen'));
+      await tester.pumpAndSettle();
+    }
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a refused password link says why', (tester) async {
+    final server = TestServer()..userId = 'admin';
+    _features(server, ['accountPasswordResetLink']);
+    _serve(server, _withSam(), []);
+    final fallback = server.override!;
+    server.override = (request) =>
+        request.url.path.contains('/password-reset-link')
+        ? Future.value(
+            jsonResponse({
+              'error': 'Dieses Konto hat Zugriff auf eine geschützte Story.',
+              'code': 'story_protected',
+            }, 409),
+          )
+        : fallback(request);
+    await _pump(tester, server, (c) => AccountsAdminScreen(controller: c));
+    await _menu(tester, '2');
+    await tester.tap(find.text('Passwort-Link erzeugen…'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Link erzeugen'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('eine geschützte Story'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 

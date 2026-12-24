@@ -256,6 +256,18 @@ void main() {
     expect(r.entryMatches(danaEntry, '', right: 'admin'), isFalse);
   });
 
+  test('of the rights of an admin only that of an author is told', () {
+    final data = accessFixture();
+    (data['accounts'] as List).first['permissions'] = ['author', 'events'];
+    final r = AccountRoster(data);
+    final alex = r.entryFor(personId: 1)!;
+    expect(r.rights(alex).permissions, ['author']);
+    expect(rightsSummary(r.rights(alex)), 'Admin · Autor');
+    expect(r.entryMatches(alex, '', right: 'author'), isTrue);
+    expect(r.entryMatches(alex, '', right: 'events'), isFalse);
+    expect(r.rightCount('author'), 1);
+  });
+
   test('rejected and unlinked accounts hold no rights', () {
     final data = accessFixture();
     // A rejected former admin keeps the stored role, a suspended
