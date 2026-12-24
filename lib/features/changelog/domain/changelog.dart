@@ -27,6 +27,15 @@ class ChangelogEntry {
 /// matches the app version.
 const changelog = [
   ChangelogEntry(
+    version: '0.20.0',
+    date: '24. Dezember 2026',
+    items: [
+      'Für alle, die Stücke schreiben: Neben dem Text ist jetzt Platz für alles, woraus er entsteht. Figuren, Beziehungen, Handlungsstränge, Zeitleiste, Notizbuch und der Stoff stehen direkt beim Drehbuch.',
+      'Ein Einfall zwischendurch? Mit der Glühbirne hältst du ihn fest, ohne deine Stelle im Text zu verlassen.',
+      'Ein neues Stück beginnt, womit du willst: mit einer Szene, einer Idee, einer Figur oder einem einzigen Satz. Diese Vorarbeit sehen nur die, die das Drehbuch bearbeiten dürfen.',
+    ],
+  ),
+  ChangelogEntry(
     version: '0.19.1',
     date: '23. Dezember 2026',
     items: [
@@ -140,23 +149,17 @@ const changelog = [
   ChangelogEntry(
     version: '0.17.7',
     date: '5. Dezember 2026',
-    items: [
-      'Korrigierte Figuren-Animation und kleine Verbesserungen.',
-    ],
+    items: ['Korrigierte Figuren-Animation und kleine Verbesserungen.'],
   ),
   ChangelogEntry(
     version: '0.17.6',
     date: '30. November 2026',
-    items: [
-      'Überarbeitete Figuren-Grafik und kleine Verbesserungen.',
-    ],
+    items: ['Überarbeitete Figuren-Grafik und kleine Verbesserungen.'],
   ),
   ChangelogEntry(
     version: '0.17.5',
     date: '30. November 2026',
-    items: [
-      'Kleine Verbesserungen und Fehlerbehebungen.',
-    ],
+    items: ['Kleine Verbesserungen und Fehlerbehebungen.'],
   ),
   ChangelogEntry(
     version: '0.17.4',
@@ -227,9 +230,7 @@ const changelog = [
   ChangelogEntry(
     version: '0.16.4',
     date: '17. November 2026',
-    items: [
-      'Für die Theaterleitung: Kleine Verbesserungen in der Verwaltung.',
-    ],
+    items: ['Für die Theaterleitung: Kleine Verbesserungen in der Verwaltung.'],
   ),
   ChangelogEntry(
     version: '0.16.3',
