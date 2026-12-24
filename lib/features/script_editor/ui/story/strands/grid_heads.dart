@@ -426,6 +426,8 @@ class _StrandNameState extends State<_StrandName> {
             maxLength: cardFieldLimit('title'),
             onChanged: (text) => grid._writer.change(writing, text),
             onEnter: () => grid._next(writing),
+            // It would touch the question right below.
+            filled: false,
           ),
         ),
       ),
