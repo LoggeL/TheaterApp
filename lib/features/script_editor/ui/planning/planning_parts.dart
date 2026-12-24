@@ -19,6 +19,7 @@ class SourceBuilder<T> extends StatefulWidget {
     required this.editor,
     required this.make,
     this.notes = false,
+    this.cards = false,
     required this.builder,
   });
   final ScriptEditor editor;
@@ -28,6 +29,9 @@ class SourceBuilder<T> extends StatefulWidget {
 
   /// Whether the notes in the margin matter as well.
   final bool notes;
+
+  /// Whether the cards of the story matter as well.
+  final bool cards;
   final Widget Function(BuildContext context, T value) builder;
 
   @override
@@ -35,7 +39,7 @@ class SourceBuilder<T> extends StatefulWidget {
 }
 
 class _SourceBuilderState<T> extends State<SourceBuilder<T>> {
-  late SourceMemo<T> _memo = SourceMemo(widget.make, notes: widget.notes);
+  late SourceMemo<T> _memo = _newMemo();
   late T _value = _memo.of(widget.editor.source);
 
   /// The editor tells of its order and its save state, but not of every
@@ -46,35 +50,42 @@ class _SourceBuilderState<T> extends State<SourceBuilder<T>> {
   @override
   void initState() {
     super.initState();
-    _listen(widget.editor);
+    _listen(widget);
   }
 
-  void _listen(ScriptEditor editor) {
-    editor.structure.addListener(_refresh);
-    if (widget.notes) editor.notes.addListener(_refresh);
+  SourceMemo<T> _newMemo() =>
+      SourceMemo(widget.make, notes: widget.notes, cards: widget.cards);
+
+  void _listen(SourceBuilder<T> widget) {
+    widget.editor.structure.addListener(_refresh);
+    if (widget.notes) widget.editor.notes.addListener(_refresh);
+    if (widget.cards) widget.editor.cards.addListener(_refresh);
   }
 
-  void _leave(ScriptEditor editor, {required bool notes}) {
-    editor.structure.removeListener(_refresh);
-    if (notes) editor.notes.removeListener(_refresh);
+  void _leave(SourceBuilder<T> widget) {
+    widget.editor.structure.removeListener(_refresh);
+    if (widget.notes) widget.editor.notes.removeListener(_refresh);
+    if (widget.cards) widget.editor.cards.removeListener(_refresh);
   }
 
   @override
   void didUpdateWidget(SourceBuilder<T> oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.editor == widget.editor && oldWidget.notes == widget.notes) {
+    if (oldWidget.editor == widget.editor &&
+        oldWidget.notes == widget.notes &&
+        oldWidget.cards == widget.cards) {
       return;
     }
-    _leave(oldWidget.editor, notes: oldWidget.notes);
-    _listen(widget.editor);
-    _memo = SourceMemo(widget.make, notes: widget.notes);
+    _leave(oldWidget);
+    _listen(widget);
+    _memo = _newMemo();
     _value = _memo.of(widget.editor.source);
   }
 
   @override
   void dispose() {
     _look?.cancel();
-    _leave(widget.editor, notes: widget.notes);
+    _leave(widget);
     super.dispose();
   }
 
@@ -122,6 +133,7 @@ class InlineField extends StatefulWidget {
     this.minLines,
     this.onEnter,
     this.maxLength,
+    this.filled = true,
   });
   final String value;
   final ValueChanged<String> onChanged;
@@ -138,6 +150,10 @@ class InlineField extends StatefulWidget {
   final int? minLines;
   final VoidCallback? onEnter;
   final int? maxLength;
+
+  /// Whether a tone behind it shows where one writes; not where the frame
+  /// around it does.
+  final bool filled;
 
   /// Left and right of the text, for aligning it with what is not a field.
   static const inset = 8.0;
@@ -201,7 +217,7 @@ class _InlineFieldState extends State<InlineField> {
           color: scheme.onSurfaceVariant,
           fontWeight: FontWeight.w400,
         ),
-        filled: true,
+        filled: widget.filled,
         fillColor: WidgetStateColor.resolveWith(
           (states) => scheme.onSurface.withValues(
             alpha: states.contains(WidgetState.focused)

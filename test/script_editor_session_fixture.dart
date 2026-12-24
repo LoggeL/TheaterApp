@@ -7,10 +7,14 @@ import 'package:theater_app/features/script_editor/data/script_backend.dart';
 import 'package:theater_app/features/script_editor/domain/script_model.dart';
 import 'package:theater_app/features/script_editor/domain/script_ops.dart';
 import 'package:theater_app/features/script_editor/domain/script_source.dart';
+import 'package:theater_app/features/script_editor/domain/story/story_card.dart';
 import 'package:theater_app/features/script_editor/state/script_editor_session.dart';
 
 /// A small invented play: `s1` with four lines, `s2` with two, `s3` empty.
-ScriptSource teaPlay({List<SourceNote> notes = const []}) => ScriptSource(
+ScriptSource teaPlay({
+  List<SourceNote> notes = const [],
+  List<StoryCard> cards = const [],
+}) => ScriptSource(
   productionId: 'tee',
   roles: const [
     SourceRole(id: 'ida', name: 'IDA', microphone: '1'),
@@ -31,6 +35,7 @@ ScriptSource teaPlay({List<SourceNote> notes = const []}) => ScriptSource(
     line('b6', 's2', 'Störe ich?', ['gast']),
   ],
   notes: notes,
+  cards: cards,
 );
 
 SourceBlock line(
@@ -78,8 +83,12 @@ class ScriptServer {
     'note': note,
     'scenes': model.playedScenes.length,
     'blocks': model.source.played.blocks.length,
-    'source': jsonDecode(jsonEncode(model.source.toJson())),
+    'source': _withoutCards(),
   });
+
+  /// Editions and backups know nothing of the story.
+  Object? _withoutCards() =>
+      jsonDecode(jsonEncode({...model.source.toJson(), 'cards': const []}));
 
   Never _refuse(int status, String message, [String? code]) =>
       throw ApiException(
@@ -97,6 +106,7 @@ class ScriptServer {
       'note': {'text', 'done'},
     };
     final parts = '${op['op']}'.split('.');
+    if (parts.first == 'card') _checkCard(op, parts.last);
     if (fields[parts.first] case final known? when parts[1] == 'update') {
       final set = jsonMap(op['set']);
       if (set.isEmpty ||
@@ -118,6 +128,70 @@ class ScriptServer {
     }
   }
 
+  /// A wrong type is a broken client and costs the whole batch.
+  void _checkCard(JsonMap op, String what) {
+    if (what == 'insert' && op['kind'] is! String ||
+        what == 'update' &&
+            (jsonMap(op['set']).isEmpty ||
+                op['rev'] is! int ||
+                op.containsKey('was'))) {
+      _refuse(400, 'Ungültige Änderung: $op');
+    }
+    for (final MapEntry(key: field, :value)
+        in (what == 'update' ? jsonMap(op['set']) : op).entries) {
+      final fits = switch (cardFields[field]) {
+        null => true,
+        CardFieldKind.flag => value is bool,
+        CardFieldKind.ids => value is List && value.every((id) => id is String),
+        _ => value is String,
+      };
+      if (!fits) _refuse(400, 'Ungültiger Wert für $field: $op');
+    }
+  }
+
+  /// A value that is too long, or that this server does not know, costs only
+  /// its op.
+  static bool _isInvalid(JsonMap op) {
+    if (op['op'] == 'card.insert' &&
+        CardKind.parse(op['kind']) == CardKind.other) {
+      return true;
+    }
+    final set = switch (op['op']) {
+      'card.insert' => op,
+      'card.update' => jsonMap(op['set']),
+      _ => const <String, dynamic>{},
+    };
+    return set.entries.any(
+      (e) => switch (e.value) {
+        _ when !cardFields.containsKey(e.key) => op['op'] == 'card.update',
+        final String text => text.length > cardFieldLimit(e.key),
+        final List<Object?> ids => ids.length > cardFieldLimit(e.key),
+        _ => false,
+      },
+    );
+  }
+
+  /// Of somebody typing on a card only the last batch keeps the text.
+  void _shorten() {
+    String? typed(JsonMap batch) {
+      final ops = jsonList(batch['ops']);
+      if (ops.length != 1 || ops.single['op'] != 'card.update') return null;
+      final fields = jsonMap(ops.single['set']).keys.toList()..sort();
+      return fields.every(
+            (f) => const {
+              CardFieldKind.text,
+              CardFieldKind.line,
+            }.contains(cardFields[f]),
+          )
+          ? '${jsonMap(batch['by'])['id']} ${ops.single['id']} $fields'
+          : null;
+    }
+
+    if (batches.length < 2) return;
+    final before = batches[batches.length - 2], now = typed(batches.last);
+    if (now != null && typed(before) == now) before['ops'] = const [];
+  }
+
   /// Fields of a single line are kept without blanks around them.
   static JsonMap _clean(JsonMap json) => {
     for (final e in json.entries)
@@ -125,12 +199,12 @@ class ScriptServer {
         final Map<Object?, Object?> map => _clean(jsonMap(map)),
         final String text
             when const {
-              'number',
-              'title',
-              'name',
-              'actor',
-              'microphone',
-            }.contains(e.key) =>
+                  'number',
+                  'name',
+                  'actor',
+                  'microphone',
+                }.contains(e.key) ||
+                cardFields[e.key] == CardFieldKind.line =>
           text.trim(),
         final value => value,
       },
@@ -188,11 +262,13 @@ class ScriptServer {
           'by': {'id': 1, 'name': member},
           'scenes': model.playedScenes.length,
           'blocks': model.source.played.blocks.length,
-          'source': jsonDecode(jsonEncode(model.source.toJson())),
+          'source': _withoutCards(),
         });
         final seq = resetSeq = model.seq + 1;
-        model = ScriptModel.of(ScriptSource.fromJson(jsonMap(old['source'])))
-          ..seq = seq;
+        final cards = [for (final card in model.cards) card.toJson()];
+        model = ScriptModel.of(
+          ScriptSource.fromJson({...jsonMap(old['source']), 'cards': cards}),
+        )..seq = seq;
         batches.clear();
         return handle(member, 'GET', '/x/script/source', null);
     }
@@ -224,8 +300,12 @@ class ScriptServer {
       final list = jsonList(body['ops']).map(jsonMap).toList();
       if (list.isEmpty) _refuse(400, 'Das Paket ist leer.');
       list.forEach(_check);
+      final invalid = <int>{}, valid = <int>[];
+      for (final (i, op) in list.map(_clean).indexed) {
+        _isInvalid(op) ? invalid.add(i) : valid.add(i);
+      }
       final result = applyAll(model, [
-        for (final op in list)
+        for (final op in valid.map((i) => list[i]))
           ScriptOp.fromJson({
             ..._clean(op),
             if (op['op'] == 'note.insert') ...{
@@ -235,8 +315,10 @@ class ScriptServer {
           }),
       ]);
       rejected = [
+        for (final index in invalid)
+          {'index': index, 'reason': 'invalid', 'current': null},
         for (final r in result.rejected)
-          {'index': r.index, 'reason': r.reason, 'current': r.current},
+          {'index': valid[r.index], 'reason': r.reason, 'current': r.current},
       ];
       _known[id] = (hash, rejected);
       applied++;
@@ -248,9 +330,13 @@ class ScriptServer {
         'by': {'id': member, 'name': member},
         'ops': [for (final op in result.applied) op.toStored()..remove('was')],
       });
-      if (same && result.applied.every((op) => op.name.startsWith('note.'))) {
+      if (same &&
+          result.applied.every(
+            (op) => op.name.startsWith('note.') || op.name.startsWith('card.'),
+          )) {
         editions.last['seq'] = model.seq;
       }
+      _shorten();
     }
     final list = _since(intValue(body['base']));
     return {
@@ -482,10 +568,11 @@ String fingerprint(ScriptSource source) => jsonEncode({
   'scenes': [for (final s in source.scenes) _plain(s.toJson())],
   'blocks': [for (final b in source.blocks) _plain(b.toJson())],
   'notes': [for (final n in source.notes) _plain(n.toJson())],
+  'cards': [for (final c in source.cards) _plain(c.toJson())],
 });
 
-/// [fingerprint], whatever order roles and notes are listed in: one that
-/// comes back is put at the end.
+/// [fingerprint], whatever order roles, notes and cards are listed in: one
+/// that comes back is put at the end.
 String fingerprintInAnyOrder(ScriptSource source) {
   int byId(dynamic a, dynamic b) => (a.id as String).compareTo(b.id as String);
   return fingerprint(
@@ -495,6 +582,7 @@ String fingerprintInAnyOrder(ScriptSource source) {
       scenes: source.scenes,
       blocks: source.blocks,
       notes: [...source.notes]..sort(byId),
+      cards: [...source.cards]..sort(byId),
     ),
   );
 }

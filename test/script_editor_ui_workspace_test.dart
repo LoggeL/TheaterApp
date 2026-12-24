@@ -19,6 +19,7 @@ import 'package:theater_app/features/script_editor/ui/panels/side_column.dart';
 import 'package:theater_app/features/script_editor/ui/planning/planning.dart';
 import 'package:theater_app/features/script_editor/ui/workspace/editor_workspace.dart';
 import 'package:theater_app/features/script_editor/ui/workspace/keyboard_bar.dart';
+import 'package:theater_app/features/script_editor/ui/workspace/view_tabs.dart';
 import 'package:theater_app/features/script_editor/ui/workspace/workbench.dart';
 
 import 'probentag_fixture.dart' show loadRoboto, setDevice;
@@ -79,6 +80,10 @@ void main() {
     (w) => w is Tooltip && (w.message ?? '').startsWith(start),
   );
 
+  /// The rail of the scenes has the name of a view as its heading.
+  Finder viewTab(String view) =>
+      find.descendant(of: find.byType(ViewTabs), matching: find.text(view));
+
   /// Lets the numbers catch up and notices go.
   Future<void> settle(WidgetTester tester) async {
     await tester.pump(const Duration(seconds: 1));
@@ -96,7 +101,7 @@ void main() {
     expect(find.byType(SceneRail), findsOneWidget);
     expect(find.byType(SideColumn), findsNothing);
     // No room for both: the one gives way to the other.
-    await tester.tap(tip('Rollen, Prüfung'));
+    await tester.tap(tip('Story, Rollen'));
     await tester.pumpAndSettle();
     expect(find.byType(SceneRail), findsNothing);
     expect(find.byType(SideColumn), findsOneWidget);
@@ -130,10 +135,12 @@ void main() {
       desk(tester).write(const WritingPlace('b4'));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull, reason: 'writing $size x$scale');
-      for (final view in ['Szenenplan', 'Figuren', 'Schreiben']) {
-        if (find.text(view).evaluate().isEmpty) continue;
-        expect(find.text('Szenenplan'), findsOneWidget, reason: '$size');
-        await tester.tap(find.text(view).first);
+      for (final view in ['Szenen', 'Figuren', 'Schreiben']) {
+        final tab = viewTab(view);
+        if (tab.evaluate().isEmpty) continue;
+        expect(tab, findsOneWidget, reason: '$size');
+        await tester.ensureVisible(tab);
+        await tester.tap(tab);
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull, reason: '$view $size x$scale');
       }
@@ -241,7 +248,12 @@ void main() {
     Future<Map<String, int>> built(int lines) async {
       await tester.pumpWidget(const SizedBox());
       await open(tester, source: longPlay(lines));
-      desk(tester).write(WritingPlace(editor.source.blocks[lines ~/ 2].id));
+      // The same scenes come round and round: with the same line of one of
+      // them the same rows are in view, however long the play is.
+      final blocks = editor.source.blocks;
+      final round = blocks.where((b) => b.id.endsWith('-0')).length;
+      final middle = lines ~/ 2 ~/ round * round;
+      desk(tester).write(WritingPlace(blocks[middle].id));
       await tester.pump();
       await typist.press(LogicalKeyboardKey.enter);
       await typist.type('Ja.');
@@ -396,7 +408,7 @@ void main() {
     await away();
     expect(find.text('Mehr Nebel'), findsOneWidget);
     // One that is being changed keeps its text, and escape saves it.
-    await tester.tap(tip('Notiz bearbeiten'));
+    await tester.tap(tip('Randnotiz bearbeiten'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Bearbeiten'));
     await tester.pumpAndSettle();
@@ -583,7 +595,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(undo, findsNothing);
     // The same for what is done in another view.
-    await tester.tap(find.text('Szenenplan'));
+    await tester.tap(viewTab('Szenen'));
     await tester.pumpAndSettle();
     await tester.tap(
       find
@@ -836,7 +848,7 @@ void main() {
     await tester.tap(find.text('Nur schreiben'));
     await tester.pumpAndSettle();
     expect(find.byType(SceneRail), findsNothing);
-    expect(find.text('Szenenplan'), findsNothing);
+    expect(find.text('Szenen'), findsNothing);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
     expect(find.byType(SceneRail), findsOneWidget);

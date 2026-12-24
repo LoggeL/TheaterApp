@@ -4,9 +4,13 @@ import '../../../../app/theme/stage_theme.dart';
 import '../../../../app/theme/stage_tokens.dart';
 import '../../../../shared/widgets/row_sheet.dart';
 import '../../domain/script_source.dart';
+import '../../domain/story/scene_order.dart';
 import '../desk/writing_desk.dart';
 import '../line_look.dart';
 import '../planning/planning_parts.dart' show commandKey;
+import '../story/capture/capture_dialog.dart';
+import '../story/story_desk.dart';
+import '../workspace/workbench.dart' show Workbench;
 import 'edit_dialogs.dart';
 
 /// Something that can be done, for a menu, a sheet or a bar.
@@ -36,6 +40,19 @@ class DeskAction {
   final List<DeskAction> children;
 }
 
+/// The story behind the manuscript [context] is in; null where that stands
+/// alone.
+StoryDesk? _storyAt(BuildContext context) {
+  StoryDesk? story;
+  context.visitAncestorElements((element) {
+    if (element case StatefulElement(:final Workbench state)) {
+      story = state.story;
+    }
+    return story == null;
+  });
+  return story;
+}
+
 /// What can be done with [ids], one line or several.
 List<DeskAction> lineActions(
   BuildContext context,
@@ -51,6 +68,10 @@ List<DeskAction> lineActions(
   }
 
   final kinds = {for (final id in ids) desk.block(id)?.kind};
+  final story = _storyAt(context);
+  final written = ids.any(
+    (id) => desk.block(id)?.text.trim().isNotEmpty ?? false,
+  );
   return [
     DeskAction(
       Icons.swap_horiz_rounded,
@@ -105,6 +126,25 @@ List<DeskAction> lineActions(
       keys: 'Alt+Pfeil runter',
     ),
     DeskAction(Icons.copy_rounded, 'Kopieren', () => on(desk.copyLines)),
+    if (story != null) ...[
+      DeskAction(
+        Icons.lightbulb_outline_rounded,
+        'Ins Notizbuch …',
+        written
+            ? () => captureThought(
+                context,
+                story,
+                text: desk.asText(ids),
+                sceneId: desk.sceneOf(ids.first),
+              )
+            : null,
+      ),
+      DeskAction(
+        Icons.drive_file_move_outline,
+        'Ins Notizbuch verschieben',
+        written ? () => moveToNotebook(context, desk, story, ids) : null,
+      ),
+    ],
     if (ids.any((id) => !(desk.scene(desk.sceneOf(id) ?? '')?.parked ?? false)))
       DeskAction(
         Icons.inventory_2_outlined,
@@ -155,7 +195,7 @@ List<DeskAction> sceneActions(
         'Nach oben',
         at <= 0
             ? null
-            : () => desk.editor.moveScene(
+            : () => desk.editor.orderScene(
                 id,
                 after: at == 1 ? null : played[at - 2],
               ),
@@ -165,7 +205,7 @@ List<DeskAction> sceneActions(
         'Nach unten',
         at < 0 || at == played.length - 1
             ? null
-            : () => desk.editor.moveScene(id, after: played[at + 1]),
+            : () => desk.editor.orderScene(id, after: played[at + 1]),
       ),
       DeskAction(
         Icons.inventory_2_outlined,
@@ -176,7 +216,7 @@ List<DeskAction> sceneActions(
       DeskAction(
         Icons.unarchive_outlined,
         'Zurück ins Stück',
-        () => desk.editor.unparkScene(id, after: played.lastOrNull),
+        () => desk.editor.orderScene(id, after: played.lastOrNull),
       ),
     DeskAction(
       Icons.delete_outline_rounded,
@@ -203,7 +243,10 @@ List<Widget> menuButtons(BuildContext context, List<DeskAction> actions) {
   final theme = Theme.of(context), scheme = theme.colorScheme;
   final style = MenuItemButton.styleFrom(
     minimumSize: const Size(220, 44),
-    textStyle: StageText.button.copyWith(fontWeight: FontWeight.w500),
+    // The font comes from the theme; the menu does not pass it on.
+    textStyle: theme.textTheme.labelLarge!
+        .merge(StageText.button)
+        .copyWith(fontWeight: FontWeight.w500),
   );
   Widget icon(DeskAction action) => Icon(
     action.icon,

@@ -27,6 +27,10 @@ const _known = {
   // An arrow in the result lines, which crate_opening.dart splits there.
   'lib/features/games/data/wardrobe_api.dart': {0x2192},
   'lib/features/games/ui/crate_opening.dart': {0x2192},
+  // Never shown: the search takes them for the same as a plainer sign.
+  'lib/features/script_editor/domain/story/story_search.dart': {
+    0x0308, 0x1e9e, 0x200c, 0x200d, 0x2012, 0x201f, 0x202f, 0x2060, //
+  },
 };
 
 void main() {

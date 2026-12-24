@@ -3,38 +3,59 @@ import { AppError } from './theater.mjs';
 // The working copy of a script and the changes ("Ops") the editor sends (docs/script-editor.md).
 // Pure and in memory: script-source.mjs loads a `ScriptDraft`, applies a batch and stores it.
 //
-// Every entry (block, scene, role, note) has a `rev` that grows with each change, and `fields`, the
-// rev at which a field last changed (missing: never since it was added). They decide whether an
+// Every entry (block, scene, role, note, card) has a `rev` that grows with each change, and `fields`,
+// the rev at which a field last changed (missing: never since it was added). They decide whether an
 // update written against an older rev meets a change of somebody else. `legacy` keeps what the old
 // table said and the model has no field for (script-document.mjs). Neither leaves the server.
+//
+// Cards are the story behind the script (docs/story-writer.md). Few of their many fields are filled,
+// so an empty one is neither stored nor sent; only the `set` of an update names it, to empty it.
 
 export const blockKinds = Object.freeze(['dialogue', 'direction', 'technical', 'lighting', 'audio', 'props', 'microphone']);
 const sceneStates = ['', 'idea', 'draft', 'done'];
 const noteTargets = ['block', 'scene', 'role'];
+const cardKinds = ['concept', 'page', 'figure', 'scene', 'strand', 'beat', 'act', 'relation', 'event'];
 /** What the reader can do to a published script. */
 const liveOps = ['block.insert', 'block.update', 'block.delete'];
 /** Sizes far beyond a real play (the largest has about 1,000 lines); they only stop runaways. */
-export const scriptLimits = Object.freeze({ ops: 10000, blocks: 10000, scenes: 500, roles: 500, notes: 5000, rolesPerLine: 50, merged: 2000 });
+export const scriptLimits = Object.freeze({ ops: 10000, blocks: 10000, scenes: 500, roles: 500, notes: 5000, cards: 5000, rolesPerLine: 50, merged: 2000 });
 // `line` fields hold one line. A value that is too long or not allowed rejects its op as `invalid`,
 // a wrong type the whole batch: that is a broken client, not something a person wrote.
+const [asText, asLine, asChoice, asFlag, asIds] = [{ max: 5000 }, { max: 300, line: true }, { max: 200 }, { flag: true }, { ids: 200 }];
 const fieldRules = Object.freeze({
   block: { kind: { oneOf: blockKinds }, roles: { ids: scriptLimits.rolesPerLine }, text: { max: 20000 }, microphone: { max: 100, line: true } },
   scene: { number: { max: 20, line: true }, title: { max: 300, line: true }, summary: { max: 5000 }, setting: { max: 500 }, status: { oneOf: sceneStates }, parked: { flag: true } },
   role: { name: { max: 120, line: true, needed: true }, actor: { max: 200, line: true }, microphone: { max: 100, line: true }, description: { max: 5000 } },
   note: { text: { max: 5000 }, done: { flag: true } },
+  // The same as `cardFields` in lib/features/script_editor/domain/story/story_card.dart. Which kind of
+  // card has which, and what a choice offers, is up to the app: nothing here depends on it.
+  card: {
+    title: asLine, text: { max: 20000 }, order: asChoice, color: asChoice, state: asChoice, done: asFlag, links: asIds,
+    logline: asText, premise: asText, theme: asText, tone: asText, world: asText, genre: asLine, audience: asLine, minutes: asLine, structure: asChoice,
+    folder: asLine, pinned: asFlag,
+    role: asChoice, people: asIds, guest: asLine, weight: asChoice, age: asLine, job: asLine, look: asText, traits: asText, want: asText, need: asText, fear: asText, secret: asText, past: asText, voice: asText, arc: asText,
+    goal: asText, conflict: asText, turn: asText, outcome: asText, level: asChoice,
+    question: asText, stakes: asText, strand: asChoice, scene: asChoice, step: asChoice, back: asText, when: asLine,
+  },
 });
 const defaults = Object.freeze({
   block: { kind: 'direction', roles: [], text: '', microphone: '' },
   scene: { number: '', title: '', summary: '', setting: '', status: '', parked: false },
   role: { name: '', actor: '', microphone: '', description: '' },
   note: { text: '', done: false },
+  card: Object.fromEntries(Object.entries(fieldRules.card).map(([field, rule]) => [field, rule.flag ? false : rule.ids ? [] : ''])),
 });
 /** What the ensemble reads; other fields of an entry are only for those who write. */
-const publishedFields = { block: ['kind', 'roles', 'text', 'microphone'], scene: ['number', 'title', 'parked'], role: ['name', 'actor'], note: [] };
+const publishedFields = { block: ['kind', 'roles', 'text', 'microphone'], scene: ['number', 'title', 'parked'], role: ['name', 'actor'], note: [], card: [] };
 
 const malformed = message => { throw new AppError(400, message); };
 const same = (a, b) => Array.isArray(a) && Array.isArray(b) ? a.length === b.length && a.every((x, i) => x === b[i]) : a === b;
 const own = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
+/** Whether a card can do without the field. */
+const unfilled = (field, value) => own(defaults.card, field) && same(defaults.card[field], value);
+const filled = card => Object.fromEntries(Object.entries(card).filter(([field, value]) => !unfilled(field, value)));
+/** Fields of a card somebody types into, rather than choosing, sorting or linking. */
+export const isTyped = field => fieldRules.card[field].max !== undefined && fieldRules.card[field] !== asChoice;
 /** Role names are compared like this everywhere, also by the reader. */
 export const nameKey = value => String(value ?? '').trim().replace(/\s+/g, ' ').toUpperCase();
 
@@ -93,6 +114,11 @@ export function readOps(input, { live = false } = {}) {
         if (!noteTargets.includes(op.on)) malformed('Ungültige Stelle für eine Notiz.');
         return { ...read, on: op.on, target: checkId(op.target, 'target') };
       }
+      if (type === 'card') {
+        if (typeof op.kind !== 'string') malformed('Ungültiger Wert für „kind“.');
+        // One of a newer app costs that card only, like the kind of a line.
+        return { ...read, kind: op.kind, invalid: cardKinds.includes(op.kind) ? invalid : 'kind' };
+      }
       return read;
     }
     if (what === 'update' && own(fieldRules, type)) {
@@ -106,7 +132,7 @@ export function readOps(input, { live = false } = {}) {
       case 'block.move': return { op: op.op, ids: checkIds(op.ids), sceneId: checkId(op.sceneId, 'sceneId'), after: checkRef(op.after, 'after') };
       case 'block.delete': return { op: op.op, ids: checkIds(op.ids) };
       case 'scene.move': return { op: op.op, id: checkId(op.id), after: checkRef(op.after, 'after') };
-      case 'scene.delete': case 'role.delete': case 'note.delete': return { op: op.op, id: checkId(op.id) };
+      case 'scene.delete': case 'role.delete': case 'note.delete': case 'card.delete': return { op: op.op, id: checkId(op.id) };
       case 'scene.renumber': return { op: op.op };
       case 'role.merge': return { op: op.op, from: checkId(op.from, 'from'), into: checkId(op.into, 'into') };
       default: return malformed(`Unbekannte Änderung „${clean(op.op, true).slice(0, 40)}“.`);
@@ -115,26 +141,27 @@ export function readOps(input, { live = false } = {}) {
 }
 
 /** An empty working copy as it is stored. */
-export const emptySource = () => ({ roles: [], scenes: [], notes: [], blocks: [] });
+export const emptySource = () => ({ roles: [], scenes: [], notes: [], cards: [], blocks: [] });
 
 /** An entry as clients see it. `person` resolves the author of a note. */
 export function publicEntry(type, entry, person = id => id) {
   if (!entry) return null;
   const { fields, legacy, ...rest } = entry;
+  if (type === 'card') return rest;
   const full = { ...defaults[type], ...rest };
   return type === 'note' ? { ...full, by: person(entry.by) } : full;
 }
 
 export class ScriptDraft {
   /**
-   * `source`: `{ roles, scenes, notes, blocks, merged, byNumber, jointMics }`, the blocks in playing
-   * order.
+   * `source`: `{ roles, scenes, notes, cards, blocks, merged, byNumber, jointMics }`, the blocks in
+   * playing order.
    * `memory` answers for entries that are no longer there: `deleted(type, id)` the last state of a
    * deleted entry, `before(type, id, sceneId)` `{ id }` of the entry it stood behind (`id` null:
    * it was the first), or null if nobody knows.
    */
   constructor(source, { memory = null, author = null, at = null } = {}) {
-    this.roles = source.roles; this.scenes = source.scenes; this.notes = source.notes ?? [];
+    this.roles = source.roles; this.scenes = source.scenes; this.notes = source.notes ?? []; this.cards = source.cards ?? [];
     this.merged = new Map(source.merged ?? []);
     // Scenes of an imported table in the order of their numbers, see script-document.mjs.
     this.byNumber = source.byNumber === true;
@@ -149,11 +176,12 @@ export class ScriptDraft {
     this.changed = false; this.published = false;
   }
   get source() {
-    return { roles: this.roles, scenes: this.scenes, notes: this.notes, merged: [...this.merged], ...(this.byNumber ? { byNumber: true } : {}), ...(this.jointMics ? { jointMics: true } : {}), blocks: this.scenes.flatMap(s => this.lists.get(s.id)) };
+    return { roles: this.roles, scenes: this.scenes, notes: this.notes, cards: this.cards, merged: [...this.merged], ...(this.byNumber ? { byNumber: true } : {}), ...(this.jointMics ? { jointMics: true } : {}), blocks: this.scenes.flatMap(s => this.lists.get(s.id)) };
   }
   role(id) { return this.roles.find(r => r.id === id); }
   scene(id) { return this.scenes.find(s => s.id === id); }
   note(id) { return this.notes.find(n => n.id === id); }
+  card(id) { return this.cards.find(c => c.id === id); }
   entry(type, id) { return type === 'block' ? this.blocks.get(id) : this[type](id); }
   /** The role `id` stands for now: itself, or the one it was merged into; undefined for none. */
   roleId(id) {
@@ -186,6 +214,9 @@ export class ScriptDraft {
       case 'note.insert': return this.insertNote(op);
       case 'note.update': return this.update('note', this.note(op.id), op);
       case 'note.delete': return this.deleteNote(op);
+      case 'card.insert': return this.insertCard(op);
+      case 'card.update': return this.update('card', this.card(op.id), { ...op, values: this.followRoles(op.id, op.values) });
+      case 'card.delete': return this.deleteCard(op);
     }
   }
 
@@ -218,7 +249,7 @@ export class ScriptDraft {
     if (changed.length) {
       entry.rev++;
       entry.fields = { ...entry.fields, ...Object.fromEntries(changed.map(f => [f, entry.rev])) };
-      for (const f of changed) { entry[f] = set[f]; this.touched.add(`${type} ${entry.id} ${f}`); }
+      for (const f of changed) { if (type === 'card' && unfilled(f, set[f])) delete entry[f]; else entry[f] = set[f]; this.touched.add(`${type} ${entry.id} ${f}`); }
     }
     return changed;
   }
@@ -478,7 +509,7 @@ export class ScriptDraft {
       if (both.length <= fieldRules.role.description.max) set.description = both;
     }
     if (Object.keys(set).length) { this.write('role', target, set); applied.push({ op: 'role.update', id: target.id, rev: target.rev, set }); }
-    return { applied };
+    return { applied: [...applied, ...this.relinkCards(source, target.id)] };
   }
   deleteRole({ op, id }) {
     const role = this.role(id);
@@ -507,5 +538,56 @@ export class ScriptDraft {
     this.leave('note', id, '', null, note);
     this.notes.splice(this.notes.indexOf(note), 1); this.mark(false);
     return { applied: [{ op, id }] };
+  }
+
+  // --- cards: what they link to is not checked, a link to something deleted waits for it ---
+  insertCard({ op, id, kind, values }) {
+    const there = this.card(id), wanted = this.followRoles(id, values);
+    if (there) return there.kind === kind ? this.present('card', there, wanted) : { reason: 'exists', current: there };
+    if (this.cards.length >= scriptLimits.cards) throw new AppError(413, 'Das Drehbuch hat zu viele Karten.');
+    const { id: _, ...entry } = this.revive('card', id, wanted), card = filled({ id, kind, ...entry });
+    this.cards.push(card); this.mark(false);
+    return { applied: [{ op, ...publicEntry('card', card) }] };
+  }
+  deleteCard({ op, id }) {
+    const card = this.card(id);
+    if (!card) return { reason: 'missing', current: null };
+    this.leave('card', id, '', null, card);
+    this.cards.splice(this.cards.indexOf(card), 1); this.mark(false);
+    return { applied: [{ op, id }] };
+  }
+  /** Whether a role has a sheet, other than the card `exceptId`. */
+  hasSheet(roleId, exceptId = null) { return this.cards.some(c => c.kind === 'figure' && c.role === roleId && c.id !== exceptId); }
+  /**
+   * What the story says about the merged role `from` now belongs to `into`. If that has a sheet
+   * already, the other one stays as a character without a role. The app does the same
+   * (`_relinkCards` in script_model.dart).
+   */
+  relinkCards(from, into) {
+    const applied = [];
+    let sheet = this.hasSheet(into);
+    for (const card of this.cards) {
+      const set = {};
+      if (card.kind === 'figure' && card.role === from.id) {
+        set.role = sheet ? '' : into;
+        if (sheet && !card.title) set.title = from.name;
+        sheet = true;
+      }
+      if (card.links?.includes(`role:${from.id}`)) set.links = [...new Set(card.links.map(x => x === `role:${from.id}` ? `role:${into}` : x))];
+      if (Object.keys(set).length) { this.write('card', card, set); applied.push({ op: 'card.update', id: card.id, rev: card.rev, set }); }
+    }
+    return applied;
+  }
+  /** `values` of the card `id`, written for a role that was merged meanwhile: as if it had been there. */
+  followRoles(id, values) {
+    const merged = role => (this.role(role) ? undefined : this.roleId(role)), set = { ...values }, into = set.role && merged(set.role);
+    if (into) set.role = this.hasSheet(into, id) ? '' : into;
+    if (set.links) set.links = [...new Set(set.links.map(x => { const now = x.startsWith('role:') && merged(x.slice(5)); return now ? `role:${now}` : x; }))];
+    return set;
+  }
+  /** Takes somebody out of the cards that wish for them: the updates that say so. */
+  forgetPerson(personId) {
+    return this.cards.filter(c => c.people?.some(id => Number(id) === personId))
+      .flatMap(c => this.update('card', c, { op: 'card.update', id: c.id, rev: c.rev, values: { people: c.people.filter(id => Number(id) !== personId) } }).applied);
   }
 }

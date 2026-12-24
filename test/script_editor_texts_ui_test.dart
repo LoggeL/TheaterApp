@@ -5,6 +5,8 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:theater_app/app/theme/stage_theme.dart';
 import 'package:theater_app/features/script_editor/domain/script_ops.dart';
 import 'package:theater_app/features/script_editor/domain/script_source.dart';
+import 'package:theater_app/features/script_editor/domain/story/story_card.dart';
+import 'package:theater_app/features/script_editor/domain/story/story_edits.dart';
 import 'package:theater_app/features/script_editor/state/script_editor_session.dart';
 import 'package:theater_app/features/script_editor/ui/actions/edit_dialogs.dart';
 import 'package:theater_app/features/script_editor/ui/desk/writing_desk.dart';
@@ -145,6 +147,42 @@ void main() {
     await tester.pass(3);
     final scene = server.model.scene('s1')!;
     expect((scene.title, scene.summary), ('Beim Tee', 'Es ist warm.'));
+    await quit(tester);
+  });
+
+  testWidgets('Eine offene Wahl in der Story hält das Veröffentlichen nicht '
+      'auf', (tester) async {
+    await open(tester);
+    editor
+      ..updateBlock('b1', text: 'Ida deckt.')
+      ..writeConcept({'logline': 'Ein Gast bleibt zu lange.'});
+    server.change([
+      CardInsert(
+        StoryCard.of(
+          CardKind.concept,
+          id: conceptId,
+          fields: const {'logline': 'Niemand will Tee.'},
+        ),
+      ),
+    ]);
+    await tester.pass(5);
+    await tester.pumpAndSettle();
+    expect(editor.textConflicts.single.type, EntryType.card);
+    await tester.tap(find.text('Veröffentlichen'));
+    await tester.pass(1);
+    await tester.pumpAndSettle();
+    final publish = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.widgetWithText(FilledButton, 'Veröffentlichen'),
+    );
+    expect(tester.widget<FilledButton>(publish).onPressed, isNotNull);
+    await tester.tap(publish);
+    await tester.pass(2);
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(editor.isDraft, isFalse);
+    // Still there to decide.
+    expect(editor.textConflicts, hasLength(1));
     await quit(tester);
   });
 
@@ -491,7 +529,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Notiz bearbeiten oder löschen'));
+    await tester.tap(find.byTooltip('Randnotiz bearbeiten oder löschen'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Bearbeiten'));
     await tester.pumpAndSettle();

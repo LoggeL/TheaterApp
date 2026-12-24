@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../../app/deferred_part.dart';
 import '../../../../shared/feedback.dart';
@@ -8,19 +9,32 @@ import '../../../scripts/ui/widgets/reader_sheet_frame.dart';
 import '../../domain/planning/printouts.dart';
 import '../../domain/script_editor.dart';
 import '../../domain/script_source.dart';
+import '../../domain/story/story_book.dart';
+import '../../domain/story/story_dossier.dart';
+import '../../domain/story/story_edits.dart';
 import '../line_look.dart';
 import 'printing/print_job.dart';
 import 'printing/printout_pdf_exporter.dart' deferred as pdf;
 
+export 'printing/print_job.dart' show PrintKind;
+
 final _pdf = DeferredPart(pdf.loadLibrary);
 
 /// Asks what to print and sets it: the manuscript, the booklet of a role with
-/// its cues, or the cue sheet for the crew.
+/// its cues, the cue sheet for the crew, or the story behind it all as a
+/// dossier, which can be copied as text as well.
+///
+/// [kind] is what the sheet begins with; without it the manuscript, or the
+/// dossier as long as nothing is written. [memberName] tells the names for
+/// whom the author imagines in the parts; without it that is not offered for
+/// members.
 Future<void> showPrintSheet(
   BuildContext context, {
   required ScriptEditor editor,
   required String title,
   String subtitle = '',
+  String? Function(String id)? memberName,
+  PrintKind? kind,
 }) {
   _pdf.prepare();
   return showModalBottomSheet<void>(
@@ -30,6 +44,9 @@ Future<void> showPrintSheet(
       title: title,
       subtitle: subtitle,
       played: editor.source.played,
+      story: editor.story,
+      memberName: memberName,
+      kind: kind,
       draft: editor.isDraft || editor.hasUnpublished,
     ),
   );
@@ -40,10 +57,16 @@ class _PrintSheet extends StatefulWidget {
     required this.title,
     required this.subtitle,
     required this.played,
+    required this.story,
+    required this.memberName,
+    required this.kind,
     required this.draft,
   });
   final String title, subtitle;
   final ScriptSource played;
+  final StoryBook story;
+  final String? Function(String id)? memberName;
+  final PrintKind? kind;
   final bool draft;
 
   @override
@@ -51,12 +74,16 @@ class _PrintSheet extends StatefulWidget {
 }
 
 class _PrintSheetState extends State<_PrintSheet> {
-  var _kind = PrintKind.manuscript;
+  late var _kind =
+      widget.kind ??
+      (!_written && _all.sections.isNotEmpty
+          ? PrintKind.dossier
+          : PrintKind.manuscript);
   bool _withCues = true, _duplex = false, _apart = false, _working = false;
 
   /// Empty for everyone who speaks.
   final _roles = <String>{};
-  late final _parts = roleParts(widget.played);
+  late final _booklets = roleParts(widget.played);
   late final _cues = () {
     final counts = <BlockKind, int>{};
     for (final scene in cueSheet(widget.played)) {
@@ -67,13 +94,37 @@ class _PrintSheetState extends State<_PrintSheet> {
     return {for (final kind in lineKinds) kind: ?counts[kind]};
   }();
   late final _kinds = {..._cues.keys};
+  late final _written = widget.played.blocks.any(
+    (b) => b.text.trim().isNotEmpty,
+  );
+
+  /// Everything a dossier could hold, to offer what there is.
+  late final _all = _dossierOf(DossierPart.values.toSet(), wishes: true);
+  final _parts = {...DossierPart.usual};
+  bool _wishes = false, _copied = false;
+  String get _copyLabel => _copied ? 'Kopiert' : 'Als Text kopieren';
+
+  StoryDossier _dossierOf(Set<DossierPart> parts, {required bool wishes}) =>
+      buildDossier(
+        widget.story,
+        title: widget.title,
+        subtitle: widget.subtitle,
+        parts: parts,
+        wishes: wishes,
+        nameOf: widget.memberName,
+      );
+  late var _dossier = _dossierOf(_parts, wishes: _wishes);
+  void _choose(VoidCallback change) => setState(() {
+    change();
+    _copied = false;
+    _dossier = _dossierOf(_parts, wishes: _wishes);
+  });
 
   bool get _ready => switch (_kind) {
-    PrintKind.manuscript => widget.played.blocks.any(
-      (b) => b.text.trim().isNotEmpty,
-    ),
-    PrintKind.parts => _parts.isNotEmpty,
+    PrintKind.manuscript => _written,
+    PrintKind.parts => _booklets.isNotEmpty,
     PrintKind.cues => _kinds.isNotEmpty,
+    PrintKind.dossier => _dossier.sections.isNotEmpty,
   };
 
   Future<void> _run(Future<void> Function(PrintJob job) send) async {
@@ -89,12 +140,13 @@ class _PrintSheetState extends State<_PrintSheet> {
           title: widget.title,
           subtitle: widget.subtitle,
           played: widget.played,
-          draft: widget.draft ? DateTime.now() : null,
+          draft: _draft ? DateTime.now() : null,
           withCues: _withCues,
           roleIds: _roles.isEmpty ? null : _roles,
           duplex: _duplex,
           kinds: _kinds.length == _cues.length ? null : _kinds,
           apart: _apart && _kinds.length > 1,
+          dossier: _kind == PrintKind.dossier ? _dossier : null,
         ),
       );
     } catch (_) {
@@ -105,67 +157,159 @@ class _PrintSheetState extends State<_PrintSheet> {
     if (mounted) setState(() => _working = false);
   }
 
-  @override
-  Widget build(BuildContext context) => ReaderSheetFrame(
-    title: 'Drucken',
-    subtitle: widget.draft
-        ? 'Als Entwurf mit dem Datum von heute, bis alles veröffentlicht ist.'
-        : '',
-    tall: true,
-    header: OneLineSegmentedButton<PrintKind>(
-      segments: [
-        for (final kind in PrintKind.values)
-          ButtonSegment(value: kind, label: Text(kind.label)),
-      ],
-      selected: {_kind},
-      showSelectedIcon: false,
-      onSelectionChanged: (value) => setState(() => _kind = value.single),
-    ),
-    footer: _working
-        ? Semantics(
-            liveRegion: true,
-            child: const SizedBox(
-              height: 48,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  SizedBox.square(
-                    dimension: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2.5),
-                  ),
-                  SizedBox(width: StageSpace.m),
-                  Text('Wird gesetzt …'),
-                ],
-              ),
+  /// A dossier is of the day, whatever the ensemble reads.
+  bool get _draft => widget.draft && _kind != PrintKind.dossier;
+
+  Future<void> _copy() async {
+    try {
+      await Clipboard.setData(ClipboardData(text: dossierText(_dossier)));
+      if (mounted) setState(() => _copied = true);
+    } catch (_) {
+      if (mounted) showProblem(context, 'Der Text ließ sich nicht kopieren.');
+    }
+  }
+
+  void _show(PrintKind kind) => setState(() {
+    _kind = kind;
+    _copied = false;
+  });
+
+  /// Room for four choices or three buttons side by side.
+  static const _wide = 460.0;
+
+  /// All four beside each other, on a phone in two rows.
+  Widget _choice() => LayoutBuilder(
+    builder: (context, constraints) {
+      final narrow = constraints.maxWidth < _wide || StageText.isLarge(context);
+      const kinds = PrintKind.values;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final row
+              in narrow ? [kinds.sublist(0, 2), kinds.sublist(2)] : [kinds])
+            OneLineSegmentedButton<PrintKind>(
+              segments: [
+                for (final kind in row)
+                  ButtonSegment(value: kind, label: Text(kind.label)),
+              ],
+              selected: {if (row.contains(_kind)) _kind},
+              showSelectedIcon: false,
+              // The choice may stand in the other row.
+              emptySelectionAllowed: narrow,
+              onSelectionChanged: (value) {
+                if (value.isNotEmpty) _show(value.single);
+              },
             ),
-          )
-        : Wrap(
-            spacing: StageSpace.m,
-            runSpacing: StageSpace.s,
-            alignment: WrapAlignment.end,
+        ],
+      );
+    },
+  );
+
+  String get _remark => _kind == PrintKind.dossier
+      ? 'Was ihr geplant habt, nur für euch, die schreiben.'
+      : _draft
+      ? 'Als Entwurf mit dem Datum von heute, bis alles veröffentlicht ist.'
+      : '';
+
+  @override
+  Widget build(BuildContext context) {
+    // In large type everything around the list takes the room of the list:
+    // the remark then scrolls with it.
+    final large = StageText.isLarge(context);
+    return ReaderSheetFrame(
+      title: 'Drucken',
+      subtitle: large ? '' : _remark,
+      tall: true,
+      header: _choice(),
+      footer: _working ? _progress() : _buttons(),
+      child: ListView(
+        padding: ReaderSheetFrame.padding,
+        children: [
+          if (large && _remark.isNotEmpty) _hint(_remark),
+          ...switch (_kind) {
+            PrintKind.manuscript => _manuscript(),
+            PrintKind.parts => _bookletList(),
+            PrintKind.cues => _cueSheet(),
+            PrintKind.dossier => _dossierParts(),
+          },
+        ],
+      ),
+    );
+  }
+
+  Widget _progress() => Semantics(
+    liveRegion: true,
+    child: const SizedBox(
+      height: 48,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          SizedBox.square(
+            dimension: 20,
+            child: CircularProgressIndicator(strokeWidth: 2.5),
+          ),
+          SizedBox(width: StageSpace.m),
+          Text('PDF wird erstellt …'),
+        ],
+      ),
+    ),
+  );
+
+  Widget _buttons() => LayoutBuilder(
+    builder: (context, constraints) {
+      final save = OutlinedButton.icon(
+        key: const ValueKey('print-save'),
+        onPressed: _ready ? () => _run((j) => pdf.saveJob(j)) : null,
+        icon: const Icon(Icons.download_rounded),
+        label: const Text('Als PDF'),
+      );
+      final print = FilledButton.icon(
+        key: const ValueKey('print-run'),
+        onPressed: _ready ? () => _run((j) => pdf.printJob(j)) : null,
+        icon: const Icon(Icons.print_outlined),
+        label: const Text('Drucken'),
+      );
+      if (_kind != PrintKind.dossier || StageText.isLarge(context)) {
+        return Wrap(
+          spacing: StageSpace.m,
+          runSpacing: StageSpace.s,
+          alignment: WrapAlignment.end,
+          children: [save, print],
+        );
+      }
+      final copy = TextButton.icon(
+        key: const ValueKey('print-copy'),
+        onPressed: _ready ? _copy : null,
+        icon: Icon(_copied ? Icons.check_rounded : Icons.copy_rounded),
+        label: Semantics(liveRegion: _copied, child: Text(_copyLabel)),
+      );
+      if (constraints.maxWidth >= _wide) {
+        return Row(
+          children: [
+            copy,
+            const Spacer(),
+            save,
+            const SizedBox(width: StageSpace.m),
+            print,
+          ],
+        );
+      }
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          copy,
+          const SizedBox(height: StageSpace.xs),
+          Row(
             children: [
-              OutlinedButton.icon(
-                key: const ValueKey('print-save'),
-                onPressed: _ready ? () => _run((j) => pdf.saveJob(j)) : null,
-                icon: const Icon(Icons.download_rounded),
-                label: const Text('Als PDF'),
-              ),
-              FilledButton.icon(
-                key: const ValueKey('print-run'),
-                onPressed: _ready ? () => _run((j) => pdf.printJob(j)) : null,
-                icon: const Icon(Icons.print_outlined),
-                label: const Text('Drucken'),
-              ),
+              Expanded(child: save),
+              const SizedBox(width: StageSpace.m),
+              Expanded(child: print),
             ],
           ),
-    child: ListView(
-      padding: ReaderSheetFrame.padding,
-      children: switch (_kind) {
-        PrintKind.manuscript => _manuscript(),
-        PrintKind.parts => _booklets(),
-        PrintKind.cues => _cueSheet(),
-      },
-    ),
+        ],
+      );
+    },
   );
 
   Widget _tick(bool checked) => Icon(
@@ -187,8 +331,8 @@ class _PrintSheetState extends State<_PrintSheet> {
 
   List<Widget> _manuscript() => [
     _hint(
-      'Das ganze Stück mit Personen und Szenen vorneweg. Notizen und '
-      'Inhaltsangaben bleiben bei euch.',
+      'Das ganze Stück mit Personen und Szenen vorneweg. '
+      'Randnotizen und Inhaltsangaben bleiben bei euch.',
     ),
     if (_cues.isNotEmpty)
       RowSheet(
@@ -206,8 +350,8 @@ class _PrintSheetState extends State<_PrintSheet> {
       ),
   ];
 
-  List<Widget> _booklets() => [
-    if (_parts.isEmpty)
+  List<Widget> _bookletList() => [
+    if (_booklets.isEmpty)
       const EmptyRow('Noch spricht keine Rolle.')
     else ...[
       _hint('Die eigenen Zeilen und vor jeder das Stichwort.'),
@@ -221,7 +365,7 @@ class _PrintSheetState extends State<_PrintSheet> {
             trailing: _tick(_roles.isEmpty),
             onTap: () => setState(_roles.clear),
           ),
-          for (final part in _parts)
+          for (final part in _booklets)
             SheetRow(
               title: part.role.name,
               subtitle: Fmt.count(part.lines, 'Zeile', 'Zeilen'),
@@ -233,7 +377,7 @@ class _PrintSheetState extends State<_PrintSheet> {
             ),
         ],
       ),
-      if (_roles.length != 1 && _parts.length > 1) ...[
+      if (_roles.length != 1 && _booklets.length > 1) ...[
         const SizedBox(height: StageSpace.l),
         RowSheet(
           leading: false,
@@ -285,6 +429,67 @@ class _PrintSheetState extends State<_PrintSheet> {
               first: true,
               last: true,
               onChanged: (value) => setState(() => _apart = value),
+            ),
+          ],
+        ),
+      ],
+    ],
+  ];
+
+  List<Widget> _dossierParts() => [
+    if (_all.sections.isEmpty)
+      const EmptyRow(
+        'Noch ist nichts geplant. Was du zu Stoff, Figuren, Strängen und '
+        'Szenen festhältst, kommt hier hinein.',
+      )
+    else ...[
+      RowSheet(
+        leading: false,
+        children: [
+          for (final part in DossierPart.values)
+            if (_all.summaryOf(part) case final summary?)
+              SheetRow(
+                title: part.label,
+                subtitle: summary,
+                checked: _parts.contains(part),
+                trailing: _tick(_parts.contains(part)),
+                onTap: () => _choose(() {
+                  if (!_parts.remove(part)) _parts.add(part);
+                }),
+              ),
+        ],
+      ),
+      if (_all.hasWishes && _parts.contains(DossierPart.figures)) ...[
+        const SizedBox(height: StageSpace.l),
+        RowSheet(
+          leading: false,
+          children: [
+            SwitchRow(
+              title: 'Wunschbesetzung mitdrucken',
+              subtitle:
+                  'Wen du dir in den Rollen vorstellst. Gefragt hat sie '
+                  'noch niemand.',
+              value: _wishes,
+              first: true,
+              last: true,
+              onChanged: (value) => _choose(() => _wishes = value),
+            ),
+          ],
+        ),
+      ],
+      // Three buttons in large type would leave no room for the list.
+      if (StageText.isLarge(context) && _ready) ...[
+        const SizedBox(height: StageSpace.l),
+        RowSheet(
+          leading: false,
+          children: [
+            SheetRow(
+              key: const ValueKey('print-copy'),
+              title: _copyLabel,
+              trailing: Icon(
+                _copied ? Icons.check_rounded : Icons.copy_rounded,
+              ),
+              onTap: _copy,
             ),
           ],
         ),

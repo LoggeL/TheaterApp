@@ -2,14 +2,52 @@ part of 'scene_plan_view.dart';
 
 enum _CardAction {
   open,
+
+  /// Opens the sheet, or closes it; [write] takes the caret along.
+  sheet,
+  write,
   add,
   earlier,
   later,
   moveTo,
   note,
+  beginAct,
+  renameAct,
+  removeAct,
   park,
-  fetch,
   delete,
+}
+
+/// The keys that work in every field of a scene, on its card and its sheet.
+KeyEventResult _cardKey(
+  KeyEvent event, {
+  required bool parked,
+  required bool sheet,
+  required ValueChanged<_CardAction> act,
+}) {
+  if (event is KeyUpEvent) return KeyEventResult.ignored;
+  final keys = HardwareKeyboard.instance, key = event.logicalKey;
+  final command = keys.isControlPressed || keys.isMetaPressed;
+  if (key == LogicalKeyboardKey.enter ||
+      key == LogicalKeyboardKey.numpadEnter) {
+    final action = command
+        ? (parked ? _CardAction.open : _CardAction.add)
+        : keys.isAltPressed && sheet
+        ? _CardAction.write
+        : null;
+    if (action == null) return KeyEventResult.ignored;
+    if (event is KeyDownEvent) act(action);
+    return KeyEventResult.handled;
+  }
+  if (!keys.isAltPressed || command || parked) return KeyEventResult.ignored;
+  final by = switch (key) {
+    LogicalKeyboardKey.arrowUp => _CardAction.earlier,
+    LogicalKeyboardKey.arrowDown => _CardAction.later,
+    _ => null,
+  };
+  if (by == null) return KeyEventResult.ignored;
+  act(by);
+  return KeyEventResult.handled;
 }
 
 /// One scene to write on. Dragged by its handle; another card dropped on it
@@ -20,11 +58,8 @@ class _SceneCard extends StatefulWidget {
     required this.card,
     required this.editor,
     required this.title,
-    required this.sideways,
+    required this.looks,
     required this.dragging,
-    required this.canOpen,
-    required this.isFirst,
-    required this.isLast,
     required this.onAction,
     required this.onEnter,
     required this.onRemoveBlank,
@@ -36,15 +71,15 @@ class _SceneCard extends StatefulWidget {
   final PlanCard card;
   final ScriptEditor editor;
   final FocusNode title;
-
-  /// The next card stands to the right, not below.
-  final bool sideways;
+  final _Looks looks;
   final ValueNotifier<String?> dragging;
-  final bool canOpen, isFirst, isLast;
   final ValueChanged<_CardAction> onAction;
   final VoidCallback onEnter, onRemoveBlank, onDragStart, onDragEnd;
   final ValueChanged<Offset> onDragMove;
   final void Function(String id, {required bool before}) onDrop;
+
+  /// The next card stands to the right, not below.
+  bool get sideways => looks.sideways;
 
   @override
   State<_SceneCard> createState() => _SceneCardState();
@@ -65,35 +100,19 @@ class _SceneCardState extends State<_SceneCard> {
   }
 
   KeyEventResult _key(FocusNode node, KeyEvent event) {
-    if (event is KeyUpEvent) return KeyEventResult.ignored;
-    final keys = HardwareKeyboard.instance, key = event.logicalKey;
-    final command = keys.isControlPressed || keys.isMetaPressed;
-    if (command &&
-        (key == LogicalKeyboardKey.enter ||
-            key == LogicalKeyboardKey.numpadEnter)) {
-      if (event is KeyDownEvent) {
-        widget.onAction(_scene.parked ? _CardAction.open : _CardAction.add);
-      }
-      return KeyEventResult.handled;
-    }
-    if (keys.isAltPressed && !command && !_scene.parked) {
-      if (key == LogicalKeyboardKey.arrowUp) {
-        widget.onAction(_CardAction.earlier);
-        return KeyEventResult.handled;
-      }
-      if (key == LogicalKeyboardKey.arrowDown) {
-        widget.onAction(_CardAction.later);
-        return KeyEventResult.handled;
-      }
-    }
-    if (key == LogicalKeyboardKey.backspace &&
-        event is KeyDownEvent &&
+    if (event is KeyDownEvent &&
+        event.logicalKey == LogicalKeyboardKey.backspace &&
         widget.title.hasFocus &&
         widget.card.isBlank) {
       widget.onRemoveBlank();
       return KeyEventResult.handled;
     }
-    return KeyEventResult.ignored;
+    return _cardKey(
+      event,
+      parked: _scene.parked,
+      sheet: widget.looks.story != null,
+      act: widget.onAction,
+    );
   }
 
   @override
@@ -134,6 +153,7 @@ class _SceneCardState extends State<_SceneCard> {
   Widget _content(BuildContext context) {
     final theme = Theme.of(context), scheme = theme.colorScheme;
     final scene = _scene, card = widget.card;
+    final story = widget.looks.story, open = widget.looks.open;
     final label = sceneLabel(scene);
     final large = StageText.isLarge(context);
     final status = _StatusButton(
@@ -155,9 +175,11 @@ class _SceneCardState extends State<_SceneCard> {
         shape: RoundedRectangleBorder(
           borderRadius: StageRadius.sheetAll,
           side: BorderSide(
-            color: scheme.outlineVariant.withValues(
-              alpha: scene.parked ? .9 : .5,
-            ),
+            color: open
+                ? sheetOutline(scheme)
+                : scheme.outlineVariant.withValues(
+                    alpha: scene.parked ? .9 : .5,
+                  ),
           ),
         ),
         child: Padding(
@@ -174,14 +196,16 @@ class _SceneCardState extends State<_SceneCard> {
                     onEnd: widget.onDragEnd,
                   ),
                   Expanded(
-                    child: Text(
-                      label.toUpperCase(),
-                      semanticsLabel: label,
-                      style: StageText.small.copyWith(
-                        letterSpacing: .8,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
+                    child: story == null
+                        ? _CardLabel(label)
+                        : Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: _SheetToggle(
+                              label: label,
+                              open: open,
+                              onTap: () => widget.onAction(_CardAction.sheet),
+                            ),
+                          ),
                   ),
                   if (!large) status,
                   _menu(context),
@@ -243,6 +267,7 @@ class _SceneCardState extends State<_SceneCard> {
               ),
               if (widget.sideways) const Spacer(),
               const SizedBox(height: StageSpace.s),
+              if (story != null && !story.isEmpty) _StoryLine(story),
               _foot(context, card),
             ],
           ),
@@ -261,9 +286,13 @@ class _SceneCardState extends State<_SceneCard> {
         Fmt.count(card.lines, 'Zeile', 'Zeilen'),
       ] else
         card.blocks > 0 ? 'Noch kein Dialog' : 'Noch kein Text',
-      if (card.notes > 0) Fmt.count(card.notes, 'Notiz', 'Notizen'),
+      if (card.notes > 0) Fmt.count(card.notes, 'Randnotiz', 'Randnotizen'),
     ].join(' · ');
-    final button = !widget.canOpen
+    final planned = [
+      for (final role in card.planned) role.name,
+      ...?widget.looks.story?.planned,
+    ];
+    final button = !widget.looks.canOpen
         ? null
         : TextButton(
             style: TextButton.styleFrom(minimumSize: const Size(44, 44)),
@@ -283,9 +312,9 @@ class _SceneCardState extends State<_SceneCard> {
             card.roles.map((r) => r.name).join(' · '),
             style: StageText.small.copyWith(color: scheme.onSurface),
           ),
-        if (card.planned.isNotEmpty)
+        if (planned.isNotEmpty)
           Text(
-            'geplant: ${card.planned.map((r) => r.name).join(' · ')}',
+            'geplant: ${planned.join(' · ')}',
             style: StageText.small.copyWith(
               fontWeight: FontWeight.w400,
               fontStyle: FontStyle.italic,
@@ -319,7 +348,7 @@ class _SceneCardState extends State<_SceneCard> {
   }
 
   Widget _menu(BuildContext context) {
-    final parked = _scene.parked;
+    final parked = _scene.parked, looks = widget.looks;
     PopupMenuItem<_CardAction> item(
       _CardAction action,
       IconData icon,
@@ -344,21 +373,27 @@ class _SceneCardState extends State<_SceneCard> {
       ),
       onSelected: widget.onAction,
       itemBuilder: (_) => [
-        if (widget.canOpen)
-          item(_CardAction.open, Icons.notes_rounded, 'Im Manuskript zeigen'),
+        if (looks.canOpen)
+          item(_CardAction.open, Icons.notes_rounded, 'Zum Text'),
+        if (looks.story != null)
+          item(
+            _CardAction.sheet,
+            looks.open ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+            looks.open ? 'Szenenbogen schließen' : 'Szenenbogen öffnen',
+          ),
         if (!parked) ...[
           item(_CardAction.add, Icons.add_rounded, 'Szene dahinter anlegen'),
           item(
             _CardAction.earlier,
             Icons.arrow_upward_rounded,
             'Eine Stelle nach vorn',
-            enabled: !widget.isFirst,
+            enabled: !looks.first,
           ),
           item(
             _CardAction.later,
             Icons.arrow_downward_rounded,
             'Eine Stelle nach hinten',
-            enabled: !widget.isLast,
+            enabled: !looks.last,
           ),
         ],
         item(
@@ -366,7 +401,19 @@ class _SceneCardState extends State<_SceneCard> {
           Icons.low_priority_rounded,
           parked ? 'Zurück ins Stück …' : 'Verschieben …',
         ),
-        item(_CardAction.note, Icons.sticky_note_2_outlined, 'Notiz anfügen'),
+        item(_CardAction.note, Icons.sticky_note_2_outlined, 'Randnotiz …'),
+        if (looks.story != null && !parked) ...[
+          const PopupMenuDivider(),
+          if (looks.beginsAct) ...[
+            item(_CardAction.renameAct, Icons.edit_outlined, 'Akt umbenennen'),
+            item(_CardAction.removeAct, Icons.remove_rounded, 'Akt entfernen'),
+          ] else
+            item(
+              _CardAction.beginAct,
+              Icons.flag_outlined,
+              'Akt hier beginnen',
+            ),
+        ],
         const PopupMenuDivider(),
         if (!parked)
           item(
@@ -376,6 +423,130 @@ class _SceneCardState extends State<_SceneCard> {
           ),
         item(_CardAction.delete, Icons.delete_outline_rounded, 'Löschen'),
       ],
+    );
+  }
+}
+
+/// „SZENE 3“, small above the title.
+class _CardLabel extends StatelessWidget {
+  const _CardLabel(this.label);
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    label.toUpperCase(),
+    semanticsLabel: label,
+    style: StageText.small.copyWith(
+      letterSpacing: .8,
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    ),
+  );
+}
+
+/// The label as a button: opens the sheet of the scene below its card.
+class _SheetToggle extends StatelessWidget {
+  const _SheetToggle({
+    required this.label,
+    required this.open,
+    required this.onTap,
+  });
+  final String label;
+  final bool open;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: hasKeyboard ? 'Szenenbogen (Alt+Enter)' : 'Szenenbogen',
+    excludeFromSemantics: true,
+    child: Semantics(
+      container: true,
+      button: true,
+      expanded: open,
+      label: 'Szenenbogen von $label',
+      onTap: onTap,
+      excludeSemantics: true,
+      child: InkWell(
+        borderRadius: StageRadius.controlAll,
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(child: _CardLabel(label)),
+              Icon(
+                open ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+                size: 18,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// How tense the scene is and which strands go through it, with the steps
+/// that are still to be told.
+class _StoryLine extends StatelessWidget {
+  const _StoryLine(this.story);
+  final SceneStory story;
+
+  /// More strands than these are only counted.
+  static const _most = 4;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final style = StageText.small.copyWith(
+      fontWeight: FontWeight.w400,
+      color: scheme.onSurfaceVariant,
+    );
+    final word = story.level.isEmpty
+        ? ''
+        : choicesOf('level')[story.level] ?? '';
+    Widget entry(Widget mark, String text, {String? said}) => Semantics(
+      label: said,
+      excludeSemantics: said != null,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          mark,
+          const SizedBox(width: 6),
+          Flexible(child: Text(text, style: style)),
+        ],
+      ),
+    );
+    final more = story.strands.length - _most;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, StageSpace.m),
+      child: Wrap(
+        spacing: StageSpace.m,
+        runSpacing: 6,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          if (word.isNotEmpty)
+            entry(
+              LevelBars(story.level, height: 12),
+              word,
+              said: 'Spannung: $word',
+            ),
+          for (final strand in story.strands.take(_most))
+            entry(
+              StoryDot(strand.color, size: 8),
+              strand.open == 0
+                  ? strand.name
+                  : // Holds together where the name takes the whole line.
+                    '${strand.name} ·\u00a0${strand.open}\u00a0offen',
+              said:
+                  '${strand.name}, '
+                  '${strand.open == 0 ? 'alles erzählt' : '${Fmt.count(strand.open, 'Schritt', 'Schritte')} offen'}',
+            ),
+          if (more > 0)
+            Text('und ${Fmt.count(more, 'weiterer', 'weitere')}', style: style),
+        ],
+      ),
     );
   }
 }

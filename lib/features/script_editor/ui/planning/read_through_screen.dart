@@ -390,7 +390,7 @@ class _ReadThroughScreenState extends State<ReadThroughScreen> {
           actions: [
             if (widget.onOpenBlock != null && step != null)
               IconButton(
-                tooltip: 'Im Manuskript zeigen',
+                tooltip: 'Zum Text',
                 onPressed: _openInScript,
                 icon: const Icon(Icons.edit_note_rounded),
               ),

@@ -270,7 +270,7 @@ void main() {
     editor.updateBlock('b4', text: 'Halt den Stuhl.');
     await tester.pump(const Duration(seconds: 1));
     expect(big('Halt den Stuhl.'), findsOneWidget);
-    await tester.tap(find.byTooltip('Im Manuskript zeigen'));
+    await tester.tap(find.byTooltip('Zum Text'));
     await tester.pumpAndSettle();
     expect(opened, 'b4');
     await close(tester);

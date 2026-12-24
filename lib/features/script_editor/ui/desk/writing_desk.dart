@@ -9,6 +9,8 @@ import 'package:flutter/widgets.dart';
 import '../../domain/script_checks.dart' as domain show sceneName;
 import '../../domain/script_editor.dart';
 import '../../domain/script_source.dart';
+import '../../domain/story/scene_order.dart';
+import '../../domain/story/story_edits.dart';
 import '../line_look.dart';
 import 'find_state.dart';
 import 'line_menu.dart';
@@ -171,6 +173,11 @@ class WritingDesk extends ChangeNotifier {
 
   /// Something worth telling, with undo if it can be undone.
   void Function(String message, {bool undoable})? onNotice;
+
+  /// Undo or redo changed something: the line [id], or since [before] nothing
+  /// that is in a line. True when it is shown somewhere else than where one
+  /// is writing; [show] puts the caret there, once the page is in front.
+  bool Function(ScriptSource before, String? id, VoidCallback show)? onTravel;
 
   /// Escape left the line being written.
   VoidCallback? onLeave;

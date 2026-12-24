@@ -8,21 +8,9 @@ import { planImport } from '../src/website-team.mjs';
 import { MediaService } from '../src/media.mjs';
 import { createScript, deleteScriptDraft, publishScript, restoreScript, saveScriptOps, scriptChanges, scriptEditions, scriptSource, scriptVersion, startScript, takeOverScript } from '../src/script-source.mjs';
 import { seedExampleScript } from '../fixtures/example-script.mjs';
-import { oddTable, plainTable, random, row, serve, writers } from './script-fixture.mjs';
+import { desk, device, oddTable, plainTable, random, row, serve, sorted, writers } from './script-fixture.mjs';
 
 let n = 0;
-/** Working with one play as `uid`, always from its present state unless `base` says otherwise. */
-function desk(theater, uid, id) {
-  const read = () => scriptSource(theater, uid, id);
-  return {
-    read, id,
-    block: text => read().source.blocks.find(b => b.text === text),
-    save: (ops, { base = read().source.seq, live, batchId = `batch-${++n}` } = {}) => saveScriptOps(theater, uid, id, { batchId, base, ops: [ops].flat(), ...(live === undefined ? {} : { live }) }),
-    publish: (note, seq = read().source.seq) => publishScript(theater, uid, id, { seq, note }),
-    restore: (which, seq = read().source.seq) => restoreScript(theater, uid, id, { ...which, seq }),
-    changes: (since, editing) => scriptChanges(theater, uid, id, { since: String(since), editing }),
-  };
-}
 const insert = (id, sceneId, after, text, extra = {}) => ({ op: 'block.insert', id, sceneId, after, kind: 'dialogue', roles: ['r1'], text, microphone: '', ...extra });
 const update = (b, set) => ({ op: 'block.update', id: b.id, rev: b.rev, set });
 /** The published document, and a play that was taken over. */
@@ -131,7 +119,7 @@ test('a new play is created once and is a draft', t => {
   assert.notEqual(create('zwei').id, id);
   assert.notEqual(createScript(theater, 'robin', { title: 'Von Robin', requestId: 'eins' }).id, id);
   assert.equal(store.all('productions').length, 3);
-  assert.deepEqual(scriptSource(theater, 'sam', id), { source: { productionId: id, seq: 0, roles: [], scenes: [], blocks: [], notes: [] }, status: 'draft', canDelete: true, published: null, editors: [] });
+  assert.deepEqual(scriptSource(theater, 'sam', id), { source: { productionId: id, seq: 0, roles: [], scenes: [], blocks: [], notes: [], cards: [] }, status: 'draft', canDelete: true, published: null, editors: [] });
   assert.deepEqual(theater.snapshot('sam').productions.find(p => p.id === id).title, 'Neues Stück');
   for (const wrong of [{ title: '' }, { title: '  ' }, { title: 5 }, { title: 'x'.repeat(201) }, { subtitle: {} }]) assert.throws(() => create('drei', wrong), { status: 400 }, JSON.stringify(wrong));
   for (const requestId of [undefined, '', 5, 'x'.repeat(151)]) assert.throws(() => create(requestId), { status: 400 });
@@ -994,33 +982,6 @@ test('a whole play goes into one batch, more than that is refused', async t => {
   assert.equal(desk.read().source.seq, 2);
 });
 
-/** Another device: it knows nothing but the script it loaded and the changes as the server tells them. */
-function device(source) {
-  const all = structuredClone(source), of = { role: all.roles, scene: all.scenes, note: all.notes }, blocks = new Map(all.blocks.map(b => [b.id, b])), lines = new Map(all.scenes.map(x => [x.id, all.blocks.filter(b => b.sceneId === x.id).map(b => b.id)]));
-  const behind = (list, id, after) => { const i = after === null ? -1 : list.indexOf(after); assert.ok(after === null || i >= 0, 'the anchor is there'); list.splice(i + 1, 0, ...[id].flat()); };
-  const out = (list, id) => { const i = list.indexOf(id); assert.ok(i >= 0, 'what goes away was there'); return list.splice(i, 1)[0]; };
-  const drop = ids => { for (const id of ids) out(lines.get(blocks.get(id).sceneId), id); };
-  const order = () => all.scenes.map(x => x.id);
-  const sort = ids => all.scenes.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
-  return {
-    follow({ op, ...fields }) {
-      const [type, what] = op.split('.'), { after, ...entry } = fields;
-      if (op === 'block.insert') { assert.ok(!blocks.has(entry.id)); blocks.set(entry.id, entry); return behind(lines.get(entry.sceneId), entry.id, after); }
-      if (op === 'block.delete') { drop(entry.ids); for (const id of entry.ids) blocks.delete(id); return; }
-      if (op === 'block.move') { drop(entry.ids); behind(lines.get(entry.sceneId), entry.ids, after); for (const id of entry.ids) blocks.get(id).sceneId = entry.sceneId; return; }
-      if (op === 'scene.renumber') { let i = 0; for (const x of all.scenes) if (!x.parked && x.number !== String(++i)) { x.number = String(i); x.rev++; } return; }
-      if (op === 'role.merge') { for (const b of blocks.values()) if (b.roles.includes(entry.from)) { b.roles = [...new Set(b.roles.map(r => r === entry.from ? entry.into : r))]; b.rev++; } return void of.role.splice(of.role.findIndex(r => r.id === entry.from), 1); }
-      if (what === 'update') return void Object.assign(type === 'block' ? blocks.get(entry.id) : of[type].find(x => x.id === entry.id), entry.set, { rev: entry.rev });
-      if (what === 'insert') { of[type].push(entry); if (type !== 'scene') return; lines.set(entry.id, []); const ids = order().slice(0, -1); behind(ids, entry.id, after); return void sort(ids); }
-      if (op === 'scene.move') { const ids = order(); out(ids, entry.id); behind(ids, entry.id, after); return void sort(ids); }
-      if (what === 'delete') { if (type === 'scene') { for (const id of lines.get(entry.id)) blocks.delete(id); lines.delete(entry.id); } of[type].splice(of[type].findIndex(x => x.id === entry.id), 1); return; }
-      assert.fail(op);
-    },
-    get source() { return { ...all, blocks: all.scenes.flatMap(x => lines.get(x.id).map(id => blocks.get(id))) }; },
-  };
-}
-const sorted = ({ seq, roles, notes, ...x }) => { const by = (a, b) => (a.id < b.id ? -1 : 1); return { ...x, roles: [...roles].sort(by), notes: [...notes].sort(by) }; };
-
 /** What the ensemble would read if the working copy was published now, even if there seems to be nothing to publish. */
 function publishedNow(store, writer) {
   const { seq } = writer.read().source;
@@ -1043,10 +1004,10 @@ function micsOf(store) {
 
 test('whatever is changed in whatever order, all devices and the reader keep up', async t => {
   let made = 0;
-  const next = random(11), pick = list => list[next(list.length)];
+  const secret = 'Nur für Schreibende', next = random(11), pick = list => list[next(list.length)];
   for (let round = 0; round < 6; round++) {
     // Every other time with a table that has everything odd about it.
-    const odd = round % 2 === 1, { theater, sam, robin, store, action, people } = await takenOver(t, odd ? oddTable() : undefined), begin = sam.read().source, known = { block: begin.blocks.map(b => b.id), scene: begin.scenes.map(x => x.id), role: begin.roles.map(r => r.id), note: ['weg'] };
+    const odd = round % 2 === 1, { theater, sam, robin, store, action, people } = await takenOver(t, odd ? oddTable() : undefined), begin = sam.read().source, known = { block: begin.blocks.map(b => b.id), scene: begin.scenes.map(x => x.id), role: begin.roles.map(r => r.id), note: ['weg'], card: ['weg'] };
     let follower = device(begin), mics = micsOf(store);
     // Private notes and bookmarks hang on these ids: from one version to the next, a cue for the
     // same people never gets another.
@@ -1063,6 +1024,8 @@ test('whatever is changed in whatever order, all devices and the reader keep up'
       'role.insert': () => ({ id: fresh('role'), name: pick(['Dora', 'Emil', `Rolle ${made}`]) }), 'role.update': () => ({ id: pick(known.role), rev: 1 + next(4), set: pick([{ name: `Name ${++made}` }, { actor: 'y' }, { description: 'z' }]) }),
       'role.merge': () => ({ from: pick(known.role), into: pick(known.role) }), 'role.delete': () => ({ id: pick(known.role) }),
       'note.insert': () => ({ id: fresh('note'), on: 'scene', target: pick(known.scene), text: 'n' }), 'note.update': () => ({ id: pick(known.note), rev: 1, set: { done: true } }), 'note.delete': () => ({ id: pick(known.note) }),
+      'card.insert': () => ({ id: next(4) ? fresh('card') : pick(known.card), kind: pick(['figure', 'figure', 'page']), role: pick(['', ...known.role]), links: [`role:${pick(known.role)}`, `role:${pick(known.role)}`], text: secret }),
+      'card.update': () => ({ id: pick(known.card), rev: 1 + next(4), set: pick([{ text: `${secret} ${++made}` }, { text: '' }, { role: pick(['', ...known.role]) }, { links: [`role:${pick(known.role)}`] }, { done: !next(2) }]) }), 'card.delete': () => ({ id: pick(known.card) }),
     };
     for (let i = 0; i < 80; i++) {
       const live = !next(4), writer = pick([sam, robin]), { seq } = writer.read().source;
@@ -1081,6 +1044,7 @@ test('whatever is changed in whatever order, all devices and the reader keep up'
       const part = pick(store.get('productions', 'garten').roles);
       if (part && !next(15)) action({ action: 'production.cast', id: 'garten', changes: [{ kind: 'role', roleId: part.id, personId: pick([people.kim, null]) }] });
       if (!next(12)) { try { writer.publish(); } catch (error) { assert.ok(['missing_role', 'empty_script'].includes(error.code), error.stack); } }
+      assert.ok(!JSON.stringify(theater.script('kim', 'garten')).includes(secret));
       const document = theater.script('kim', 'garten'), ids = document.cues.map(c => c.id), playing = new Set(document.scenes.map(x => x.id)), speaking = new Set(document.roles.map(r => r.id));
       assert.equal(new Set(ids).size, ids.length);
       assert.deepEqual(document.cues.map(c => c.ordinal), ids.map((_, k) => k));
@@ -1105,6 +1069,10 @@ test('whatever is changed in whatever order, all devices and the reader keep up'
 test('the example play for local work has something of everything', t => {
   const { theater, store } = writers(t), id = seedExampleScript(theater, 'sam'), { source, published } = scriptSource(theater, 'robin', id);
   assert.deepEqual([published.edition, published.seq < source.seq, source.notes.length], [2, true, 2]);
+  assert.deepEqual([...new Set(source.cards.map(c => c.kind))].sort(), ['act', 'beat', 'concept', 'event', 'figure', 'page', 'relation', 'scene', 'strand']);
+  // Everything the cards name is there.
+  const there = { role: source.roles, scene: source.scenes, card: source.cards }, has = (type, id) => there[type].some(x => x.id === id);
+  for (const c of source.cards) for (const ref of [...c.links ?? [], ...c.role ? [`role:${c.role}`] : [], ...c.scene ? [`scene:${c.scene}`] : [], ...c.strand ? [`card:${c.strand}`] : []]) { const [type] = ref.split(':', 1); assert.ok(has(type, ref.slice(type.length + 1)), `${c.id}: ${ref}`); }
   assert.ok(source.roles.some(r => r.description) && source.scenes.every(x => x.summary && x.status) && source.scenes.filter(x => x.parked).length === 1 && source.scenes.some(x => x.setting));
   assert.equal(new Set(source.blocks.map(b => b.kind)).size, 6);
   assert.equal(theater.script('kim', id).cues.filter(c => c.changedIn === 2).length, 1);

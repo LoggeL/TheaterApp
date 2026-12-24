@@ -124,7 +124,8 @@ class _PublishDialogState extends State<_PublishDialog> {
     final conflicts = _editor.conflicts;
     final texts = [
       for (final text in _editor.textConflicts)
-        if (text.theirs != null) text,
+        // The story is never published, so its open choices can wait.
+        if (text.theirs != null && text.type != EntryType.card) text,
     ];
     final changes = _changes;
     final offline = switch (_editor.saveState) {

@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:theater_app/core/app_controller.dart';
 import 'package:theater_app/core/models.dart';
-import 'package:theater_app/features/script_editor/domain/script_editor.dart';
 import 'package:theater_app/features/script_editor/domain/script_source.dart';
 import 'package:theater_app/features/script_editor/ui/planning/planning.dart';
 
@@ -80,26 +79,6 @@ void main() {
       await tester.pumpWidget(
         page(
           ScenePlanView(editor: busEditor(), onOpenScene: (_) {}),
-          brightness,
-        ),
-      );
-      return () {};
-    });
-    testPage('The list of characters', (tester, brightness) async {
-      await tester.pumpWidget(
-        page(CharactersView(editor: busEditor()), brightness),
-      );
-      return () {};
-    });
-    testPage('A character', (tester, brightness) async {
-      await tester.pumpWidget(
-        page(
-          CharactersView(
-            editor: busEditor(),
-            initialRoleId: 'MARTA',
-            onOpenBlock: (_) {},
-            onOpenScene: (_) {},
-          ),
           brightness,
         ),
       );
@@ -233,6 +212,17 @@ void main() {
       expect(titles(editor), hasLength(5));
     });
 
+    testWidgets('backspace takes the very first one as well', (tester) async {
+      setDevice(tester, const Size(1200, 900));
+      final editor = MemoryScriptEditor(readPlay('# 1\n# 2 | Streit'));
+      await tester.pumpWidget(page(ScenePlanView(editor: editor)));
+      await tester.tap(field('plan-title-s1'));
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+      await tester.pumpAndSettle();
+      expect(titles(editor), ['Streit']);
+    });
+
     testWidgets('a card dropped on another goes beside it', (tester) async {
       setDevice(tester, const Size(1200, 1200));
       final editor = busEditor();
@@ -359,7 +349,9 @@ void main() {
       await tester.tap(find.text('Kürzen'));
       expect(opened, ['b3']);
 
-      await tester.tap(find.byTooltip('Notiz bearbeiten oder löschen').first);
+      await tester.tap(
+        find.byTooltip('Randnotiz bearbeiten oder löschen').first,
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.text('Bearbeiten'));
       await tester.pumpAndSettle();
@@ -380,7 +372,9 @@ void main() {
       setDevice(tester, const Size(390, 1600));
       final editor = busEditor();
       await tester.pumpWidget(page(NotesPanel(editor: editor)));
-      await tester.tap(find.byTooltip('Notiz bearbeiten oder löschen').first);
+      await tester.tap(
+        find.byTooltip('Randnotiz bearbeiten oder löschen').first,
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.text('Löschen'));
       await tester.pumpAndSettle();
@@ -388,80 +382,6 @@ void main() {
       await tester.tap(find.text('Rückgängig'));
       await tester.pumpAndSettle();
       expect(editor.source.notes, hasLength(5));
-    });
-  });
-
-  group('the characters', () {
-    testWidgets('show their lines, who they meet and lead to the place', (
-      tester,
-    ) async {
-      setDevice(tester, const Size(1200, 1400));
-      final editor = busEditor();
-      final opened = <String>[];
-      await tester.pumpWidget(
-        page(CharactersView(editor: editor, onOpenBlock: opened.add)),
-      );
-      await tester.tap(find.byKey(const ValueKey('character-MARTA')));
-      await tester.pumpAndSettle();
-      expect(find.text('PAUL: 1–3'), findsOneWidget);
-      const line = 'Der hilft beim Umzug von Frau Kröger.';
-      expect(find.text(line, findRichText: true), findsOneWidget);
-      expect(find.textContaining('Und wer nicht mitfährt?'), findsNothing);
-      await tester.tap(find.text('Stichworte'));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('Und wer nicht mitfährt?'), findsOneWidget);
-      // Only the scene both are in.
-      await tester.tap(find.text('KIND: 3'));
-      await tester.pumpAndSettle();
-      expect(find.text(line, findRichText: true), findsNothing);
-      await tester.tap(
-        find.text('Seit wann bist du denn hier?', findRichText: true),
-      );
-      expect(opened, hasLength(1));
-
-      await tester.enterText(
-        field('character-note-MARTA'),
-        'Will weg, traut sich nicht.',
-      );
-      expect(
-        editor.source.roles.firstWhere((r) => r.id == 'MARTA').description,
-        'Will weg, traut sich nicht.',
-      );
-      // Put the choice back for the other tests.
-      await tester.tap(find.text('Stichworte'));
-      await tester.pumpAndSettle(const Duration(milliseconds: 500));
-    });
-
-    testWidgets('on a phone the way to a line leaves the page', (tester) async {
-      setDevice(tester, const Size(390, 1600));
-      final editor = busEditor();
-      final opened = <String>[];
-      await tester.pumpWidget(
-        page(CharactersView(editor: editor, onOpenBlock: opened.add)),
-      );
-      await tester.enterText(
-        find.byKey(const ValueKey('character-new')),
-        'Oma Hilde',
-      );
-      await tester.testTextInput.receiveAction(TextInputAction.done);
-      await tester.pumpAndSettle();
-      expect(editor.source.roles.last.name, 'Oma Hilde');
-      expect(find.text('Noch kein Text'), findsOneWidget);
-      await tester.tap(find.byTooltip('Mehr zu Oma Hilde'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Löschen'));
-      await tester.pumpAndSettle();
-      expect(
-        editor.source.roles.map((r) => r.name),
-        isNot(contains('Oma Hilde')),
-      );
-
-      await tester.tap(find.byKey(const ValueKey('character-WIRT')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.textContaining('Letzte Runde', findRichText: true));
-      await tester.pumpAndSettle();
-      expect(opened, ['b9']);
-      expect(find.byKey(const ValueKey('character-WIRT')), findsOneWidget);
     });
   });
 
@@ -484,27 +404,6 @@ void main() {
   });
 
   group('with the real editor', () {
-    testWidgets('text written without a connection counts at once', (
-      tester,
-    ) async {
-      setDevice(tester, const Size(390, 2400));
-      final device = Device(ScriptServer(teaPlay()), 'Sebastian');
-      final editor = await tester.open(device);
-      await tester.pumpWidget(page(CharactersView(editor: editor)));
-      await tester.tap(find.byKey(const ValueKey('character-otto')));
-      await tester.pump(const Duration(seconds: 1));
-      await tester.pump(const Duration(seconds: 1));
-      device.trouble = Trouble.offline;
-      editor.updateBlock('b3', text: 'Eins');
-      await tester.pass(3);
-      expect(editor.saveState, SaveState.offline);
-      editor.updateBlock('b3', text: 'Dann eben kalt.');
-      await tester.pass(1.2);
-      expect(find.text('Dann eben kalt.', findRichText: true), findsOneWidget);
-      await tester.pumpWidget(const SizedBox());
-      await tester.close(editor);
-    });
-
     testWidgets('a word others correct shows up while it is read', (
       tester,
     ) async {
@@ -523,9 +422,7 @@ void main() {
       await tester.close(editor);
     });
 
-    testWidgets('scenes, notes and characters arrive on the server', (
-      tester,
-    ) async {
+    testWidgets('scenes and notes arrive on the server', (tester) async {
       setDevice(tester, const Size(1200, 1400));
       final device = Device(ScriptServer(teaPlay()), 'Sebastian');
       final editor = await tester.open(device);

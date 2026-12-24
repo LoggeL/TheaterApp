@@ -6,6 +6,7 @@ import '../../../shared/feedback.dart';
 import '../../../shared/widgets/load_state.dart';
 import '../domain/script_editor.dart';
 import '../state/script_editor_session.dart';
+import 'story/story_desk.dart';
 import 'workspace/editor_workspace.dart';
 
 /// Where a play is written. Opens at [blockId] if given. The page needs the
@@ -31,6 +32,7 @@ class ScriptEditorScreen extends StatefulWidget {
 
 class _ScriptEditorScreenState extends State<ScriptEditorScreen> {
   ScriptEditor? _editor;
+  StoryArea? _area;
   Object? _error;
 
   bool get _allowed => widget.controller.user?.can(scriptPermission) ?? false;
@@ -53,10 +55,39 @@ class _ScriptEditorScreenState extends State<ScriptEditorScreen> {
       final editor =
           await (widget.open?.call() ??
               ScriptEditorSession.open(widget.controller, widget.productionId));
+      final area = await _lastArea();
       if (!mounted) return editor.dispose();
-      setState(() => _editor = editor);
+      setState(() {
+        _area = area;
+        _editor = editor;
+      });
     } catch (error) {
       if (mounted) setState(() => _error = error);
+    }
+  }
+
+  /// Kept on the device, with the account: which page of the story was in
+  /// front last.
+  String get _areaKey => 'script_view:${widget.productionId}';
+
+  Future<StoryArea?> _lastArea() async {
+    try {
+      final kept = await widget.controller.scriptBackend?.read(_areaKey);
+      return StoryArea.values.asNameMap()[kept?['area']];
+    } catch (_) {
+      // Then it begins as it does the first time.
+      return null;
+    }
+  }
+
+  Future<void> _keepArea(StoryArea? area) async {
+    try {
+      final backend = widget.controller.scriptBackend;
+      await (area == null
+          ? backend?.remove(_areaKey)
+          : backend?.write(_areaKey, {'area': area.name}));
+    } catch (_) {
+      // Nothing is lost with it.
     }
   }
 
@@ -71,6 +102,8 @@ class _ScriptEditorScreenState extends State<ScriptEditorScreen> {
         title: title,
         controller: widget.controller,
         blockId: widget.blockId,
+        area: _area,
+        onArea: _keepArea,
       );
     }
     return Scaffold(

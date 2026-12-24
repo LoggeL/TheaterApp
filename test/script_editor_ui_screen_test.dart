@@ -5,8 +5,9 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:theater_app/app/theme/stage_theme.dart';
 import 'package:theater_app/core/app_controller.dart';
 import 'package:theater_app/features/script_editor/script_editor.dart';
-import 'package:theater_app/features/script_editor/ui/desk/writing_desk.dart';
 import 'package:theater_app/features/script_editor/ui/manuscript/manuscript_view.dart';
+import 'package:theater_app/features/script_editor/ui/workspace/view_tabs.dart';
+import 'package:theater_app/features/script_editor/ui/workspace/workbench.dart';
 import 'package:theater_app/features/scripts/ui/open_editor.dart';
 
 import 'app_controller_test.dart' show jsonResponse, signIn;
@@ -102,6 +103,34 @@ void main() {
     await tester.tap(find.byType(FilledButton));
     await tester.pumpAndSettle();
     expect(find.byType(ManuscriptView), findsOneWidget);
+    await close(tester, controller);
+  }, variant: desktop);
+
+  testWidgets('without any text it opens where one was at work', (
+    tester,
+  ) async {
+    final server = ScriptServer(draft: true)
+      ..scenes = []
+      ..blocks = [];
+    final controller = await start(tester, server);
+    EditorView view() => tester.widget<ViewTabs>(find.byType(ViewTabs)).view;
+    expect(view(), EditorView.write);
+    await tester.tap(find.text('Notizbuch'));
+    await tester.pumpAndSettle();
+    for (final (last, next) in [
+      (EditorView.notebook, EditorView.write),
+      // Back in the text it begins there again.
+      (EditorView.write, null),
+    ]) {
+      Navigator.pop(tester.element(find.byType(ScriptEditorScreen)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Öffnen'));
+      await tester.pumpAndSettle();
+      expect(view(), last);
+      if (next == null) continue;
+      await tester.tap(find.text(next.label));
+      await tester.pumpAndSettle();
+    }
     await close(tester, controller);
   }, variant: desktop);
 

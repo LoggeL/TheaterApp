@@ -1,9 +1,11 @@
 import '../../../domain/script_source.dart';
+import '../../../domain/story/story_dossier.dart';
 
 enum PrintKind {
   manuscript('Manuskript'),
   parts('Rollenheft'),
-  cues('Cue-Liste');
+  cues('Cue-Liste'),
+  dossier(StoryDossier.name);
 
   const PrintKind(this.label);
   final String label;
@@ -22,6 +24,7 @@ class PrintJob {
     this.duplex = false,
     this.kinds,
     this.apart = false,
+    this.dossier,
   });
   final PrintKind kind;
   final String title;
@@ -46,6 +49,9 @@ class PrintJob {
   /// Cue sheets: the categories, null for all; [apart] gives each its own.
   final Set<BlockKind>? kinds;
   final bool apart;
+
+  /// The story in order; only [PrintKind.dossier] needs it, and nothing else.
+  final StoryDossier? dossier;
 
   /// A name for the file that every system takes.
   String get fileName {

@@ -30,12 +30,21 @@ import '../panels/scene_rail.dart';
 import '../panels/side_column.dart';
 import '../planning/planning.dart';
 import '../planning/planning_parts.dart' show commandKey;
+import '../story/capture/capture_dialog.dart';
+import '../story/concept/concept_view.dart';
+import '../story/figures_page.dart';
+import '../story/notebook/notebook_view.dart';
+import '../story/plot_page.dart';
+import '../story/story_desk.dart';
+import '../story/story_undo.dart';
 import '../undo_message.dart';
 import 'choice_bar.dart';
 import 'find_bar.dart';
+import 'kept_pages.dart';
 import 'keyboard_bar.dart';
 import 'start_page.dart';
 import 'top_bar.dart';
+import 'undo_trail.dart';
 import 'workbench.dart';
 
 /// The whole editor around an open script: the manuscript in the middle, the
@@ -47,6 +56,8 @@ class EditorWorkspace extends StatefulWidget {
     required this.title,
     this.controller,
     this.blockId,
+    this.area,
+    this.onArea,
   });
   final ScriptEditor editor;
   final String title;
@@ -57,13 +68,23 @@ class EditorWorkspace extends StatefulWidget {
   /// The line to begin at.
   final String? blockId;
 
+  /// Where one was at work last, to go on there as long as the play has
+  /// nothing but plans; null is the manuscript. [onArea] hears of every
+  /// change, to keep it.
+  final StoryArea? area;
+  final ValueChanged<StoryArea?>? onArea;
+
   /// From here on the scenes stand beside the manuscript, and with [both] the
   /// column on the right as well.
   static const wide = Breakpoints.rail;
   static const both = 1240.0;
 
-  /// The column takes all its tabs, with a count behind one.
-  static const rail = 268.0, side = 360.0;
+  static const rail = 268.0;
+
+  /// The column on the right takes all its tabs, with a count behind one, but
+  /// leaves the page what it needs for the names to stand beside the text.
+  static double sideFor(double window) =>
+      (window - rail - 624).clamp(360.0, 400.0);
 
   @override
   State<EditorWorkspace> createState() => _EditorWorkspaceState();
@@ -83,16 +104,31 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
   String get title => widget.title;
   @override
   AppController? get controller => widget.controller;
+  @override
+  late final StoryDesk story;
+  @override
+  ValueListenable<String?> get reading => _reading;
 
   final _scope = FocusScopeNode(debugLabel: 'script editor');
   final _reading = ValueNotifier<String?>(null);
   final _findBar = GlobalKey<FindBarState>();
-  EditorView _view = EditorView.write;
-  final _visited = {EditorView.write};
+
+  /// Where it began.
+  late final EditorView _home;
+  late EditorView _view;
+
+  /// The pages that links led away from, the last one at the end: the way
+  /// back.
+  final _trail = <({StoryArea? area, String? chosen})>[];
 
   /// Null as long as the width decides.
   bool? _railOpen, _sideOpen;
-  SideTab _tab = SideTab.roles;
+  late SideTab _tab = editor.source.cards.isEmpty
+      ? SideTab.roles
+      : SideTab.story;
+
+  /// The column as a sheet, where there is no room beside the page.
+  bool _sideUp = false;
 
   /// Nothing but the page.
   bool _quiet = false;
@@ -126,9 +162,32 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
       ..onNotice = _notice
       // Nobody should have to press it twice to get everything back.
       ..onLeave = (() => _quiet ? _setQuiet(false) : null)
+      ..onTravel = _travelled
       ..onEscape = _escape;
     _wasEmpty = _empty;
     insight = ScriptInsight(editor);
+    story = StoryDesk(
+      editor: editor,
+      title: title,
+      controller: controller,
+      openBlock: openBlock,
+      openScene: openScene,
+      show: _follow,
+      capture: _capture,
+      jump: _jump,
+      undo: desk.undo,
+      redo: desk.redo,
+    );
+    final start = widget.blockId == null && _onlyPlans
+        // In place of the first page, which is for a play with nothing yet.
+        ? widget.area ?? (_empty ? _newest : null)
+        : null;
+    if (start != null) story.choose(start);
+    _home = _view = start == null ? EditorView.write : EditorView.of(start);
+    _told = start;
+    story.figuresArea.addListener(_tellArea);
+    story.plotArea.addListener(_tellArea);
+    FocusManager.instance.addEarlyKeyEventHandler(_viewKey);
     list.scroll.addListener(_read);
     desk.addListener(_read);
     desk.order.addListener(_arranged);
@@ -144,10 +203,12 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
 
   @override
   void dispose() {
+    FocusManager.instance.removeEarlyKeyEventHandler(_viewKey);
     desk.order.removeListener(_arranged);
     desk.removeListener(_read);
     list.dispose();
     insight.dispose();
+    story.dispose();
     desk.dispose();
     _scope.dispose();
     _reading.dispose();
@@ -206,6 +267,38 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
 
   // ------------------------------------------------------------- Leading
 
+  /// The page of the story in front; null is the manuscript.
+  StoryArea? get _area => switch (_view) {
+    EditorView.write => null,
+    EditorView.plan => StoryArea.scenes,
+    EditorView.characters => story.figuresArea.value,
+    EditorView.strands => story.plotArea.value,
+    EditorView.notebook => StoryArea.notebook,
+    EditorView.concept => StoryArea.concept,
+  };
+
+  /// What [EditorWorkspace.onArea] heard last.
+  StoryArea? _told;
+
+  void _tellArea() {
+    if (_area == _told) return;
+    _told = _area;
+    widget.onArea?.call(_told);
+  }
+
+  /// Planned, but nothing written yet.
+  bool get _onlyPlans {
+    final script = editor.source;
+    return (script.cards.isNotEmpty || script.roles.isNotEmpty) &&
+        script.blocks.every((b) => b.text.trim().isEmpty);
+  }
+
+  /// The page of the card that was added last.
+  StoryArea? get _newest => editor.source.cards.reversed
+      .map((card) => areaOf(card.kind))
+      .nonNulls
+      .firstOrNull;
+
   void _show(EditorView view) {
     if (view == _view) return;
     if (_view == EditorView.write) {
@@ -216,8 +309,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     }
     setState(() {
       _view = view;
-      _visited.add(view);
+      if (view != EditorView.write) _quiet = false;
     });
+    _tellArea();
     _scope.requestFocus();
     if (view == EditorView.write) {
       if (_left case final left?) {
@@ -231,9 +325,109 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     }
   }
 
+  /// Goes to a view of one's own accord: no way back is kept.
+  void _choose(EditorView view) {
+    _uncover();
+    if (_trail.isNotEmpty) setState(_trail.clear);
+    _show(view);
+  }
+
+  /// Follows a link to a page of the story.
+  void _follow(StoryArea area) {
+    final same = area == _area;
+    // On the page one is on, a sheet above it shows the next one itself.
+    _uncover(pages: !same);
+    if (same) return;
+    _keepWay();
+    _show(EditorView.of(area));
+  }
+
+  /// Closes what lies above the editor and would cover where a link leads:
+  /// dialogs and, with [pages], also whole pages.
+  void _uncover({bool pages = true}) {
+    // Not of this state: it would be built anew with every dialog.
+    final context = _scope.context;
+    final own = context == null ? null : ModalRoute.of(context);
+    if (own == null || !own.isActive || own.isCurrent) return;
+    own.navigator!.popUntil(
+      (route) => route == own || !pages && route is PageRoute,
+    );
+  }
+
+  /// What is chosen on a page, where it opens on one of its own when there is
+  /// little room.
+  ValueNotifier<String?>? _chosenOn(StoryArea? area) => switch (area) {
+    StoryArea.figures => story.figure,
+    StoryArea.relations => story.relation,
+    StoryArea.notebook => story.page,
+    _ => null,
+  };
+
+  /// Remembers where a link leads away from.
+  void _keepWay() {
+    final area = _area;
+    setState(
+      () => _trail
+        ..removeWhere((at) => at.area == area)
+        ..add((area: area, chosen: _chosenOn(area)?.value)),
+    );
+  }
+
+  /// Back on a phone and in the browser: what covers the page goes, then the
+  /// way of the links is gone back, then to where one began.
+  bool get _canGoBack =>
+      _quiet ||
+      _finding && _view == EditorView.write ||
+      _trail.isNotEmpty ||
+      _view != _home;
+
+  void _goBack() {
+    if (_quiet) return _setQuiet(false);
+    if (_finding && _view == EditorView.write) return _closeFind();
+    if (_trail.isEmpty) return _show(_home);
+    final (:area, :chosen) = _trail.last;
+    setState(_trail.removeLast);
+    if (area == null) return _show(EditorView.write);
+    if (chosen != null) _chosenOn(area)!.value = chosen;
+    _show(EditorView.of(area));
+    story.choose(area);
+  }
+
+  /// After undo and redo: leads to what changed, unless it is in sight.
+  bool _travelled(ScriptSource before, String? line, VoidCallback show) {
+    if (line != null) {
+      if (_view == EditorView.write) return false;
+      desk.touchKeyboard ? openBlock(line) : _inManuscript(show);
+      return true;
+    }
+    final change = StoryChange.between(before, editor.source);
+    if (change == null) return false;
+    final area = _area, scene = change.scene;
+    if (area == null) {
+      if (change.inScript) return false;
+      final width = MediaQuery.sizeOf(context).width;
+      if (change.beside &&
+          _tab == SideTab.story &&
+          (_sideUp || _sideIn(width)) &&
+          scene != null &&
+          desk.scene(scene) != null) {
+        if (scene == _reading.value) return false;
+        openScene(scene);
+        return true;
+      }
+    } else if (area != change.area && change.isSeenOn(area)) {
+      return false;
+    }
+    if (change.area == StoryArea.scenes) story.scene.value = scene;
+    final ref = change.ref;
+    if (ref == null || !story.open(ref)) story.show(change.area);
+    return true;
+  }
+
   /// Runs [act] once the manuscript is laid out.
   void _inManuscript(VoidCallback act) {
     if (_view == EditorView.write) return act();
+    _keepWay();
     _left = null;
     _show(EditorView.write);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -254,11 +448,14 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
   });
 
   @override
-  void openBlock(String id) =>
-      _goTo(PageRow(RowKind.line, id), WritingPlace(id));
+  void openBlock(String id) {
+    _uncover();
+    _goTo(PageRow(RowKind.line, id), WritingPlace(id));
+  }
 
   @override
   void openScene(String id) {
+    _uncover();
     final first = desk.linesOf(id).firstOrNull;
     _goTo(
       PageRow(RowKind.scene, id),
@@ -313,16 +510,17 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     }
   });
 
+  /// The column stands beside the manuscript, and only there.
   void _openSide(SideTab tab) {
+    final wide = MediaQuery.sizeOf(context).width >= EditorWorkspace.wide;
+    if (wide && _view != EditorView.write) {
+      return _inManuscript(() => _openSide(tab));
+    }
     setState(() {
       _tab = tab;
       _quiet = false;
     });
-    if (MediaQuery.sizeOf(context).width < EditorWorkspace.wide) {
-      _sideSheet();
-    } else {
-      _setSide(true);
-    }
+    wide ? _setSide(true) : _sideSheet();
   }
 
   Future<void> _sheet(Widget Function(BuildContext context) builder) =>
@@ -336,27 +534,38 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
         ),
       );
 
+  /// Closes the sheet of [context], if the way it opened has not done so.
+  void _closeSheet(BuildContext context) {
+    if (context.mounted && (ModalRoute.of(context)?.isCurrent ?? false)) {
+      Navigator.pop(context);
+    }
+  }
+
   void _railSheet() => _sheet(
     (context) => SceneRail(
       bench: this,
       reading: _reading,
-      onOpened: () => Navigator.pop(context),
+      onOpened: () => _closeSheet(context),
     ),
   );
 
-  void _sideSheet() => _sheet(
-    (context) => StatefulBuilder(
-      builder: (context, rebuild) => SideColumn(
-        bench: this,
-        tab: _tab,
-        onTab: (tab) {
-          _tab = tab;
-          rebuild(() {});
-        },
-        onOpened: () => Navigator.pop(context),
+  void _sideSheet() {
+    _sideUp = true;
+    final sheet = _sheet(
+      (context) => StatefulBuilder(
+        builder: (context, rebuild) => SideColumn(
+          bench: this,
+          tab: _tab,
+          onTab: (tab) {
+            _tab = tab;
+            rebuild(() {});
+          },
+          onOpened: () => _closeSheet(context),
+        ),
       ),
-    ),
-  );
+    );
+    unawaited(sheet.whenComplete(() => _sideUp = false));
+  }
 
   // ------------------------------------------------------------- Actions
 
@@ -375,7 +584,12 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     }
   }
 
-  void _find([String text = '']) => _inManuscript(() {
+  void _find([String text = '']) {
+    _uncover();
+    _inManuscript(() => _findFrom(text));
+  }
+
+  void _findFrom(String text) {
     // A chosen word is what one looks for.
     final chosen = desk.place == null || desk.text.collapsed
         ? ''
@@ -389,7 +603,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
       if (!mounted) return;
       _findBar.currentState?.begin(text.isEmpty ? chosen : text, from: from);
     });
-  });
+  }
 
   void _closeFind() {
     final hit = desk.find.hit;
@@ -403,8 +617,20 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     }
   }
 
-  void _jump() =>
-      showJumpPalette(context, this, actions: _actions(), onFind: _find);
+  Future<void> _jump() async {
+    await showJumpPalette(
+      context,
+      this,
+      view: _view,
+      onView: _choose,
+      actions: [
+        for (final action in _actions())
+          if (action.run != _jump) action,
+      ],
+      onFind: _find,
+    );
+    await _keepKeys();
+  }
 
   Future<void> _paste(
     String text, {
@@ -498,6 +724,27 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     );
   }
 
+  /// A thought that belongs nowhere yet, with the scene one is in.
+  Future<void> _capture() async {
+    await captureThought(
+      context,
+      story,
+      sceneId: _view == EditorView.write ? _reading.value : null,
+    );
+    await _keepKeys();
+  }
+
+  /// In a browser the field of a sheet takes the focus of the whole window
+  /// along when it goes and no other field asks for it, a moment later than
+  /// the sheet itself. Without it no key would arrive here any more.
+  Future<void> _keepKeys() async {
+    for (var frame = 0; frame < 4; frame++) {
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
+      if (!_scope.hasFocus) _scope.requestFocus();
+    }
+  }
+
   Future<void> _publish() async {
     final edition = await showPublishDialog(context, this);
     if (edition != null && mounted) {
@@ -526,6 +773,14 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
       fullscreen: true,
     );
   }
+
+  void _print() => showPrintSheet(
+    context,
+    editor: editor,
+    title: title,
+    subtitle: controller?.productionById(editor.productionId)?.subtitle ?? '',
+    memberName: (id) => controller?.memberById(int.tryParse(id) ?? -1)?.name,
+  );
 
   List<DeskAction> _actions() {
     final wide = MediaQuery.sizeOf(context).width >= EditorWorkspace.wide;
@@ -575,6 +830,12 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
         keys: '$commandKey+Umschalt+M',
       ),
       DeskAction(
+        Icons.lightbulb_outline_rounded,
+        'Gedanke festhalten …',
+        _capture,
+        keys: '$commandKey+J',
+      ),
+      DeskAction(
         Icons.grid_on_rounded,
         'Rollenmatrix',
         _empty ? null : () => showRoleMatrix(context, this),
@@ -597,22 +858,14 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
       DeskAction(
         Icons.print_outlined,
         'Drucken …',
-        _empty
-            ? null
-            : () => showPrintSheet(
-                context,
-                editor: editor,
-                title: title,
-                subtitle:
-                    controller?.productionById(editor.productionId)?.subtitle ??
-                    '',
-              ),
+        // The plans can be printed before anything is written.
+        _empty && editor.source.cards.isEmpty ? null : _print,
       ),
       if (!desk.touchKeyboard)
         DeskAction(
           Icons.keyboard_outlined,
           'Tasten',
-          () => showKeysHelp(context),
+          () => showKeysHelp(context, area: _area),
         ),
       if (controller case final controller?
           when editor.history?.canDelete ?? false)
@@ -643,9 +896,12 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     final shift = keys.isShiftPressed;
     switch (event.logicalKey) {
       case LogicalKeyboardKey.keyF when !shift:
-        _find();
+        // Elsewhere one looks for something in the plans.
+        _view == EditorView.write ? _find() : _jump();
       case LogicalKeyboardKey.keyK when !shift:
         _jump();
+      case LogicalKeyboardKey.keyJ when !shift:
+        _capture();
       case LogicalKeyboardKey.keyM when shift:
         _note();
       case LogicalKeyboardKey.keyS when !shift:
@@ -659,13 +915,45 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     return KeyEventResult.handled;
   }
 
+  /// The keys of the views, before any field or grid gets them: with Alt held
+  /// a number still is a letter to write.
+  KeyEventResult _viewKey(KeyEvent event) {
+    if (event is! KeyDownEvent || !_scope.hasFocus) {
+      return KeyEventResult.ignored;
+    }
+    final view = _viewFor(event.logicalKey);
+    if (view == null) return KeyEventResult.ignored;
+    _choose(view);
+    return KeyEventResult.handled;
+  }
+
+  /// The view whose number is pressed with [viewKey].
+  EditorView? _viewFor(LogicalKeyboardKey key) {
+    final at = const [
+      LogicalKeyboardKey.digit1,
+      LogicalKeyboardKey.digit2,
+      LogicalKeyboardKey.digit3,
+      LogicalKeyboardKey.digit4,
+      LogicalKeyboardKey.digit5,
+      LogicalKeyboardKey.digit6,
+    ].indexOf(key);
+    if (at < 0) return null;
+    final keys = HardwareKeyboard.instance;
+    final held =
+        !keys.isShiftPressed &&
+        !keys.isMetaPressed &&
+        keys.isControlPressed == appleKeys &&
+        keys.isAltPressed != appleKeys;
+    return held ? EditorView.values[at] : null;
+  }
+
   /// Another text field undoes by itself. That of the first page has nothing
   /// to undo while it is empty.
-  bool get _inField {
-    final field = FocusManager.instance.primaryFocus?.context
-        ?.findAncestorWidgetOfExactType<EditableText>();
-    return field != null && !(_empty && field.controller.text.isEmpty);
-  }
+  bool get _inField => switch (focusedField) {
+    null => false,
+    final field =>
+      !writesInScript(field) && !(_empty && field.controller.text.isEmpty),
+  };
 
   // --------------------------------------------------------------- Build
 
@@ -690,7 +978,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     final hairline = BorderSide(
       color: scheme.outlineVariant.withValues(alpha: .6),
     );
-    final page = FocusScope(
+    final editing = FocusScope(
       node: _scope,
       autofocus: true,
       onKeyEvent: _key,
@@ -702,13 +990,14 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
               TopBar(
                 bench: this,
                 view: _view,
-                onView: _show,
+                onView: _choose,
                 wide: wide,
                 railOpen: _railIn(size.width),
                 sideOpen: _sideIn(size.width),
                 onRail: _toggleRail,
                 onSide: _toggleSide,
                 onFind: _find,
+                onCapture: _capture,
                 onPublish: _empty ? null : _publish,
                 actions: _actions,
                 showViews: !keyboard && size.height > 480,
@@ -728,10 +1017,10 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
                         child: SceneRail(bench: this, reading: _reading),
                       ),
                     ),
-                  Expanded(child: _middle(wide)),
+                  Expanded(child: _middle()),
                   if (writing && _sideIn(size.width))
                     SizedBox(
-                      width: EditorWorkspace.side,
+                      width: EditorWorkspace.sideFor(size.width),
                       child: DecoratedBox(
                         decoration: BoxDecoration(
                           border: BorderDirectional(start: hairline),
@@ -753,6 +1042,15 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
         ),
       ),
     );
+    // An iPhone goes back with a swipe out of the editor, or not at all.
+    final swipes = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+    final page = PopScope<Object?>(
+      canPop: swipes || !_canGoBack,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _goBack();
+      },
+      child: editing,
+    );
     if (size.width < Breakpoints.compact) return page;
     // Messages do not lie across the whole page.
     return Theme(
@@ -763,44 +1061,36 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     );
   }
 
-  Widget _middle(bool wide) => Stack(
-    children: [
-      for (final view in EditorView.values)
-        if (_visited.contains(view))
-          Positioned.fill(
-            key: ValueKey(view),
-            // Left as it was, scrolled where it was.
-            child: Offstage(
-              offstage: view != _view,
-              child: TickerMode(
-                enabled: view == _view,
-                child: ExcludeFocus(
-                  excluding: view != _view,
-                  child: switch (view) {
-                    EditorView.write => _manuscript(),
-                    EditorView.plan => ScenePlanView(
-                      editor: editor,
-                      onOpenBlock: openBlock,
-                      onOpenScene: openScene,
-                    ),
-                    EditorView.characters => CharactersView(
-                      editor: editor,
-                      onOpenBlock: openBlock,
-                      onOpenScene: openScene,
-                    ),
-                  },
-                ),
-              ),
-            ),
-          ),
-    ],
+  Widget _middle() => KeptPages(
+    pages: EditorView.values,
+    shown: _view,
+    builder: (_, view) => view == EditorView.write
+        // Undoes by itself, with the caret where the change was.
+        ? _manuscript()
+        : StoryUndo(story: story, child: _page(view)),
   );
+
+  Widget _page(EditorView view) => switch (view) {
+    EditorView.write => _manuscript(),
+    EditorView.plan => ScenePlanView(
+      editor: editor,
+      story: story,
+      onOpenBlock: openBlock,
+      onOpenScene: openScene,
+    ),
+    EditorView.characters => FiguresPage(story: story),
+    EditorView.strands => PlotPage(story: story),
+    EditorView.notebook => NotebookView(story: story),
+    EditorView.concept => ConceptView(story: story),
+  };
 
   Widget _manuscript() => _empty
       ? StartPage(
           title: title,
+          story: story,
           first: _first,
           onStart: _start,
+          onCapture: _capture,
           onPaste: _pasteSomewhere,
           autofocus: !desk.touchKeyboard,
         )

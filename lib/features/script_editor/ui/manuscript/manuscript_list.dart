@@ -302,11 +302,19 @@ class _ListedState extends State<_Listed> {
     }
   }
 
+  /// Taken out of the list it has no place any more, though it is disposed of
+  /// only when the frame is done: until then the handle may ask for it.
   @override
-  void dispose() {
+  void deactivate() {
     // It may have been built anew in the other list already.
     if (_boxes[widget.row] == _box) _boxes.remove(widget.row);
-    super.dispose();
+    super.deactivate();
+  }
+
+  @override
+  void activate() {
+    super.activate();
+    _boxes[widget.row] = _box;
   }
 
   @override

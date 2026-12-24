@@ -2,9 +2,10 @@ import 'package:flutter/foundation.dart';
 
 import '../../../core/json.dart';
 import 'script_source.dart';
+import 'story/story_card.dart';
 
 /// What an update changes: the entry it belongs to.
-enum EntryType { block, scene, role, note }
+enum EntryType { block, scene, role, note, card }
 
 /// One change of a script, as the server takes it (see `docs/script-editor.md`).
 sealed class ScriptOp {
@@ -54,6 +55,9 @@ sealed class ScriptOp {
       'note.insert' => NoteInsert(SourceNote.fromJson(entry())),
       'note.update' => update(EntryType.note),
       'note.delete' => NoteDelete(id),
+      'card.insert' => CardInsert(StoryCard.fromJson(entry())),
+      'card.update' => update(EntryType.card),
+      'card.delete' => CardDelete(id),
       _ => UnknownOp(json),
     };
   }
@@ -79,7 +83,8 @@ class BlockInsert extends ScriptOp {
   JsonMap toStored() => {...block.toJson(), ...toJson()};
 }
 
-/// `block.update`, `scene.update`, `role.update` and `note.update`.
+/// `block.update`, `scene.update`, `role.update`, `note.update` and
+/// `card.update`.
 class UpdateOp extends ScriptOp {
   const UpdateOp(
     this.type,
@@ -250,6 +255,28 @@ class NoteDelete extends ScriptOp {
   JsonMap get fields => {'id': id};
 }
 
+class CardInsert extends ScriptOp {
+  const CardInsert(this.card);
+  final StoryCard card;
+  @override
+  String get name => 'card.insert';
+
+  /// Fields that are empty go without saying.
+  @override
+  JsonMap get fields => card.toJson()..remove('rev');
+  @override
+  JsonMap toStored() => {...card.toJson(), 'op': name};
+}
+
+class CardDelete extends ScriptOp {
+  const CardDelete(this.id);
+  final String id;
+  @override
+  String get name => 'card.delete';
+  @override
+  JsonMap get fields => {'id': id};
+}
+
 /// A change a newer server knows and this app does not: the script has to be
 /// loaded anew.
 class UnknownOp extends ScriptOp {
@@ -274,7 +301,15 @@ bool sameContent(SourceBlock a, SourceBlock b) =>
         listEquals(a.roles, b.roles);
 
 /// Fields that hold one line: the server trims them.
-const _lineFields = {'number', 'title', 'name', 'actor', 'microphone'};
+final _lineFields = {
+  'number',
+  'title',
+  'name',
+  'actor',
+  'microphone',
+  for (final e in cardFields.entries)
+    if (e.value == CardFieldKind.line) e.key,
+};
 
 /// Whether the server takes [a] and [b] for the same: it drops control
 /// characters, which a paste may bring along.

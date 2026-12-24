@@ -136,13 +136,17 @@ class _NotesPanelState extends State<NotesPanel> {
     if (text.isEmpty) return;
     widget.editor.addNote(on: place.on, target: place.id, text: text);
     _text.clear();
-    announce(context, 'Notiz angelegt');
+    announce(context, 'Randnotiz angelegt');
     if (_done) setState(() => _done = false);
   }
 
   void _delete(SourceNote note) {
     widget.editor.deleteNote(note.id);
-    showUndo(ScaffoldMessenger.of(context), widget.editor, 'Notiz gelöscht');
+    showUndo(
+      ScaffoldMessenger.of(context),
+      widget.editor,
+      'Randnotiz gelöscht',
+    );
   }
 
   void _open(PlacedNote note) {
@@ -206,7 +210,7 @@ class _NotesPanelState extends State<NotesPanel> {
                     child: EmptyRow(
                       done > 0
                           ? 'Alles abgehakt.'
-                          : 'Noch keine Notizen. Das Ensemble sieht sie nicht.',
+                          : 'Noch keine Randnotizen. Das Ensemble sieht sie nicht.',
                     ),
                   ),
               ],
@@ -289,7 +293,7 @@ class _NotesPanelState extends State<NotesPanel> {
             buildCounter: nearLimitCounter,
             textCapitalization: TextCapitalization.sentences,
             decoration: const InputDecoration(
-              hintText: 'Neue Notiz, nur für euch Schreibende',
+              hintText: 'Neue Randnotiz, nur für euch Schreibende',
               contentPadding: EdgeInsets.all(StageSpace.m),
             ),
           ),
@@ -298,7 +302,7 @@ class _NotesPanelState extends State<NotesPanel> {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               PopupMenuButton<_Place>(
-                tooltip: 'Wozu die Notiz gehört',
+                tooltip: 'Wozu die Randnotiz gehört',
                 onSelected: (value) {
                   setState(() => _chosen = value == here ? null : value);
                   _field.requestFocus();
@@ -567,7 +571,7 @@ class _NoteTileState extends State<_NoteTile> {
                     ),
                   ),
                   PopupMenuButton<VoidCallback>(
-                    tooltip: 'Notiz bearbeiten oder löschen',
+                    tooltip: 'Randnotiz bearbeiten oder löschen',
                     icon: Icon(
                       Icons.more_vert,
                       size: 20,
@@ -619,7 +623,7 @@ class _NoteTileState extends State<_NoteTile> {
             maxLength: 2000,
             buildCounter: nearLimitCounter,
             decoration: const InputDecoration(
-              hintText: 'Notiz',
+              hintText: 'Randnotiz',
               contentPadding: EdgeInsets.all(StageSpace.m),
             ),
           ),
@@ -667,7 +671,7 @@ class _NoteDialogState extends State<_NoteDialog> {
     fields: [_text],
     child: AlertDialog(
       scrollable: true,
-      title: const Text('Notiz anfügen'),
+      title: const Text('Randnotiz'),
       content: SizedBox(
         width: 420,
         child: Column(
