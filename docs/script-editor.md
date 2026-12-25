@@ -236,7 +236,15 @@ Die Tasten der anderen Ansichten stehen in der Tastenhilfe unter „Mehr“, die
 
 **Leseprobe.** Das Stück oder eine Szene Zeile für Zeile durchgehen, im Browser auch vorgelesen mit verschiedenen Stimmen je Rolle. Nur Stimmen, die auf dem Gerät selbst laufen, damit kein Text an fremde Server geht. Misst die Dauer.
 
-**Drucken.** Manuskript (Arbeitsfassung mit dem Vermerk „Entwurf“), Rollenheft je Rolle mit Stichworten, Cue-Liste für die Technik, dazu die Stoffmappe. Sie lässt sich drucken, sobald etwas geplant ist, auch ohne Text.
+**Seiten.** Wie lang ein Stück ist, misst man an A4-Seiten in normaler Schrift. Schrift (Arial, Times New Roman, Courier New), Größe, Zeilenabstand und Rand merkt sich das Gerät für alle Stücke (`PageFormatStore`); vorgegeben sind Arial 11, Zeilenabstand 1,15 und 2,54 cm Rand wie in Google Docs. `ScriptPages` rechnet daraus die Seiten, und Bildschirm wie Ausdruck nehmen sie von dort:
+
+- Gerechnet wird mit den echten Zeichenbreiten und Zeilenhöhen dieser Schriften (`page_type.dart`). Eine Zeile endet an einem Leerzeichen oder nach einem Bindestrich im Wort.
+- Szenenkopf fett mit einer Leerzeile davor, Ort und Zeit kursiv direkt darunter; `NAME:` fett vor dem Text in derselben Zeile; Regie kursiv, Cues als `LICHT: …`. Zwischen allem 6 pt, am Seitenanfang nichts davon.
+- Kein Szenenkopf allein am Seitenende, keine einzelne Zeile eines Absatzes auf einer Seite. Eine Szene beginnt keine neue Seite.
+- Ablage, leere Zeilen, Randnotizen und Inhaltsangaben zählen nicht. Ohne Text sind es 0 Seiten.
+- Jede Zeile merkt sich ihren Umbruch. Nach einer Eingabe wird nur sie neu umbrochen, danach nur noch addiert.
+
+**Drucken.** Manuskript (Arbeitsfassung mit dem Vermerk „Entwurf“), Rollenheft je Rolle mit Stichworten, Cue-Liste für die Technik, dazu die Stoffmappe. Sie lässt sich drucken, sobald etwas geplant ist, auch ohne Text. Das Manuskript beginnt mit Titelblatt, Personen und Szenen; der Text dahinter steht auf genau den gezählten Seiten, ab Seite 1. Ohne Cues sind es entsprechend weniger, das Titelblatt nennt die Zahl.
 
 **Cue-Liste.** Der Autor schreibt die Cues als Zeilen in den Text; die Liste für die Technik entsteht daraus, ohne dass jemand sie pflegt. Lesen kann sie jeder, der das veröffentlichte Stück liest: im Leser unter „Weitere Aktionen“ → „Cue-Liste“, wenn das Stück eigene Cues hat. Sie braucht kein Recht und keine Verbindung, denn sie kommt aus dem Drehbuch auf dem Gerät (`lib/features/scripts/domain/cue_list.dart`).
 
@@ -280,6 +288,7 @@ Umsortieren und Stand einer Szene fragen nicht nach. Wer etwas löscht und zurü
 | Quelle, Ops, Rückgängig, Abgleich, Einfügen-Erkennung, Auswertung, Prüfung | `lib/features/script_editor/domain`, `…/state`, `…/data` |
 | Oberfläche des Editors | `lib/features/script_editor/ui`; Rahmen, Reiter, Startseite und Wege in `…/ui/workspace` |
 | Szenenplan, Randnotizen, Besetzung, Leseprobe, Drucken | `lib/features/script_editor/ui/planning`, `…/domain/planning` |
+| Seiten: Umbruch, Schriftmaße, gemerkte Norm | `…/domain/planning/page_layout.dart`, `page_type.dart`, `page_format.dart`, `…/state/page_format_store.dart` |
 | Figuren, Stränge, Notizbuch, Stoff | `…/ui/story`, `…/domain/story`, siehe [story-writer.md](story-writer.md) |
 | Cue-Liste: Zählung, Seite, Tabelle, Ausdruck | `lib/features/scripts/domain/cue_list.dart`, `…/ui/cue_list_screen.dart`, `…/data/cue_table.dart`, `…/data/cue_list_pdf_exporter.dart` |
 | Leser, Produktionen, Rechte, Einstieg in den Editor | `lib/features/scripts`, `lib/features/productions`, `lib/features/accounts` |

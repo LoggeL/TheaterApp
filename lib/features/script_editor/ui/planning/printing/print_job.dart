@@ -1,4 +1,5 @@
 import '../../../../scripts/domain/cue_list.dart';
+import '../../../domain/planning/page_format.dart';
 import '../../../domain/script_source.dart';
 import '../../../domain/story/story_dossier.dart';
 
@@ -21,6 +22,7 @@ class PrintJob {
     required this.played,
     this.draft,
     this.withCues = true,
+    this.format = const PageFormat(),
     this.roleIds,
     this.duplex = false,
     this.kinds,
@@ -44,6 +46,9 @@ class PrintJob {
   /// Manuscript: light, sound and the like between the lines.
   final bool withCues;
 
+  /// Manuscript: the page the author measures the play by.
+  final PageFormat format;
+
   /// Booklets: the roles, null for everyone who speaks. With [duplex] each
   /// begins on a sheet of its own when both sides are printed.
   final Set<String>? roleIds;
@@ -60,6 +65,12 @@ class PrintJob {
 
   /// The story in order; only [PrintKind.dossier] needs it, and nothing else.
   final StoryDossier? dossier;
+
+  /// The type of the manuscript: 'Arial, 11 pt'.
+  String get typeName {
+    final size = '${format.size}'.replaceFirst(RegExp(r'\.0$'), '');
+    return '${format.font.label}, ${size.replaceAll('.', ',')} pt';
+  }
 
   /// A name for the file that every system takes.
   String get fileName {
