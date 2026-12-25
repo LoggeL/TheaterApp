@@ -197,6 +197,7 @@ Ziel: Sebastian schreibt ein ganzes Stück, ohne die Hände von der Tastatur zu 
 | Enter in leerer Zeile | Wird zur Regieanweisung, noch einmal Enter beendet die Eingabe |
 | Tab / Umschalt+Tab | Zeilenart wechseln; im Rollenfeld übernimmt Tab, was dort getippt wurde |
 | `/` am Zeilenanfang | Menü: Text, Regie, Licht, Ton, Technik, Requisite, Mikrofon, Szene |
+| `LICHT:`, `TON:`, `TECHNIK:`, `REQUISITE:`, `MIKRO:` am Zeilenanfang | Die Zeile wird ein Cue dieser Art. In einer neuen Zeile geht auch `Licht:`; war das Wort gemeint, nimmt Rückgängig es zurück, und es bleibt Text |
 | `(` am Anfang einer neuen, leeren Zeile | Regieanweisung, solange die Rolle nur vorgeschlagen ist. Geht es nach der schließenden Klammer weiter („(leise) Komm!“), wird daraus wieder Sprechtext samt Klammern und Rolle; Rücktaste oder Rückgängig direkt nach `(` ebenso. Wer die Rolle selbst gesetzt hat, bekommt immer Sprechtext |
 | `ROMEO:` am Zeilenanfang | Setzt die Rolle |
 | `ROMEO (leise): …` am Zeilenanfang | Setzt die Rolle, „(leise)“ steht am Anfang des Texts, wie beim Einfügen |
@@ -228,6 +229,14 @@ Die Tasten der anderen Ansichten stehen in der Tastenhilfe unter „Mehr“, die
 **Leseprobe.** Das Stück oder eine Szene Zeile für Zeile durchgehen, im Browser auch vorgelesen mit verschiedenen Stimmen je Rolle. Nur Stimmen, die auf dem Gerät selbst laufen, damit kein Text an fremde Server geht. Misst die Dauer.
 
 **Drucken.** Manuskript (Arbeitsfassung mit dem Vermerk „Entwurf“), Rollenheft je Rolle mit Stichworten, Cue-Liste für die Technik, dazu die Stoffmappe. Sie lässt sich drucken, sobald etwas geplant ist, auch ohne Text.
+
+**Cue-Liste.** Der Autor schreibt die Cues als Zeilen in den Text; die Liste für die Technik entsteht daraus, ohne dass jemand sie pflegt. Lesen kann sie jeder, der das veröffentlichte Stück liest: im Leser unter „Weitere Aktionen“ → „Cue-Liste“, wenn das Stück eigene Cues hat. Sie braucht kein Recht und keine Verbindung, denn sie kommt aus dem Drehbuch auf dem Gerät (`lib/features/scripts/domain/cue_list.dart`).
+
+- **Nummern** zählen je Art durch das ganze Stück: Licht 1, 2, 3 …, daneben Ton 1, 2, 3 … Sie sind abgeleitet und werden nicht gespeichert; in einer neuen Ausgabe können sie sich verschieben. Deshalb steht die Ausgabe auf der Liste, dem Ausdruck und im Dateinamen. Ein Filter ändert keine Nummer. Leser, Ausdruck und Tabelle zählen gleich.
+- **Stichwort** sind die letzten Worte davor in derselben Szene und wer sie spricht, sonst die Regieanweisung davor oder „Am Anfang der Szene“. Mehrere Cues hintereinander warten auf dasselbe.
+- **Automatische Mikrofon-Cues** stehen unter „Alle“ und „Auto-Mikro“ und zählen für sich, damit sie die Nummern des Autors nicht verschieben. Der Ausdruck aus dem Editor kennt sie nicht, weil sie erst beim Veröffentlichen entstehen.
+- **Antippen** führt zur Stelle im Text, auch wenn die Ansicht diese Art gerade ausblendet.
+- **Mitnehmen:** drucken oder als Tabelle speichern, jeweils mit dem gewählten Filter. Im Editor geht beides unter „Drucken“ → „Cue-Liste“. Die Tabelle ist CSV mit Semikolon und UTF-8 mit BOM, damit ein deutsches Excel sie mit Umlauten öffnet. Felder, die wie eine Formel beginnen (`=`, `+`, `-`, `@`), bekommen ein Hochkomma davor (`lib/features/scripts/data/cue_table.dart`).
 
 **Dialoge.** Escape und ein Klick daneben fragen nach, sobald etwas getippt ist; nur „Abbrechen“ verwirft ohne Rückfrage. Ein Notizentwurf in der Seitenspalte bleibt beim Wechsel des Reiters stehen.
 
@@ -264,6 +273,7 @@ Umsortieren und Stand einer Szene fragen nicht nach. Wer etwas löscht und zurü
 | Oberfläche des Editors | `lib/features/script_editor/ui`; Rahmen, Reiter, Startseite und Wege in `…/ui/workspace` |
 | Szenenplan, Randnotizen, Besetzung, Leseprobe, Drucken | `lib/features/script_editor/ui/planning`, `…/domain/planning` |
 | Figuren, Stränge, Notizbuch, Stoff | `…/ui/story`, `…/domain/story`, siehe [story-writer.md](story-writer.md) |
+| Cue-Liste: Zählung, Seite, Tabelle, Ausdruck | `lib/features/scripts/domain/cue_list.dart`, `…/ui/cue_list_screen.dart`, `…/data/cue_table.dart`, `…/data/cue_list_pdf_exporter.dart` |
 | Leser, Produktionen, Rechte, Einstieg in den Editor | `lib/features/scripts`, `lib/features/productions`, `lib/features/accounts` |
 
 Die Nahtstelle zwischen Zustand und Oberfläche ist `lib/features/script_editor/domain/script_editor.dart`. Ein Dialog, der ein Textfeld speichert, nimmt dafür `writeText` mit dem Text, den er beim Öffnen gezeigt hat; so überschreibt er nichts, was inzwischen jemand anders geändert hat.

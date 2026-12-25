@@ -31,6 +31,12 @@ class _KeyboardBarState extends State<KeyboardBar> {
     super.dispose();
   }
 
+  /// The other choices begin at their first one again.
+  void _show({required bool kinds}) {
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+    setState(() => _kinds = kinds);
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context), scheme = theme.colorScheme;
@@ -79,7 +85,7 @@ class _KeyboardBarState extends State<KeyboardBar> {
                       label: _kinds
                           ? 'Zeilenart schließen'
                           : 'Zeilenart: ${kind.label}',
-                      onTap: () => setState(() => _kinds = !_kinds),
+                      onTap: () => _show(kinds: !_kinds),
                     ),
                   Expanded(
                     child: ListView(
@@ -114,7 +120,7 @@ class _KeyboardBarState extends State<KeyboardBar> {
             label: item.label,
             chosen: item.kind == kind,
             onTap: () {
-              setState(() => _kinds = false);
+              _show(kinds: false);
               final wanted = item.kind;
               if (menu is KindMenu) {
                 final at = menu.items.indexWhere((i) => i.kind == wanted);
@@ -146,7 +152,7 @@ class _KeyboardBarState extends State<KeyboardBar> {
         _Chip(
           label: kind.label,
           chosen: false,
-          onTap: () => setState(() => _kinds = true),
+          onTap: () => _show(kinds: true),
         ),
       ];
     }

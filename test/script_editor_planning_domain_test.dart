@@ -1,4 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:theater_app/features/scripts/domain/cue_list.dart'
+    show CueScene;
 import 'package:theater_app/features/script_editor/domain/planning/casting_check.dart';
 import 'package:theater_app/features/script_editor/domain/planning/characters.dart';
 import 'package:theater_app/features/script_editor/domain/planning/note_list.dart';
@@ -380,19 +382,33 @@ void main() {
   });
 
   group('the cue list', () {
-    test('goes by scenes and numbers all cues alike', () {
+    List<String> names(List<CueScene> scenes) => [
+      for (final scene in scenes)
+        for (final cue in scene.cues) cue.name,
+    ];
+
+    test('goes by scenes and counts each kind on its own', () {
       final all = cueSheet(played);
-      expect(ids(all.map((s) => s.scene)), ['s1', 's2', 's3']);
-      expect(all.first.cues.map((c) => c.number), ['1.1', '1.2']);
+      expect(all.map((s) => s.id), ['s1', 's2', 's3']);
+      expect(names(all), [
+        'Licht 1',
+        'Ton 1',
+        'Technik 1',
+        'Ton 2',
+        'Licht 2',
+        'Requisite 1',
+      ]);
+      expect(all.last.setting, 'Landstraße, später Abend');
       final sound = cueSheet(played, kinds: {BlockKind.audio});
-      expect(sound.first.cues.single.number, '1.2');
-      expect(sound.first.cues.single.after!.id, 'b7');
+      expect(names(sound), ['Ton 1', 'Ton 2']);
+      final signal = sound.first.cues.single.after!;
+      expect((signal.speaker, signal.words), ('PAUL', 'Dann fahre ich mit.'));
     });
 
-    test('a cue at the start of a scene names what comes next', () {
-      final first = cueSheet(played).first.cues.first;
-      expect(first.after, isNull);
-      expect(first.before!.id, 'b2');
+    test('names both speakers, and what somebody only does', () {
+      final after = cueSheet(played)[1].cues.last.after!;
+      expect((after.speaker, after.words), ('MARTA & PAUL', 'Anhalten!'));
+      expect(cueWords('(nickt)'), '(nickt)');
     });
   });
 

@@ -196,6 +196,26 @@ extension _ReaderNavigation on _ScriptReaderScreenState {
     _saveLastCue(cueId);
   }
 
+  /// The cues for the crew; the one tapped there shows in the text.
+  Future<void> _showCueList() async {
+    final id = widget.productionId, controller = widget.controller;
+    final cueId = await openPage<String>(
+      context,
+      CueListScreen(
+        title: _title,
+        document: () => controller.scripts[id],
+        changes: controller,
+        nearCueId: _firstVisibleCueId ?? _activeCueId,
+        kind: ReaderPreferences.read(controller.preferences, id).cueKind,
+        onKind: (kind) => _preference('cueKind', kind, notify: false),
+      ),
+    );
+    if (cueId == null || !mounted) return;
+    // The list may have been of a newer version already.
+    _replaceDocument(controller.scripts[id]);
+    await _jumpToCue(cueId);
+  }
+
   /// The row of the heading of [sceneId], null when the view hides it.
   int? _sceneIndex(String sceneId) {
     final index = _entries.indexWhere((entry) => entry.scene?.id == sceneId);

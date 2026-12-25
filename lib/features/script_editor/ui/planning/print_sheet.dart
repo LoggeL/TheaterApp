@@ -5,6 +5,7 @@ import '../../../../app/deferred_part.dart';
 import '../../../../shared/feedback.dart';
 import '../../../../shared/widgets.dart';
 import '../../../../shared/widgets/one_line_segmented_button.dart';
+import '../../../scripts/data/cue_table.dart';
 import '../../../scripts/ui/widgets/reader_sheet_frame.dart';
 import '../../domain/planning/printouts.dart';
 import '../../domain/script_editor.dart';
@@ -88,7 +89,11 @@ class _PrintSheetState extends State<_PrintSheet> {
     final counts = <BlockKind, int>{};
     for (final scene in cueSheet(widget.played)) {
       for (final cue in scene.cues) {
-        counts.update(cue.block.kind, (n) => n + 1, ifAbsent: () => 1);
+        counts.update(
+          BlockKind.parse(cue.kind),
+          (n) => n + 1,
+          ifAbsent: () => 1,
+        );
       }
     }
     return {for (final kind in lineKinds) kind: ?counts[kind]};
@@ -166,6 +171,21 @@ class _PrintSheetState extends State<_PrintSheet> {
       if (mounted) setState(() => _copied = true);
     } catch (_) {
       if (mounted) showProblem(context, 'Der Text ließ sich nicht kopieren.');
+    }
+  }
+
+  /// The chosen cues for a spreadsheet; [row] is what was tapped.
+  Future<void> _saveTable(BuildContext row) async {
+    try {
+      await saveCueTable(
+        cueSheet(widget.played, kinds: _kinds),
+        name: cueTableName(widget.title, version: _draft ? 'Entwurf' : ''),
+        origin: shareOrigin(row),
+      );
+    } catch (_) {
+      if (mounted) {
+        showProblem(context, 'Die Tabelle ließ sich nicht speichern.');
+      }
     }
   }
 
@@ -400,7 +420,10 @@ class _PrintSheetState extends State<_PrintSheet> {
     if (_cues.isEmpty)
       const EmptyRow('Das Stück hat noch keine Cues.')
     else ...[
-      _hint('Szene für Szene mit dem Stichwort, auf das die Technik wartet.'),
+      _hint(
+        'Szene für Szene mit dem Stichwort, auf das die Technik wartet. '
+        'Mit einer neuen Ausgabe können sich die Nummern verschieben.',
+      ),
       RowSheet(
         children: [
           for (final MapEntry(key: kind, value: count) in _cues.entries)
@@ -417,18 +440,26 @@ class _PrintSheetState extends State<_PrintSheet> {
             ),
         ],
       ),
-      if (_kinds.length > 1) ...[
+      if (_kinds.isNotEmpty) ...[
         const SizedBox(height: StageSpace.l),
         RowSheet(
           leading: false,
           children: [
-            SwitchRow(
-              title: 'Eigene Liste je Kategorie',
-              subtitle: 'Die Nummern bleiben dieselben',
-              value: _apart,
-              first: true,
-              last: true,
-              onChanged: (value) => setState(() => _apart = value),
+            if (_kinds.length > 1)
+              SwitchRow(
+                title: 'Eigene Liste je Kategorie',
+                subtitle: 'Die Nummern bleiben dieselben',
+                value: _apart,
+                first: true,
+                onChanged: (value) => setState(() => _apart = value),
+              ),
+            Builder(
+              builder: (context) => SheetRow(
+                key: const ValueKey('print-cue-table'),
+                title: 'Als Tabelle speichern (CSV)',
+                trailing: const Icon(Icons.download_rounded),
+                onTap: () => _saveTable(context),
+              ),
             ),
           ],
         ),
