@@ -252,19 +252,25 @@ class _PrintSheetState extends State<_PrintSheet> {
     _copied = false;
   });
 
-  /// Room for four choices or three buttons side by side.
+  /// Room for all choices or three buttons side by side.
   static const _wide = 460.0;
 
-  /// All four beside each other, on a phone in two rows.
+  /// All of them beside each other, on a phone in two rows. In large type a
+  /// third one keeps the names at one size.
   Widget _choice() => LayoutBuilder(
     builder: (context, constraints) {
-      final narrow = constraints.maxWidth < _wide || StageText.isLarge(context);
+      final large = StageText.isLarge(context);
+      final narrow = constraints.maxWidth < _wide || large;
       const kinds = PrintKind.values;
+      final rows = large
+          ? [kinds.sublist(0, 2), kinds.sublist(2, 4), kinds.sublist(4)]
+          : narrow
+          ? [kinds.sublist(0, 2), kinds.sublist(2)]
+          : [kinds];
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (final row
-              in narrow ? [kinds.sublist(0, 2), kinds.sublist(2)] : [kinds])
+          for (final row in rows)
             OneLineSegmentedButton<PrintKind>(
               segments: [
                 for (final kind in row)

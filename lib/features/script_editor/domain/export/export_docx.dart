@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 
 import '../planning/page_format.dart';
+import '../planning/page_layout.dart' show ScriptPages;
 import '../script_source.dart';
 import 'exported_text.dart';
 import 'script_export.dart';
@@ -12,9 +13,9 @@ import 'script_export.dart';
 /// a style of its own, so that one change in Word changes all of them; acts
 /// and scenes are its headings 1 and 2, which make up the outline.
 ///
-/// The page is that of `ScriptPages`: 6 points between two paragraphs, an
-/// empty line above a scene. The play begins on page 1, behind the title and
-/// the cast.
+/// The page is that of [ScriptPages]: the gap of [format] between two
+/// paragraphs, an empty line more above a scene. The play begins on page 1,
+/// behind the title and the cast.
 Uint8List wordDocumentOf(ScriptExport export, PageFormat format) {
   final document = _Document(export, format);
   final body = document.body();
@@ -107,15 +108,11 @@ class _Document {
   final comments = <SourceNote>[];
 
   static int _twips(double millimetres) => (millimetres * 1440 / 25.4).round();
-  static const _gap = 120; // 6 points.
+  static int _points(double points) => (points * 20).round();
 
-  /// The height of a line, as the fonts themselves give it.
-  int get _line =>
-      (format.size *
-              (format.font == PageFont.mono ? 1.133 : 1.15) *
-              format.lineHeight *
-              20)
-          .round();
+  late final _line = _points(ScriptPages.lineOf(format)),
+      _gap = _points(ScriptPages.gapOf(format)),
+      _above = _points(ScriptPages.lineOf(format) + ScriptPages.gapOf(format));
 
   // ------------------------------------------------------------- text
 
@@ -197,17 +194,25 @@ class _Document {
     final start = lines.indexWhere((line) => !isFront(line));
     final out = StringBuffer('<w:document $_word><w:body>');
     for (final (i, line) in lines.indexed) {
-      final next = i + 1 < lines.length ? lines[i + 1] : null;
+      // What begins a page of its own has nothing above.
+      final next = i + 1 < lines.length && i + 1 != start ? lines[i + 1] : null;
       final section = line.style == ExportStyle.section;
       final cast = section && isFront(line);
+      // The title and the cast are a section of their own. It ends in a line
+      // that is not seen: at the last name, previews would show a sign.
+      if (i == start && i > 0) {
+        out.write(
+          '<w:p><w:pPr><w:pStyle w:val="Abschnitt"/>'
+          '${_section(numbered: false)}</w:pPr></w:p>',
+        );
+      }
+      final turns = section && !cast && i != start;
       out
         ..write('<w:p><w:pPr><w:pStyle w:val="')
         ..write(cast ? 'Personenliste' : _styleOf[line.style]!.id)
         ..write('"/>')
-        ..write(section && !cast && i != start ? '<w:pageBreakBefore/>' : '')
-        ..write(_spacing(line, next, first: i == start))
-        // The title and the cast are a section of their own.
-        ..write(i + 1 == start ? _section(numbered: false) : '')
+        ..write(turns ? '<w:pageBreakBefore/>' : '')
+        ..write(_spacing(line, next, top: turns || i == start))
         ..write('</w:pPr>')
         ..write(_noted(_runs(line), line.notes))
         ..write('</w:p>');
@@ -216,18 +221,28 @@ class _Document {
     return '$out';
   }
 
-  /// Where a paragraph stands closer than its style says.
-  String _spacing(ExportLine line, ExportLine? next, {required bool first}) {
-    final close = switch (next?.style) {
-      ExportStyle.setting => line.style == ExportStyle.scene,
-      ExportStyle.remark => line.style == ExportStyle.heading,
-      _ => false,
-    };
-    // Word keeps the room above the first line of a section.
-    final top =
-        first &&
-        const {ExportStyle.act, ExportStyle.scene}.contains(line.style);
-    if (!close && !top) return '';
+  /// What has room above it. All else has the gap below: a program drops that
+  /// at the end of a page, but may keep it at the [top] of one.
+  static const _headings = {
+    ExportStyle.section,
+    ExportStyle.act,
+    ExportStyle.scene,
+    ExportStyle.topic,
+    ExportStyle.heading,
+  };
+
+  /// Where a paragraph stands closer than its style says. Between two of them
+  /// there is only the room above the one or below the other: some programs
+  /// take the larger, some both.
+  String _spacing(ExportLine line, ExportLine? next, {required bool top}) {
+    final close =
+        _headings.contains(next?.style) ||
+        switch (next?.style) {
+          ExportStyle.setting => line.style == ExportStyle.scene,
+          ExportStyle.remark => line.style == ExportStyle.heading,
+          _ => false,
+        };
+    if (!top && (!close || _gap == 0)) return '';
     return '<w:spacing${top ? ' w:before="0"' : ''}'
         '${close ? ' w:after="0"' : ''}/>';
   }
@@ -281,8 +296,7 @@ class _Document {
       text: text,
       next: next,
     );
-    String above(int before, [int after = _gap]) =>
-        '<w:spacing w:before="$before" w:after="$after"/>';
+    String above(int before) => '<w:spacing w:before="$before"/>';
     String level(int n) => '<w:outlineLvl w:val="$n"/>';
     const keep = '<w:keepNext/>';
     const grey = '<w:color w:val="5C5C5C"/>';
@@ -306,10 +320,10 @@ class _Document {
         '${own(ExportStyle.title, paragraph: keep + above(1200), text: '<w:b/>${type(2)}')}'
         '${own(ExportStyle.subtitle, paragraph: keep, text: type(1.3))}'
         '${own(ExportStyle.stamp, text: grey)}'
-        '${own(ExportStyle.section, paragraph: keep + above(_line, _gap) + level(0), text: '<w:b/>${type(1.2)}', next: _styleOf[ExportStyle.scene]!.id)}'
-        '${own(ExportStyle.scene, paragraph: keep + above(_line) + level(1), text: '<w:b/>', next: speech)}'
-        '${own(ExportStyle.topic, paragraph: keep + above(_line) + level(1), text: '<w:b/>${type(1.1)}')}'
-        '${own(ExportStyle.heading, paragraph: keep + above(_line) + level(2), text: '<w:b/>')}'
+        '${own(ExportStyle.section, paragraph: keep + above(_above) + level(0), text: '<w:b/>${type(1.2)}', next: _styleOf[ExportStyle.scene]!.id)}'
+        '${own(ExportStyle.scene, paragraph: keep + above(_above) + level(1), text: '<w:b/>', next: speech)}'
+        '${own(ExportStyle.topic, paragraph: keep + above(_above) + level(1), text: '<w:b/>${type(1.1)}')}'
+        '${own(ExportStyle.heading, paragraph: keep + above(_above) + level(2), text: '<w:b/>')}'
         '${_paragraphStyle(const _Style('Personenliste', 'Personenliste'), paragraph: keep + above(_line * 2), text: '<w:b/>')}'
         '${own(ExportStyle.person)}'
         '${own(ExportStyle.setting, paragraph: keep, text: '<w:i/>', next: speech)}'
@@ -318,6 +332,10 @@ class _Document {
         '${own(ExportStyle.cue, text: grey, next: speech)}'
         '${own(ExportStyle.note)}'
         '${own(ExportStyle.remark, text: '<w:i/>$grey')}'
+        '<w:style w:type="paragraph" w:customStyle="1" w:styleId="Abschnitt">'
+        '<w:name w:val="Abschnitt"/><w:basedOn w:val="Normal"/><w:semiHidden/>'
+        '<w:pPr><w:spacing w:after="0" w:line="20" w:lineRule="exact"/></w:pPr>'
+        '<w:rPr><w:color w:val="FFFFFF"/>${_size(2)}</w:rPr></w:style>'
         '${_paragraphStyle(const _Style('Footer', 'footer'), paragraph: '<w:spacing w:after="0"/><w:jc w:val="center"/>', text: _size(18))}'
         '${_paragraphStyle(const _Style('CommentText', 'annotation text'), text: _size(20))}'
         '<w:style w:type="character" w:customStyle="1" w:styleId="Sprecher">'
