@@ -105,10 +105,13 @@ String? _button(WidgetTester tester) {
   return button.onPressed == null ? null : (button.child! as Text).data;
 }
 
+/// The page shows local time; the build server runs in UTC.
+final _sixOClock = DateTime(2026, 12, 20, 18).toUtc().toIso8601String();
+
 /// s1 is with the reviewers and was rewritten since, s3 with everybody.
 SharingServer _shared() => SharingServer()
   ..reviewers.addAll([3, 9])
-  ..show('s1', 'review', at: '2026-12-20T17:00:00.000Z', changed: true)
+  ..show('s1', 'review', at: _sixOClock, changed: true)
   ..show('s3', 'all', at: '2026-12-21T17:00:00.000Z');
 
 void main() {
