@@ -1,12 +1,16 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../../../app/theme/stage_tokens.dart';
+import '../../../../shared/widgets/whole_words.dart';
 import '../../domain/script_editor.dart';
 import '../actions/line_actions.dart';
 import '../manuscript/row_marks.dart' show PresenceDot;
 import '../panels/panel_parts.dart';
 import '../planning/planning_parts.dart' show commandKey;
 import '../watch.dart';
+import 'page_count.dart';
 import 'tab_line.dart';
 import 'view_tabs.dart';
 import 'workbench.dart';
@@ -27,6 +31,7 @@ class TopBar extends StatelessWidget {
     required this.onCapture,
     required this.onPublish,
     this.mayPublish = true,
+    required this.onPages,
     required this.actions,
     this.showViews = true,
   });
@@ -46,6 +51,9 @@ class TopBar extends StatelessWidget {
 
   /// Whether that is up to the member at all.
   final bool mayPublish;
+
+  /// More about how long the play is, and how that is measured.
+  final VoidCallback onPages;
   final List<DeskAction> Function() actions;
 
   /// Whether the views may have a line of their own where they do not fit
@@ -151,15 +159,20 @@ class TopBar extends StatelessWidget {
                         const SizedBox(width: StageSpace.xs),
                         Expanded(
                           child: Watch(
-                            on: editor,
+                            on: Listenable.merge([editor, bench.pages]),
                             what: () => [
                               editor.saveState,
                               editor.isDraft,
                               editor.hasUnpublished,
                               editor.hasChoices,
+                              bench.pages.count,
                             ],
-                            builder: (context) =>
-                                _Title(title: bench.title, editor: editor),
+                            builder: (context) => _Title(
+                              title: bench.title,
+                              editor: editor,
+                              pages: bench.pages.count,
+                              onPages: onPages,
+                            ),
                           ),
                         ),
                         if (beside) ...[
@@ -319,10 +332,26 @@ class _Kept extends StatelessWidget {
   );
 }
 
+/// The name of the play and below it how long it is and whether it is saved.
+/// A tap tells more about the length.
 class _Title extends StatelessWidget {
-  const _Title({required this.title, required this.editor});
+  const _Title({
+    required this.title,
+    required this.editor,
+    required this.pages,
+    required this.onPages,
+  });
   final String title;
   final ScriptEditor editor;
+
+  /// 0 as long as nothing is written.
+  final int pages;
+  final VoidCallback onPages;
+
+  static final _style = StageText.note.copyWith(fontSize: 12);
+  static const _between = ' · ';
+
+  static const _icon = 14.0, _iconRoom = _icon + 4;
 
   @override
   Widget build(BuildContext context) {
@@ -353,40 +382,137 @@ class _Title extends StatelessWidget {
         : editor.hasUnpublished
         ? 'nicht veröffentlicht'
         : null;
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Semantics(
-          header: true,
-          child: Text(
-            title,
-            maxLines: large ? 2 : 1,
-            overflow: TextOverflow.ellipsis,
-            style: StageText.section,
-          ),
-        ),
-        Row(
-          children: [
-            if (icon != null) ...[
-              Icon(icon, size: 14, color: color),
-              const SizedBox(width: 4),
-            ],
-            Flexible(
-              child: Text(
-                state == SaveState.saved &&
-                        standing != null &&
-                        !editor.hasChoices
-                    ? '$text · $standing'
-                    : text,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: StageText.note.copyWith(fontSize: 12, color: color),
+    final quiet = _style.copyWith(color: color);
+    final length = pages == 0 ? null : pagesText(pages);
+
+    Widget build(BuildContext context, BoxConstraints box) {
+      // Beside the length there has to be room for the longest usual word:
+      // it must not come and go while one writes.
+      final scaler = MediaQuery.textScalerOf(context);
+      double widthOf(String text) =>
+          scaler.scale(WholeWords.lineWidth(context, text, _style));
+      final needed = widthOf(
+        '$length$_between${icon == null ? 'Wird gespeichert' : text}',
+      );
+      final both =
+          length != null &&
+          needed + (icon == null ? 0 : _iconRoom) <= box.maxWidth;
+      // What went wrong matters more than how long the play is.
+      final shown = both || icon == null ? length : null;
+      // In place of the word it is as large as that. Where there is no room
+      // for it either, all is well as long as nothing else is said.
+      final sign = scaler.clamp(maxScaleFactor: 1.6).scale(_icon);
+      final signed = shown != null && widthOf(shown) + 4 + sign <= box.maxWidth;
+      final counted = shown == null
+          ? null
+          : ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: math.max(0, box.maxWidth - (signed ? sign + 4 : 0)),
               ),
+              child: ExcludeSemantics(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    shown,
+                    style: _style.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: scheme.onSurface,
+                    ),
+                  ),
+                ),
+              ),
+            );
+      final between = ExcludeSemantics(child: Text(_between, style: quiet));
+      final saved = Flexible(
+        child: Text(
+          state == SaveState.saved && standing != null && !editor.hasChoices
+              ? '$text$_between$standing'
+              : text,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: quiet,
+        ),
+      );
+      final texts = ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Semantics(
+              header: true,
+              child: Text(
+                title,
+                maxLines: large ? 2 : 1,
+                overflow: TextOverflow.ellipsis,
+                style: StageText.section,
+              ),
+            ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (icon != null) ...[
+                  Icon(icon, size: _icon, color: color),
+                  const SizedBox(width: 4),
+                  saved,
+                  if (counted != null) ...[between, counted],
+                ] else ...[
+                  ?counted,
+                  if (counted == null || both) ...[
+                    if (both) between,
+                    saved,
+                  ] else if (!signed)
+                    Semantics(label: text, child: const SizedBox(height: 1))
+                  else ...[
+                    const SizedBox(width: 4),
+                    Icon(
+                      state == SaveState.saving
+                          ? Icons.cloud_upload_outlined
+                          : Icons.cloud_done_outlined,
+                      size: sign,
+                      color: color,
+                      semanticLabel: text,
+                    ),
+                  ],
+                ],
+              ],
             ),
           ],
         ),
-      ],
-    );
+      );
+      if (shown == null) return texts;
+      return Align(
+        alignment: AlignmentDirectional.centerStart,
+        heightFactor: 1,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            // A heading cannot be a button: it lies behind the texts.
+            Positioned.fill(
+              left: -6,
+              right: -6,
+              child: Semantics(
+                container: true,
+                button: true,
+                label: '$shown, Seitenformat',
+                onTap: onPages,
+                excludeSemantics: true,
+                child: Tooltip(
+                  message: 'Länge und Seitenformat',
+                  child: InkWell(
+                    borderRadius: StageRadius.controlAll,
+                    onTap: onPages,
+                  ),
+                ),
+              ),
+            ),
+            IgnorePointer(child: texts),
+          ],
+        ),
+      );
+    }
+
+    return LayoutBuilder(builder: build);
   }
 }

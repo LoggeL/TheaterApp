@@ -184,7 +184,7 @@ Vorbereitet ist das im Skript-Projekt hinter der Umgebungsvariable `REDIRECT_TAR
 
 Ziel: Sebastian schreibt ein ganzes Stück, ohne die Hände von der Tastatur zu nehmen, und findet sich nach Monaten sofort zurecht. Vorbild sind gute Schreibprogramme, nicht Tabellen oder Formulare. Die Seite sieht aus wie ein Manuskript: Rollenname, Text, Regieanweisung kursiv, Cues als schmale farbige Zeilen in den Farben aus `cue_category.dart`.
 
-**Aufbau.** Oben sechs Ansichten desselben Stücks: Schreiben, Szenen, Figuren, Stränge, Notizbuch, Stoff. Bei „Schreiben“ stehen breit links die Szenen (Nummer, Titel, Länge, Rollen; ziehen zum Umsortieren), in der Mitte das Manuskript, rechts eine einklappbare Spalte mit Story, Rollen, Prüfung, Notizen, Besetzung und Verlauf. Schmal: nur das Manuskript, Szenen und Spalte als Blätter, über der Bildschirmtastatur eine Leiste mit Zeilenart, Rollenvorschlägen und Rückgängig. „Nur schreiben“ blendet alles außer der Seite aus. Die anderen Ansichten haben die ganze Breite.
+**Aufbau.** Oben sechs Ansichten desselben Stücks: Schreiben, Szenen, Figuren, Stränge, Notizbuch, Stoff. Bei „Schreiben“ stehen breit links die Szenen (Nummer, Titel, Länge in Seiten und Minuten, Rollen; ziehen zum Umsortieren), in der Mitte das Manuskript, rechts eine einklappbare Spalte mit Story, Rollen, Prüfung, Notizen, Besetzung und Verlauf. Schmal: nur das Manuskript, Szenen und Spalte als Blätter, über der Bildschirmtastatur eine Leiste mit Zeilenart, Rollenvorschlägen und Rückgängig. „Nur schreiben“ blendet alles außer der Seite aus. Die anderen Ansichten haben die ganze Breite.
 
 **Zwischen den Ansichten.**
 
@@ -227,6 +227,15 @@ Die Tasten der anderen Ansichten stehen in der Tastenhilfe unter „Mehr“, die
 **Einfügen.** Mehrzeiliger Text wird erkannt: `ROLLE: Text`, Rollenname allein in Großbuchstaben mit Text darunter, `(Regieanweisung)`, `Szene 3 – Titel`, `LICHT: …`, `TON: …` sowie aus einer Tabelle kopierte Zeilen mit den Spalten Szene, Kategorie, Charakter, Mikrofon, Text. Vor dem Übernehmen zeigt eine Vorschau das Ergebnis, erkannte neue Rollen und Unklares. Rückgängig nimmt das Einfügen in einem Schritt zurück.
 
 **Überblick.** Je Rolle Zeilen, Wörter und Szenen; Rollenmatrix Szene × Rolle; geschätzte Spieldauer je Szene und gesamt. Prüfung mit Sprung zur Stelle: Rolle ohne Text, fast gleiche Rollennamen, leere Szene oder Zeile, ungewöhnliche Mikrofonnummer. Gezählt wird erst, wenn etwas geschrieben ist.
+
+**Seiten im Blick.** Oben unter dem Titel steht eine Zahl („38 Seiten“), an jeder Szene in Szenenliste und Szenenplan ihre Länge („1,5 Seiten“). Alles Weitere kommt erst auf Tippen und hat bewusst keinen Menüpunkt:
+
+- Ein Tipp auf die Seitenzahl zeigt „Seite 12 von 38“, Dauer und Wörter, dazu Schrift und Größe. Unter „Mehr“ stehen Zeilenabstand, Rand, „Seitenumbrüche anzeigen“ und „Auf Vorgabe zurücksetzen“ (`ui/workspace/page_sheet.dart`). Jede Wahl gilt sofort, für alle Stücke auf diesem Gerät, und ändert an der Anzeige des Textes nichts.
+- „Seite 12“ meint die Zeile, in der die Schreibmarke steht, sonst die, die man gerade liest.
+- Im Manuskript steht eine sehr leise Linie mit „Seite 12“, wo eine Seite beginnt. Beginnt sie mitten in einem Absatz, steht nur die Zahl am Rand neben der Zeile; der Text wird nicht zerschnitten. Die Marken sind gemalt (`ui/manuscript/page_marks.dart`): Sie brauchen keinen Platz, und Schreibmarke, Auswahl, Suche und Vorleseprogramme begegnen ihnen nicht.
+- Zahlen und Marken folgen in der Schreibpause, nicht bei jeder Taste (`ui/workspace/page_count.dart`). Neu gebaut werden dann nur Zeilen mit einer Marke.
+- Ist etwas nicht gespeichert, geht die Meldung vor. Wo der Platz für beides nicht reicht, steht statt „Gespeichert“ nur die Wolke.
+- Ob die Marken zu sehen sind, merkt sich das Gerät (`script_page_marks`).
 
 **Planen.** Szenen lassen sich als Karten planen, bevor eine Zeile Text steht: Nummer, Titel, Inhalt, Ort und Zeit, Stand (Idee, Rohfassung, fertig), Rollen und Dauer; umsortieren durch Ziehen, in die Ablage legen und zurückholen. Was der Plan darüber hinaus zeigt und was die anderen Ansichten können, steht in [story-writer.md](story-writer.md).
 

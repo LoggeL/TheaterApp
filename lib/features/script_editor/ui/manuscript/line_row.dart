@@ -6,7 +6,9 @@ import '../../../../app/theme/stage_tokens.dart';
 import '../../domain/script_source.dart';
 import '../desk/writing_desk.dart';
 import '../line_look.dart';
+import '../workspace/page_count.dart';
 import 'conflict_card.dart';
+import 'page_marks.dart';
 import 'row_marks.dart';
 import 'row_pointer.dart';
 import 'writing_field.dart';
@@ -31,10 +33,14 @@ class LineRow extends StatefulWidget {
     required this.desk,
     required this.pointer,
     required this.id,
+    this.pages,
   });
   final WritingDesk desk;
   final RowPointer pointer;
   final String id;
+
+  /// Shows where pages of paper begin within the text.
+  final PageCount? pages;
 
   @override
   State<LineRow> createState() => _LineRowState();
@@ -416,7 +422,18 @@ class _LineRowState extends State<LineRow> with AutomaticKeepAliveClientMixin {
   static String _channel(String value) =>
       value.toLowerCase().startsWith('mikro') ? value : 'Mikro $value';
 
-  Widget _body(ManuscriptLook look, SourceBlock block) {
+  Widget _body(ManuscriptLook look, SourceBlock block) =>
+      switch (widget.pages) {
+        null => _words(look, block),
+        final pages => PageMarksInside(
+          pages: pages,
+          desk: _desk,
+          id: block.id,
+          child: _words(look, block),
+        ),
+      };
+
+  Widget _words(ManuscriptLook look, SourceBlock block) {
     final kind = block.kind;
     if (_state.writing == LinePart.text) {
       return KeyedSubtree(

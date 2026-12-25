@@ -15,6 +15,8 @@ import '../../../scripts/ui/writing_actions.dart' show deleteDraft;
 import '../../domain/planning/script_timeline.dart' show aboutTime;
 import '../../domain/script_editor.dart';
 import '../../domain/script_source.dart';
+import '../../state/page_format_store.dart';
+import '../../state/page_marks_store.dart';
 import '../../state/scene_sharing.dart';
 import '../actions/edit_dialogs.dart' as edit;
 import '../actions/line_actions.dart';
@@ -44,6 +46,8 @@ import 'choice_bar.dart';
 import 'find_bar.dart';
 import 'kept_pages.dart';
 import 'keyboard_bar.dart';
+import 'page_count.dart';
+import 'page_sheet.dart';
 import 'start_page.dart';
 import 'top_bar.dart';
 import 'undo_trail.dart';
@@ -105,6 +109,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
   final list = ManuscriptListController();
   @override
   late final ScriptInsight insight;
+  @override
+  late final PageCount pages;
   @override
   ScriptEditor get editor => widget.editor;
   @override
@@ -185,6 +191,11 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     }
     _wasEmpty = _empty;
     insight = ScriptInsight(editor);
+    pages = PageCount(
+      insight,
+      format: PageFormatStore(),
+      marks: PageMarksStore(),
+    );
     story = StoryDesk(
       editor: editor,
       title: title,
@@ -251,6 +262,10 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     desk.order.removeListener(_arranged);
     desk.removeListener(_read);
     list.dispose();
+    pages
+      ..dispose()
+      ..format.dispose()
+      ..marks.dispose();
     insight.dispose();
     story.dispose();
     desk.dispose();
@@ -843,6 +858,27 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     }
   }
 
+  /// The page of the line being written, else of what is being read.
+  int? _pageHere() {
+    if (_view != EditorView.write) return null;
+    if (desk.place case final place?) {
+      final inText = place.part == LinePart.text;
+      return pages.pageAt(place.row, inText ? desk.text.extent : 0);
+    }
+    final row = list.at(list.height * .25);
+    return row == null ? null : pages.pageAt(row);
+  }
+
+  Future<void> _showPages() async {
+    await showPageSheet(
+      context,
+      pages: pages,
+      insight: insight,
+      here: _pageHere,
+    );
+    await _keepKeys();
+  }
+
   void _readThrough() {
     ScaffoldMessenger.of(context).removeCurrentSnackBar();
     openPage<void>(
@@ -1098,6 +1134,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
                 onCapture: _access.takesThoughts ? _capture : null,
                 onPublish: _empty ? null : _publish,
                 mayPublish: _mayPublish,
+                onPages: _showPages,
                 actions: _actions,
                 showViews: !keyboard && size.height > 480,
               ),
@@ -1183,6 +1220,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
       onOpenScene: openScene,
       sharing: _sharing,
       onShare: desk.onShare,
+      pages: pages,
     ),
     EditorView.characters => FiguresPage(story: story),
     EditorView.strands => PlotPage(story: story),
@@ -1218,6 +1256,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
                         desk.order,
                         desk.headings,
                       ]),
+                      pages: pages,
                       rolesBelow: desk.touchKeyboard,
                     ),
                   ),

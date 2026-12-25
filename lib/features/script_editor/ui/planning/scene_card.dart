@@ -294,6 +294,7 @@ class _SceneCardState extends State<_SceneCard> {
     final quiet = StageText.note.copyWith(color: scheme.onSurfaceVariant);
     final facts = [
       if (card.lines > 0) ...[
+        ?widget.looks.length,
         playingTime(card.duration),
         Fmt.count(card.lines, 'Zeile', 'Zeilen'),
       ] else
