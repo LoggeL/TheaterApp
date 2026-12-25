@@ -32,6 +32,7 @@ class BottomActionBar extends StatelessWidget {
     this.icon,
     this.onMessageTap,
     this.secondary,
+    this.above,
     required this.action,
     this.maxWidth = Breakpoints.readablePage,
   });
@@ -43,6 +44,10 @@ class BottomActionBar extends StatelessWidget {
 
   /// Usually an [OutlinedButton] or [TextButton], left of [action].
   final Widget? secondary;
+
+  /// Belongs to the [action] and stands above it across the whole width, such
+  /// as the choice it carries out.
+  final Widget? above;
 
   /// Usually a [FilledButton].
   final Widget action;
@@ -74,7 +79,17 @@ class BottomActionBar extends StatelessWidget {
                 horizontal: StageSpace.page(context),
                 vertical: StageSpace.m,
               ),
-              child: LayoutBuilder(builder: _content),
+              child: above == null
+                  ? LayoutBuilder(builder: _content)
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        above!,
+                        const SizedBox(height: StageSpace.m),
+                        LayoutBuilder(builder: _content),
+                      ],
+                    ),
             ),
           ),
         ),

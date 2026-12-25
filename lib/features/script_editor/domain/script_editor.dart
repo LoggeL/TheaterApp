@@ -317,8 +317,8 @@ abstract interface class ScriptEditorHistory {
 }
 
 extension ScriptEditorAccess on ScriptEditor {
-  /// Whether the member has all of an [area] of the story.
-  bool opens(StoryArea area) => access.value.opens(area);
+  /// Whether the member has the story behind the script.
+  bool get hasStory => access.value.hasStory;
 }
 
 extension ScriptEditorBackups on ScriptEditor {

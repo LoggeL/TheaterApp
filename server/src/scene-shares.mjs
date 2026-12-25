@@ -62,9 +62,9 @@ export const playsReadBy = (s, uid) => s.db.prepare("SELECT DISTINCT production_
 
 // --- what they read ---
 
-/** Keeps the scenes `ids` as they are now for everybody who reads them. */
+/** Keeps the scenes `ids` as they are now for everybody who reads them. One that reads the same stays of its day. */
 export function keepStands(s, productionId, play, ids, at) {
-  const put = s.db.prepare('INSERT INTO script_stands VALUES(?,?,?,?) ON CONFLICT(production_id, scene_id) DO UPDATE SET at=excluded.at, stand=excluded.stand');
+  const put = s.db.prepare('INSERT INTO script_stands VALUES(?,?,?,?) ON CONFLICT(production_id, scene_id) DO UPDATE SET at=excluded.at, stand=excluded.stand WHERE stand<>excluded.stand');
   for (const id of ids) put.run(productionId, id, at, JSON.stringify(standNow(s, productionId, play, id)));
 }
 /**

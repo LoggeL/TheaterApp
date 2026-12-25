@@ -60,8 +60,7 @@ class ProductionsScreen extends StatelessWidget {
     final writes = controller.canEditScripts;
     final own = controller.ownPlays;
     final ownIds = {for (final production in own) production.id};
-    final sharedIds = {for (final story in shared) story.productionId};
-    // Begun by others: a secret one only comes to whoever writes along in it.
+    // Begun by others who are no authors: those write them together.
     final begun = [
       for (final production in controller.activeProductions)
         if (production.isUnpublished && !ownIds.contains(production.id))
@@ -75,10 +74,6 @@ class ProductionsScreen extends StatelessWidget {
           controller: controller,
           onClosed: reloadShared,
         ),
-      // Until the server has said who shares it, or without a connection.
-      for (final production in begun)
-        if (production.scriptSecret && !sharedIds.contains(production.id))
-          _draft(production),
     ];
     // Rare, and it must not get lost: above everything else.
     final unsavedRows = [
@@ -131,13 +126,7 @@ class ProductionsScreen extends StatelessWidget {
     final sections = [
       for (final (title, rows) in [
         ('Für dich freigegeben', sharedRows),
-        (
-          'Gemeinsame Entwürfe',
-          [
-            for (final production in begun)
-              if (!production.scriptSecret) _draft(production),
-          ],
-        ),
+        ('Gemeinsame Entwürfe', begun.map(_draft).toList()),
         (
           'Weitere Stücke',
           [

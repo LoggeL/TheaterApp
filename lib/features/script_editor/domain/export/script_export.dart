@@ -141,24 +141,17 @@ ScriptExport exportScript(
 
 /// [source] without what [access] keeps from somebody. The server left that
 /// out already; but a file cannot be called back, so it is asked twice.
-ScriptSource visibleSource(ScriptSource source, StoryAccess access) {
-  bool visible(StoryCard card) {
-    final area = StoryArea.of(card.kind);
-    return area != null &&
-        access.sees(area) &&
-        (!area.needsFigures || access.sees(StoryArea.figures));
-  }
-
-  return ScriptSource(
-    productionId: source.productionId,
-    seq: source.seq,
-    roles: source.roles,
-    scenes: source.scenes,
-    blocks: source.blocks,
-    notes: source.notes,
-    cards: source.cards.where(visible).toList(),
-  );
-}
+ScriptSource visibleSource(ScriptSource source, StoryAccess access) =>
+    access.hasStory
+    ? source
+    : ScriptSource(
+        productionId: source.productionId,
+        seq: source.seq,
+        roles: source.roles,
+        scenes: source.scenes,
+        blocks: source.blocks,
+        notes: source.notes,
+      );
 
 /// On one line.
 String _flat(String text) =>

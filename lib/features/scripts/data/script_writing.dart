@@ -33,8 +33,7 @@ extension ScriptWriting on AppController {
   bool get canEditScripts =>
       supports('scriptEditor') && user?.can(scriptPermission) == true;
 
-  /// A script begun by the member is theirs alone until it is published or
-  /// somebody may write along.
+  /// A script begun by the member is theirs alone until it is published.
   bool get writesInSecret =>
       canEditScripts &&
       supports('storyShares') &&

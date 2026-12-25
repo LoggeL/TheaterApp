@@ -69,12 +69,12 @@ class ScriptServer {
   int applied = 0;
   static final now = DateTime.utc(2026, 12, 20, 18);
 
-  /// Who may see only part of the story, as the server decides it; everybody
-  /// else has all of it, from a server that says nothing about it.
+  /// Whether somebody has the story, as the server decides it; everybody else
+  /// has it, from a server that says nothing about it.
   final _shares = <String, StoryAccess>{};
 
-  /// From now on [member] sees that much of the story. All devices have to
-  /// load the script again.
+  /// From now on that is what [member] has. All devices have to load the
+  /// script again.
   void share(String member, StoryAccess access) {
     _shares[member] = access;
     resetSeq = ++model.seq;
@@ -85,17 +85,11 @@ class ScriptServer {
     if (_shares[member] case final access?) 'story': access.toJson(),
   };
 
-  bool _hides(String member, CardKind? kind) => switch (_shares[member]) {
-    final access? => kind == null || !access.mayWrite(kind),
-    _ => false,
-  };
+  bool _hides(String member) => !(_shares[member]?.hasStory ?? true);
 
   JsonMap _sourceFor(String member) => {
     ...model.source.toJson(),
-    'cards': [
-      for (final card in model.cards)
-        if (!_hides(member, card.kind)) card.toJson(),
-    ],
+    if (_hides(member)) 'cards': <Object>[],
   };
 
   JsonMap? get published => editions.isEmpty
@@ -334,10 +328,7 @@ class ScriptServer {
       list.forEach(_check);
       final invalid = <int>{}, hidden = <int>{}, valid = <int>[];
       for (final (i, op) in list.map(_clean).indexed) {
-        final kind = op['op'] == 'card.insert'
-            ? CardKind.parse(op['kind'])
-            : model.card('${op['id']}')?.kind;
-        if ('${op['op']}'.startsWith('card.') && _hides(member, kind)) {
+        if ('${op['op']}'.startsWith('card.') && _hides(member)) {
           hidden.add(i);
         } else {
           _isInvalid(op) ? invalid.add(i) : valid.add(i);

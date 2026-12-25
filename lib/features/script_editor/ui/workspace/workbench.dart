@@ -67,12 +67,6 @@ enum EditorView {
     for (final view in values)
       if (view.isOpen(access)) view,
   ];
-
-  /// What it is called: by what is on it, should that be a single page.
-  String nameFor(StoryAccess access) => switch (areasFor(access)) {
-    [StoryArea.timeline] => StoryArea.timeline.label,
-    _ => label,
-  };
 }
 
 /// The tabs of the column on the right.
@@ -84,9 +78,7 @@ enum SideTab {
   casting,
   history;
 
-  /// Of the story only what belongs to a scene is there.
-  bool isOpen(StoryAccess access) =>
-      this != story || access.takesThoughts || access.opens(StoryArea.scenes);
+  bool isOpen(StoryAccess access) => this != story || access.hasStory;
 }
 
 /// What the parts around the manuscript share.

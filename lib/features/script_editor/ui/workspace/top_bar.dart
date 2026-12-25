@@ -301,7 +301,7 @@ class TopBar extends StatelessWidget {
       for (final other in EditorView.openFor(bench.editor.access.value))
         DeskAction(
           other.icon,
-          other.nameFor(bench.editor.access.value),
+          other.label,
           () => onView(other),
           keys: viewKeys(other),
           checked: other == view,

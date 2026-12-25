@@ -208,14 +208,15 @@ class _SceneCardState extends State<_SceneCard> {
                             ),
                           ),
                   ),
-                  if (widget.looks.shared)
+                  if (widget.looks.readers != SceneReaders.author)
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 4),
                       child: Icon(
                         Icons.group_outlined,
                         key: ValueKey('plan-shared-${scene.id}'),
                         size: 18,
-                        semanticLabel: 'Freigegeben',
+                        semanticLabel:
+                            'Freigegeben: ${widget.looks.readers.label}',
                         color: scheme.onSurfaceVariant,
                       ),
                     ),

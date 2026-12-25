@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../../domain/script_editor.dart';
 import '../kit/kit.dart';
 import '../kit/kit_menu.dart';
 import 'notebook.dart';
@@ -17,16 +16,6 @@ enum PageUse {
   /// [action] says it where other actions stand beside it.
   final String label, action;
   final IconData icon;
-
-  /// Those that have a place in what the member sees of the story.
-  static Iterable<PageUse> of(ScriptEditor editor) => values.where(
-    (use) => switch (use) {
-      figure => editor.opens(StoryArea.figures),
-      beat => editor.opens(StoryArea.strands),
-      scene => true,
-      event => editor.opens(StoryArea.timeline),
-    },
-  );
 }
 
 /// Makes something of a page, or of what is chosen on it. The page stays and
@@ -58,7 +47,7 @@ class UseMenu extends StatelessWidget {
             null,
             mark: const Icon(Icons.format_quote_rounded),
           ),
-        for (final use in PageUse.of(notebook.editor))
+        for (final use in PageUse.values)
           KitMenuEntry(
             use.label,
             can ? () => makeOf(context, notebook, id, use, part: part) : null,
@@ -92,7 +81,7 @@ List<DeskAction> useActions(
   return [
     if (part.isNotEmpty)
       DeskAction(Icons.format_quote_rounded, _from(part), null),
-    for (final use in PageUse.of(notebook.editor))
+    for (final use in PageUse.values)
       DeskAction(
         use.icon,
         use.action,

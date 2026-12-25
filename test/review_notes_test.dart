@@ -35,21 +35,16 @@ void main() {
   Future<void> open(
     WidgetTester tester, {
     bool owner = true,
-    bool feature = true,
+    bool sharing = true,
     Size size = const Size(1440, 900),
     double scale = 1,
     Brightness brightness = Brightness.light,
   }) async {
     setDevice(tester, size, textScale: scale);
-    server = SharingServer(sceneShares: feature)
-      ..shares[5] = {
-        'mode': 'review',
-        'areas': <String>[],
-        'writes': false,
-        'scenes': ['s1', 's2'],
-      }
-      ..stands['s1'] = {'at': '2026-12-20T17:00:00.000Z', 'changed': true}
-      ..stands['s2'] = {'at': '2026-12-20T17:00:00.000Z', 'changed': false}
+    server = SharingServer(sharing: sharing)
+      ..reviewers.add(5)
+      ..show('s1', 'review', at: '2026-12-20T17:00:00.000Z', changed: true)
+      ..show('s2', 'review', at: '2026-12-20T17:00:00.000Z')
       ..remarks = [
         remarkJson('late', 's2', text: 'Mehr Milch.', by: 'Jörg Köhler'),
         remarkJson(
@@ -162,10 +157,10 @@ void main() {
   testWidgets('the own notes stay below them', (tester) async {
     await open(tester);
     await tap(tester, notesTab());
-    expect(find.text('Eure Randnotizen'), findsNothing);
+    expect(find.text('Randnotizen'), findsNothing);
     editor.addNote(on: NoteTarget.scene, target: 's1', text: 'Nebel?');
     await tester.pumpAndSettle();
-    expect(find.text('Eure Randnotizen'), findsOneWidget);
+    expect(find.text('Randnotizen'), findsOneWidget);
     expect(
       tester.getTopLeft(find.text('Nebel?')).dy,
       greaterThan(tester.getTopLeft(key('remark-late')).dy),
@@ -202,10 +197,10 @@ void main() {
         find.descendant(of: rail, matching: tip('Mehr zu')).last,
       );
       await tap(tester, find.text('Szene freigeben …'));
-      expect(find.text('Szene freigeben'), findsOneWidget);
-      await tap(tester, key('share-to-5'));
+      // This scene is chosen already.
+      await tap(tester, key('share-to-all'));
       await tap(tester, key('share-save'));
-      expect(server.shares[5]!['scenes'], ['s1', 's2', 's3']);
+      expect(server.shown['s3']!['readers'], 'all');
       // Seen at once, without another question to the server.
       expect(key('scene-shared-s3'), findsOneWidget);
       await close(tester);
@@ -239,13 +234,13 @@ void main() {
       ),
     );
     await tap(tester, find.text('Szene freigeben …'));
-    await tap(tester, key('share-to-5'));
+    await tap(tester, key('share-to-review'));
     await tap(tester, key('share-save'));
     expect(key('plan-shared-s3'), findsOneWidget);
     await close(tester);
   }, variant: desktop);
 
-  testWidgets('a co-author sees remarks, but shares nothing', (tester) async {
+  testWidgets('nobody else is asked to share or to answer', (tester) async {
     await open(tester, owner: false);
     expect(key('scene-shared-s1'), findsNothing);
     await tap(
@@ -257,13 +252,12 @@ void main() {
     expect(find.text('Szene freigeben …'), findsNothing);
     await tester.tapAt(const Offset(700, 890));
     await tester.pumpAndSettle();
-    await tap(tester, notesTab());
-    expect(find.text('Von Reviewern'), findsOneWidget);
+    expect(find.text('Von Reviewern'), findsNothing);
     await close(tester);
   }, variant: desktop);
 
   testWidgets('without the feature everything is as before', (tester) async {
-    await open(tester, feature: false);
+    await open(tester, sharing: false);
     expect(key('scene-shared-s1'), findsNothing);
     await tap(tester, notesTab());
     expect(find.text('Von Reviewern'), findsNothing);

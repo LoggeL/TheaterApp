@@ -125,15 +125,11 @@ class _FigureSheetState extends State<FigureSheet> {
     );
   }
 
-  /// Whom it can become one with. An idea is gone with that, and what others
-  /// wrote about it where the member cannot look would lead nowhere: so ideas
-  /// only where nothing of the story is kept from them.
+  /// Whom it can become one with.
   List<Figure> get _partners => [
     for (final other in widget.book.figures)
-      if (other.ref != _figure.ref && _joins(other)) other,
+      if (other.ref != _figure.ref) other,
   ];
-  bool _joins(Figure other) =>
-      _figure.inPlay && other.inPlay || _editor.access.value.isWhole;
 
   Future<void> _chooseMerge() async {
     final ref = await pickRef(
@@ -141,10 +137,7 @@ class _FigureSheetState extends State<FigureSheet> {
       widget.book,
       kinds: const {RefKind.figure},
       title: '$_name zusammenführen mit',
-      without: {
-        for (final other in widget.book.figures)
-          if (other.ref == _figure.ref || !_joins(other)) other.ref,
-      },
+      without: {_figure.ref},
     );
     if (ref == null || !mounted) return;
     if (_editor.story.figure(ref) case final other?) _merge(other);
@@ -187,15 +180,6 @@ class _FigureSheetState extends State<FigureSheet> {
       );
     }
     final role = _editor.roleCalled(name);
-    if (role != null && !_editor.access.value.isWhole) {
-      return (
-        text:
-            '${role.name} gibt es im Stück schon. Zusammenführen kann beide, '
-            'wer die ganze Story sieht.',
-        action: null,
-        there: null,
-      );
-    }
     if (role != null) {
       return (
         text:
@@ -320,20 +304,17 @@ class _FigureSheetState extends State<FigureSheet> {
               ),
           ],
         ),
-        if (_editor.opens(StoryArea.figures)) ...[
+        if (_editor.hasStory) ...[
           FigureQuestionPart(story: _story, figure: figure),
           _fields('Antrieb', _drive),
           _fields('Herkunft', _origin),
           _fields('Auftreten', _manner),
           _fields('Im Lauf des Stücks', _course),
           const SizedBox(height: StageSpace.l),
-        ],
-        if (_editor.opens(StoryArea.relations))
           RelationsPart(story: _story, book: widget.book, figure: figure),
-        if (_editor.opens(StoryArea.strands))
           StrandsPart(story: _story, book: widget.book, figure: figure),
-        if (_editor.opens(StoryArea.notebook))
           NotesPart(story: _story, book: widget.book, figure: figure),
+        ],
         if (role != null)
           SheetPart(
             'Rollenliste',

@@ -240,20 +240,14 @@ void main() {
       tester,
     ) async {
       final lake = lakeSource();
-      final editor =
-          MemoryEditor(
-              ScriptSource(
-                productionId: playId,
-                roles: lake.roles,
-                scenes: lake.scenes,
-                blocks: lake.blocks,
-              ),
-            )
-            ..access.value = StoryAccess(
-              isOwner: owner,
-              writes: true,
-              areas: StoryArea.values.toSet(),
-            );
+      final editor = MemoryEditor(
+        ScriptSource(
+          productionId: playId,
+          roles: lake.roles,
+          scenes: lake.scenes,
+          blocks: lake.blocks,
+        ),
+      )..access.value = StoryAccess(isOwner: owner, hasStory: owner);
       setDevice(tester, size);
       final server = ScriptServer()..describe(playId, {'scriptPrivate': true});
       final controller = server.controller();
@@ -288,24 +282,18 @@ void main() {
     testWidgets(
       secret
           ? 'the first edition ends the secret of its author'
-          : 'the first edition of an open draft was read by all who write',
+          : 'the first edition of an open draft was read by all who edit',
       (tester) async {
         final lake = lakeSource();
-        final editor =
-            MemoryEditor(
-                ScriptSource(
-                  productionId: playId,
-                  roles: lake.roles,
-                  scenes: lake.scenes,
-                  blocks: lake.blocks,
-                ),
-                isDraft: true,
-              )
-              ..access.value = StoryAccess(
-                isOwner: true,
-                writes: true,
-                areas: StoryArea.values.toSet(),
-              );
+        final editor = MemoryEditor(
+          ScriptSource(
+            productionId: playId,
+            roles: lake.roles,
+            scenes: lake.scenes,
+            blocks: lake.blocks,
+          ),
+          isDraft: true,
+        )..access.value = const StoryAccess(isOwner: true, hasStory: true);
         setDevice(tester, const Size(1440, 900));
         final server = ScriptServer(draft: true);
         if (secret) server.describe(playId, {'scriptSecret': true});
@@ -327,8 +315,8 @@ void main() {
         expect(
           find.textContaining(
             secret
-                ? 'sehen es nur du und alle, für die du etwas freigegeben hast.'
-                : 'sehen es nur alle, die mitschreiben.',
+                ? 'sehen andere nur Szenen, die du freigibst.'
+                : 'sehen es nur alle, die Drehbücher bearbeiten.',
           ),
           findsOneWidget,
         );

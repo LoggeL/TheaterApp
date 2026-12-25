@@ -77,13 +77,13 @@ class Production {
   /// Never published so far; only sent to those who may write it.
   final bool scriptDraft;
 
-  /// Until it is published, only the author of the script knows of it, and who
-  /// writes along; only sent to these.
+  /// Until it is published, only the author of the script knows of it; only
+  /// sent to them.
   final bool scriptSecret;
 
-  /// Published, but what is written since belongs to the author and who writes
-  /// along. [scriptPrivate] is sent to these, [scriptClosed] to all others who
-  /// edit scripts: for them there is only the edition.
+  /// Published, but what is written since belongs to the author.
+  /// [scriptPrivate] is sent to them, [scriptClosed] to all others who edit
+  /// scripts: for them there is only the edition.
   final bool scriptPrivate, scriptClosed;
 
   /// The author of a closed script is gone; only sent to admins, who can let

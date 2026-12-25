@@ -250,7 +250,7 @@ class _NotesPanelState extends State<NotesPanel> {
         final remarks = _arrangeRemarks(view.source, all, done: showDone);
         final rows = <Object>[
           if (remarks.isNotEmpty) ...['Von Reviewern', ...remarks],
-          if (remarks.isNotEmpty && groups.isNotEmpty) 'Eure Randnotizen',
+          if (remarks.isNotEmpty && groups.isNotEmpty) 'Randnotizen',
           for (final group in groups) ...[group, ...group.notes],
         ];
         return CustomScrollView(

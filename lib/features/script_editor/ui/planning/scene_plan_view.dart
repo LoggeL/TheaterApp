@@ -83,7 +83,7 @@ typedef _Looks = ({
   bool beginsAct,
   bool acts,
   bool canShare,
-  bool shared,
+  SceneReaders readers,
   bool changed,
   String? length,
   SceneStory? story,
@@ -666,7 +666,7 @@ class _ScenePlanViewState extends State<ScenePlanView> {
         'Eine Szene später beginnen',
         first == null ? null : () => _place(first, _endOf(before)),
       ),
-      if (widget.story?.has(StoryArea.structure) ?? false)
+      if (widget.story != null)
         DeskAction(
           Icons.show_chart_rounded,
           'Im Aufbau zeigen',
@@ -774,9 +774,9 @@ class _ScenePlanViewState extends State<ScenePlanView> {
       canOpen: widget.onOpenScene != null,
       open: _open == id,
       beginsAct: beginsAct,
-      acts: _editor.access.value.mayWrite(CardKind.act),
+      acts: _editor.hasStory,
       canShare: widget.onShare != null,
-      shared: widget.sharing?.isShared(id) ?? false,
+      readers: widget.sharing?.readersOf(id) ?? SceneReaders.author,
       changed: widget.sharing?.isChanged(id) ?? false,
       length: widget.pages?.lengthOf(id),
       story: play.stories[id],

@@ -1,102 +1,27 @@
 import 'package:flutter/foundation.dart';
 
 import '../../../core/json.dart';
-import '../../script_editor/domain/story/story_access.dart';
 import 'script_document.dart';
 
-/// As whom somebody gets to see a play that is being written. The names are
-/// the server's `mode`.
-enum ShareMode {
-  /// Writes along: the whole script in the editor, and areas of the story.
-  write('Co-Autor', 'Co-Autoren'),
+/// Who reads a scene of a play that is being written. The names of all but
+/// [author] are the server's `readers`.
+enum SceneReaders {
+  author('Nur du'),
 
-  /// Reads chosen scenes and areas, and remarks on the scenes.
-  review('Reviewer', 'Reviewer'),
+  /// Those named as reviewers of the play; they can remark on it, too.
+  review('Reviewer'),
 
-  /// Reads chosen scenes, nothing else.
-  cast('Schauspieler', 'Schauspieler');
+  /// Everybody with access to the app, the reviewers among them.
+  all('Ensemble');
 
-  const ShareMode(this.label, this.plural);
-  final String label, plural;
-
-  /// Of a share or story; a server up to 0.21.1 only says whether they write.
-  static ShareMode of(JsonMap json) =>
-      values.asNameMap()[json['mode']] ??
-      (json['writes'] == true ? write : review);
-
-  /// Whether single scenes are chosen: who writes along has them all.
-  bool get hasScenes => this != write;
-  bool get hasAreas => this != cast;
+  const SceneReaders(this.label);
+  final String label;
 }
 
-/// What the owner of a story shares with one person.
-@immutable
-class StoryShare {
-  const StoryShare({
-    this.mode = ShareMode.review,
-    this.areas = const {},
-    this.scenes = const {},
-  });
-  static const none = StoryShare();
-
-  factory StoryShare.fromJson(JsonMap json) => StoryShare(
-    mode: ShareMode.of(json),
-    areas: StoryAccess.fromJson(json).areas,
-    scenes: {for (final id in jsonList(json['scenes'])) textValue(id)},
-  );
-
-  final ShareMode mode;
-  final Set<StoryArea> areas;
-
-  /// Their ids; empty for who writes along.
-  final Set<String> scenes;
-
-  bool get writes => mode == ShareMode.write;
-  bool get isEmpty => areas.isEmpty && scenes.isEmpty;
-
-  /// Without what the [mode] does not have.
-  StoryShare get fitting => StoryShare(
-    mode: mode,
-    areas: mode.hasAreas ? areas : const {},
-    scenes: mode.hasScenes ? scenes : const {},
-  );
-
-  StoryShare copyWith({
-    ShareMode? mode,
-    Set<StoryArea>? areas,
-    Set<String>? scenes,
-  }) => StoryShare(
-    mode: mode ?? this.mode,
-    areas: areas ?? this.areas,
-    scenes: scenes ?? this.scenes,
-  );
-
-  JsonMap toJson() => {
-    'mode': mode.name,
-    'areas': [
-      for (final area in StoryArea.values)
-        if (areas.contains(area)) area.name,
-    ],
-    'scenes': scenes.toList(),
-  };
-
-  @override
-  bool operator ==(Object other) =>
-      other is StoryShare &&
-      other.mode == mode &&
-      setEquals(other.areas, areas) &&
-      setEquals(other.scenes, scenes);
-  @override
-  int get hashCode => Object.hash(
-    mode,
-    Object.hashAllUnordered(areas),
-    Object.hashAllUnordered(scenes),
-  );
-}
-
-/// The text of a scene as its readers see it, held on to when it was shared.
-/// [changed]: it reads differently by now.
-typedef SceneStand = ({DateTime? at, bool changed});
+/// A scene others read besides its author. They see the text held on to at
+/// [at]; [changed]: it reads differently by now. Without [at] it reads as it
+/// was published.
+typedef SharedScene = ({SceneReaders readers, DateTime? at, bool changed});
 
 /// What a reviewer remarked on a line, or without a [blockId] on the scene.
 @immutable
@@ -182,10 +107,4 @@ class SharedScenes {
 
   /// Since when the scene reads like this; null when it reads as published.
   DateTime? releasedAt(String sceneId) => _releasedAt[sceneId];
-
-  /// The newest state of all.
-  DateTime? get newest => _releasedAt.values.nonNulls.fold(
-    null,
-    (last, at) => last == null || at.isAfter(last) ? at : last,
-  );
 }

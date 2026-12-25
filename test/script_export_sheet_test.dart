@@ -14,7 +14,9 @@ import 'package:theater_app/features/script_editor/domain/script_editor.dart';
 import 'package:theater_app/features/script_editor/domain/script_source.dart';
 import 'package:theater_app/features/script_editor/domain/story/story_access.dart';
 import 'package:theater_app/features/script_editor/state/page_format_store.dart';
+import 'package:theater_app/features/script_editor/ui/planning/export_options.dart';
 import 'package:theater_app/features/script_editor/ui/planning/planning.dart';
+import 'package:theater_app/shared/widgets.dart';
 
 import 'page_quality.dart';
 import 'probentag_fixture.dart';
@@ -54,6 +56,7 @@ void main() {
     WidgetTester tester,
     ScriptEditor editor, {
     Brightness brightness = Brightness.light,
+    PrintKind? kind,
   }) async {
     await tester.pumpWidget(
       stageApp(
@@ -65,6 +68,7 @@ void main() {
                 editor: editor,
                 title: 'Der letzte Bus',
                 subtitle: 'Ein Ausflug',
+                kind: kind,
               ),
               child: const Text('Los'),
             ),
@@ -206,21 +210,107 @@ void main() {
 
   test('nothing goes along that is kept from somebody', () {
     final source = _editor().source;
-    Set<CardKind> kinds(Set<StoryArea> areas) => {
-      for (final card in visibleSource(source, StoryAccess(areas: areas)).cards)
-        card.kind,
-    };
-    expect(kinds({}), isEmpty);
-    expect(kinds({StoryArea.strands}), {CardKind.strand, CardKind.beat});
-    expect(kinds({StoryArea.relations}), isEmpty);
-    expect(kinds({StoryArea.relations, StoryArea.figures}), {
-      CardKind.relation,
-      CardKind.figure,
-    });
+    expect(source.cards, isNotEmpty);
+    expect(visibleSource(source, StoryAccess.none).cards, isEmpty);
     expect(
       visibleSource(source, StoryAccess.all).cards,
       hasLength(source.cards.where((c) => StoryArea.of(c.kind) != null).length),
     );
+  });
+
+  group('of the story of somebody else nothing gets out', () {
+    /// Every text on the cards the script itself does not say.
+    Set<String> secrets(ScriptSource source) {
+      final said = jsonEncode(source.toJson()..remove('cards'));
+      Iterable<String> texts(Object? value) => switch (value) {
+        final String text => [text],
+        final Map<Object?, Object?> map => map.values.expand(texts),
+        final List<Object?> list => list.expand(texts),
+        _ => const [],
+      };
+      return {
+        for (final card in source.cards)
+          for (final text in texts(card.toJson()))
+            if (text.contains(' '))
+              for (final line in text.split('\n'))
+                if (line.length > 8 && !said.contains(line)) line,
+      };
+    }
+
+    /// The cards are still here, as if they had just been taken away.
+    MemoryScriptEditor others() => _editor()..access.value = StoryAccess.none;
+
+    test('in any file, whatever is asked for', () {
+      String written(MemoryScriptEditor editor, ExportFormat format) {
+        final file = FileExport(editor, title: 'Der letzte Bus', subtitle: '')
+          ..format = format
+          ..aside = true
+          ..dossier = true;
+        return [
+          for (final line in file.build(cues: true).lines) ...[
+            line.text,
+            for (final note in line.notes) note.text,
+          ],
+        ].join('\n');
+      }
+
+      final hidden = secrets(_editor().source);
+      expect(hidden, hasLength(greaterThan(30)));
+      for (final format in ExportFormat.values) {
+        final own = written(_editor(), format);
+        expect(hidden.where(own.contains), hasLength(greaterThan(30)));
+        final text = written(others(), format);
+        expect(text, contains('Pointe schärfen'));
+        expect(hidden.where(text.contains), isEmpty, reason: '$format');
+      }
+    });
+
+    testWidgets('on paper', (tester) async {
+      setDevice(tester, const Size(390, 844));
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final copied = <String>[];
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied.add((call.arguments as Map)['text'] as String);
+        }
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      final hidden = secrets(_editor().source);
+      for (final mine in [true, false]) {
+        copied.clear();
+        await open(
+          tester,
+          mine ? _editor() : others(),
+          kind: PrintKind.dossier,
+        );
+        if (find.text('Als Text kopieren').evaluate().isNotEmpty) {
+          await tester.tap(find.text('Als Text kopieren'));
+          await settlePage(tester);
+        }
+        final text = copied.join();
+        expect(
+          hidden.where(text.contains),
+          mine ? hasLength(greaterThan(20)) : isEmpty,
+        );
+        final wishes = find.text('Wunschbesetzung mitdrucken');
+        await tester.scrollUntilVisible(
+          mine ? wishes : find.byType(SheetRow).last,
+          100,
+          scrollable: find.byType(Scrollable).last,
+        );
+        expect(wishes, mine ? findsOneWidget : findsNothing);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    test('nor in the overview of who plays what', () {
+      final own = _editor(), other = others();
+      expect(ensembleReader(own, null)(wishes: true).hasWishes, isTrue);
+      expect(ensembleReader(other, null)(wishes: true).hasWishes, isFalse);
+    });
   });
 
   for (final open_ in [false, true]) {

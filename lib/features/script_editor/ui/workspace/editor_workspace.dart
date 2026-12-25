@@ -38,7 +38,7 @@ import '../story/concept/concept_view.dart';
 import '../story/figures_page.dart';
 import '../story/notebook/notebook_view.dart';
 import '../story/plot_page.dart';
-import '../story/sharing/story_sharing.dart';
+import '../story/sharing/share_scenes_page.dart';
 import '../story/story_desk.dart';
 import '../story/story_undo.dart';
 import '../undo_message.dart';
@@ -293,8 +293,19 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
   void _mayShare() =>
       desk.onShare = _sharing != null && _access.isOwner ? _shareScene : null;
 
-  void _shareScene(String id) =>
-      showSceneSharing(context, controller!, scenes: _sharing!, sceneId: id);
+  void _shareScene(String id) => _share(controller!, _sharing!, sceneId: id);
+
+  Future<void> _share(
+    AppController controller,
+    SceneSharing sharing, {
+    String? sceneId,
+  }) => showSharing(
+    context,
+    controller,
+    sharing: sharing,
+    title: title,
+    sceneId: sceneId,
+  );
 
   /// Where several pages share a view, one of those there are.
   void _choosePages() {
@@ -816,7 +827,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
 
   /// A thought that belongs nowhere yet, with the scene one is in.
   Future<void> _capture() async {
-    if (!_access.takesThoughts) return;
+    if (!_access.hasStory) return;
     await captureThought(
       context,
       story,
@@ -951,7 +962,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
         _empty ? null : _note,
         keys: '$commandKey+Umschalt+M',
       ),
-      if (_access.takesThoughts)
+      if (_access.hasStory)
         DeskAction(
           Icons.lightbulb_outline_rounded,
           'Gedanke festhalten …',
@@ -990,17 +1001,14 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
           'Tasten',
           () => showKeysHelp(context, area: _area, access: _access),
         ),
-      if (controller case final controller? when _access.isOwner)
+      if ((controller, _sharing) case (
+        final controller?,
+        final sharing?,
+      ) when _access.isOwner)
         DeskAction(
           Icons.group_add_outlined,
-          _sharing == null ? 'Story freigeben …' : 'Freigeben …',
-          () => showStorySharing(
-            context,
-            controller,
-            productionId: editor.productionId,
-            title: title,
-            scenes: _sharing,
-          ),
+          'Freigeben …',
+          () => _share(controller, sharing),
         ),
       if (controller case final controller?
           when editor.history?.canDelete ?? false)
@@ -1134,7 +1142,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
                 onRail: _toggleRail,
                 onSide: _toggleSide,
                 onFind: _find,
-                onCapture: _access.takesThoughts ? _capture : null,
+                onCapture: _access.hasStory ? _capture : null,
                 onPublish: _empty ? null : _publish,
                 mayPublish: _mayPublish,
                 onPages: _showPages,
@@ -1210,15 +1218,15 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
         : StoryUndo(key: _sharedKey, story: story, child: _page(view)),
   );
 
-  /// The pages begin anew when they have to show more or less than before.
-  Key get _sharedKey => ValueKey(Object.hashAllUnordered(_access.areas));
+  /// The pages begin anew when the story comes or goes.
+  Key get _sharedKey => ValueKey(_access.hasStory);
 
   Widget _page(EditorView view) => switch (view) {
     EditorView.write => _manuscript(),
     EditorView.plan => ScenePlanView(
       editor: editor,
       // Without what the story says about them it is a plan of the scenes.
-      story: _access.opens(StoryArea.scenes) ? story : null,
+      story: _access.hasStory ? story : null,
       onOpenBlock: openBlock,
       onOpenScene: openScene,
       sharing: _sharing,

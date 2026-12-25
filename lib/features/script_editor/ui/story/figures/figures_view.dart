@@ -41,7 +41,7 @@ class _FiguresViewState extends State<FiguresView> {
     first: _first,
     empty: (context) => StoryEmpty(
       icon: Icons.theater_comedy_outlined,
-      text: widget.story.editor.opens(StoryArea.figures)
+      text: widget.story.editor.hasStory
           ? 'Leg links die erste Figur an, oder schreib im Manuskript '
                 'drauflos: Neue Namen kommen von selbst dazu.'
           : 'Schreib im Manuskript drauflos: Neue Namen kommen von selbst '

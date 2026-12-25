@@ -154,9 +154,10 @@ test('every other way into the script stays closed for the crew and answers like
   const op = cueOf('x', 'l1', 'Blitz');
   for (const [method, path, body] of [
     ['GET', 'source'], ['GET', 'changes?since=0'], ['GET', 'editions'], ['GET', 'editions/1'], ['GET', 'backups/1'], ['POST', 'ops', { batchId: 'a', base: 0, ops: [op] }], ['POST', 'ops', { batchId: 'b', base: seq, ops: [op], live: false }], ['POST', 'ops', {}],
-    ['POST', 'publish', { seq }], ['POST', 'restore', { edition: 1, seq }], ['POST', 'start', {}], ['PUT', 'title', { title: 'Meiner', version: 1 }], ['POST', 'takeover', {}], ['POST', 'reopen', {}], ['PUT', 'access', { open: true }], ['DELETE', 'draft', { seq }],
+    ['POST', 'publish', { seq }], ['POST', 'restore', { edition: 1, seq }], ['POST', 'start', {}], ['PUT', 'title', { title: 'Meiner', version: 1 }], ['POST', 'takeover', {}], ['POST', 'reopen', {}], ['DELETE', 'draft', { seq }],
+    ['GET', 'story?scenes=1'], ['GET', 'story/shares'], ['PUT', 'story/shares', { scenes: [{ id: 's1', readers: 'all' }] }], ['GET', 'story/remarks'], ['POST', 'story/remarks', { id: 'r', sceneId: 's1', blockId: 'l1', text: 'Von der Technik' }], ['PUT', 'story/remarks/r/done', { done: true }],
   ]) {
-    const [kim, tessa] = [await api('kim')(method, `/productions/${id}/script/${path}`, body), await api('tessa')(method, `/productions/${id}/script/${path}`, body)];
+    const at = `/productions/${id}/${path.startsWith('story') ? '' : 'script/'}${path}`, [kim, tessa] = [await api('kim')(method, at, body), await api('tessa')(method, at, body)];
     assert.ok([403, 404].includes(tessa.status), `${method} ${path}: ${tessa.status}`);
     assert.deepEqual(tessa, kim, `${method} ${path}`);
   }

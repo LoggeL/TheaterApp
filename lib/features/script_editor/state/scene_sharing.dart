@@ -9,11 +9,9 @@ import '../domain/script_editor.dart';
 
 export '../../scripts/data/story_sharing.dart';
 
-/// What of the open script somebody else reads scene by scene, and what they
-/// remarked on it. Kept beside the script: it does not belong to its text,
-/// is never undone and goes to the server at once.
-///
-/// The owner sees the shares; the owner and co-authors see the remarks.
+/// Who else reads the scenes of the open script, and what the reviewers
+/// remarked on it. Only its owner knows. Kept beside the script: it does not
+/// belong to its text, is never undone and goes to the server at once.
 class SceneSharing extends ChangeNotifier {
   SceneSharing(
     this._controller,
@@ -53,11 +51,11 @@ class SceneSharing extends ChangeNotifier {
   /// Null until they are known.
   StoryShares? get shares => _shares;
 
-  bool isShared(String sceneId) => _shares?.scenes.contains(sceneId) ?? false;
+  SceneReaders readersOf(String sceneId) =>
+      _shares?.readersOf(sceneId) ?? SceneReaders.author;
 
-  /// Whether a shared scene reads differently than those see it who have it.
-  bool isChanged(String sceneId) =>
-      isShared(sceneId) && (_shares?.stands[sceneId]?.changed ?? false);
+  /// Whether a shared scene reads differently than its readers see it.
+  bool isChanged(String sceneId) => _shares?.scenes[sceneId]?.changed ?? false;
 
   /// The shares as they are now, for a page that shows them: what was written
   /// last counts as a change, too.
@@ -69,41 +67,33 @@ class SceneSharing extends ChangeNotifier {
   Future<StoryShares> _ask() async =>
       _adopt(await _controller.storyShares(_id));
 
-  /// Shares with several people at once. Everybody who has the scenes
-  /// [release] reads them as they are now.
+  /// Changes who reads the [scenes]. Those nobody read so far, and those in
+  /// [release], are read as they are now.
   Future<StoryShares> share(
-    Map<int, StoryShare> people, {
+    Map<String, SceneReaders> scenes, {
     Set<String> release = const {},
   }) async {
     // Taking something back does not depend on the text.
-    if (people.values.every((share) => share.fitting.scenes.isEmpty)) {
-      return _adopt(await _controller.shareWith(_id, people));
+    if (release.isEmpty &&
+        scenes.values.every((readers) => readers == SceneReaders.author)) {
+      return _adopt(await _controller.changeShares(_id, scenes: scenes));
     }
     await _sendText();
     return _adopt(
       await editor.withSeq(
-        (seq) => _controller.shareWith(_id, people, release: release, seq: seq),
+        (seq) => _controller.changeShares(
+          _id,
+          scenes: scenes,
+          release: release,
+          seq: seq,
+        ),
       ),
     );
   }
 
-  /// Lets the readers of [scenes] see them as they are now.
-  Future<StoryShares> release(Iterable<String> scenes) async {
-    await _sendText();
-    return _adopt(
-      await editor.withSeq(
-        (seq) => _controller.releaseScenes(_id, scenes, seq: seq),
-      ),
-    );
-  }
-
-  /// Lets all who edit scripts write along in the published play, or only
-  /// those it is shared with.
-  Future<StoryShares> openCopy(bool open) async {
-    final shares = _adopt(await _controller.openWorkingCopy(_id, open: open));
-    unawaited(_controller.refresh(silent: true));
-    return shares;
-  }
+  /// Makes people reviewers, or takes them off the list.
+  Future<StoryShares> review(Map<int, bool> people) async =>
+      _adopt(await _controller.changeShares(_id, reviewers: people));
 
   /// The server holds on to a scene as it has it: first everything that is
   /// written has to be there.
@@ -144,7 +134,7 @@ class SceneSharing extends ChangeNotifier {
     }
     if (editor.savedAt == _savedAt) return;
     _savedAt = editor.savedAt;
-    if (_shares?.stands.values.any((stand) => !stand.changed) ?? false) {
+    if (_shares?.scenes.values.any((scene) => !scene.changed) ?? false) {
       _look ??= Timer(pause, _refresh);
     }
   }

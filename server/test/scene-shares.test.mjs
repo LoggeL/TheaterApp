@@ -223,6 +223,18 @@ test('what was written meanwhile on another device is not released unseen', t =>
   share({}, [], { release: ['s1'] });
 });
 
+test('a scene that reads the same keeps its day when it is released again', t => {
+  const { share, sam, shares, tick } = play(t), at = () => shares().scenes[0].at;
+  share({ s1: 'review' }, ['kim']);
+  const first = at();
+  tick(60000);
+  share({ s1: 'all' }, [], { release: ['s1'] });
+  assert.equal(at(), first);
+  sam.save(set('a2', { text: 'Warm heute.' }, 1));
+  share({}, [], { release: ['s1'] });
+  assert.notEqual(at(), first);
+});
+
 test('scenes that are new, moved, put aside or deleted', t => {
   const { share, sam, texts, shares, read, release, stories, rows } = play(t);
   share({ s1: 'review', s2: 'all' }, ['kim']);

@@ -333,9 +333,7 @@ class DraftRow extends StatelessWidget {
   Widget build(BuildContext context) => SheetRow(
     icon: Icons.edit_document,
     title: production.title,
-    subtitle: production.scriptSecret
-        ? 'Du schreibst mit'
-        : 'Noch nicht veröffentlicht',
+    subtitle: 'Noch nicht veröffentlicht',
     trailing: production.canDeleteScript
         ? DraftMenu(production: production, controller: controller)
         : null,

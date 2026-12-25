@@ -98,8 +98,11 @@ class _HistoryPanelState extends State<HistoryPanel> {
       children: [
         PanelNote(
           _editor.isDraft
-              ? 'Noch nicht veröffentlicht: Nur wer mitschreibt, sieht das '
-                    'Stück.'
+              ? _editor.access.value.isOwner
+                    ? 'Noch nicht veröffentlicht: Andere sehen nur Szenen, die '
+                          'du freigibst.'
+                    : 'Noch nicht veröffentlicht: Nur wer Drehbücher '
+                          'bearbeitet, sieht das Stück.'
               : _unpublished
               ? 'Die Arbeitsfassung ist neuer als das, was das Ensemble liest.'
               : 'Das Ensemble liest genau diese Fassung.',

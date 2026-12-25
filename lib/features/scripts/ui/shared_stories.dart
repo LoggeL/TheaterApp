@@ -10,9 +10,7 @@ import '../../../shared/navigation.dart';
 import '../../../shared/widgets.dart';
 import '../../script_editor/ui/story/sharing/shared_story_screen.dart'
     deferred as reading;
-import '../data/script_writing.dart';
 import '../data/story_sharing.dart';
-import 'open_editor.dart';
 
 final _reading = DeferredPart(
   reading.loadLibrary,
@@ -25,16 +23,13 @@ final _reading = DeferredPart(
   },
 );
 
-/// Opens what somebody else shares with the member: in the editor if they
-/// write along, else to be read. Completes when it is closed again.
+/// Opens the scenes somebody else shares with the member. Completes when they
+/// are closed again.
 Future<void> openSharedStory(
   BuildContext context,
   AppController controller,
   SharedStory story,
 ) async {
-  if (story.access.writes && controller.canEditScripts) {
-    return openScriptEditor(context, controller, story.productionId);
-  }
   if (!_reading.ready && !await _reading.ensure(context)) return;
   if (!context.mounted) return;
   await openPage<void>(
@@ -45,7 +40,7 @@ Future<void> openSharedStory(
 
 /// Asks what others share with the member while the page is in front, and
 /// hands it to [builder]. A failure shows nowhere: it is a small part of the
-/// page. Without a connection there are those with scenes to read.
+/// page. Without a connection there are those this device knows.
 class SharedStoriesBuilder extends StatefulWidget {
   const SharedStoriesBuilder({
     super.key,
@@ -128,7 +123,7 @@ class _SharedStoriesBuilderState extends State<SharedStoriesBuilder> {
   }
 
   Future<void> _load() async {
-    if (!_controller.sharesStories) return;
+    if (!_controller.sharesScenes) return;
     _askedAt = DateTime.now();
     final userId = _userId;
     if (!_looked) {
@@ -141,15 +136,6 @@ class _SharedStoriesBuilderState extends State<SharedStoriesBuilder> {
       _loaded = true;
       if (stories.isNotEmpty || _stories.isNotEmpty) {
         setState(() => _stories = stories);
-      }
-      // A draft the member writes along in is new to the app as well.
-      if (_controller.canEditScripts &&
-          stories.any(
-            (s) =>
-                s.access.writes &&
-                _controller.productionById(s.productionId) == null,
-          )) {
-        await _controller.refresh(silent: true);
       }
     } catch (error) {
       if (error is ApiException && error.statusCode == 0) _askedAt = null;
@@ -173,7 +159,7 @@ class _SharedStoriesBuilderState extends State<SharedStoriesBuilder> {
       widget.builder(context, _stories, _load);
 }
 
-/// A story somebody else shares with the member, as a row of a sheet.
+/// A play somebody else shares scenes of with the member, as a row of a sheet.
 class SharedStoryRow extends StatelessWidget {
   const SharedStoryRow({
     super.key,
@@ -193,9 +179,7 @@ class SharedStoryRow extends StatelessWidget {
     title: story.title,
     subtitle: [
       if (story.by.isNotEmpty) 'Von ${story.by}',
-      story.access.writes && controller.canEditScripts
-          ? 'du schreibst mit'
-          : sharedPartsText(scenes: story.scenes, areas: story.access.areas),
+      Fmt.count(story.scenes, 'Szene', 'Szenen'),
     ].join(' · '),
     onTap: () async {
       await openSharedStory(context, controller, story);

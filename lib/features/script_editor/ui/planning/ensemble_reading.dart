@@ -4,7 +4,6 @@ import '../../../../core/app_controller.dart';
 import '../../../casting/domain/casting.dart';
 import '../../domain/planning/ensemble_plan.dart';
 import '../../domain/script_editor.dart';
-import '../../domain/story/story_access.dart';
 import '../../domain/story/story_edits.dart';
 import 'planning_parts.dart';
 
@@ -24,9 +23,7 @@ EnsembleCast readEnsembleCast(
     casting: record == null
         ? const {}
         : ProductionCast.fromRecord(record).casting,
-    figures: wishes && editor.access.value.sees(StoryArea.wishes)
-        ? editor.story.figures
-        : const [],
+    figures: wishes && editor.hasStory ? editor.story.figures : const [],
   );
 }
 
