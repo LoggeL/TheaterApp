@@ -29,5 +29,9 @@
       "77:44:E8:81:BE:45:EB:06:17:2A:BF:42:63:8A:4B:E1:86:29:60:9D:F0:E3:CA:B0:02:0E:E0:C8:5A:5F:AD:47"
     ],
     "appleAppId": ""
+  },
+  "backup": {
+    "ageRecipient": "",
+    "alertEmail": ""
   }
 }

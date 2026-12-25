@@ -7,13 +7,6 @@ import '../../domain/cue_category.dart';
 import '../../domain/script_document.dart';
 import 'reader_style.dart';
 
-String _microphoneLabel(String raw) {
-  final value = raw.trim();
-  if (value.isEmpty) return '';
-  if (value.toLowerCase().startsWith('mikro')) return value;
-  return 'Mikro $value';
-}
-
 /// One cue in the reader list. Hundreds of these scroll by, so a plain cue is
 /// two paragraphs and a coloured edge; everything else is only built when the
 /// cue has it.
@@ -172,7 +165,7 @@ class CueCard extends StatelessWidget {
     final technical = cue.isTechnical;
     final category = cueCategoryInfo(cue.kind);
     final label = technical ? category.label.toUpperCase() : speaker;
-    final channel = _microphoneLabel(cue.microphone);
+    final channel = microphoneLabel(cue.microphone) ?? '';
     final micType = cue.micCueType.trim().toUpperCase();
     final automatic = micType.isNotEmpty || cue.isAutoMic;
     if (label.isEmpty && channel.isEmpty && !automatic) return null;

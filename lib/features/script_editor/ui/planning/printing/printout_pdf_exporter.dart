@@ -8,6 +8,12 @@ import 'package:printing/printing.dart';
 
 import '../../../../../app/theme/stage_theme.dart';
 import '../../../../../shared/format.dart';
+import '../../../../scripts/domain/cue_category.dart';
+import '../../../../scripts/domain/cue_list.dart';
+import '../../../domain/planning/ensemble_plan.dart';
+import '../../../domain/planning/ensemble_words.dart';
+import '../../../domain/planning/page_layout.dart';
+import '../../../domain/planning/page_type.dart';
 import '../../../domain/planning/printouts.dart';
 import '../../../domain/planning/read_through.dart';
 import '../../../domain/planning/scene_plan.dart';
@@ -15,8 +21,11 @@ import '../../../domain/planning/script_timeline.dart';
 import '../../../domain/script_source.dart';
 import '../../../domain/story/story_dossier.dart';
 import '../../line_look.dart';
+import 'manuscript_type.dart';
 import 'print_job.dart';
 import 'typesetter.dart';
+
+part 'ensemble_printout.dart';
 
 /// Sets [job] and opens the print dialog of the system.
 Future<void> printJob(PrintJob job) async {
@@ -45,7 +54,15 @@ Future<Uint8List> buildPrintout(PrintJob job) async {
     for (final r in played.roles) ...[r.name, r.actor],
     for (final s in played.scenes) ...[s.title, s.setting],
     for (final b in played.blocks) b.text,
+    for (final scene in job.cues ?? const <CueScene>[]) ...[
+      scene.title,
+      for (final cue in scene.cues) ...[
+        cue.text,
+        if (cue.after case final after?) ...[after.speaker, after.words],
+      ],
+    ],
     ...?job.dossier?.texts,
+    ...?job.ensemble?.plan.names,
   ]);
   final document = pw.Document(
     title: '${job.title} – ${job.kind.label}',
@@ -59,6 +76,8 @@ Future<Uint8List> buildPrintout(PrintJob job) async {
       printout.parts();
     case PrintKind.cues:
       printout.cues();
+    case PrintKind.ensemble:
+      printout.ensemble();
     case PrintKind.dossier:
       printout.dossier();
   }
@@ -96,15 +115,6 @@ class _Printout {
   final pw.Document document;
   final Typesetter set;
   late final _roles = {for (final r in job.played.roles) r.id: r};
-  late final _byScene = () {
-    final blocks = <String, List<SourceBlock>>{};
-    for (final block in job.played.blocks) {
-      if (block.text.trim().isEmpty) continue;
-      if (!job.withCues && block.kind.isCue) continue;
-      (blocks[block.sceneId] ??= []).add(block);
-    }
-    return blocks;
-  }();
 
   /// The names stand in a column that holds the longest word of them.
   late final double _names = () {
@@ -126,6 +136,7 @@ class _Printout {
     required String title,
     pw.Widget? columns,
     bool plainFirst = true,
+    bool numbered = true,
   }) => document.addPage(
     pw.MultiPage(
       maxPages: 2000,
@@ -163,9 +174,12 @@ class _Printout {
           mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
           children: [
             set.single([_small(_foot)]),
-            set.single([
-              _small('${pages.numberOf(context.pageNumber)} / ${pages.count}'),
-            ]),
+            if (numbered)
+              set.single([
+                _small(
+                  '${pages.numberOf(context.pageNumber)} / ${pages.count}',
+                ),
+              ]),
           ],
         ),
       ),
@@ -236,7 +250,6 @@ class _Printout {
   List<pw.Widget> _heading(
     SourceScene scene,
     _Pages pages, {
-    void Function(int page)? on,
     bool compact = false,
   }) {
     final title = scene.title.trim(), setting = scene.setting.trim();
@@ -275,10 +288,7 @@ class _Printout {
       // Room for the heading and a few lines of the scene.
       pw.NewPage(freeSpace: compact ? 90 : 150),
       pw.SizedBox(height: compact ? 16 : 22),
-      _placed(pw.Inseparable(child: heading), (page) {
-        pages.at(page, name);
-        on?.call(page);
-      }),
+      _placed(pw.Inseparable(child: heading), (page) => pages.at(page, name)),
     ];
   }
 
@@ -315,13 +325,11 @@ class _Printout {
     }
   }
 
-  static PdfColor _ink(BlockKind kind) {
-    final Color color = StageTheme.tintedLabel(
-      kind.color,
-      Brightness.light,
-    ).foreground;
-    return PdfColor.fromInt(color.toARGB32());
-  }
+  static PdfColor _ink(BlockKind kind) => _tinted(kind.color);
+
+  static PdfColor _tinted(Color color) => PdfColor.fromInt(
+    StageTheme.tintedLabel(color, Brightness.light).foreground.toARGB32(),
+  );
 
   /// One entry of the script: who or what on the left, the text beside it.
   List<pw.Widget> _block(SourceBlock block) => switch (block.kind) {
@@ -358,20 +366,37 @@ class _Printout {
 
   // -------------------------------------------------------- manuscript
 
+  /// The title and what the play is made of on pages of their own, then the
+  /// text on those the author counts, which begin with number one.
   void manuscript() {
-    final played = job.played, pages = _Pages();
-    final starts = <String, int>{};
+    final played = job.played;
+    final printed = job.withCues
+        ? played
+        : ScriptSource(
+            productionId: played.productionId,
+            roles: played.roles,
+            scenes: played.scenes,
+            blocks: [
+              for (final b in played.blocks)
+                if (!b.kind.isCue) b,
+            ],
+          );
+    final text = ScriptPages.of(printed, job.format);
     final speaking = <String>{for (final b in played.blocks) ...b.roles};
     final cast = [
       for (final r in played.roles)
         if (speaking.contains(r.id)) r,
     ];
     final time = ScriptTimeline.of(played).total;
-    _add(pages, title: job.title, [
+    _add(_Pages(), title: job.title, numbered: false, [
+      pw.SizedBox(height: 150),
       ..._titleBlock(job.title, [
         [PrintKind.manuscript.label, ?_draft].join(' · '),
         if (time > const Duration(minutes: 1)) 'Spielzeit ${aboutTime(time)}',
+        '${Fmt.count(text.count, 'Seite', 'Seiten')} Text'
+            '${printed == played ? '' : ' ohne Cues'} in ${job.typeName}',
       ], subtitle: job.subtitle),
+      if (cast.isNotEmpty || played.scenes.length > 1) pw.NewPage(),
       if (cast.isNotEmpty) ...[
         _section('Personen'),
         for (final role in cast)
@@ -383,26 +408,83 @@ class _Printout {
       if (played.scenes.length > 1) ...[
         _section('Szenen'),
         for (final scene in played.scenes)
-          // The pages are known once all of them are laid out.
-          pw.DelayedWidget(
-            build: (_) => _contents(sceneName(scene), starts[scene.id]),
-          ),
-      ],
-      pw.NewPage(),
-      for (final scene in played.scenes) ...[
-        ..._heading(scene, pages, on: (page) => starts[scene.id] = page),
-        for (final block in _byScene[scene.id] ?? const <SourceBlock>[]) ...[
-          for (final row in _block(block))
-            _placed(row, (page) => pages.at(page, sceneName(scene))),
-          pw.SizedBox(height: block.kind.isCue ? 5 : 6),
-        ],
-        if (_byScene[scene.id] == null)
-          ..._paragraph([
-            const Run('Noch ohne Text.', face: Face.italic, color: _grey),
-          ]),
+          _contents(sceneName(scene), text.pageOfScene(scene.id)),
       ],
     ]);
+    final type = ManuscriptType(document.document, job.format, set);
+    for (final (i, sheet) in text.sheets.indexed) {
+      _addSheet(sheet, type, '${i + 1} / ${text.count}');
+    }
   }
+
+  void _addSheet(PageSheet sheet, ManuscriptType type, String number) {
+    final format = job.format;
+    final margin = format.margin * PdfPageFormat.mm;
+    final width = _format.width - 2 * margin;
+    final top =
+        _format.height -
+        margin -
+        PageType.of(
+          format.font,
+        ).baseline(format.size, ScriptPages.lineOf(format));
+    pw.Widget edge(pw.Widget left, pw.Widget right, {required bool above}) {
+      // In the middle of the margin, but where printers still reach.
+      final from = math.max(12.0, margin / 2 - 5);
+      return pw.Positioned(
+        left: margin,
+        right: margin,
+        top: above ? from : null,
+        bottom: above ? null : from,
+        child: pw.Row(
+          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+          children: [left, right],
+        ),
+      );
+    }
+
+    document.addPage(
+      pw.Page(
+        pageFormat: _format,
+        margin: pw.EdgeInsets.zero,
+        build: (_) => pw.Stack(
+          children: [
+            pw.CustomPaint(
+              size: PdfPoint(_format.width, _format.height),
+              painter: (canvas, _) {
+                for (final line in sheet.lines) {
+                  type.draw(
+                    canvas,
+                    line,
+                    margin,
+                    top - line.top,
+                    (face) => _inkOf(line.kind, face),
+                  );
+                }
+              },
+            ),
+            edge(
+              _short(job.title, width * .45),
+              _short(sceneName(sheet.scene), width * .5),
+              above: true,
+            ),
+            edge(
+              _short(_foot, width * .6),
+              set.single([_small(number)]),
+              above: false,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Directions stand back, cues have the colour of their kind.
+  static PdfColor _inkOf(BlockKind? kind, PageFace face) => switch (kind) {
+    null ||
+    BlockKind.dialogue ||
+    BlockKind.direction => face == PageFace.italic ? _grey : PdfColors.black,
+    _ => _ink(kind),
+  };
 
   pw.Widget _contents(String title, int? page) {
     final lines = set.lay([Run(title, size: 11)], _width - 40);
@@ -509,20 +591,24 @@ class _Printout {
 
   // --------------------------------------------------------- cue sheets
 
-  static const _number = 40.0, _kind = 62.0;
+  static const _number = 30.0, _kind = 62.0;
 
   void cues() {
-    if (!job.apart) return _cues(job.kinds);
-    for (final kind in lineKinds.where((k) => k.isCue)) {
-      if (job.kinds?.contains(kind) ?? true) _cues({kind}, only: kind);
+    final all = job.cues ?? cueSheet(job.played, kinds: job.kinds);
+    if (!job.apart) return _cues(all);
+    for (final kind in cueKinds) {
+      _cues(cuesOfKinds(all, {kind}));
     }
   }
 
-  void _cues(Set<BlockKind>? kinds, {BlockKind? only}) {
-    final scenes = cueSheet(job.played, kinds: kinds);
+  void _cues(List<CueScene> scenes) {
     if (scenes.isEmpty) return;
     final count = scenes.fold(0, (sum, s) => sum + s.cues.length);
-    final single = only ?? (kinds?.length == 1 ? kinds!.single : null);
+    final kinds = {
+      for (final s in scenes)
+        for (final cue in s.cues) cue.kind,
+    };
+    final single = kinds.length == 1 ? kinds.single : null;
     final kind = single == null ? _kind : 0.0;
     final gaps = single == null ? 30 : 20;
     final wait = (_width - _number - kind - gaps) * .47;
@@ -536,8 +622,8 @@ class _Printout {
       child: pw.Row(
         children: [
           for (final (name, width) in [
+            if (single == null) ('Art', kind),
             ('Nr.', _number),
-            if (single == null) ('Kategorie', kind),
             ('Stichwort', wait),
             ('Cue', text),
           ])
@@ -552,37 +638,55 @@ class _Printout {
       ),
     );
     final pages = _Pages();
-    final name = single == null ? 'Cue-Liste' : 'Cue-Liste ${single.label}';
+    final name = single == null
+        ? PrintKind.cues.label
+        : '${PrintKind.cues.label} ${cueKindLabel(single)}';
+    final version = switch (job.edition) {
+      final edition? => 'Ausgabe $edition',
+      null => _draft,
+    };
     _add(pages, title: '${job.title} · $name', columns: heads(), [
       ..._titleBlock(job.title, [
-        [name, ?_draft].join(' · '),
+        [name, ?version].join(' · '),
         '${Fmt.count(count, 'Cue', 'Cues')} in '
-            '${Fmt.count(scenes.length, 'Szene', 'Szenen')}',
+            '${Fmt.count(scenes.length, 'Szene', 'Szenen')}. '
+            'Mit einer neuen Ausgabe können sich die Nummern verschieben.',
       ]),
       pw.SizedBox(height: 16),
       heads(),
       for (final scene in scenes) ...[
-        ..._heading(scene.scene, pages, compact: true),
+        ..._heading(
+          SourceScene(
+            id: scene.id,
+            number: scene.number,
+            title: scene.title,
+            setting: scene.setting,
+          ),
+          pages,
+          compact: true,
+        ),
         for (final cue in scene.cues) ...[
           for (final row in set.rows([
-            _column([Run(cue.number, face: Face.bold, size: 10.5)], _number),
             if (single == null)
               _column(
                 [
                   Run(
-                    cue.block.kind.label.toUpperCase(),
+                    cueKindLabel(cue.kind).toUpperCase(),
                     face: Face.bold,
                     size: 8,
-                    color: _ink(cue.block.kind),
+                    color: _tinted(cueCategoryInfo(cue.kind).color),
                   ),
                 ],
                 kind,
                 lead: 10.5,
               ),
-            _column(_waitFor(cue), wait, lead: 10.5),
-            _column([Run(cue.block.text, size: 10.5)], text),
+            _column([
+              Run('${cue.number}', face: Face.bold, size: 10.5),
+            ], _number),
+            _column(_waitFor(cue.after), wait, lead: 10.5),
+            _column([Run(cue.text, size: 10.5)], text),
           ]))
-            _placed(row, (page) => pages.at(page, sceneName(scene.scene))),
+            _placed(row, (page) => pages.at(page, scene.name)),
           _rule(),
         ],
       ],
@@ -590,23 +694,20 @@ class _Printout {
   }
 
   /// What the crew waits for: the end of the line before, or the beginning.
-  List<Run> _waitFor(CueEntry cue) {
-    final after = cue.after;
-    if (after == null) {
-      return const [Run('Am Anfang der Szene', size: 9.5, color: _grey)];
-    }
-    final speaker = speakersOf(after, _roles);
-    return [
-      if (speaker.isNotEmpty)
-        Run('$speaker: ', face: Face.bold, size: 9.5, color: _grey),
+  List<Run> _waitFor(CueSignal? after) => [
+    if (after == null)
+      const Run(CueSignal.none, size: 9.5, color: _grey)
+    else ...[
+      if (after.speaker.isNotEmpty)
+        Run('${after.speaker}: ', face: Face.bold, size: 9.5, color: _grey),
       Run(
-        cueWords(after.text),
-        face: after.kind == BlockKind.direction ? Face.italic : Face.regular,
+        after.words,
+        face: after.isDirection ? Face.italic : Face.regular,
         size: 9.5,
         color: _grey,
       ),
-    ];
-  }
+    ],
+  ];
 
   // ----------------------------------------------------------- dossier
 

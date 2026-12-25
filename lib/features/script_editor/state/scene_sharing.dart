@@ -97,6 +97,14 @@ class SceneSharing extends ChangeNotifier {
     );
   }
 
+  /// Lets all who edit scripts write along in the published play, or only
+  /// those it is shared with.
+  Future<StoryShares> openCopy(bool open) async {
+    final shares = _adopt(await _controller.openWorkingCopy(_id, open: open));
+    unawaited(_controller.refresh(silent: true));
+    return shares;
+  }
+
   /// The server holds on to a scene as it has it: first everything that is
   /// written has to be there.
   Future<void> _sendText() async {

@@ -15,14 +15,16 @@ import '../../../scripts/ui/writing_actions.dart' show deleteDraft;
 import '../../domain/planning/script_timeline.dart' show aboutTime;
 import '../../domain/script_editor.dart';
 import '../../domain/script_source.dart';
+import '../../state/page_format_store.dart';
+import '../../state/page_marks_store.dart';
 import '../../state/scene_sharing.dart';
 import '../actions/edit_dialogs.dart' as edit;
 import '../actions/line_actions.dart';
 import '../dialogs/jump_palette.dart';
 import '../dialogs/keys_help.dart';
+import '../dialogs/overview_screen.dart';
 import '../dialogs/paste_preview.dart';
 import '../dialogs/publish_dialog.dart';
-import '../dialogs/role_matrix.dart';
 import '../dialogs/text_conflicts_dialog.dart';
 import '../line_look.dart';
 import '../manuscript/manuscript_list.dart';
@@ -44,6 +46,8 @@ import 'choice_bar.dart';
 import 'find_bar.dart';
 import 'kept_pages.dart';
 import 'keyboard_bar.dart';
+import 'page_count.dart';
+import 'page_sheet.dart';
 import 'start_page.dart';
 import 'top_bar.dart';
 import 'undo_trail.dart';
@@ -58,6 +62,7 @@ class EditorWorkspace extends StatefulWidget {
     required this.title,
     this.controller,
     this.blockId,
+    this.begin = false,
     this.area,
     this.onArea,
   });
@@ -69,6 +74,10 @@ class EditorWorkspace extends StatefulWidget {
 
   /// The line to begin at.
   final String? blockId;
+
+  /// Goes straight into the first line instead of asking how to begin; for a
+  /// play nobody has written anything in yet.
+  final bool begin;
 
   /// Where one was at work last, to go on there as long as the play has
   /// nothing but plans; null is the manuscript. [onArea] hears of every
@@ -100,6 +109,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
   final list = ManuscriptListController();
   @override
   late final ScriptInsight insight;
+  @override
+  late final PageCount pages;
   @override
   ScriptEditor get editor => widget.editor;
   @override
@@ -154,6 +165,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
   @override
   void initState() {
     super.initState();
+    if (widget.begin && editor.source.scenes.isEmpty) editor.insertScene();
     final touch = switch (defaultTargetPlatform) {
       TargetPlatform.android || TargetPlatform.iOS => true,
       _ => false,
@@ -179,6 +191,11 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     }
     _wasEmpty = _empty;
     insight = ScriptInsight(editor);
+    pages = PageCount(
+      insight,
+      format: PageFormatStore(),
+      marks: PageMarksStore(),
+    );
     story = StoryDesk(
       editor: editor,
       title: title,
@@ -215,8 +232,27 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
       _read();
       if (widget.blockId case final id? when desk.block(id) != null) {
         openBlock(id);
+      } else if (widget.begin) {
+        _begin();
       }
     });
+  }
+
+  /// Puts the caret into the first line, which may be there from last time.
+  void _begin() {
+    final scene = desk.scenes.firstOrNull?.id;
+    if (scene == null) return;
+    final line = desk.linesOf(scene).firstOrNull;
+    if (line == null) return desk.addLine(scene);
+    final block = desk.block(line)!;
+    desk.write(
+      WritingPlace(
+        line,
+        block.kind == BlockKind.dialogue && block.roles.isEmpty
+            ? LinePart.role
+            : LinePart.text,
+      ),
+    );
   }
 
   @override
@@ -226,6 +262,10 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     desk.order.removeListener(_arranged);
     desk.removeListener(_read);
     list.dispose();
+    pages
+      ..dispose()
+      ..format.dispose()
+      ..marks.dispose();
     insight.dispose();
     story.dispose();
     desk.dispose();
@@ -795,6 +835,14 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     }
   }
 
+  /// What others see of a private play is up to its owner.
+  bool get _mayPublish =>
+      _access.isOwner ||
+      switch (controller?.productionById(editor.productionId)) {
+        final play? => !play.scriptSecret && !play.scriptPrivate,
+        null => true,
+      };
+
   Future<void> _publish() async {
     final edition = await showPublishDialog(context, this);
     if (edition != null && mounted) {
@@ -808,6 +856,27 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
         mounted) {
       page.pop();
     }
+  }
+
+  /// The page of the line being written, else of what is being read.
+  int? _pageHere() {
+    if (_view != EditorView.write) return null;
+    if (desk.place case final place?) {
+      final inText = place.part == LinePart.text;
+      return pages.pageAt(place.row, inText ? desk.text.extent : 0);
+    }
+    final row = list.at(list.height * .25);
+    return row == null ? null : pages.pageAt(row);
+  }
+
+  Future<void> _showPages() async {
+    await showPageSheet(
+      context,
+      pages: pages,
+      insight: insight,
+      here: _pageHere,
+    );
+    await _keepKeys();
   }
 
   void _readThrough() {
@@ -830,6 +899,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     title: title,
     subtitle: controller?.productionById(editor.productionId)?.subtitle ?? '',
     memberName: (id) => controller?.memberById(int.tryParse(id) ?? -1)?.name,
+    ensemble: ensembleReader(editor, controller),
   );
 
   List<DeskAction> _actions() {
@@ -837,7 +907,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     final writing = _view == EditorView.write;
     final publishable = editor.publishable;
     return [
-      if (!wide)
+      if (!wide && _mayPublish)
         DeskAction(
           Icons.publish_rounded,
           'Veröffentlichen …',
@@ -888,8 +958,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
         ),
       DeskAction(
         Icons.grid_on_rounded,
-        'Rollenmatrix',
-        _empty ? null : () => showRoleMatrix(context, this),
+        'Übersicht',
+        _empty ? null : () => showOverview(context, this),
       ),
       DeskAction(
         Icons.format_list_numbered_rounded,
@@ -908,7 +978,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
       ),
       DeskAction(
         Icons.print_outlined,
-        'Drucken …',
+        'Drucken & Exportieren …',
         // The plans can be printed before anything is written.
         _empty && editor.source.cards.isEmpty ? null : _print,
       ),
@@ -1064,6 +1134,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
                 onFind: _find,
                 onCapture: _access.takesThoughts ? _capture : null,
                 onPublish: _empty ? null : _publish,
+                mayPublish: _mayPublish,
+                onPages: _showPages,
                 actions: _actions,
                 showViews: !keyboard && size.height > 480,
               ),
@@ -1149,6 +1221,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
       onOpenScene: openScene,
       sharing: _sharing,
       onShare: desk.onShare,
+      pages: pages,
     ),
     EditorView.characters => FiguresPage(story: story),
     EditorView.strands => PlotPage(story: story),
@@ -1184,6 +1257,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
                         desk.order,
                         desk.headings,
                       ]),
+                      pages: pages,
                       rolesBelow: desk.touchKeyboard,
                     ),
                   ),

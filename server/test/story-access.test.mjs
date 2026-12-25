@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPasswordResetLink } from '../src/password-reset.mjs';
 import { createScript, createScriptTables, deleteScriptDraft, purgeScriptChanges, startScript, takeOverScript } from '../src/script-source.mjs';
-import { assignStories, shareStory, sharedStories, sharedStory, storyAreas, storyShares } from '../src/story-access.mjs';
-import { author, desk, serve, writers } from './script-fixture.mjs';
+import { assignStories, openWorkingCopy, shareStory, sharedStories, sharedStory, storyAreas, storyShares } from '../src/story-access.mjs';
+import { toScriptDocument } from '../src/mobile-scripts.mjs';
+import { author, desk, plainTable, serve, writers } from './script-fixture.mjs';
 
 // Whose a story is and who else sees any of it (docs/story-writer.md). Sam is the author, Robin may
 // edit scripts, Kim is a member like any other, and `admin` is an admin.
@@ -164,7 +165,7 @@ test('a draft with a story is a secret of those who write it', async t => {
   assert.equal((await api('robin')('DELETE', `/productions/${id}/script/draft`, { seq: robin.read().source.seq })).status, 403);
   sam.publish('Erste');
   assert.equal(await listed('admin'), true);
-  assert.deepEqual([admin.read().source.blocks.length, admin.read().source.cards], [1, []]);
+  assert.throws(() => admin.read(), { status: 404, code: 'private_script' }, 'everybody reads the edition, not what comes next (working-copy.test.mjs)');
   const second = createScript(theater, 'sam', { title: 'Zweites', requestId: 'zweites' }).id;
   assert.equal((await api('sam')('DELETE', `/productions/${second}/script/draft`, { seq: 0 })).status, 200);
   assert.equal(store.db.prepare('SELECT count(*) AS n FROM script_stories WHERE production_id=?').get(second).n, 0);
@@ -234,7 +235,7 @@ test('stories from before belong to whoever wrote the first card', t => {
   assert.deepEqual(desk(theater, 'sam', other).read().story, { owner: false, writes: true, areas: [...storyAreas] });
   desk(theater, 'sam', other).save(card('c', 'page'));
   assert.equal(desk(theater, 'sam', other).read().story.owner, true);
-  assert.throws(() => desk(theater, 'robin', other).read(), { status: 404 });
+  assert.deepEqual([desk(theater, 'robin', other).read().source.cards, desk(theater, 'robin', other).read().story.owner], [[], false], 'the script Robin began stays open');
 });
 
 // --- drafts of an author, before and without any story ---
@@ -314,11 +315,14 @@ test('a script an author begins for a production that is there is theirs, the pr
   assert.throws(() => sam.read(), { status: 404, code: 'no_script' });
   rights(all, 'sam', ['author']);
   assert.equal(sam.read().source.blocks.length, 1);
-  // Published it is a script like all others, and stays one after a restart.
+  // Published everybody reads it, also after a restart, and it is still Sam's to write.
   sam.publish('Erste');
   createScriptTables(store);
   assert.deepEqual(everybody.map(uid => shown(theater, uid, id)), Array(4).fill('app'));
   assert.deepEqual(marked(theater, 'sam'), []);
+  assert.throws(() => robin.read(), { status: 404, code: 'private_script' });
+  // Opened, it is a script like all others.
+  openWorkingCopy(theater, 'sam', id, { open: true });
   assert.deepEqual([robin.read().source.blocks.length, robin.save({ op: 'scene.update', id: 's1', rev: 1, set: { title: 'Am Ufer' } }).rejected, robin.publish('Zweite').edition], [1, [], 2]);
 });
 
@@ -382,22 +386,75 @@ test('whoever becomes an author gets the drafts they created, whichever way the 
 
 test('a script others have written in stays open, also with a story and when its first changes are gone', t => {
   const all = writers(t), { theater, store, action } = all, started = who => { const { id } = action({ action: 'production.save', title: 'Winterstück' }); startScript(theater, who, id); return id; };
-  const [shared, begun, old] = [started('robin'), started('robin'), started('sam')];
+  const [shared, begun, old, alone] = [started('robin'), started('robin'), started('sam'), started('sam')];
   desk(theater, 'robin', shared).save([scene, line]);
   // What was refused is nothing written.
-  desk(theater, 'admin', begun).save({ op: 'scene.update', id: 'nie', rev: 1, set: { title: 'x' } });
+  desk(theater, 'admin', alone).save({ op: 'scene.update', id: 'nie', rev: 1, set: { title: 'x' } });
   desk(theater, 'sam', old).save([scene]); desk(theater, 'sam', old).save([line]);
   store.db.prepare('DELETE FROM script_batches WHERE production_id=? AND seq=1').run(old);
   author(all, 'sam');
   assert.equal(shown(theater, 'robin', old), 'app', 'nobody can say any more who wrote in it');
   desk(theater, 'sam', shared).save(card('c', 'page'));
   desk(theater, 'sam', begun).save(card('c', 'page'));
-  const seen = () => [shared, begun].map(id => shown(theater, 'robin', id));
-  assert.deepEqual(seen(), ['app', 'keins']);
+  // Written in by somebody else, only begun by them, and by nobody else.
+  const seen = () => [shared, begun, alone].map(id => shown(theater, 'robin', id));
+  assert.deepEqual(seen(), ['app', 'app', 'keins']);
   assert.deepEqual([desk(theater, 'robin', shared).read().source.blocks.length, desk(theater, 'robin', shared).read().source.cards], [1, []], 'the script stays open, the story does not');
   createScriptTables(store);
-  assert.deepEqual(seen(), ['app', 'keins']);
+  assert.deepEqual(seen(), ['app', 'app', 'keins']);
   purgeScriptChanges(store, '2027-06-01T00:00:00Z');
   createScriptTables(store);
-  assert.deepEqual([...seen(), desk(theater, 'sam', shared).read().story.owner], ['app', 'keins', true]);
+  assert.deepEqual([...seen(), desk(theater, 'sam', shared).read().story.owner], ['app', 'app', 'keins', true]);
+});
+
+// --- the list of one's own plays ---
+
+/** What the app of `uid` is told of its scripts: `[title, own, since when]`, the last written one first. */
+const listed = (theater, uid) => theater.snapshot(uid).productions.filter(p => 'scriptMine' in p || 'scriptEditedAt' in p).sort((x, y) => (y.scriptEditedAt ?? '').localeCompare(x.scriptEditedAt ?? '')).map(p => [p.title, p.scriptMine, p.scriptEditedAt ?? null]);
+
+test('everybody hears which scripts are their own and which they wrote in last, and nothing of others', async t => {
+  const all = writers(t), { theater, people, tick } = all, hour = 3600_000;
+  author(all, 'sam');
+  const begin = (uid, name) => desk(theater, uid, createScript(theater, uid, { title: name, requestId: name }).id);
+  const bus = begin('sam', 'Bus'); tick(26 * hour + 60_000);
+  begin('sam', 'Schnee'); tick(2 * hour);
+  begin('robin', 'Offen'); tick(hour);
+  bus.save([scene, line]);
+  // Of the last one only the hour.
+  assert.deepEqual(listed(theater, 'sam'), [['Bus', true, '2026-12-02T23:00:00.000Z'], ['Schnee', true, '2026-12-02T20:01:00.000Z'], ['Offen', false, null]]);
+  assert.deepEqual([listed(theater, 'robin'), listed(theater, 'admin'), listed(theater, 'kim')], [[['Offen', true, '2026-12-02T22:00:00.000Z']], [['Offen', false, null]], []]);
+  // Writing on is no news every time: the app would start over with everything it has.
+  const before = JSON.stringify(theater.snapshot('sam').productions);
+  tick(20 * 60_000); bus.save({ op: 'block.update', id: 'l1', rev: 1, set: { text: 'Weiter' } });
+  assert.equal(JSON.stringify(theater.snapshot('sam').productions), before);
+  // Changing over within the hour still puts the other one first.
+  const snow = theater.snapshot('sam').productions.find(p => p.title === 'Schnee').id;
+  tick(60_000); desk(theater, 'sam', snow).save(scene);
+  assert.deepEqual(listed(theater, 'sam').map(x => x[0]), ['Schnee', 'Bus', 'Offen']);
+  // Whoever writes along works on it, but it is not theirs; readers hear nothing here.
+  shareStory(theater, 'sam', bus.id, { personId: people.robin, areas: ['concept'], writes: true });
+  shareStory(theater, 'sam', bus.id, { personId: people.admin, areas: ['concept'], writes: false });
+  assert.deepEqual([listed(theater, 'robin').map(x => x.slice(0, 2)), listed(theater, 'admin').map(x => x[0]), listed(theater, 'kim')], [[['Bus', false], ['Offen', true]], ['Offen'], []]);
+  // Published it stays the author's. That somebody works on it is still nobody else's business.
+  shareStory(theater, 'sam', bus.id, { personId: people.robin, areas: [], writes: false });
+  bus.save([{ op: 'role.insert', id: 'mia', name: 'Mia' }]); bus.publish();
+  const others = () => ['robin', 'admin'].map(uid => listed(theater, uid).find(x => x[0] === 'Bus'));
+  assert.deepEqual(others(), [undefined, undefined]);
+  openWorkingCopy(theater, 'sam', bus.id, { open: true });
+  assert.deepEqual(others(), Array(2).fill(['Bus', false, null]));
+  assert.deepEqual([listed(theater, 'sam').find(x => x[0] === 'Bus')[1], listed(theater, 'kim')], [true, []]);
+  // The cards of an author in it take nobody's play off their list.
+  const open = theater.snapshot('robin').productions.find(p => p.title === 'Offen').id;
+  desk(theater, 'sam', open).save(card('mine', 'page'));
+  assert.deepEqual(['robin', 'sam', 'admin'].map(uid => listed(theater, uid).find(x => x[0] === 'Offen')[1]), [true, true, false]);
+});
+
+test('a script from the old table is nobody\'s own until somebody writes its story', async t => {
+  const all = writers(t), { theater, service } = all, table = toScriptDocument('garten', plainTable());
+  theater.importScript('admin', { id: 'garten', title: 'Der Garten' }, table);
+  await takeOverScript(theater, 'admin', 'garten', service);
+  author(all, 'sam');
+  assert.deepEqual(['admin', 'sam'].map(uid => listed(theater, uid)), Array(2).fill([['Der Garten', false, null]]));
+  desk(theater, 'sam', 'garten').save(card('p', 'page'));
+  assert.deepEqual(['admin', 'sam'].map(uid => listed(theater, uid)[0][1]), [false, true]);
 });

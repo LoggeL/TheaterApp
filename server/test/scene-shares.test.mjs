@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPasswordResetLink } from '../src/password-reset.mjs';
 import { createScript, createScriptTables, deleteScriptDraft, startScript, takeOverScript } from '../src/script-source.mjs';
-import { releaseScenes, shareStory, sharedStories, sharedStory, storyAreas, storyShares } from '../src/story-access.mjs';
+import { openWorkingCopy, releaseScenes, shareStory, sharedStories, sharedStory, storyAreas, storyShares } from '../src/story-access.mjs';
 import { finishRemark, remarkLimits, removeRemark, storyRemarks, writeRemark } from '../src/story-remarks.mjs';
 import { toScriptDocument } from '../src/mobile-scripts.mjs';
 import { apiFeatures } from '../src/theater.mjs';
@@ -455,6 +455,8 @@ test('only a reviewer of the scene remarks on it, within limits', t => {
 test('open editors notice remarks, others do not hear of them', async t => {
   const { share, remark, theater, id, sam } = play(t, { published: true }), robin = desk(theater, 'robin', id), admin = desk(theater, 'admin', id), api = await serve(t, { theater });
   share(['kim', 'review', ['s1']], ['robin', 'write', [], ['concept']]);
+  // Whoever only edits scripts gets at an open working copy, not at the remarks.
+  openWorkingCopy(theater, 'sam', id, { open: true });
   const { seq } = sam.read().source, count = () => sam.read().remarks;
   assert.deepEqual([sam.read().remarks, robin.read().remarks, 'remarks' in admin.read(), 'remarks' in admin.changes(0)], [0, 0, false, false]);
   const steps = [() => remark('kim'), () => remark('kim', { text: 'Anders' }), () => finishRemark(theater, 'sam', id, 'r1', { done: true }), () => finishRemark(theater, 'sam', id, 'r1', { done: false }), () => removeRemark(theater, 'kim', id, 'r1')];

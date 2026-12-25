@@ -5,6 +5,7 @@ import '../../../core/app_controller.dart';
 import '../../../shared/feedback.dart';
 import '../../../shared/widgets/load_state.dart';
 import '../domain/script_editor.dart';
+import '../domain/script_source.dart';
 import '../state/script_editor_session.dart';
 import 'story/story_desk.dart';
 import 'workspace/editor_workspace.dart';
@@ -33,6 +34,10 @@ class ScriptEditorScreen extends StatefulWidget {
 class _ScriptEditorScreenState extends State<ScriptEditorScreen> {
   ScriptEditor? _editor;
   StoryArea? _area;
+
+  /// The member's own play, with nothing in it but perhaps the empty line
+  /// from last time: there is nothing to see but the place to write.
+  bool _begins = false;
   Object? _error;
 
   bool get _allowed => widget.controller.user?.can(scriptPermission) ?? false;
@@ -59,12 +64,20 @@ class _ScriptEditorScreenState extends State<ScriptEditorScreen> {
       if (!mounted) return editor.dispose();
       setState(() {
         _area = area;
+        _begins = area == null && _isBlank(editor.source) && _isOwn;
         _editor = editor;
       });
     } catch (error) {
       if (mounted) setState(() => _error = error);
     }
   }
+
+  bool get _isOwn =>
+      widget.controller.productionById(widget.productionId)?.isOwnScript ??
+      false;
+
+  static bool _isBlank(ScriptSource script) =>
+      script.cards.isEmpty && script.blocks.every((b) => b.text.trim().isEmpty);
 
   /// Kept on the device, with the account: which page of the story was in
   /// front last.
@@ -102,6 +115,7 @@ class _ScriptEditorScreenState extends State<ScriptEditorScreen> {
         title: title,
         controller: widget.controller,
         blockId: widget.blockId,
+        begin: _begins,
         area: _area,
         onArea: _keepArea,
       );

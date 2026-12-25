@@ -33,6 +33,8 @@ KEEP_TARBALLS = 3
 KEEP_RELEASE_DIRS = 10
 KEEP_IMAGES = 5
 MIN_BACKUPS = 3
+# Deleted data would live on in older ones (docs/operations.md). Checked in every round, also without a deploy.
+MAX_BACKUP_AGE = datetime.timedelta(days=34)
 LOW_DISK_BYTES = 10 * 1024 ** 3
 # The service runs with UMask=0077, but the container user must read the checkout and build/web:
 # deploy.py's tar and Docker COPY keep file modes, and the Dockerfile only widens directories.
@@ -555,13 +557,22 @@ class AutoDeploy:
             if tag not in keep:
                 self.remove_image(tag)
         limit = os.environ.get('THEATER_BACKUP_KEEP', '').strip()
-        if limit and self.backup_dir().is_dir():
-            stamps = sorted({m.group(1) for p in self.backup_dir().iterdir() if (m := BACKUP_NAME.fullmatch(p.name))}, reverse=True)
-            for old in stamps[max(int(limit), MIN_BACKUPS):]:
-                for name in (f'theater-{old}.sqlite', f'theater-{old}-media.tar.gz'):
-                    (self.backup_dir() / name).unlink(missing_ok=True)
+        if limit:
+            self.prune_backups(max(int(limit), MIN_BACKUPS))
         if problems:
             self.out(f'Aufräumen unvollständig: {problems[:3]}')
+
+    def prune_backups(self, keep=None):
+        """Deletes backups that are too old and, after a deploy, all but the newest `keep`. The newest always stays."""
+        folder = self.backup_dir()
+        if not folder.is_dir():
+            return
+        stamps = sorted({m.group(1) for p in folder.iterdir() if (m := BACKUP_NAME.fullmatch(p.name))}, reverse=True)
+        oldest = (utc_now() - MAX_BACKUP_AGE).strftime('%Y%m%dT%H%M%SZ')
+        for old in stamps[1:]:
+            if old < oldest or keep and old not in stamps[:keep]:
+                for name in (f'theater-{old}.sqlite', f'theater-{old}-media.tar.gz'):
+                    (folder / name).unlink(missing_ok=True)
 
     def check_disk(self):
         folder = self.backup_dir() if self.backup_dir().is_dir() else self.paths.home
@@ -747,6 +758,11 @@ def main(argv=None):
             return 0
         deployer = AutoDeploy(paths, None, dry_run=args.dry_run, retry=args.retry, out=lambda text: print(text, flush=True))
         sha = None
+        if not args.dry_run:
+            try:
+                deployer.prune_backups()
+            except OSError as error:
+                print(f'Alte Backups nicht gelöscht: {error}', flush=True)
         try:
             deployer.github = github = GitHub(private_file(os.environ.get('GH_TOKEN_FILE', ''), 'GH_TOKEN_FILE'))
             sha = github.main_sha()

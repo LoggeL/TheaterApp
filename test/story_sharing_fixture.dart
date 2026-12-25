@@ -48,6 +48,15 @@ class SharingServer extends ScriptServer {
   /// What reviewers remarked on the own story.
   List<JsonMap> remarks = [];
 
+  /// Whether all who edit scripts write along; null at a server up to 0.22.
+  bool? copyOpen;
+
+  /// Whether there is an edition, as far as [copyOpen] is concerned.
+  bool copyPublished = true;
+
+  /// Who has written in the open working copy and would lose it.
+  String? writer;
+
   /// Loses the answer to the next change, after it was made.
   bool loseChange = false;
 
@@ -68,6 +77,8 @@ class SharingServer extends ScriptServer {
       'scenes': [
         for (final e in stands.entries) {'id': e.key, ...e.value},
       ],
+    if (copyOpen case final open?)
+      'workingCopy': {'open': open, 'published': copyPublished},
   };
 
   static const _now = '2026-12-24T18:30:00.000Z';
@@ -157,6 +168,20 @@ class SharingServer extends ScriptServer {
     final path = request.url.path.replaceFirst(RegExp(r'/$'), '');
     final parts = path.split('/');
     final isList = path.endsWith('/stories');
+    if (path.endsWith('/script/access')) {
+      if (offline) throw http.ClientException('test offline');
+      final open = jsonMap(jsonDecode(request.body))['open'] == true;
+      if (!open && writer != null) {
+        return jsonResponse({
+          'error':
+              '$writer hat auch daran geschrieben. Schließen geht erst, wenn '
+              'diese Person Co-Autor ist.',
+          'code': 'copy_in_use',
+        }, 409);
+      }
+      copyOpen = open;
+      return _changed(_shares);
+    }
     if (!isList && !parts.contains('story')) return super.handle(request);
     if (isList) listed++;
     if (offline) throw http.ClientException('test offline');

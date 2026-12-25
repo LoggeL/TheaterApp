@@ -4,15 +4,17 @@ Die Theater-App ist die Quelle der Drehbücher. Geschrieben wird im Editor der A
 
 ## Grundsätze
 
-- **Zwei Fassungen je Stück.** Die *Arbeitsfassung* bearbeiten alle mit dem Recht `script` gemeinsam. Die *veröffentlichte Fassung* liest das Ensemble. „Veröffentlichen“ macht die Arbeitsfassung zur neuen Ausgabe.
+- **Zwei Fassungen je Stück.** Die *Arbeitsfassung* bearbeiten alle mit dem Recht `script` gemeinsam, die eines Autors nur er und seine Co-Autoren. Die *veröffentlichte Fassung* liest das Ensemble. „Veröffentlichen“ macht die Arbeitsfassung zur neuen Ausgabe.
 - **Kleine Änderungen ohne Veröffentlichen.** Wer im Leser eine Zeile ändert oder einen Cue einträgt, ändert beide Fassungen in einem Schritt, ohne den übrigen Entwurf mit zu veröffentlichen. Andere Leser holen das beim nächsten Abgleich, offene spätestens nach 45 Sekunden.
-- **Neue Stücke sind Entwürfe** und nur mit dem Recht `script` sichtbar, bis sie zum ersten Mal veröffentlicht werden. Legt ihn ein Autor an oder hat er eine Story, sehen ihn nur deren Besitzer und wer daran mitschreibt. Dasselbe gilt für ein Drehbuch, das ein Autor zu einer vorhandenen Produktion beginnt; die Produktion selbst sehen weiter alle ([story-writer.md](story-writer.md), „Wer was sieht“). Einzelne Szenen daraus kann der Besitzer Schauspielern und Reviewern zu lesen geben (ebenda, „Szenen freigeben“).
+- **Neue Stücke sind Entwürfe** und nur mit dem Recht `script` sichtbar, bis sie zum ersten Mal veröffentlicht werden. Legt ihn ein Autor an, sehen ihn nur er und wer daran mitschreibt. Dasselbe gilt für ein Drehbuch, das ein Autor zu einer vorhandenen Produktion beginnt; die Produktion selbst sehen weiter alle ([story-writer.md](story-writer.md), „Wer was sieht“). Einzelne Szenen daraus kann der Besitzer Schauspielern und Reviewern zu lesen geben (ebenda, „Szenen freigeben“).
 - **Feste IDs.** Zeilen, Szenen und Rollen behalten ihre ID, egal wie sich Text, Name, Nummer oder Platz ändern. Notizen, Lesezeichen, Kommentare, Besetzung und Terminszenen hängen daran.
 - **Nichts geht verloren.** Jede Änderung steht im Verlauf, jede Ausgabe lässt sich wiederherstellen, ungespeicherte Eingaben überleben Verbindungsabbruch und Neustart. Endgültig löschen lässt sich nur ein Entwurf, den nie jemand veröffentlicht hat.
 
 ## Rechte
 
-`script` („Drehbuch bearbeiten“) gilt für alle Stücke: schreiben, Cues eintragen, neue Stücke anlegen, ein Drehbuch zu einer vorhandenen Produktion beginnen, veröffentlichen, Ausgaben wiederherstellen. Admins haben es immer. Einen Entwurf löschen dürfen Admins und wer ihn angelegt hat; einen mit Story nur, wem sie gehört. Auch zum ersten Mal veröffentlichen kann einen privaten Entwurf nur diese Person (`403 not_your_story`). Nur Admins übernehmen Stücke aus dem alten Skriptdienst. Feature-Flag des Servers: `scriptEditor`.
+`script` („Drehbuch bearbeiten“) gilt für alle Stücke: schreiben, Cues eintragen, neue Stücke anlegen, ein Drehbuch zu einer vorhandenen Produktion beginnen, veröffentlichen, Ausgaben wiederherstellen. Admins haben es immer. Einen Entwurf löschen dürfen Admins und wer ihn angelegt hat; einen privaten nur, wem er gehört. Nur Admins übernehmen Stücke aus dem alten Skriptdienst. Feature-Flag des Servers: `scriptEditor`.
+
+**Private Arbeitsfassung.** Was ein Autor beginnt, ist privat und bleibt es auch nach der ersten Ausgabe ([story-writer.md](story-writer.md), „Wer was sieht“). Alle Wege unten gibt es dann nur für ihn und seine Co-Autoren, Veröffentlichen nur für ihn (`403 not_your_story`). Alle anderen mit dem Recht `script`, auch Admins, bekommen bei einem veröffentlichten Stück überall dieselbe Antwort, `404 private_script`, egal was sie senden. Dass es ein `404` ist, hat einen Grund: Auch ältere Apps verwerfen dann ihre Kopie und bieten Ungesendetes zum Kopieren an. Der Besitzer kann die Arbeitsfassung für alle mit dem Recht `script` öffnen. Ob sie privat ist, steht in `script_copies`, nicht in der Produktion.
 
 ## Datenmodell der Quelle
 
@@ -94,23 +96,25 @@ Alle Wege verlangen das Recht `script`, sofern nichts anderes steht.
 
 | Weg | Zweck |
 | --- | --- |
-| `POST /scripts` `{ title, subtitle, requestId }` | Neues Stück als Entwurf; liefert `{ id }`. Wiederholung mit gleicher `requestId` legt nichts doppelt an. |
+| `POST /scripts` `{ title, subtitle, requestId }` | Neues Stück als Entwurf; liefert `{ id }`. Die App fragt nur nach dem Titel und lässt `subtitle` weg. Wiederholung mit gleicher `requestId` legt nichts doppelt an. |
 | `POST /productions/:id/script/start` | Leeres Drehbuch für eine vorhandene Produktion ohne Drehbuch; liefert `{ id }`. Gibt es schon eins in der App, ändert der Aufruf nichts. `409 legacy_script`, wenn das Stück noch aus dem alten Dienst kommt, `409 secret_script`, wenn jemand anderes dort ein privates begonnen hat |
-| `DELETE /productions/:id/script/draft` `{ seq }` | Löscht einen nie veröffentlichten Entwurf endgültig, `{ ok: true }`. Nur Admins und wer ihn angelegt hat, einen mit Story nur, wem sie gehört (sonst `403`), siehe `canDelete` in `source`. `409 version_conflict`, wenn `seq` nicht aktuell ist, `409 already_published` nach der ersten Ausgabe. Eine Wiederholung nach geglücktem Löschen meldet `404` |
+| `DELETE /productions/:id/script/draft` `{ seq }` | Löscht einen nie veröffentlichten Entwurf endgültig, `{ ok: true }`. Nur Admins und wer ihn angelegt hat, einen privaten nur, wem er gehört (sonst `403`), siehe `canDelete` in `source`. `409 version_conflict`, wenn `seq` nicht aktuell ist, `409 already_published` nach der ersten Ausgabe. Eine Wiederholung nach geglücktem Löschen meldet `404` |
 | `GET /productions/:id/script/source` | `{ source, status, canDelete, published, editors }`; `status` ist `draft` oder `published`, `published` ist `null` oder `{ edition, seq, at, by, note }`, `canDelete` sagt, ob das eigene Konto diesen Entwurf löschen darf. Besitzer und Co-Autoren einer Story bekommen dazu `remarks`, siehe [story-writer.md](story-writer.md#schnittstelle) |
 | `POST /productions/:id/script/ops` `{ batchId, base, ops, live }` | Paket anwenden. Antwort `{ seq, batches, rejected: [{ index, reason, current }], published }`; `batches` sind alle Pakete nach `base`, auch das eigene. Reicht der Verlauf nicht bis `base`, steht `reset: true` dabei und `batches` ist leer: Das Paket ist gespeichert, der Client lädt die Quelle neu. Wiederholung mit gleicher `batchId` liefert dasselbe Ergebnis; mit anderem Inhalt `409 request_reused`. `live: true` (aus dem Leser, nur `block.insert`, `block.update` und `block.delete`, sonst `400`) ändert zusätzlich die veröffentlichte Fassung. |
 | `GET /productions/:id/script/changes?since=<seq>&editing=<blockId>` | `{ seq, batches, editors, published }` oder `{ reset: true, … }`, wenn der Verlauf nicht so weit reicht. Meldet nebenbei, wo man gerade schreibt. Mit `remarks` wie `source` |
 | `POST /productions/:id/script/publish` `{ seq, note }` | Neue Ausgabe; `409 version_conflict`, wenn `seq` nicht aktuell ist, `409 missing_role` mit den Zeilen in `blocks`, `400 empty_script` ohne Szene. Liefert `{ edition, revision }`; ohne Änderung seit der letzten Ausgabe deren Werte. Notiz bis 500 Zeichen. |
-| `GET /productions/:id/script/editions` | `{ editions: [{ edition, seq, at, by, note, scenes, blocks }], backups: [{ backup, at, by, scenes, blocks }] }`, neueste zuerst. `backups` sind durch Wiederherstellen ersetzte Arbeitsfassungen |
+| `GET /productions/:id/script/editions` | `{ editions: [{ edition, seq, at, by, note, scenes, blocks }], backups: [{ backup, at, by, scenes, blocks }] }`, neueste zuerst. `backups` sind durch Wiederherstellen ersetzte Arbeitsfassungen. `sealed: true` steht an denen, die beim Weiterführen ohne den Autor beiseitegelegt wurden; nur er und seine Co-Autoren bekommen sie |
+| `PUT /productions/:id/script/access` `{ open }` | Arbeitsfassung öffnen oder schließen, siehe [story-writer.md](story-writer.md#schnittstelle) |
+| `POST /productions/:id/script/reopen` (Admin) | Führt ein veröffentlichtes Stück weiter, dessen Autor nicht mehr da ist (`scriptLeft`): neue, offene Arbeitsfassung ab der letzten Ausgabe, `{ ok: true }`. Ist sie schon offen, ändert der Aufruf nichts. `404 private_script`, solange der Autor selbst daran arbeiten kann |
 | `GET /productions/:id/script/editions/:n` | `{ source }` dieser Ausgabe, ohne Notizen; `…/script/backups/:n` ebenso für eine Sicherung |
-| `POST /productions/:id/script/restore` `{ edition, seq }` | Ausgabe in die Arbeitsfassung holen; die bisherige Arbeitsfassung bleibt als Sicherung im Verlauf (die letzten 20). `{ backup, seq }` holt eine Sicherung zurück. Antwort wie `GET …/source`, `409 version_conflict` wie beim Veröffentlichen. Notizen und die Ablage der Arbeitsfassung bleiben; andere Geräte bekommen `reset` |
+| `POST /productions/:id/script/restore` `{ edition, seq }` | Ausgabe in die Arbeitsfassung holen; die bisherige Arbeitsfassung bleibt als Sicherung im Verlauf (die letzten 20). `{ backup, seq }` holt eine Sicherung zurück. Antwort wie `GET …/source`, `409 version_conflict` wie beim Veröffentlichen. Notizen und die Ablage der Arbeitsfassung bleiben, eine beiseitegelegte Sicherung bringt ihre Notizen mit; andere Geräte bekommen `reset` |
 | `POST /productions/:id/script/takeover` (Admin) | Einmalige Übernahme aus dem alten Skriptdienst, danach ist kein Import mehr möglich. Antwort und Fehler siehe unten |
 
 `published` sagt in jeder Antwort, wie weit die Ausgabe ist: Ist `published.seq` gleich `seq`, gibt es nichts zu veröffentlichen. Änderungen, die niemanden im Ensemble betreffen (Notizen, Ablage, Inhalt, Stand), und `live`-Änderungen lassen beide gleich, wenn sie es vorher waren. Eine `live`-Änderung, nach der die Zeile in der Arbeitsfassung anders oder in der Ablage steht, tut das nicht.
 
 Gleich heißt: Dieselbe Arbeitsfassung noch einmal zu veröffentlichen, änderte für das Ensemble nichts, weder Zeilen noch Szenen, Cues oder deren IDs. Zwei Ausnahmen sind gewollt und enden mit der nächsten Ausgabe: die Mikrofon-Cues der ersten Ausgabe eines übernommenen Stücks und die Rollen der Rollenliste, die im gespielten Stück nicht sprechen (siehe oben zur Ablage). Der Test „whatever is changed in whatever order…“ prüft genau das.
 
-Stücke ohne Drehbuch in der App beantworten diese Wege mit `409 legacy_script` (kommt noch aus dem alten Dienst), `404 no_script` (hat keins, `start` legt es an, oder eins, das für das eigene Konto privat ist) oder `404` (Produktion gibt es nicht). Ohne das Recht antwortet jeder Weg mit `403`, bevor er etwas über das Stück oder das Paket sagt.
+Stücke ohne Drehbuch in der App beantworten diese Wege mit `409 legacy_script` (kommt noch aus dem alten Dienst), `404 no_script` (hat keins, `start` legt es an, oder eins, das für das eigene Konto privat und noch nicht veröffentlicht ist), `404 private_script` (veröffentlicht, die Arbeitsfassung ist privat) oder `404` (Produktion gibt es nicht). Ohne das Recht antwortet jeder Weg mit `403`, bevor er etwas über das Stück oder das Paket sagt.
 
 **`live`** verlangt eine veröffentlichte Ausgabe (`409 not_published`). Die Ausgabe behält ihre Nummer, bekommt aber eine neue `revision`. Das Ensemble bekommt dabei nur zu sehen, was jemand im Leser gesehen und ausdrücklich geändert hat, nie etwas aus dem übrigen Entwurf:
 
@@ -121,9 +125,13 @@ Stücke ohne Drehbuch in der App beantworten diese Wege mit `409 legacy_script` 
 
 Ein Paket in `batches`: `{ id, seq, at, by: { id, name }, ops }`. Die Ops stehen darin so, wie sie angewendet wurden: `after` ist der tatsächlich benutzte Anker, `ids` enthält keine fehlenden Einträge, abgelehnte Ops fehlen. So kommen alle Geräte auf denselben Stand. `*.update` und `*.insert` tragen darin die neue `rev`. `editors`: `[{ id, name, blockId }]`, nur andere und nur der letzten 30 Sekunden.
 
-Im Snapshot trägt eine Produktion `scriptSource` (`app` oder `legacy`), `scriptEdition` und bei Entwürfen `scriptDraft: true`. Entwürfe liefert der Server niemandem ohne das Recht und solche mit Story nur dem Besitzer und den Mitschreibenden, auch nicht über Umwege wie Termine, Galerien, Kommentare oder Drehbuchabruf. Ihnen sagt `scriptSecret: true`, dass das Drehbuch privat ist.
+Im Snapshot trägt eine Produktion `scriptSource` (`app` oder `legacy`), `scriptEdition` und bei Entwürfen `scriptDraft: true`. Entwürfe liefert der Server niemandem ohne das Recht und private nur dem Besitzer und den Mitschreibenden, auch nicht über Umwege wie Termine, Galerien, Kommentare oder Drehbuchabruf. Ihnen sagt `scriptSecret: true`, dass das Drehbuch privat ist.
+
+- Nach der ersten Ausgabe steht an einem Stück mit privater Arbeitsfassung für Besitzer und Co-Autoren `scriptPrivate: true`, für alle anderen mit dem Recht `script` `scriptClosed: true`: Dort bietet die App keinen Editor an und löscht eine Kopie, die noch auf dem Gerät liegt. Admins sehen zusätzlich `scriptLeft: true`, wenn der Autor nicht mehr da ist. Ohne das Recht `script` steht nichts davon da.
 
 - `canDelete: true` steht vor der ersten Ausgabe an Stücken, deren Drehbuch das eigene Konto löschen darf, wie in `source`; sonst fehlt es. So braucht die Liste die Quelle nicht.
+- `scriptMine` steht an jedem Drehbuch der App, das das eigene Konto schreiben darf: `true`, wenn ihm die Story gehört, ohne Story, wenn es das Drehbuch begonnen hat. Übernommene Stücke hat niemand begonnen. Danach trennt die Seite „Drehbücher“ „Meine Stücke“ von den anderen.
+- `scriptEditedAt` steht nur an eigenen Stücken und solchen, an denen das Konto mitschreibt, und ordnet „Meine Stücke“. Beim zuletzt bearbeiteten ist es auf die Stunde gekürzt, bleibt aber das neueste: Sonst wäre der Snapshot während des Schreibens jedes Mal ein anderer.
 - `sceneNumbers` ordnet Szenen-IDs ihre Nummer zu, für alle Szenen der letzten Ausgabe, deren ID nicht schon die Nummer ist. Damit nennen Termine ihre Szenen auch ohne das Drehbuch auf dem Gerät. Gibt es keine solche Szene, fehlt das Feld; was noch nicht veröffentlicht ist, steht für niemanden darin.
 
 **Entwurf oder begonnenes Drehbuch.** Bis zur ersten Ausgabe fehlt `scriptEdition`. Bei der Produktion heißt das je nach Herkunft:
@@ -133,7 +141,7 @@ Im Snapshot trägt eine Produktion `scriptSource` (`app` oder `legacy`), `script
 | Mit dem Recht `script` | `scriptSource: app`, `scriptDraft: true` | `scriptSource: app`, kein `scriptDraft` |
 | Privat, für Besitzer und Mitschreibende | dazu `scriptSecret: true` | dazu `scriptSecret: true` |
 | Ohne das Recht, und bei privaten für alle anderen | gar nicht da | wie vorher: eine Produktion ohne Drehbuch, ohne `scriptSource` |
-| Termine, Umfragen, Mitteilungen, Galerien | lehnen sie ab (`script_draft`) | wie bei jeder Produktion ohne Drehbuch, also ohne Szenen |
+| Termine, Umfragen, Mitteilungen, Galerien | lehnen sie ab (`script_draft`, private wie eine unbekannte Produktion) | wie bei jeder Produktion ohne Drehbuch, also ohne Szenen |
 | `GET /productions/:id/script` | `404` | `404` |
 | Rollen in der Produktion, damit Admins sie besetzen können | sofort | erst mit der ersten Ausgabe, weil die Produktion für alle sichtbar ist |
 | `DELETE …/script/draft` | löscht Drehbuch und Produktion | löscht nur das Drehbuch; Termine, Team und Galerien bleiben |
@@ -147,7 +155,7 @@ Das veröffentlichte Dokument (`GET /productions/:id/script`) behält sein bishe
 - **Besetzung:** Bei `role.merge` wandert sie zur Zielrolle, sofern die noch frei ist. Fällt eine Rolle weg, merkt sich der Server ihre Besetzung und trägt sie wieder ein, wenn die Rolle zurückkommt. Wer nur über eine weggefallene Rolle dabei war, gehört nicht mehr zum Ensemble, ohne Benachrichtigung und genau wie nach einer Umbesetzung in „Besetzung & Team“ (`production.cast`). Regie und von Hand eingetragene Mitwirkende bleiben. Für die Leser gilt das alles mit der nächsten Ausgabe, bei Entwürfen sofort. Die `version` der Produktion steigt nur, wenn sich die Besetzung ändert.
 - **Regie:** Die Marke bleibt an ihrer Zeile, auch wenn die Ausgabe wechselt. Ist die Zeile gestrichen, rückt sie zur nächsten.
 - **Kommentare und Terminszenen** hängen nur an der ID. Gestrichene Zeilen und Szenen löschen nichts; eine schon eingetragene Szene lässt sich an ihrem Termin weiter speichern, neu wählen lässt sie sich nicht.
-- **Entwürfe** lassen sich nirgends anhängen, wo andere sie sähen: Termine, Umfragen, Mitteilungen, Pushes, Galerien lehnen sie mit `400 script_draft` ab.
+- **Entwürfe** lassen sich nirgends anhängen, wo andere sie sähen: Termine, Umfragen, Mitteilungen, Pushes, Galerien lehnen sie mit `400 script_draft` ab, private mit derselben Antwort wie eine Produktion, die es nicht gibt.
 - **Verlauf:** Einzelne Änderungen löscht der Server nach 90 Tagen, Ausgaben nie. Verlässt jemand das Theater, bleibt der Text, der Name dazu nicht.
 
 ## Übernahme und alter Skriptdienst
@@ -176,7 +184,7 @@ Vorbereitet ist das im Skript-Projekt hinter der Umgebungsvariable `REDIRECT_TAR
 
 Ziel: Sebastian schreibt ein ganzes Stück, ohne die Hände von der Tastatur zu nehmen, und findet sich nach Monaten sofort zurecht. Vorbild sind gute Schreibprogramme, nicht Tabellen oder Formulare. Die Seite sieht aus wie ein Manuskript: Rollenname, Text, Regieanweisung kursiv, Cues als schmale farbige Zeilen in den Farben aus `cue_category.dart`.
 
-**Aufbau.** Oben sechs Ansichten desselben Stücks: Schreiben, Szenen, Figuren, Stränge, Notizbuch, Stoff. Bei „Schreiben“ stehen breit links die Szenen (Nummer, Titel, Länge, Rollen; ziehen zum Umsortieren), in der Mitte das Manuskript, rechts eine einklappbare Spalte mit Story, Rollen, Prüfung, Notizen, Besetzung und Verlauf. Schmal: nur das Manuskript, Szenen und Spalte als Blätter, über der Bildschirmtastatur eine Leiste mit Zeilenart, Rollenvorschlägen und Rückgängig. „Nur schreiben“ blendet alles außer der Seite aus. Die anderen Ansichten haben die ganze Breite.
+**Aufbau.** Oben sechs Ansichten desselben Stücks: Schreiben, Szenen, Figuren, Stränge, Notizbuch, Stoff. Bei „Schreiben“ stehen breit links die Szenen (Nummer, Titel, Länge in Seiten und Minuten, Rollen; ziehen zum Umsortieren), in der Mitte das Manuskript, rechts eine einklappbare Spalte mit Story, Rollen, Prüfung, Notizen, Besetzung und Verlauf. Schmal: nur das Manuskript, Szenen und Spalte als Blätter, über der Bildschirmtastatur eine Leiste mit Zeilenart, Rollenvorschlägen und Rückgängig. „Nur schreiben“ blendet alles außer der Seite aus. Die anderen Ansichten haben die ganze Breite.
 
 **Zwischen den Ansichten.**
 
@@ -186,7 +194,7 @@ Ziel: Sebastian schreibt ein ganzes Stück, ohne die Hände von der Tastatur zu 
 - Ein Verweis schließt, was über dem Editor liegt und sein Ziel verdecken würde.
 - Rückgängig führt dorthin, wo sich etwas geändert hat, außer es ist schon zu sehen (`undo_trail.dart`). In den Feldern der Ansichten gilt Strg/Cmd+Z dem Stück, nicht dem einzelnen Feld (`ui/story/story_undo.dart`).
 
-**Der Anfang.** Ein leeres Stück bietet fünf gleichwertige Einstiege: losschreiben, eine Idee, eine Figur, den Stoff in einem Satz, vorhandenen Text. Solange es nur Geplantes gibt und keinen Text, öffnet es sich dort, wo man zuletzt war; das merkt sich das Gerät (`script_view:<Stück>`, mit dem Abmelden gelöscht). Danach beginnt es immer beim Text.
+**Der Anfang.** Ein eigenes Stück ohne Text und Pläne öffnet sich in seiner ersten Zeile, mit Schreibmarke und Tastatur; die erste Szene legt es dafür an, eine leere Zeile vom letzten Mal nimmt es wieder (`begin` in `editor_workspace.dart`). Die Startseite mit fünf Einstiegen (losschreiben, eine Idee, eine Figur, den Stoff in einem Satz, vorhandener Text) kommt nur noch, wenn ein Stück danach wieder ganz leer ist oder jemand anderem gehört. Solange es nur Geplantes gibt und keinen Text, öffnet es sich dort, wo man zuletzt war; das merkt sich das Gerät (`script_view:<Stück>`, mit dem Abmelden gelöscht). Danach beginnt es immer beim Text.
 
 **Schreiben.**
 
@@ -197,6 +205,7 @@ Ziel: Sebastian schreibt ein ganzes Stück, ohne die Hände von der Tastatur zu 
 | Enter in leerer Zeile | Wird zur Regieanweisung, noch einmal Enter beendet die Eingabe |
 | Tab / Umschalt+Tab | Zeilenart wechseln; im Rollenfeld übernimmt Tab, was dort getippt wurde |
 | `/` am Zeilenanfang | Menü: Text, Regie, Licht, Ton, Technik, Requisite, Mikrofon, Szene |
+| `LICHT:`, `TON:`, `TECHNIK:`, `REQUISITE:`, `MIKRO:` am Zeilenanfang | Die Zeile wird ein Cue dieser Art. In einer neuen Zeile geht auch `Licht:`; war das Wort gemeint, nimmt Rückgängig es zurück, und es bleibt Text |
 | `(` am Anfang einer neuen, leeren Zeile | Regieanweisung, solange die Rolle nur vorgeschlagen ist. Geht es nach der schließenden Klammer weiter („(leise) Komm!“), wird daraus wieder Sprechtext samt Klammern und Rolle; Rücktaste oder Rückgängig direkt nach `(` ebenso. Wer die Rolle selbst gesetzt hat, bekommt immer Sprechtext |
 | `ROMEO:` am Zeilenanfang | Setzt die Rolle |
 | `ROMEO (leise): …` am Zeilenanfang | Setzt die Rolle, „(leise)“ steht am Anfang des Texts, wie beim Einfügen |
@@ -215,9 +224,27 @@ Ziel: Sebastian schreibt ein ganzes Stück, ohne die Hände von der Tastatur zu 
 
 Die Tasten der anderen Ansichten stehen in der Tastenhilfe unter „Mehr“, die der offenen Ansicht zuerst (`dialogs/keys_help.dart`).
 
-**Einfügen.** Mehrzeiliger Text wird erkannt: `ROLLE: Text`, Rollenname allein in Großbuchstaben mit Text darunter, `(Regieanweisung)`, `Szene 3 – Titel`, `LICHT: …`, `TON: …` sowie aus einer Tabelle kopierte Zeilen mit den Spalten Szene, Kategorie, Charakter, Mikrofon, Text. Vor dem Übernehmen zeigt eine Vorschau das Ergebnis, erkannte neue Rollen und Unklares. Rückgängig nimmt das Einfügen in einem Schritt zurück.
+**Einfügen.** Mehrzeiliger Text wird erkannt: `ROLLE: Text`, Rollenname allein in Großbuchstaben mit Text darunter, `(Regieanweisung)`, `Szene 3 – Titel`, `LICHT: …`, `TON: …` sowie aus einer Tabelle kopierte Zeilen mit den Spalten Szene, Kategorie, Charakter, Mikrofon, Text. Vor dem Übernehmen zeigt eine Vorschau das Ergebnis, erkannte neue Rollen und Unklares. Rückgängig nimmt das Einfügen in einem Schritt zurück. Text aus einer exportierten Datei erkennt die App an der Zeile „Arbeitsfassung vom … aus der Theater-App“ und liest ihn genau: Personen mit Beschreibung, `Szene 10.5 – Titel`, `Ort und Zeit: …`, Akte (nur in der eigenen Story) und die Ablage. Randnotizen und Stoffmappe kommen nicht zurück.
 
-**Überblick.** Je Rolle Zeilen, Wörter und Szenen; Rollenmatrix Szene × Rolle; geschätzte Spieldauer je Szene und gesamt. Prüfung mit Sprung zur Stelle: Rolle ohne Text, fast gleiche Rollennamen, leere Szene oder Zeile, ungewöhnliche Mikrofonnummer. Gezählt wird erst, wenn etwas geschrieben ist.
+**Überblick.** Je Rolle Zeilen, Wörter und Szenen; geschätzte Spieldauer je Szene und gesamt. Prüfung mit Sprung zur Stelle: Rolle ohne Text, fast gleiche Rollennamen, leere Szene oder Zeile, ungewöhnliche Mikrofonnummer. Gezählt wird erst, wenn etwas geschrieben ist.
+
+**Übersicht.** Unter „Mehr“ und bei den Rollen, mit zwei Reitern: „Rollen“ zeigt Szene × Rolle mit der Zahl der Sprechzeilen und einem Punkt, wo die Rolle ohne eigene Zeile dabei ist, „Ensemble“, wer wann welche Rolle spielt und was dort zu tun ist.
+
+- *Nach Person oder nach Szene*, am Rechner als Tabelle, auf dem Handy als Liste. Ein Tipp führt an die Stelle im Text. Rollen, die noch niemand spielt, stehen am Ende.
+- *Wer spielt:* zuerst die Besetzung der App, dann „Gespielt von“ im Drehbuch, zuletzt die Wunschbesetzung. Die ist mit „Wunsch“ gekennzeichnet und fehlt allen, die sie nicht sehen dürfen.
+- *Was passiert:* die Sätze aus Regieanweisungen, in denen die Rolle vorkommt. „Ensemble 1, 2 und 4“ und „Ensemble 1 bis 3“ meinen die einzelnen Rollen, „ENSEMBLE“ meint sie alle, außer wer in der Szene schon jemand anderes ist, und „ALLE“, wer ohnehin auf der Bühne ist. Der Name einer Person in einer Regieanweisung zählt für ihre Ensemble-Rolle.
+- *Hinweise* auf doppelte Besetzung, Umzüge und unbesetzte Rollen stehen nur hier, in einer Zeile; die Einzelheiten kommen beim Tippen.
+- *Namen aus dem Text:* Steht bei einer Rolle ein Name, etwa „Ensemble 3 (Kim)“, „Ensemble 3: Kim“ oder „Kim als Ensemble 3“, wird er vorgeschlagen, gesammelt an einer Stelle. Zugeordnet wird erst mit einem Tipp, und zwar in „Gespielt von“; die Besetzung der App bleibt, wie sie ist. Passen mehrere Personen zu einem Vornamen, wird nichts geraten. Was man nicht zuordnen will, merkt sich nur das Gerät.
+- *Nicht erkannt* werden „alle“ klein im Satz, Ausnahmen wie „Ensemble ohne 3“, Namen im Genitiv, Tippfehler und Vornamen, die zugleich in einem Rollennamen stehen. Vorschläge kommen nur zu Personen aus der Mitgliederliste.
+
+**Seiten im Blick.** Oben unter dem Titel steht eine Zahl („38 Seiten“), an jeder Szene in Szenenliste und Szenenplan ihre Länge („1,5 Seiten“). Alles Weitere kommt erst auf Tippen und hat bewusst keinen Menüpunkt:
+
+- Ein Tipp auf die Seitenzahl zeigt „Seite 12 von 38“, Dauer und Wörter, dazu Schrift und Größe. Unter „Mehr“ stehen Zeilenabstand, Rand, „Seitenumbrüche anzeigen“ und „Auf Vorgabe zurücksetzen“ (`ui/workspace/page_sheet.dart`). Jede Wahl gilt sofort, für alle Stücke auf diesem Gerät, und ändert an der Anzeige des Textes nichts.
+- „Seite 12“ meint die Zeile, in der die Schreibmarke steht, sonst die, die man gerade liest.
+- Im Manuskript steht eine sehr leise Linie mit „Seite 12“, wo eine Seite beginnt. Beginnt sie mitten in einem Absatz, steht nur die Zahl am Rand neben der Zeile; der Text wird nicht zerschnitten. Die Marken sind gemalt (`ui/manuscript/page_marks.dart`): Sie brauchen keinen Platz, und Schreibmarke, Auswahl, Suche und Vorleseprogramme begegnen ihnen nicht.
+- Zahlen und Marken folgen in der Schreibpause, nicht bei jeder Taste (`ui/workspace/page_count.dart`). Neu gebaut werden dann nur Zeilen mit einer Marke.
+- Ist etwas nicht gespeichert, geht die Meldung vor. Wo der Platz für beides nicht reicht, steht statt „Gespeichert“ nur die Wolke.
+- Ob die Marken zu sehen sind, merkt sich das Gerät (`script_page_marks`).
 
 **Planen.** Szenen lassen sich als Karten planen, bevor eine Zeile Text steht: Nummer, Titel, Inhalt, Ort und Zeit, Stand (Idee, Rohfassung, fertig), Rollen und Dauer; umsortieren durch Ziehen, in die Ablage legen und zurückholen. Was der Plan darüber hinaus zeigt und was die anderen Ansichten können, steht in [story-writer.md](story-writer.md).
 
@@ -227,7 +254,30 @@ Die Tasten der anderen Ansichten stehen in der Tastenhilfe unter „Mehr“, die
 
 **Leseprobe.** Das Stück oder eine Szene Zeile für Zeile durchgehen, im Browser auch vorgelesen mit verschiedenen Stimmen je Rolle. Nur Stimmen, die auf dem Gerät selbst laufen, damit kein Text an fremde Server geht. Misst die Dauer.
 
-**Drucken.** Manuskript (Arbeitsfassung mit dem Vermerk „Entwurf“), Rollenheft je Rolle mit Stichworten, Cue-Liste für die Technik, dazu die Stoffmappe. Sie lässt sich drucken, sobald etwas geplant ist, auch ohne Text.
+**Seiten.** Wie lang ein Stück ist, misst man an A4-Seiten in normaler Schrift. Schrift (Arial, Times New Roman, Courier New), Größe, Zeilenabstand und Rand merkt sich das Gerät für alle Stücke (`PageFormatStore`); vorgegeben sind Arial 11, Zeilenabstand 1,15 und 2,54 cm Rand wie in Google Docs. `ScriptPages` rechnet daraus die Seiten, und Bildschirm wie Ausdruck nehmen sie von dort:
+
+- Gerechnet wird mit den echten Zeichenbreiten und Zeilenhöhen dieser Schriften (`page_type.dart`). Eine Zeile endet an einem Leerzeichen oder nach einem Bindestrich im Wort.
+- Szenenkopf fett mit einer Leerzeile davor, Ort und Zeit kursiv direkt darunter; `NAME:` fett vor dem Text in derselben Zeile; Regie kursiv, Cues als `LICHT: …`. Zwischen allem 6 pt, am Seitenanfang nichts davon.
+- Kein Szenenkopf allein am Seitenende, keine einzelne Zeile eines Absatzes auf einer Seite. Eine Szene beginnt keine neue Seite.
+- Ablage, leere Zeilen, Randnotizen und Inhaltsangaben zählen nicht. Ohne Text sind es 0 Seiten.
+- Jede Zeile merkt sich ihren Umbruch. Nach einer Eingabe wird nur sie neu umbrochen, danach nur noch addiert.
+
+**Drucken & Exportieren.** Manuskript (Arbeitsfassung mit dem Vermerk „Entwurf“), Rollenheft je Rolle mit Stichworten, Cue-Liste für die Technik, die Ensemble-Übersicht nach Person oder nach Szene, dazu die Stoffmappe. Wünsche stehen in der Ensemble-Übersicht nur, wenn man sie ausdrücklich mitdruckt. Die Stoffmappe lässt sich drucken, sobald etwas geplant ist, auch ohne Text. Das Manuskript beginnt mit Titelblatt, Personen und Szenen; der Text dahinter steht auf genau den gezählten Seiten, ab Seite 1. Ohne Cues sind es entsprechend weniger, das Titelblatt nennt die Zahl.
+
+Das Manuskript gibt es auch als Datei zum Weiterschreiben: ein Tipp auf „Als Word-Datei“, unter „Mehr“ auch Markdown oder reiner Text. Die Datei entsteht auf dem Gerät (`domain/export`), der Server ist nicht beteiligt.
+
+- Darin stehen Titel, Personen, Akte, Szenen, Zeilen, Regie und Cues. Randnotizen, Ablage und Stoffmappe nur auf Wunsch, die Stoffmappe nur mit den freigegebenen Bereichen und nie mit der Wunschbesetzung.
+- Nicht enthalten sind Mikrofonnummern, Inhaltsangaben (außer in der Stoffmappe) und Anmerkungen von Reviewern.
+- In Word hat jede Art von Zeile eine eigene Formatvorlage, Akt und Szene sind Überschrift 1 und 2, Randnotizen sind Kommentare. Schrift, Größe, Zeilenabstand und Rand kommen aus `PageFormat`. Das Stück beginnt auf Seite 1, Titel und Personen zählen nicht mit.
+- Was exportiert ist, lässt sich ohne Verlust wieder einfügen. `test/script_export_test.dart` prüft das für alle drei Formate, auch mit zufälligen Texten. Wer an `domain/export` oder `script_parser.dart` etwas ändert, ändert beides. Weitere Zeilen derselben Zeile beginnen deshalb in der Datei mit einem geschützten Leerzeichen. Regie, die ganz in Klammern stand, kommt ohne sie zurück.
+
+**Cue-Liste.** Der Autor schreibt die Cues als Zeilen in den Text; die Liste für die Technik entsteht daraus, ohne dass jemand sie pflegt. Lesen kann sie jeder, der das veröffentlichte Stück liest: im Leser unter „Weitere Aktionen“ → „Cue-Liste“, wenn das Stück eigene Cues hat. Sie braucht kein Recht und keine Verbindung, denn sie kommt aus dem Drehbuch auf dem Gerät (`lib/features/scripts/domain/cue_list.dart`).
+
+- **Nummern** zählen je Art durch das ganze Stück: Licht 1, 2, 3 …, daneben Ton 1, 2, 3 … Sie sind abgeleitet und werden nicht gespeichert; in einer neuen Ausgabe können sie sich verschieben. Deshalb steht die Ausgabe auf der Liste, dem Ausdruck und im Dateinamen. Ein Filter ändert keine Nummer. Leser, Ausdruck und Tabelle zählen gleich.
+- **Stichwort** sind die letzten Worte davor in derselben Szene und wer sie spricht, sonst die Regieanweisung davor oder „Am Anfang der Szene“. Mehrere Cues hintereinander warten auf dasselbe.
+- **Automatische Mikrofon-Cues** stehen unter „Alle“ und „Auto-Mikro“ und zählen für sich, damit sie die Nummern des Autors nicht verschieben. Der Ausdruck aus dem Editor kennt sie nicht, weil sie erst beim Veröffentlichen entstehen.
+- **Antippen** führt zur Stelle im Text, auch wenn die Ansicht diese Art gerade ausblendet.
+- **Mitnehmen:** drucken oder als Tabelle speichern, jeweils mit dem gewählten Filter. Im Editor geht beides unter „Drucken & Exportieren …“ → „Cue-Liste“. Die Tabelle ist CSV mit Semikolon und UTF-8 mit BOM, damit ein deutsches Excel sie mit Umlauten öffnet. Felder, die wie eine Formel beginnen (`=`, `+`, `-`, `@`), bekommen ein Hochkomma davor (`lib/features/scripts/data/cue_table.dart`).
 
 **Dialoge.** Escape und ein Klick daneben fragen nach, sobald etwas getippt ist; nur „Abbrechen“ verwirft ohne Rückfrage. Ein Notizentwurf in der Seitenspalte bleibt beim Wechsel des Reiters stehen.
 
@@ -263,7 +313,12 @@ Umsortieren und Stand einer Szene fragen nicht nach. Wer etwas löscht und zurü
 | Quelle, Ops, Rückgängig, Abgleich, Einfügen-Erkennung, Auswertung, Prüfung | `lib/features/script_editor/domain`, `…/state`, `…/data` |
 | Oberfläche des Editors | `lib/features/script_editor/ui`; Rahmen, Reiter, Startseite und Wege in `…/ui/workspace` |
 | Szenenplan, Randnotizen, Besetzung, Leseprobe, Drucken | `lib/features/script_editor/ui/planning`, `…/domain/planning` |
+| Seiten: Umbruch, Schriftmaße, gemerkte Norm | `…/domain/planning/page_layout.dart`, `page_type.dart`, `page_format.dart`, `…/state/page_format_store.dart` |
+| Übersicht: Namen und Rollen in Regieanweisungen, Zuordnung | `…/domain/planning/ensemble_names.dart`, `ensemble_plan.dart` |
+| Übersicht: Seite, Ansichten, Ausdruck | `…/ui/dialogs/overview_screen.dart`, `…/ui/planning/ensemble_*.dart`, `…/ui/planning/printing/ensemble_printout.dart` |
+| Export als Word, Markdown und Text | `…/domain/export`, `…/ui/planning/export_options.dart`, `…/ui/planning/printing/export_file.dart` |
 | Figuren, Stränge, Notizbuch, Stoff | `…/ui/story`, `…/domain/story`, siehe [story-writer.md](story-writer.md) |
+| Cue-Liste: Zählung, Seite, Tabelle, Ausdruck | `lib/features/scripts/domain/cue_list.dart`, `…/ui/cue_list_screen.dart`, `…/data/cue_table.dart`, `…/data/cue_list_pdf_exporter.dart` |
 | Leser, Produktionen, Rechte, Einstieg in den Editor | `lib/features/scripts`, `lib/features/productions`, `lib/features/accounts` |
 
 Die Nahtstelle zwischen Zustand und Oberfläche ist `lib/features/script_editor/domain/script_editor.dart`. Ein Dialog, der ein Textfeld speichert, nimmt dafür `writeText` mit dem Text, den er beim Öffnen gezeigt hat; so überschreibt er nichts, was inzwischen jemand anders geändert hat.

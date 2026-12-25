@@ -1,4 +1,5 @@
 """Offline regression tests for deployment portability; never touch production."""
+import json
 import os
 import pathlib
 import tempfile
@@ -75,6 +76,53 @@ class DeploymentPortabilityTests(unittest.TestCase):
         with patch.dict(os.environ, {'THEATER_DEPLOY_TRANSPORT': 'unknown'}, clear=True):
             with self.assertRaisesRegex(RuntimeError, 'must be ssh or dokploy'):
                 deploy.host_transport({})
+
+class BackupTests(unittest.TestCase):
+    """What the backup section of config/dokploy.json makes of the Compose file."""
+    ON = {'ageRecipient': 'age1' + 'q' * 58, 'alertEmail': 'admin@example.com'}
+
+    def compose(self, backup):
+        """Runs main() offline and returns the Compose file."""
+        config = json.loads((pathlib.Path(__file__).parents[1] / 'config/dokploy.json').read_text())
+        config.pop('backup')
+        if backup is not None: config['backup'] = backup
+        sent = {}
+        def api(path, payload=None):
+            if path == 'compose.update': sent['compose'] = payload['composeFile']
+            return {'domains': [{'host': h} for h in [config['host'], *config['additionalHosts']]]}
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder)
+            for name in ['Dockerfile', 'server/package.json', 'server/package-lock.json', 'server/src/index.mjs', *(f'server/scripts/{s}.mjs' for s in ['bootstrap-admin', 'import-website-team', 'perf-report', 'backup-restore'])]:
+                (root / name).parent.mkdir(parents=True, exist_ok=True); (root / name).write_text(name)
+            (root / 'build/web').mkdir(parents=True); (root / 'build/web/firebase-web-config.js').write_text(config['firebaseProjectId'])
+            (root / 'dokploy.json').write_text(json.dumps(config))
+            with patch('sys.argv', ['deploy.py', '--skip-build']), patch.object(deploy, 'ROOT', root), patch.object(deploy, 'CFG', root / 'dokploy.json'), patch.object(deploy, 'run') as self.run, patch.object(deploy, 'api', side_effect=api), patch('builtins.print'), \
+                    patch.dict(os.environ, {'THEATER_DEPLOY_LOCAL': '1'}):
+                deploy.main()
+        return sent['compose']
+
+    def test_without_a_key_the_compose_file_stays_the_same(self):
+        committed = json.loads((pathlib.Path(__file__).parents[1] / 'config/dokploy.json').read_text())['backup']
+        without = self.compose(None)
+        self.assertNotIn('BACKUP', without); self.assertNotIn('BOOTSTRAP', without)
+        for off in [{}, {'ageRecipient': '', 'alertEmail': ''}, {**self.ON, 'ageRecipient': ''}]:
+            self.assertEqual(self.compose(off), without)
+        if not committed['ageRecipient']:
+            self.assertEqual(self.compose(committed), without)
+
+    def test_a_key_adds_two_settings_and_no_volume(self):
+        without, compose = self.compose(None), self.compose(self.ON)
+        added = [line.strip() for line in compose.splitlines() if line not in without.splitlines()]
+        self.assertEqual(added, [f"BACKUP_AGE_RECIPIENT: {self.ON['ageRecipient']}", 'BOOTSTRAP_ADMIN_EMAIL: "admin@example.com"'])
+        self.assertLess(compose.index('BOOTSTRAP_ADMIN_EMAIL'), compose.index('    volumes:'))
+        self.assertNotIn('/mnt', compose)
+
+    def test_a_wrong_section_is_refused_before_anything_runs(self):
+        for key, values in {'ageRecipient': ['AGE-SECRET-KEY-1ABC', 'age1x\n      X: y'], 'alertEmail': ['', None]}.items():
+            for value in values:
+                with self.subTest(key=key, value=value), self.assertRaisesRegex(RuntimeError, key):
+                    self.compose({**self.ON, key: value})
+                self.run.assert_not_called()
 
 if __name__ == '__main__':
     unittest.main()

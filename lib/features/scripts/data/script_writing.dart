@@ -7,6 +7,7 @@ import '../../../core/json.dart';
 import '../../../data/api_client.dart';
 import '../../script_editor/domain/script_ops.dart';
 import '../../script_editor/domain/script_source.dart';
+import '../domain/production.dart';
 import '../domain/script_document.dart';
 
 /// A new id in the form of a UUID, for lines and packages of changes.
@@ -39,13 +40,33 @@ extension ScriptWriting on AppController {
       supports('storyShares') &&
       user?.can(authorPermission) == true;
 
-  /// Scripts of the old service have to be taken over first.
+  /// Scripts of the old service have to be taken over first, and what others
+  /// keep to themselves is not for the member to edit.
   bool canEditScript(String productionId) =>
-      canEditScripts && productionById(productionId)?.isAppScript == true;
+      canEditScripts &&
+      switch (productionById(productionId)) {
+        final play? => play.isAppScript && !play.scriptClosed,
+        null => false,
+      };
 
   /// The play has no script at all, neither here nor in the old service.
   bool canStartScript(String productionId) =>
       canEditScripts && productionById(productionId)?.hasNoScript == true;
+
+  /// The plays the member writes, published or not, the one written in last
+  /// first.
+  List<Production> get ownPlays => !canEditScripts
+      ? const []
+      : ([
+          for (final p in activeProductions)
+            if (p.isOwnScript) p,
+        ]..sort((a, b) {
+          final last = _lastEdit(b).compareTo(_lastEdit(a));
+          return last != 0 ? last : a.title.compareTo(b.title);
+        }));
+
+  static DateTime _lastEdit(Production p) =>
+      p.scriptEditedAt ?? p.createdAt ?? DateTime.utc(0);
 
   String _script(String productionId, String what) =>
       '/productions/${Uri.encodeComponent(productionId)}/script/$what';
@@ -53,13 +74,12 @@ extension ScriptWriting on AppController {
   /// Creates a draft and returns its id. The same [requestId] creates it once.
   Future<String> createScript({
     required String title,
-    required String subtitle,
     required String requestId,
   }) async {
     final answer = await remote(
       '/scripts',
       method: 'POST',
-      body: {'title': title, 'subtitle': subtitle, 'requestId': requestId},
+      body: {'title': title, 'requestId': requestId},
     );
     final id = textValue(answer['id']);
     if (id.isEmpty) {
@@ -98,6 +118,11 @@ extension ScriptWriting on AppController {
         method: 'DELETE',
         body: {'seq': seq},
       );
+
+  /// Lets all who edit scripts go on with a published play whose author is
+  /// gone, from its last edition.
+  Future<void> reopenScript(String productionId) =>
+      remote(_script(productionId, 'reopen'), method: 'POST', body: const {});
 
   /// Moves a script of the old service into the app, for good. Returns what
   /// the server has to say about it.

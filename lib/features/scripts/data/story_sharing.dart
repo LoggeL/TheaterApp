@@ -145,7 +145,11 @@ class StoryShares {
             at: dateValue(s['at']),
             changed: s['changed'] == true,
           ),
-      };
+      },
+      copyIsOpen = json['workingCopy'] == null
+          ? null
+          : jsonMap(json['workingCopy'])['open'] == true,
+      isPublished = jsonMap(json['workingCopy'])['published'] == true;
 
   /// Everybody there is to share with, by name.
   final List<StoryReader> people;
@@ -154,6 +158,11 @@ class StoryShares {
   /// The states of shared scenes, by the id of the scene. One without reads
   /// as it was published.
   final Map<String, SceneStand> stands;
+
+  /// Whether all who edit scripts write along in the play; null with servers up
+  /// to 0.22. The owner can change that once it [isPublished].
+  final bool? copyIsOpen;
+  final bool isPublished;
 
   /// What the person sees; nothing without a share.
   StoryShare of(int personId) => _shares[personId] ?? StoryShare.none;
@@ -450,6 +459,20 @@ extension StorySharing on AppController {
       _story(productionId, '/scenes/release'),
       method: 'POST',
       body: {'scenes': scenes.toList(), 'seq': ?seq},
+    ),
+  );
+
+  /// Lets all who edit scripts write along in a published play, or closes it
+  /// again. Fails with the code `copy_in_use` once somebody else has written
+  /// in it who would no longer get at it.
+  Future<StoryShares> openWorkingCopy(
+    String productionId, {
+    required bool open,
+  }) async => StoryShares.fromJson(
+    await remote(
+      '/productions/${Uri.encodeComponent(productionId)}/script/access',
+      method: 'PUT',
+      body: {'open': open},
     ),
   );
 }

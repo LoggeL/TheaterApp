@@ -17,6 +17,7 @@ import '../../domain/story/scene_order.dart';
 import '../../state/scene_sharing.dart';
 import '../story/kit/kit.dart';
 import '../story/kit/kit_menu.dart' show KitPill;
+import '../workspace/page_count.dart';
 import 'notes_panel.dart';
 import 'planning_parts.dart';
 import 'scene_act_head.dart';
@@ -43,6 +44,7 @@ class ScenePlanView extends StatefulWidget {
     this.story,
     this.sharing,
     this.onShare,
+    this.pages,
   });
   final ScriptEditor editor;
   final ValueChanged<String>? onOpenBlock, onOpenScene;
@@ -55,6 +57,9 @@ class ScenePlanView extends StatefulWidget {
 
   /// Lets others read a scene; null when that is not up to the member.
   final ValueChanged<String>? onShare;
+
+  /// How long the scenes are on paper.
+  final PageCount? pages;
 
   /// Cards become no narrower than this before a column goes.
   static const _cardWidth = 300.0;
@@ -80,6 +85,7 @@ typedef _Looks = ({
   bool canShare,
   bool shared,
   bool changed,
+  String? length,
   SceneStory? story,
 });
 
@@ -772,6 +778,7 @@ class _ScenePlanViewState extends State<ScenePlanView> {
       canShare: widget.onShare != null,
       shared: widget.sharing?.isShared(id) ?? false,
       changed: widget.sharing?.isChanged(id) ?? false,
+      length: widget.pages?.lengthOf(id),
       story: play.stories[id],
     );
     final built = _built[id];
@@ -809,7 +816,11 @@ class _ScenePlanViewState extends State<ScenePlanView> {
       ),
     },
     child: ListenableBuilder(
-      listenable: Listenable.merge([widget.sharing]),
+      listenable: Listenable.merge([
+        widget.sharing,
+        // Behind the manuscript the plan rests and catches up when called.
+        if (TickerMode.valuesOf(context).enabled) widget.pages,
+      ]),
       builder: (context, _) => SourceBuilder(
         editor: _editor,
         make: _read,

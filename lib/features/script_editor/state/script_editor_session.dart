@@ -17,7 +17,7 @@ import '../domain/script_ops.dart';
 import '../domain/script_parser.dart';
 import '../domain/script_source.dart';
 import '../domain/story/story_access.dart';
-import '../domain/story/story_card.dart';
+import '../domain/story/story_book.dart';
 import 'script_sync.dart';
 import 'script_undo.dart';
 
@@ -1092,11 +1092,13 @@ class ScriptEditorSession extends ChangeNotifier
 
     insert('', sceneId, anchor);
     var here = sceneId;
-    final into = _model.scene(sceneId);
+    final into = _model.scene(sceneId), starts = <String, String>{};
+    final begun = {for (final act in StoryBook.of(source).acts) act.scene};
     for (final (i, scene) in parsed.scenes.indexed) {
       final takesOver =
           i == 0 &&
           into != null &&
+          (into.parked || !scene.parked) &&
           into.title.trim().isEmpty &&
           _model.linesOf(sceneId).isEmpty;
       // A draft counts for itself; only 'Prolog' or '10.5' has to be kept.
@@ -1120,7 +1122,7 @@ class ScriptEditorSession extends ChangeNotifier
         if (set.isNotEmpty) _do(UpdateOp(EntryType.scene, sceneId, set: set));
       } else {
         final id = _newScene();
-        final parked = into?.parked ?? false;
+        final parked = scene.parked || (into?.parked ?? false);
         _do(
           SceneInsert(
             SourceScene(
@@ -1140,7 +1142,19 @@ class ScriptEditorSession extends ChangeNotifier
         );
         here = id;
       }
+      starts[scene.id] = here;
       insert(scene.id, here, null);
+    }
+    // Only in one's own story: a card would begin one.
+    if (access.value.isOwner) {
+      for (final (:title, :sceneId) in parsed.acts) {
+        final scene = starts[sceneId];
+        if (scene != null &&
+            !begun.contains(scene) &&
+            _model.scene(scene)?.parked == false) {
+          addCard(CardKind.act, fields: {'title': title, 'scene': scene});
+        }
+      }
     }
     return ids;
   });

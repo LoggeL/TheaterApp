@@ -55,11 +55,16 @@ Unter "Drehbücher" stehen die aktuellen Produktionen. "Drehbucharchiv" öffnet 
 
 Alles hier braucht das Server-Feature `scriptEditor` und das Recht „Drehbuch bearbeiten“; ohne beides bleibt die App beim Lesen. Datenmodell und Editor stehen in [script-editor.md](script-editor.md).
 
-- **Neues Stück:** „Drehbücher“ → Plus. Bis zur ersten Veröffentlichung ist es ein Entwurf, steht unter „Entwürfe“ und wird nie als aktuelles Stück vorgeschlagen. Legt ihn jemand mit dem Recht „Autor“ an, sehen ihn nur diese Person und wer mitschreiben darf, auch Admins nicht. Einzelne Szenen daraus kann sie auch anderen zu lesen geben ([story-writer.md](story-writer.md), „Szenen freigeben“).
-- **Stück ohne Drehbuch:** „Drehbuch schreiben“ am Stück oder unter „Produktionen & Besetzung“. Das Stück bleibt für alle, wie es ist; vom Drehbuch und seinen Rollen erfahren sie erst mit der ersten Ausgabe. Vorher lassen sich nur Regie und Team zuordnen. Beginnt es ein Autor, erfahren davon auch die anderen Schreibenden und Admins nichts. Wer dann selbst eins beginnen will, liest: „Für dieses Stück schreibt schon jemand ein Drehbuch, das noch privat ist.“ Klären lässt sich das nur im Gespräch; der Autor kann es löschen, jemanden mitschreiben lassen oder veröffentlichen.
-- **Entwurf löschen:** im Menü der Zeile unter „Entwürfe“ oder in der Produktion, solange nichts veröffentlicht ist. Nur für Admins und wer ihn angelegt hat, bei privaten nur für den Autor, dem er gehört, ohne Rückgängig. Ein neues Stück verschwindet ganz, sonst nur das Drehbuch.
+- **Neues Stück:** Reiter „Drehbuch“ → „Meine Stücke“ → „Neues Stück“, Titel eingeben, „Anlegen und schreiben“. Es öffnet sich gleich mit der Schreibmarke in der ersten Zeile. Bis zur ersten Veröffentlichung ist es ein Entwurf und wird nie als aktuelles Stück vorgeschlagen. Legt ihn jemand mit dem Recht „Autor“ an, sehen ihn nur diese Person und wer mitschreiben darf, auch Admins nicht. Einzelne Szenen daraus kann sie auch anderen zu lesen geben ([story-writer.md](story-writer.md), „Szenen freigeben“).
+- **Weiterschreiben:** „Meine Stücke“ zeigt alles, was das eigene Konto begonnen hat oder wem die Story gehört, Entwürfe wie Veröffentlichtes, das zuletzt bearbeitete oben mit „Weiterschreiben“. Was andere freigeben, steht unter „Für dich freigegeben“. Entwürfe ohne Autor, die alle mit dem Recht sehen, stehen bei den anderen unter „Gemeinsame Entwürfe“.
+- **Nicht über „Produktion anlegen“ beginnen:** Eine Produktion sehen sofort alle. Wer nur schreiben will, kommt von dort über „Lieber ein neues Stück schreiben“ zum privaten Entwurf.
+- **Nach der ersten Ausgabe eines Autors:** Alle lesen das Stück, aber weiterschreiben und veröffentlichen kann es nur er; wen er als Co-Autor dazunimmt, schreibt mit. In der Produktion steht für Admins „daran schreibt der Autor“. Öffnen kann er es selbst („Freigeben …“ → „Mehr“).
+- **Der Autor ist nicht mehr da:** Fehlt ihm das Recht „Autor“ oder der Zugang, steht in der Produktion „Drehbuch weiterführen“ (nur Admins). Danach arbeiten alle mit dem Recht „Drehbuch bearbeiten“ ab der letzten Ausgabe weiter. Was er noch nicht veröffentlicht hat, zeigt die App niemandem außer seinen Co-Autoren. Wer nur kurz ohne das Recht war, findet alles wieder vor, solange niemand weitergeführt hat, und sonst unter „Verlauf“ → „Sicherungen“.
+- **Stück ohne Drehbuch:** „Drehbuch schreiben“ am Stück oder oben auf der Seite „Produktion bearbeiten“ (Admin → „Produktionen & Besetzung“ → Stück); gibt es schon eins, steht dort „Drehbuch öffnen“. Das Stück bleibt für alle, wie es ist; vom Drehbuch und seinen Rollen erfahren sie erst mit der ersten Ausgabe. Vorher lassen sich nur Regie und Team zuordnen. Beginnt es ein Autor, erfahren davon auch die anderen Schreibenden und Admins nichts. Wer dann selbst eins beginnen will, liest: „Für dieses Stück schreibt schon jemand ein Drehbuch, das noch privat ist.“ Klären lässt sich das nur im Gespräch; der Autor kann es löschen, jemanden mitschreiben lassen oder veröffentlichen.
+- **Entwurf löschen:** im Menü der Zeile unter „Meine Stücke“ oder „Gemeinsame Entwürfe“ oder in der Produktion, solange nichts veröffentlicht ist. Nur für Admins und wer ihn angelegt hat, bei privaten nur für den Autor, dem er gehört, ohne Rückgängig. Ein neues Stück verschwindet ganz, sonst nur das Drehbuch.
 - **Übernehmen (Admin):** „Produktionen & Besetzung“ → Stück → „In die App übernehmen“. Das geht einmal und lässt sich nicht zurücknehmen. Danach zeigt die App, was an der Tabelle auffällig war, mit den Tabellenzeilen. Übernommene Stücke bietet der Import nicht mehr an.
 - **Kleine Änderungen im Leser:** Textstelle gedrückt halten → „Zeile bearbeiten“, „Cue eintragen“ oder „Cue löschen“. Nur mit Verbindung; alle sehen es sofort. Automatische Mikrofon-Cues und Szenentitel ändert man nur im Editor.
+- **Cue-Liste für die Technik:** im Leser unter „Weitere Aktionen“ → „Cue-Liste“, für alle, die das Stück lesen, auch ohne Verbindung. Zum Drucken und als Tabelle (CSV). Die Nummern gelten für die Ausgabe, die dabeisteht; mit der nächsten können sie sich verschieben. Fehlt der Eintrag, hat das Stück keine eigenen Cues.
 - **Feste Zeilen-IDs:** Notizen, Lesezeichen, Kommentare, Leseposition und Regie hängen bei diesen Stücken an der Zeile und gelten in jeder neuen Fassung weiter. Zeilen, die sich in der neuesten Ausgabe geändert haben, tragen einen Strich am rechten Rand.
 - **Link auf ein Stück:** `https://app.kolpingtheater-ramsen.de/?target=theaterapp%3A%2F%2Fapp%2Fproductions%2F<ID>` öffnet das Drehbuch, nötigenfalls nach der Anmeldung. Ein unbekanntes Stück führt zur Liste. Dorthin leitet skript.logge.top `?play=<ID>` um.
 
@@ -79,7 +84,7 @@ Die Hauptbereiche (Heute, Termine, Skript, Post, Ich) werden erst beim ersten Ö
 4. Dann ruft es `tool/deploy.py --skip-build` lokal auf (`THEATER_DEPLOY_LOCAL=1`, `DOKPLOY_API_URL=http://localhost:3000/api`). Das Backup läuft wie immer zuerst.
 5. Es wartet bis zu 5 Minuten, bis `/api/healthz` die Release aus `artifacts/last-deploy.json` meldet und der Container `healthy` ist. Dann schreibt es den Beleg `~/projects/theater-autodeploy/state/deployed.json` (Commit, Lauf, verify-Job, Release, vorherige Release, Backup-Dateien, Zeit).
 6. Wird die neue Release nicht gesund, spielt es die gesicherte Compose-Datei wieder ein (`compose.update`, `compose.deploy`) und wartet auf die alte Release. Die Meldung nennt beide Releases und die Backup-Datei. Die Datenbank wird nie automatisch zurückgespielt; hat der neue Server beim Start das Schema geändert, läuft die alte Version auf dem geänderten Schema. Geht es dabei auf 0.18.1 oder älter zurück und gibt es schon Entwürfe oder übernommene Stücke, sofort die [Warnung zum Rückfall](#rückfall-auf-0181-oder-älter) lesen: Der alte Server zeigt Entwürfe allen.
-7. Nach einem Erfolg räumt es auf: die neuesten 3 `artifacts/deploy-*.tar.gz` im Clone, die neuesten 10 Ordner in `~/projects/theater-app/releases/` und die neuesten 5 `theater-app`-Images bleiben, die laufende und die vorherige Release immer. Backups löscht es nur mit `THEATER_BACKUP_KEEP` (mindestens 3). Unter 10 GB freiem Platz meldet es sich einmal am Tag.
+7. Nach einem Erfolg räumt es auf: die neuesten 3 `artifacts/deploy-*.tar.gz` im Clone, die neuesten 10 Ordner in `~/projects/theater-app/releases/` und die neuesten 5 `theater-app`-Images bleiben, die laufende und die vorherige Release immer. Backups löscht es in jedem Durchgang nach 34 Tagen (das neueste nie) und mit `THEATER_BACKUP_KEEP` (mindestens 3) auch nach Anzahl. Unter 10 GB freiem Platz meldet es sich einmal am Tag.
 
 **Vertrauensmodell:** Was auf `main` landet und `verify` besteht, läuft ohne weitere Prüfung auf HomeBox als `logge` (Docker-Gruppe, Root-äquivalent), denn `deploy.py` und `backup.py` kommen aus dem gepushten Commit. Die installierte Kopie des Deployers schützt nur vor versehentlichem Kaputtmachen, nicht vor einem böswilligen Commit. Push-Zugänge auf `main`, auch Tokens von Agenten, sind deshalb Zugänge zur Produktion. Voraussetzung ist ein Ruleset auf `main` (kein Force-Push, kein Löschen, Status-Check `verify` verpflichtend), siehe [deploy/homebox/README.md](../deploy/homebox/README.md).
 
@@ -154,9 +159,160 @@ Ohne Emulator überspringt `npm test` diesen Test. Die regulären Protokolltests
 
 ## Backup und Wiederherstellung
 
-`python3 tool/backup.py` erzeugt über die SQLite-Backup-API eine konsistente lokale Sicherung unter `.secrets/backups/`, oder in `THEATER_BACKUP_DIR`, wenn gesetzt. Der Auto-Deploy legt seine Sicherungen auf HomeBox unter `~/projects/theater-autodeploy/backups/` ab, außerhalb des Clones. Weil der Mac-Deploy dabei nicht mehr nebenbei eine Kopie außerhalb von HomeBox erzeugt, ist die Kopie auf ein separates Medium umso wichtiger. Die Sicherung zusätzlich auf ein separates verschlüsseltes Medium kopieren. Die Firebase- und Android-Schlüssel müssen ebenfalls separat gesichert werden.
+**Ohne den privaten Schlüssel lässt sich keine der verschlüsselten Sicherungen öffnen.** Er steht nur im Passwortmanager des Betreibers, nicht auf dem Server und nicht im Repository. Geht er verloren, sind alle Sicherungen wertlos, und niemand kann ihn wiederherstellen.
 
-Zur Wiederherstellung zuerst nur den Theater-App-Container stoppen, dessen Datenbank und WAL/SHM-Dateien als Rückfallkopie sichern und die Backup-Datenbank an ihren Platz kopieren. Eigentümer UID/GID 1000 und Dateimodus 600 wiederherstellen, dann den Dienst starten. Nicht eine Datenbankdatei über eine laufende WAL-Datenbank kopieren. Anschließend Integritätsprüfung, Anmeldung, Termine und Leser kontrollieren.
+### Was wann wohin geht
+
+| Sicherung | Wann | Wohin | Wie lange |
+| --- | --- | --- | --- |
+| Server, verschlüsselt | stündlich nach einer Änderung, mindestens einmal am Tag | Datenverzeichnis, `data/backup/sealed` | die letzten 3 |
+| Kopie davon | alle 15 Minuten, wenn es eine neue gibt | zweites Laufwerk der HomeBox, `/mnt/seagate/theater-backups` | 48 stündliche, 30 tägliche |
+| Kopie davon | einmal am Tag, wenn der Mac die HomeBox erreicht | Mac des Betreibers, `~/Theater-Sicherungen` | 30 tägliche |
+| `tool/backup.py`, unverschlüsselt | vor jedem Deploy | HomeBox, `~/projects/theater-autodeploy/backups/` | `THEATER_BACKUP_KEEP`, wenn gesetzt |
+
+Überall wird nach 34 Tagen gelöscht, damit nichts länger als 35 Tage liegt. Nur die jeweils neueste bleibt immer, auch wenn sie älter ist. Ausnahme: Sicherungen, die `tool/backup.py` bei einem Aufruf von Hand anlegt (`.secrets/backups/` oder `THEATER_BACKUP_DIR`), räumt niemand auf.
+
+1. **Der Server** startet für jede Sicherung einen eigenen Prozess mit niedrigster Priorität (`server/src/backup-job.mjs`). Er zieht über die SQLite-Backup-API einen stimmigen Stand, prüft ihn (`integrity_check`), sammelt die Bilder ein und schreibt alles als tar, gzip und [age](https://age-encryption.org) in eine Datei, daneben eine Prüfsummendatei (`….sha256`). Er kennt nur den öffentlichen Schlüssel und kann seine Sicherungen selbst nicht öffnen.
+2. **Der Timer `theater-backup`** auf der HomeBox kopiert die neueste Datei auf das zweite Laufwerk (`tool/fetch-backup.py --drive`). Er schreibt nur, wenn dort die Markierungsdatei `.theater-backup` liegt, und vergibt den Namen erst nach dem Vergleich von Größe und SHA-256. Danach bestätigt er dem Server die Kopie in `data/backup/copied.json`. Der Container selbst sieht das Laufwerk nicht: Fehlt es, läuft die App unverändert weiter.
+
+Enthalten sind `theater.sqlite`, die Bilder und `manifest.json`. Nicht enthalten sind der Testbereich für Google (`review.sqlite`, nur Beispieldaten), der Skript-Cache und die Schlüssel. Firebase-, E-Mail- und Android-Schlüssel separat sichern.
+
+`/api/healthz` zeigt den Zustand beider Schritte als ein Wort: `"backup": "ok"` (die neueste Sicherung liegt auf dem zweiten Laufwerk), `"pending"` (noch keine Bestätigung) oder `"error"`. Ist die Sicherung ausgeschaltet, fehlt das Feld. Ein `error` macht den Server nicht krank und hält keinen Deploy auf. Hängt einer der Schritte länger als drei Stunden, geht eine Mail an `backup.alertEmail`, höchstens eine am Tag, und eine weitere, wenn es wieder läuft. Sie nennt den Schritt.
+
+### Einrichten
+
+1. Schlüssel erzeugen, auf dem Mac im Repository:
+
+   ```sh
+   npm --prefix server ci --ignore-scripts
+   node server/scripts/backup-restore.mjs keygen
+   ```
+
+   Den privaten Schlüssel (`AGE-SECRET-KEY-1…`) sofort in den Passwortmanager legen, am besten zusätzlich ausgedruckt an einen sicheren Ort. Er wird nur dieses eine Mal angezeigt und nirgends gespeichert.
+
+2. In `config/dokploy.json` unter `backup` zwei Werte eintragen und auf `main` pushen: den öffentlichen Schlüssel (`age1…`) als `ageRecipient` und die Adresse für Warnungen als `alertEmail`. Sie steht damit im öffentlichen Repository; das gemeinsame Postfach eignet sich besser als ein privates.
+
+3. Auf der HomeBox als `logge`, nachdem der Deploy durch ist. Der Block installiert den Timer und die neue Fassung des Auto-Deploys, die alte Sicherungen löscht. Bricht er bei `touch` ab, ist das Laufwerk nicht da:
+
+   ```sh
+   (set -e
+   touch /mnt/seagate/theater-backups/.theater-backup
+   cd ~/projects/theater-autodeploy/src && git fetch origin main
+   for f in fetch-backup.py autodeploy.py; do git show origin/main:tool/$f > ../bin/$f.new; chmod 700 ../bin/$f.new; mv ../bin/$f.new ../bin/$f; done
+   for f in theater-backup.service theater-backup.timer; do git show origin/main:deploy/homebox/$f > ~/.config/systemd/user/$f; done
+   systemctl --user daemon-reload
+   systemctl --user enable --now theater-backup.timer
+   loginctl enable-linger    # damit Timer auch laufen, wenn niemand angemeldet ist
+   systemctl --user start theater-backup.service)
+   journalctl --user -u theater-backup -n 5
+   ```
+
+   Danach meldet `/api/healthz` innerhalb einer Minute `"backup": "ok"`.
+
+4. Den Mac einrichten (nächster Abschnitt).
+5. Einmal zur Probe entpacken (Schritte 1 und 2 unter „Wiederherstellen“, danach den Ordner löschen). Erst dann ist sicher, dass der abgelegte Schlüssel passt. Zweimal im Jahr wiederholen.
+
+Ausschalten: `ageRecipient` leeren und pushen, dann `systemctl --user disable --now theater-backup.timer`. Danach löscht niemand mehr alte Kopien: `data/backup` und den Ordner auf dem Laufwerk selbst leeren.
+
+### Kopie auf dem Mac
+
+`tool/fetch-backup.py` holt die neueste Sicherung per SSH vom zweiten Laufwerk. Fehlt es oder liegt dort nur Älteres, nimmt es die aus dem Datenverzeichnis. Geprüft wird wie oben. launchd startet es stündlich und holt nach dem Aufwachen Versäumtes nach; gearbeitet wird höchstens einmal am Tag. Ist die HomeBox nicht erreichbar (unterwegs, Firmen-VPN), endet es ohne Fehler. Ist die letzte Kopie älter als drei Tage, zeigt es einmal am Tag eine Mitteilung.
+
+Einrichten, im Repository, nachdem auf der HomeBox die erste Sicherung liegt:
+
+```sh
+mkdir -m 700 ~/Theater-Sicherungen
+tmutil addexclusion ~/Theater-Sicherungen    # sonst hebt Time Machine die Kopien länger als 35 Tage auf
+mkdir -p ~/.local/share/theater-backup ~/Library/LaunchAgents
+install -m 700 tool/fetch-backup.py ~/.local/share/theater-backup/
+python3 tool/fetch-backup.py --print-agent > ~/Library/LaunchAgents/de.kolpingtheater.theater-backup.plist
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/de.kolpingtheater.theater-backup.plist
+```
+
+Fragt macOS, ob `python3` Geräte im lokalen Netzwerk finden darf: erlauben (später unter Systemeinstellungen → Datenschutz & Sicherheit → Lokales Netzwerk). Nach etwa einer Minute liegt die erste Kopie im Ordner; sonst steht der Grund in `~/Library/Logs/theater-backup.log`. Erneut versuchen: `launchctl kickstart gui/$(id -u)/de.kolpingtheater.theater-backup`.
+
+`--print-agent` übernimmt Host, Schlüssel und Datenverzeichnis aus `config/dokploy.json`. Ein anderer Zielordner geht mit `THEATER_BACKUP_COPIES=… python3 tool/fetch-backup.py --print-agent`; nicht unter Dokumente, Schreibtisch oder iCloud Drive, dort sperrt macOS Hintergrundprogramme aus. Nach Änderungen am Skript `install` wiederholen.
+
+Abschalten: `launchctl bootout gui/$(id -u)/de.kolpingtheater.theater-backup`, dann die plist-Datei und `~/Theater-Sicherungen` löschen.
+
+### Wenn eine Mail kommt
+
+- **Das Kopieren auf das zweite Laufwerk hängt:** `journalctl --user -u theater-backup -n 20` nennt den Grund. Laufwerk nicht eingehängt: Anschluss und `lsblk -f` prüfen; ist es wieder da, geht es von selbst weiter. Kein Platz: Laufwerk aufräumen, die Sicherungen selbst sind höchstens 78. Kein Eintrag: `systemctl --user status theater-backup.timer`. Neues Laufwerk: Ordner anlegen (`mkdir -m 700`), darin `touch .theater-backup`; bei anderem Pfad im Dienst `Environment=THEATER_BACKUP_DRIVE=…` ergänzen.
+- **Der Server erstellt keine neuen Sicherungen:** Der Grund steht in der Mail und im Log:
+
+  ```sh
+  C=$(docker ps --filter label=com.docker.compose.service=theater --format '{{.Names}}')
+  docker logs --since 6h "$C" 2>&1 | grep Backup
+  ```
+
+  Die Sicherung lässt der Datenbank immer 512 MB frei; fehlt Platz, die Systemplatte aufräumen.
+- **Die Datenbank hat die Prüfung nicht bestanden:** Nichts neu starten, zuerst die neueste Sicherung an einen anderen Ort kopieren, dann wiederherstellen.
+
+### Wiederherstellen
+
+Ruhig bleiben: Bis Schritt 4 ändert sich an der laufenden App nichts. Alle Befehle laufen auf der HomeBox. Bis zum Ende nichts auf `main` pushen. Gebraucht wird der private Schlüssel aus dem Passwortmanager.
+
+1. Sicherungen ansehen. Im Container liegen die letzten 3, die neueste steht oben:
+
+   ```sh
+   C=$(docker ps --filter label=com.docker.compose.service=theater --format '{{.Names}}'); echo "$C"
+   docker exec "$C" node scripts/backup-restore.mjs list
+   ```
+
+   Eine ältere vom zweiten Laufwerk dazulegen (mit `cp`, nicht mit `mv`):
+
+   ```sh
+   ls /mnt/seagate/theater-backups
+   cp /mnt/seagate/theater-backups/theater-….tar.gz.age ~/projects/theater-app/data/sicherung.age
+   ```
+
+2. Eine davon prüfen und in einen neuen Ordner entpacken: `latest`, ein Name aus der Liste oder `/data/sicherung.age`. Das Skript fragt nach dem privaten Schlüssel; beim Einfügen bleibt die Zeile leer. Es muss „alle Prüfungen bestanden“ erscheinen, sonst die nächstältere nehmen:
+
+   ```sh
+   docker exec -it "$C" node scripts/backup-restore.mjs restore latest --to /data/wiederherstellung
+   ```
+
+3. Festhalten, was seit der Sicherung von Hand gelöscht wurde (die Ausgabe aufheben):
+
+   ```sh
+   docker exec "$C" node scripts/backup-restore.mjs deleted /data/theater.sqlite --to /data/wiederherstellung
+   ```
+
+4. Austauschen. Der bisherige Stand bleibt in `vorher` erhalten:
+
+   ```sh
+   docker stop "$C"
+   cd /home/logge/projects/theater-app/data
+   mkdir vorher && mv theater.sqlite* vorher/ && mv media vorher/
+   mv wiederherstellung/* . && rmdir wiederherstellung
+   docker start "$C"
+   ```
+
+5. Kontrollieren: `/api/healthz`, Anmeldung, Termine, Drehbücher, Bilder.
+6. **Alles noch einmal löschen, was seit der Sicherung gelöscht wurde.** Sonst sind gelöschte Personen wieder da. Die festen Fristen (Absagegründe, Abwesenheiten, Formularabgaben und so weiter) holt der Server gleich nach dem Start selbst nach. Personen, Konten und einzelne Inhalte aus Schritt 3 in der App erneut löschen.
+7. Wenn alles stimmt, `vorher` und `sicherung.age` löschen: Auch dort liegen personenbezogene Daten.
+
+**Läuft der Container nicht,** `docker exec … "$C"` durch diesen Befehl ersetzen (`docker images theater-app` zeigt die Releases):
+
+```sh
+docker run --rm -it --security-opt label=disable -v /home/logge/projects/theater-app/data:/data theater-app:RELEASE node scripts/backup-restore.mjs restore latest --to /data/wiederherstellung
+```
+
+**Ist die HomeBox weg,** eine Kopie vom Mac oder vom zweiten Laufwerk nehmen, auch auf einem anderen Rechner mit diesem Repository:
+
+```sh
+npm --prefix server ci --ignore-scripts
+node server/scripts/backup-restore.mjs list --dir ~/Theater-Sicherungen
+node server/scripts/backup-restore.mjs restore latest --dir ~/Theater-Sicherungen --to ~/theater-wiederherstellung
+```
+
+Ohne dieses Repository genügt das Programm `age`, der private Schlüssel steht dafür in `schluessel.txt`: `age -d -i schluessel.txt theater-….tar.gz.age | tar xz`. Auf dem neuen Server kommen `theater.sqlite` und `media/` vor dem ersten Start ins Datenverzeichnis, Eigentümer UID/GID 1000, Dateien 600.
+
+**Eine Sicherung von `tool/backup.py`** (vor einem Deploy) wird genauso ab Schritt 4 eingespielt: die `.sqlite`-Datei als `theater.sqlite`, aus dem `-media.tar.gz` der Ordner `media`. Nie eine Datenbankdatei über eine laufende WAL-Datenbank kopieren.
+
+### Sicherung vor jedem Deploy
+
+`python3 tool/backup.py` erzeugt über die SQLite-Backup-API eine konsistente Sicherung unter `.secrets/backups/`, oder in `THEATER_BACKUP_DIR`, wenn gesetzt. Der Auto-Deploy legt seine Sicherungen auf HomeBox unter `~/projects/theater-autodeploy/backups/` ab, außerhalb des Clones. Sie sind unverschlüsselt und liegen auf derselben Platte wie die Datenbank. Er löscht sie nach 34 Tagen, mit `THEATER_BACKUP_KEEP` auch nach Anzahl.
 
 ## Android
 
@@ -305,13 +461,13 @@ Der Vertrag zwischen App und Server steht in [script-editor.md](script-editor.md
 | `script_batches` | einzelne Änderungen mit Person und Zeit | 90 Tage (`scriptChangeDays` in `retention.mjs`, im täglichen Löschlauf) |
 | `script_gone` | Gelöschtes, für Rückgängig und fehlende Anker | wie die zugehörigen Änderungen |
 | `script_editions` | alle Ausgaben, vollständig | dauerhaft |
-| `script_stories`, `script_shares`, `script_secrets` | wem eine Story gehört, was er mit wem teilt, welche Drehbücher privat sind | solange es das Drehbuch gibt, Freigaben bis zum Löschen des Kontos |
+| `script_stories`, `script_shares`, `script_copies`, `script_secrets` | wem eine Story gehört, was er mit wem teilt, welche Arbeitsfassungen privat sind (`script_secrets` nur noch für einen Rückfall auf 0.22) | solange es das Drehbuch gibt, Freigaben bis zum Löschen des Kontos |
 | `script_readers` | wer welche Szenen liest | wie Freigaben |
 | `script_stands` | der freigegebene Stand jeder Szene | bis niemand sie mehr hat oder das Stück veröffentlicht wird |
 | `script_remarks`, `script_remark_counts` | Anmerkungen der Reviewer | bis jemand sie oder das Drehbuch löscht |
-| `script_backups` | durch Wiederherstellen ersetzte Arbeitsfassungen und die Rohzeilen jeder Übernahme | die letzten 20 je Stück, Rohzeilen dauerhaft |
+| `script_backups` | durch Wiederherstellen ersetzte Arbeitsfassungen, beim Weiterführen ohne den Autor beiseitegelegte (`sealed`) und die Rohzeilen jeder Übernahme | die letzten 20 je Stück; beiseitegelegte und Rohzeilen, solange es das Drehbuch gibt |
 
-Das Dokument, das alle lesen, steht wie bisher unter `entities`, Art `scripts`. Alles liegt in derselben SQLite-Datei und ist damit im Backup enthalten. Laufendes Speichern schreibt weder `requests` noch `audit`; Anlegen, Beginnen, Veröffentlichen, Wiederherstellen, Löschen und Übernehmen stehen als `script.create`, `script.start`, `script.publish`, `script.restore`, `script.delete` und `script.takeover` im Änderungsprotokoll, Freigaben als `story.share` und ein neuer Stand als `story.release`, ohne Personen und Szenen. Ein gelöschter Entwurf ist nur noch im Backup zu finden. Beim Entfernen einer Person verschwindet ihr Name aus Verlauf, Notizen und Anmerkungen, der Text bleibt.
+Das Dokument, das alle lesen, steht wie bisher unter `entities`, Art `scripts`. Alles liegt in derselben SQLite-Datei und ist damit im Backup enthalten. Laufendes Speichern schreibt weder `requests` noch `audit`; Anlegen, Beginnen, Veröffentlichen, Wiederherstellen, Löschen und Übernehmen stehen als `script.create`, `script.start`, `script.publish`, `script.restore`, `script.delete` und `script.takeover` im Änderungsprotokoll, Weiterführen ohne den Autor als `script.reopen`, Freigaben als `story.share`, ein neuer Stand als `story.release`, Öffnen und Schließen der Arbeitsfassung als `story.open` und `story.close`, ohne Personen und Szenen. Ein gelöschter Entwurf ist nur noch im Backup zu finden. Beim Entfernen einer Person verschwindet ihr Name aus Verlauf, Notizen und Anmerkungen, der Text bleibt.
 
 **Alten Skriptdienst ablösen:** erst alle Stücke übernehmen, dafür müssen `SCRIPT_SERVICE_URL` gesetzt und der Dienst erreichbar sein. Solange auf der Bühne noch die Bühnenansicht von skript.logge.top läuft, bleibt alles eingeschaltet, denn ohne `SCRIPT_FOCUS_BRIDGE` folgt sie der Regie in der App nicht mehr. Danach `SCRIPT_SERVICE_URL`, `SCRIPT_FOCUS_BRIDGE` und `SCRIPT_DIRECTOR_PASSWORD_FILE` entfernen (`compose.yaml`, `tool/deploy.py`) und erst dann skript.logge.top umleiten. Ob noch etwas fehlt, zeigt der Snapshot: `scriptSource` darf bei keinem Stück mehr `legacy` sein. Ohne den Dienst fallen nur Import, Übernahme und die alte Bühnenansicht aus.
 
@@ -329,7 +485,14 @@ Vor einem Rückfall deshalb von Hand:
 2. Im neuen Server jeden Entwurf prüfen (unter „Produktionen“ als Entwurf markiert; Admins sehen alle außer den privaten der Autoren, die müssen ihre selbst prüfen). Verrät er etwas, als Admin löschen; er ist dann nur noch im Backup. Sonst mit den Schreibenden klären, ob ihn alle sehen dürfen.
 3. Den Admins sagen, dass sie bis zur Rückkehr kein Drehbuch importieren und keine Rechte ändern.
 
-Der Auto-Deploy fällt ohne Rückfrage zurück, wenn eine neue Release nicht gesund wird. Dann gleich danach prüfen, welche Produktionen sichtbar sind, und zügig wieder auf eine neue Version gehen. Für einen Rückfall auf eine Version, die Entwürfe schon kennt, gilt das alles nicht. Bis 0.20.0 sehen aber alle mit dem Recht „Drehbuch bearbeiten“ auch die privaten Entwürfe samt Story, und 0.21.0 zeigt ihnen Drehbücher, die ein Autor zu einer vorhandenen Produktion begonnen hat.
+Der Auto-Deploy fällt ohne Rückfrage zurück, wenn eine neue Release nicht gesund wird. Dann gleich danach prüfen, welche Produktionen sichtbar sind, und zügig wieder auf eine neue Version gehen. Für einen Rückfall auf eine Version, die Entwürfe schon kennt, gilt das alles nicht. Bis 0.20.0 sehen aber alle mit dem Recht „Drehbuch bearbeiten“ auch die privaten Entwürfe samt Story, und 0.21.0 zeigt ihnen Drehbücher, die ein Autor zu einer vorhandenen Produktion begonnen hat. Wer dort während des Rückfalls hineinschreibt, kommt nach der Rückkehr nicht mehr an diesen Text; er steht im Drehbuch des Autors, der die Person als Co-Autor dazunehmen kann.
+
+**Von 0.23 auf 0.22** startet der Server ohne Vorbereitung, aber er kennt private Arbeitsfassungen nur bis zur ersten Ausgabe:
+
+- **Veröffentlichte Stücke von Autoren sind offen.** Alle mit dem Recht „Drehbuch bearbeiten“, auch Admins, können ihre Arbeitsfassung mit Randnotizen und Ablage öffnen und ändern. Vorher den Autoren Bescheid sagen. Nie veröffentlichte Entwürfe bleiben privat.
+- Offene Entwürfe mit Karten eines Autors sind für alle anderen wieder zu, auch für die, die sie angelegt haben, bis die neue Version zurück ist.
+- Beiseitegelegte Sicherungen (`sealed`) zeigt 0.22 niemandem.
+- Zurück auf 0.23 gilt wieder, was vor dem Rückfall gespeichert war. Hat inzwischen jemand anderes in einer privaten Arbeitsfassung geschrieben, ist sie für ihn wieder zu; der Autor kann ihn als Co-Autor dazunehmen. Stücke, die unter 0.22 zum ersten Mal veröffentlicht wurden, bleiben privat, dort neu begonnene behandelt der Start wie jedes ältere Stück (`decideCopies`).
 
 **Von 0.22 auf 0.21.1** geht es ohne Vorbereitung. Freigegebene Szenen, ihre Stände und die Anmerkungen liegen in eigenen Tabellen, die 0.21.1 nicht kennt. Bis zur Rückkehr gilt:
 

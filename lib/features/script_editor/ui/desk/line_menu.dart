@@ -34,8 +34,10 @@ class KindChoice {
   static const _also = {
     BlockKind.dialogue: ['dialog', 'sprechtext', 'rolle'],
     BlockKind.direction: ['regieanweisung', 'anweisung'],
-    BlockKind.audio: ['sound', 'einspieler', 'musik'],
-    BlockKind.technical: ['umbau', 'vorhang'],
+    BlockKind.lighting: ['blackout', 'beleuchtung'],
+    BlockKind.audio: ['sound', 'einspieler', 'musik', 'geräusch'],
+    BlockKind.technical: ['umbau', 'vorhang', 'effekt'],
+    BlockKind.props: ['requisiten'],
   };
 
   bool matches(String query) {

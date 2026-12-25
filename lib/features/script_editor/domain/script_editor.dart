@@ -93,6 +93,7 @@ class ParsedScript {
     this.blocks = const [],
     this.unclear = const [],
     this.cast = const [],
+    this.acts = const [],
   });
 
   /// Names that are no role of the script yet.
@@ -108,9 +109,13 @@ class ParsedScript {
   /// Indexes of [blocks] whose kind or speaker was guessed.
   final List<int> unclear;
 
-  /// Players and microphones given with the roles; the names are as in
-  /// [roles], the ids are empty.
+  /// Players, microphones and descriptions given with the roles; the names
+  /// are as in [roles], the ids are empty.
   final List<SourceRole> cast;
+
+  /// Titles of acts, each with the one of [scenes] it begins with; only from
+  /// a file the app has written.
+  final List<({String title, String sceneId})> acts;
 }
 
 /// A script being written: the seam between the editor's state and its

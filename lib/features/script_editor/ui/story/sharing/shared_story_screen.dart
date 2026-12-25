@@ -5,9 +5,12 @@ import 'package:flutter/material.dart';
 import '../../../../../core/app_controller.dart';
 import '../../../../../data/api_client.dart';
 import '../../../../../shared/feedback.dart';
+import '../../../../../shared/navigation.dart';
 import '../../../../../shared/widgets.dart';
 import '../../../../scripts/data/story_sharing.dart';
+import '../../../../scripts/domain/cue_list.dart';
 import '../../../../scripts/domain/script_roles.dart';
+import '../../../../scripts/ui/cue_list_screen.dart';
 import '../../../../scripts/ui/widgets/reader_sheet_frame.dart';
 import '../../../../scripts/ui/widgets/scene_heading.dart';
 import '../../../domain/script_ids.dart';
@@ -214,6 +217,19 @@ class _SharedStoryScreenState extends State<SharedStoryScreen> {
     if (chosen != null) _scenesView.currentState?.show(chosen);
   }
 
+  /// The cues of the shared scenes and of no others.
+  Future<void> _showCues() async {
+    final chosen = await openPage<String>(
+      context,
+      CueListScreen(
+        title: _story.title,
+        document: () => _text?.scenes?.document,
+        selection: true,
+      ),
+    );
+    if (chosen != null) _scenesView.currentState?.showCue(chosen);
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
@@ -231,6 +247,14 @@ class _SharedStoryScreenState extends State<SharedStoryScreen> {
           onPressed: _loading ? null : _load,
           icon: const Icon(Icons.refresh_rounded),
         ),
+        if (_showsScenes && hasWrittenCues(_text!.scenes!.document))
+          PopupMenuButton<VoidCallback>(
+            tooltip: 'Weitere Aktionen',
+            onSelected: (action) => action(),
+            itemBuilder: (_) => [
+              PopupMenuItem(value: _showCues, child: const Text('Cue-Liste')),
+            ],
+          ),
       ],
     ),
     body: _showsScenes

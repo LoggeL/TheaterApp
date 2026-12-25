@@ -110,8 +110,14 @@ class SharedScenesViewState extends State<SharedScenesView> {
   }
 
   /// Leads to the heading of a scene.
-  void show(String sceneId) {
-    final at = _entries.indexWhere((entry) => entry.scene?.id == sceneId);
+  void show(String sceneId) =>
+      _showAt(_entries.indexWhere((entry) => entry.scene?.id == sceneId));
+
+  /// Leads to a line.
+  void showCue(String cueId) =>
+      _showAt(_entries.indexWhere((entry) => entry.cue?.id == cueId));
+
+  void _showAt(int at) {
     if (at < 0) return;
     MediaQuery.disableAnimationsOf(context)
         ? _control.jumpTo(at + 1)

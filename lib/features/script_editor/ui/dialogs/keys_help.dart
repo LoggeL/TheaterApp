@@ -32,7 +32,7 @@ Future<void> showKeysHelp(
         ('(', 'Regieanweisung; „(leise) Komm!“ bleibt Sprechtext'),
         ('ANNA:', 'Setzt die Rolle, ein neuer Name legt sie an'),
         ('ANNA (leise):', 'Dazu, wie es gesagt wird'),
-        ('LICHT:', 'Macht daraus einen Lichtcue, ebenso TON: und TECHNIK:'),
+        ('LICHT:', 'Lichtcue; ebenso TON:, TECHNIK:, REQUISITE:, MIKRO:'),
         ('Alt+Enter', 'Rolle ändern; mehrere mit Komma'),
       ]),
       _Keys('Bewegen und ordnen', null, [

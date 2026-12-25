@@ -287,6 +287,7 @@ class _SceneItemState extends State<_SceneItem> {
   late final _changes = Listenable.merge([
     bench.desk.headings,
     bench.insight,
+    bench.pages,
     widget.reading,
   ]);
 
@@ -307,8 +308,10 @@ class _SceneItemState extends State<_SceneItem> {
         Fmt.count(bench.desk.linesOf(scene.id).length, 'Zeile', 'Zeilen')
       else if (counted == null || counted.lines == 0)
         'Noch kein Text'
-      else
+      else ...[
+        ?bench.pages.lengthOf(scene.id),
         playingTime(counted.duration),
+      ],
       if (_changed) 'seit Freigabe geändert',
       if (names.isNotEmpty) names.join(', '),
     ].join(' · ');

@@ -6,6 +6,7 @@ import '../../../core/models.dart';
 import '../../../shared/navigation.dart';
 import '../../../shared/widgets.dart';
 import '../../casting/ui/production_overview_screen.dart';
+import '../../rehearsal/ui/event_line.dart' show relativeDay;
 import '../data/learn_preferences.dart';
 import '../data/reader_preferences.dart';
 import '../data/script_writing.dart';
@@ -223,7 +224,89 @@ class ProductionCard extends StatelessWidget {
   }
 }
 
-/// A script nobody has published so far: opens in the editor.
+/// 'heute bearbeitet', 'am 3. Dezember bearbeitet'.
+String _editedText(DateTime at, DateTime now) => switch (relativeDay(at, now)) {
+  final day && ('heute' || 'gestern') => '$day bearbeitet',
+  _ =>
+    'am ${(at.year == now.year ? Fmt.dayMonth : Fmt.dayMonthYear).format(at)} '
+        'bearbeitet',
+};
+
+/// A play of the member, published or not: opens in the editor. The one
+/// written in last ([latest]) says so with a button.
+class OwnPlayRow extends StatelessWidget {
+  const OwnPlayRow({
+    super.key,
+    required this.production,
+    required this.controller,
+    this.latest = false,
+  });
+  final Production production;
+  final AppController controller;
+  final bool latest;
+
+  @override
+  Widget build(BuildContext context) {
+    final id = production.id, title = production.title;
+    final edited = production.scriptEditedAt?.toLocal();
+    void write() => goOnWriting(context, controller, id);
+    return SheetRow(
+      icon: Icons.edit_document,
+      title: title,
+      strong: latest,
+      subtitle: [
+        production.isUnpublished ? 'Entwurf' : 'Veröffentlicht',
+        if (edited != null) _editedText(edited, controller.now.toLocal()),
+      ].join(' · '),
+      trailing: production.canDeleteScript
+          ? DraftMenu(production: production, controller: controller)
+          : production.isUnpublished
+          ? null
+          : IconButton(
+              key: ValueKey('production-read.$id'),
+              tooltip: '„$title“ lesen',
+              icon: const Icon(Icons.menu_book_outlined),
+              onPressed: () => openScript(context, controller, id),
+            ),
+      below: !latest
+          ? null
+          : FilledButton.icon(
+              key: const ValueKey('go-on-writing'),
+              icon: const Icon(Icons.edit_outlined, size: 20),
+              label: const WholeText('Weiterschreiben', style: TextStyle()),
+              onPressed: write,
+            ),
+      onTap: write,
+    );
+  }
+}
+
+/// What there is to do with a draft besides writing it.
+class DraftMenu extends StatelessWidget {
+  const DraftMenu({
+    super.key,
+    required this.production,
+    required this.controller,
+  });
+  final Production production;
+  final AppController controller;
+
+  @override
+  Widget build(BuildContext context) => PopupMenuButton<VoidCallback>(
+    key: ValueKey('draft-menu.${production.id}'),
+    tooltip: 'Entwurf „${production.title}“ verwalten',
+    onSelected: (action) => action(),
+    itemBuilder: (_) => [
+      PopupMenuItem(
+        value: () => deleteDraft(context, controller, production.id),
+        child: const Text('Entwurf löschen'),
+      ),
+    ],
+  );
+}
+
+/// A script somebody else has begun and nobody has published so far: opens
+/// in the editor.
 class DraftRow extends StatelessWidget {
   const DraftRow({
     super.key,
@@ -234,36 +317,17 @@ class DraftRow extends StatelessWidget {
   final AppController controller;
 
   @override
-  Widget build(BuildContext context) {
-    const pill = StatePill('Entwurf', color: StageTheme.amber);
-    return SheetRow(
-      icon: Icons.edit_document,
-      title: production.title,
-      subtitle: 'Noch nicht veröffentlicht',
-      stackTrailing: true,
-      trailing: !production.canDeleteScript
-          ? pill
-          : Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Flexible(child: pill),
-                PopupMenuButton<VoidCallback>(
-                  key: ValueKey('draft-menu.${production.id}'),
-                  tooltip: 'Entwurf „${production.title}“ verwalten',
-                  onSelected: (action) => action(),
-                  itemBuilder: (_) => [
-                    PopupMenuItem(
-                      value: () =>
-                          deleteDraft(context, controller, production.id),
-                      child: const Text('Entwurf löschen'),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-      onTap: () => openScriptEditor(context, controller, production.id),
-    );
-  }
+  Widget build(BuildContext context) => SheetRow(
+    icon: Icons.edit_document,
+    title: production.title,
+    subtitle: production.scriptSecret
+        ? 'Du schreibst mit'
+        : 'Noch nicht veröffentlicht',
+    trailing: production.canDeleteScript
+        ? DraftMenu(production: production, controller: controller)
+        : null,
+    onTap: () => openScriptEditor(context, controller, production.id),
+  );
 }
 
 /// Any other play as a row of a sheet: the script opens right away.

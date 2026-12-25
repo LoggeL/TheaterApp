@@ -8,6 +8,7 @@ import '../../../shared/widgets.dart';
 import '../../casting/domain/casting.dart';
 import '../../casting/ui/casting_screen.dart';
 import '../../scripts/data/script_writing.dart';
+import '../../scripts/ui/new_script_screen.dart';
 import '../../scripts/ui/open_editor.dart';
 import '../../scripts/ui/writing_actions.dart';
 import 'ensembles_admin_screen.dart';
@@ -294,32 +295,46 @@ class _ProductionEditorScreenState extends State<ProductionEditorScreen> {
 
   Production get _script => Production.fromJson(_current ?? widget.production!);
 
-  /// Where the script is written; nothing with servers without the editor.
+  /// The way to the script, with a button of its own; nothing with servers
+  /// without the editor.
   Widget? _scriptRow() {
     if (!widget.controller.canEditScripts) return null;
     final script = _script;
-    if (script.isAppScript) {
+    if (script.scriptLeft) {
       return SheetRow(
-        key: const ValueKey('production-editor-script'),
+        key: const ValueKey('production-editor-reopen'),
         icon: Icons.edit_document,
-        title: 'Drehbuch bearbeiten',
+        title: 'Drehbuch weiterführen',
+        subtitle:
+            'Ausgabe ${script.scriptEdition} · der Autor kann es gerade nicht '
+            'bearbeiten',
+        onTap: _busy ? null : _reopen,
+      );
+    }
+    if (script.scriptClosed) {
+      return SheetRow(
+        key: const ValueKey('production-editor-closed'),
+        icon: Icons.edit_document,
+        title: 'Drehbuch',
+        subtitle: 'Ausgabe ${script.scriptEdition} · daran schreibt der Autor',
+      );
+    }
+    if (script.isAppScript) {
+      return _writingRow(
+        key: const ValueKey('production-editor-script'),
         subtitle: script.isUnpublished
             ? 'Entwurf, noch nicht veröffentlicht'
             : 'Ausgabe ${script.scriptEdition}',
-        onTap: _busy
-            ? null
-            : () => openScriptEditor(context, widget.controller, script.id),
+        action: 'Drehbuch öffnen',
+        onTap: () => openScriptEditor(context, widget.controller, script.id),
       );
     }
     if (script.hasNoScript) {
-      return SheetRow(
+      return _writingRow(
         key: const ValueKey('production-editor-start'),
-        icon: Icons.edit_document,
-        title: 'Drehbuch schreiben',
         subtitle: seenUntilPublished(widget.controller),
-        onTap: _busy
-            ? null
-            : () => writeScript(context, widget.controller, script.id),
+        action: 'Drehbuch schreiben',
+        onTap: () => writeScript(context, widget.controller, script.id),
       );
     }
     if (!script.isLegacyScript || widget.controller.user?.isAdmin != true) {
@@ -336,6 +351,39 @@ class _ProductionEditorScreenState extends State<ProductionEditorScreen> {
     );
   }
 
+  Widget _writingRow({
+    required Key key,
+    required String subtitle,
+    required String action,
+    required VoidCallback onTap,
+  }) => SheetRow(
+    key: key,
+    icon: Icons.edit_document,
+    title: 'Drehbuch',
+    strong: true,
+    subtitle: subtitle,
+    trailing: const SizedBox.shrink(),
+    below: FilledButton.icon(
+      onPressed: _busy ? null : onTap,
+      icon: const Icon(Icons.edit_outlined, size: 20),
+      label: Text(action),
+    ),
+    onTap: _busy ? null : onTap,
+  );
+
+  /// A production is there for everybody at once. Who only wants to write
+  /// gets a play of their own instead, with the title typed so far.
+  Future<void> _writeInstead() async {
+    final page = Navigator.of(context), controller = widget.controller;
+    final id = await openPage<String>(
+      context,
+      NewScriptScreen(controller: controller, title: _title.text.trim()),
+    );
+    if (id == null || !mounted) return;
+    page.pop();
+    await goOnWriting(page.context, controller, id);
+  }
+
   Future<void> _deleteDraft() async {
     final whole = _script.scriptDraft;
     setState(() => _busy = true);
@@ -343,6 +391,33 @@ class _ProductionEditorScreenState extends State<ProductionEditorScreen> {
       final gone = await deleteDraft(context, widget.controller, _script.id);
       // The play went with it.
       if (gone && whole && mounted) Navigator.pop(context);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _reopen() async {
+    final controller = widget.controller, script = _script;
+    final confirmed = await confirmAction(
+      context,
+      title: 'Drehbuch weiterführen?',
+      message:
+          'Danach schreiben alle an „${script.title}“ weiter, die Drehbücher '
+          'bearbeiten dürfen. Es beginnt beim Text der Ausgabe '
+          '${script.scriptEdition}.\n\n'
+          'Was noch nicht veröffentlicht ist, bleibt verschlossen und dem '
+          'Autor erhalten.',
+      confirmLabel: 'Weiterführen',
+      scrollable: true,
+    );
+    if (!confirmed || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await controller.reopenScript(script.id);
+      await controller.refresh(silent: true);
+      if (mounted) showDone(context, 'Das Drehbuch lässt sich weiterführen.');
+    } catch (e) {
+      if (mounted) showProblem(context, e);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -415,7 +490,6 @@ class _ProductionEditorScreenState extends State<ProductionEditorScreen> {
     final open = cast.roles.length - cast.castCount;
     return RowSheet(
       children: [
-        ?_scriptRow(),
         SheetRow(
           key: const ValueKey('production-editor-casting'),
           icon: Icons.groups_outlined,
@@ -500,7 +574,14 @@ class _ProductionEditorScreenState extends State<ProductionEditorScreen> {
       saveLabel: isNew ? 'Produktion anlegen' : 'Speichern',
       onSave: _save,
       children: (context) => [
-        if (!isNew) ...[_links(), const SizedBox(height: StageSpace.xl)],
+        if (!isNew) ...[
+          if (_scriptRow() case final script?) ...[
+            RowSheet(children: [script]),
+            const SizedBox(height: StageSpace.m),
+          ],
+          _links(),
+          const SizedBox(height: StageSpace.xl),
+        ],
         EditorFields(
           children: [
             ListenableBuilder(
@@ -530,6 +611,20 @@ class _ProductionEditorScreenState extends State<ProductionEditorScreen> {
             'Nach dem Speichern kannst du Rollen besetzen sowie Regie und Team '
             'zuordnen.',
           ),
+          if (widget.controller.canEditScripts) ...[
+            const SizedBox(height: StageSpace.l),
+            RowSheet(
+              children: [
+                SheetRow(
+                  key: const ValueKey('production-editor-write'),
+                  icon: Icons.edit_document,
+                  title: 'Lieber ein neues Stück schreiben',
+                  subtitle: seenUntilPublished(widget.controller),
+                  onTap: _saving ? null : _writeInstead,
+                ),
+              ],
+            ),
+          ],
         ],
       ],
       aside: isNew ? null : (context) => [_actions()],

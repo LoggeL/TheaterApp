@@ -12,7 +12,6 @@ import 'package:theater_app/features/productions/productions.dart';
 import 'package:theater_app/features/scripts/domain/current_production.dart';
 import 'package:theater_app/features/script_editor/ui/script_editor_screen.dart';
 import 'package:theater_app/features/scripts/scripts.dart';
-import 'package:theater_app/shared/widgets.dart';
 
 import 'app_controller_test.dart' show jsonResponse, signIn, tapTwice;
 import 'script_server_fixture.dart';
@@ -128,10 +127,6 @@ void main() {
         find.widgetWithText(TextField, 'Titel'),
         ' Der letzte Bus ',
       );
-      await tester.enterText(
-        find.widgetWithText(TextField, 'Untertitel'),
-        'Eine Komödie',
-      );
       await tester.pumpAndSettle();
       server.loseAnswer = true;
       await tapTwice(tester, _save);
@@ -149,7 +144,7 @@ void main() {
       expect(server.created, hasLength(2));
       expect(server.created.first, server.created.last);
       expect(server.created.last['title'], 'Der letzte Bus');
-      expect(server.created.last['subtitle'], 'Eine Komödie');
+      expect(server.created.last, hasLength(2), reason: 'title and request');
       expect('${server.created.last['requestId']}'.length, 36);
       expect(controller.productionById('neues-stueck')!.scriptDraft, isTrue);
       expect(
@@ -223,10 +218,8 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(_add);
         await tester.pumpAndSettle();
-        final [title, subtitle] = [
-          for (final label in ['Titel', 'Untertitel'])
-            find.widgetWithText(TextField, label),
-        ];
+        final title = find.widgetWithText(TextField, 'Titel');
+        expect(find.byType(TextField), findsOneWidget);
         bool focused(Finder field) => tester
             .widget<EditableText>(
               find.descendant(of: field, matching: find.byType(EditableText)),
@@ -241,9 +234,6 @@ void main() {
         expect(focused(title), isTrue);
         await tester.enterText(title, 'Der letzte Bus');
         await tester.pumpAndSettle();
-        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-        await tester.pumpAndSettle();
-        expect(focused(subtitle), isTrue);
         await tester.sendKeyEvent(LogicalKeyboardKey.tab);
         await tester.pumpAndSettle();
         expect(
@@ -262,21 +252,18 @@ void main() {
       variant: TargetPlatformVariant.only(TargetPlatform.macOS),
     );
 
-    testWidgets('on a phone Enter goes from field to field', (tester) async {
+    testWidgets('on a phone the title and Enter are enough', (tester) async {
       final server = ScriptServer();
       final controller = await _pump(tester, server, _scripts);
       await tester.ensureVisible(_add);
       await tester.tap(_add);
       await tester.pumpAndSettle();
-      await tester.enterText(find.widgetWithText(TextField, 'Titel'), 'Bus');
-      await tester.testTextInput.receiveAction(TextInputAction.next);
-      await tester.pumpAndSettle();
-      expect(server.created, isEmpty);
-      tester.testTextInput.enterText('Komödie');
+      expect(tester.testTextInput.isVisible, isTrue);
+      tester.testTextInput.enterText('Bus');
       await tester.testTextInput.receiveAction(TextInputAction.go);
       await tester.pumpAndSettle();
       expect(server.created.single['title'], 'Bus');
-      expect(server.created.single['subtitle'], 'Komödie');
+      expect(_written(tester), 'neues-stueck');
       await _close(tester, controller);
     });
 
@@ -295,8 +282,10 @@ void main() {
       await _close(tester, controller);
     });
 
-    testWidgets('a draft is marked and never the current play', (tester) async {
-      final server = ScriptServer();
+    testWidgets('a draft of others is marked and never the current play', (
+      tester,
+    ) async {
+      final server = ScriptServer()..canDelete = false;
       server.data['productions'] = [
         {
           'id': 'winter2099',
@@ -316,11 +305,11 @@ void main() {
             .id,
         isNot('winter2099'),
       );
-      expect(find.text('Entwürfe'), findsOneWidget);
+      expect(find.text('Gemeinsame Entwürfe'), findsOneWidget);
       expect(
         find.descendant(
           of: find.byKey(const ValueKey('draft.winter2099')),
-          matching: find.widgetWithText(StatePill, 'Entwurf'),
+          matching: find.text('Noch nicht veröffentlicht'),
         ),
         findsOneWidget,
       );
@@ -340,7 +329,7 @@ void main() {
       expect(card('Noch kein Drehbuch'), findsOneWidget);
       expect(card('Drehbuch schreiben'), findsOneWidget);
       expect(card('Lesen'), findsNothing);
-      expect(find.byType(DraftRow), findsNothing);
+      expect(find.byType(OwnPlayRow), findsNothing);
       await tapTwice(tester, _edit(playId));
       await tester.pumpAndSettle();
       expect(server.starts, 1);
@@ -349,7 +338,7 @@ void main() {
       // Still the current play, and clearly not published.
       expect(card('Drehbuch noch nicht veröffentlicht'), findsOneWidget);
       expect(card('Bearbeiten'), findsOneWidget);
-      expect(find.byKey(const ValueKey('draft.$playId')), findsOneWidget);
+      expect(find.byKey(const ValueKey('own-play.$playId')), findsOneWidget);
       await tester.tap(_edit(playId));
       await tester.pumpAndSettle();
       expect(server.starts, 1);
@@ -374,7 +363,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(_written(tester), id);
       await _back(tester);
-      expect(find.byKey(const ValueKey('draft.$id')), findsOneWidget);
+      expect(find.byKey(const ValueKey('own-play.$id')), findsOneWidget);
       expect(find.byKey(const ValueKey('production.$id')), findsNothing);
       await _close(tester, controller);
     });
@@ -479,7 +468,7 @@ void main() {
     group('deleting a draft', () {
       const id = 'winter2099';
       final menu = find.byKey(const ValueKey('draft-menu.$id'));
-      final row = find.byKey(const ValueKey('draft.$id'));
+      final row = find.byKey(const ValueKey('own-play.$id'));
       ScriptServer drafts() {
         final server = ScriptServer();
         server.data['productions'] = [
@@ -533,7 +522,7 @@ void main() {
       testWidgets('is offered only to those who may', (tester) async {
         final server = drafts()..canDelete = false;
         final controller = await _pump(tester, server, _scripts);
-        expect(row, findsOneWidget);
+        expect(find.byKey(const ValueKey('draft.$id')), findsOneWidget);
         expect(menu, findsNothing);
         expect(server.fetches, 0, reason: 'the snapshot says so');
         await _close(tester, controller);
@@ -575,7 +564,7 @@ void main() {
         expect(find.textContaining('Das Stück selbst bleibt'), findsOneWidget);
         await tester.tap(find.text('Löschen'));
         await tester.pumpAndSettle();
-        expect(find.byType(DraftRow), findsNothing);
+        expect(find.byType(OwnPlayRow), findsNothing);
         expect(find.byType(ProductionCard), findsOneWidget);
         expect(find.textContaining('Noch kein Drehbuch'), findsOneWidget);
         await _close(tester, controller);
@@ -596,7 +585,8 @@ void main() {
       final controller = await _pump(tester, server, _scripts);
       expect(currentProduction(controller), isNull);
       expect(find.byType(ProductionCard), findsNothing);
-      expect(find.text('Entwürfe'), findsOneWidget);
+      expect(find.byType(OwnPlayRow), findsOneWidget);
+      expect(find.text('Noch kein Drehbuch freigegeben.'), findsNothing);
       await _close(tester, controller);
     });
   });
@@ -706,6 +696,43 @@ void main() {
       await tester.pumpAndSettle();
       expect(server.takeovers, 1);
       expect(_takeover, findsNothing);
+      expect(
+        find.byKey(const ValueKey('production-editor-script')),
+        findsOneWidget,
+      );
+      await _close(tester, controller);
+    });
+
+    testWidgets('a closed script is not opened, and goes on without its '
+        'author', (tester) async {
+      final server = admin(source: 'app')
+        ..describe(playId, {'scriptClosed': true});
+      var controller = await _pump(tester, server, _admin);
+      await _editor(tester);
+      expect(
+        find.byKey(const ValueKey('production-editor-script')),
+        findsNothing,
+      );
+      expect(find.text('Ausgabe 2 · daran schreibt der Autor'), findsOneWidget);
+      final reopen = find.byKey(const ValueKey('production-editor-reopen'));
+      expect(reopen, findsNothing);
+      await _close(tester, controller);
+
+      server.describe(playId, {'scriptLeft': true});
+      controller = await _pump(tester, server, _admin);
+      await _editor(tester);
+      await tester.tap(reopen);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('bleibt verschlossen'), findsOneWidget);
+      await tester.tap(find.text('Abbrechen'));
+      await tester.pumpAndSettle();
+      expect(server.reopened, 0);
+      await tester.tap(reopen);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Weiterführen'));
+      await tester.pumpAndSettle();
+      expect(server.reopened, 1);
+      expect(reopen, findsNothing);
       expect(
         find.byKey(const ValueKey('production-editor-script')),
         findsOneWidget,
