@@ -7,8 +7,10 @@ import { notShared, person, present, publicRemark, writesStory } from './story-a
 // reviewer has only their own remarks; all of them, with names, are for the owner of the story and
 // who writes along. Nobody else sees any, admins included.
 
-export const remarkLimits = Object.freeze({ text: 2000, perPerson: 500 });
+export const remarkLimits = Object.freeze({ text: 2000, quote: 300, perPerson: 500 });
 const fail = (status, message, code) => { throw new AppError(status, message, code); };
+/** The beginning of a line is enough to know it by. */
+const quoted = text => text.length > remarkLimits.quote ? `${text.slice(0, remarkLimits.quote).replace(/[\ud800-\udbff]$/, '').trimEnd()}…` : text;
 const remarkOf = (s, productionId, id) => s.db.prepare('SELECT * FROM script_remarks WHERE production_id=? AND id=?').get(productionId, id);
 
 /** The scenes a reviewer can remark on now. The answer is the same for all others, and for a play that does not exist. */
@@ -38,7 +40,7 @@ export function writeRemark(theater, uid, productionId, { id, sceneId, blockId =
       if (s.db.prepare('SELECT count(*) AS n FROM script_remarks WHERE production_id=? AND uid=?').get(productionId, a.uid).n >= remarkLimits.perPerson) fail(413, `Zu einem Stück gehen höchstens ${remarkLimits.perPerson} Anmerkungen.`);
       const stand = standOf(s, productionId, scene), whole = blockId === null || blockId === headingId(scene, stand), line = whole ? null : stand.blocks.find(b => b.id === blockId);
       if (!whole && !line) fail(409, 'Diese Zeile gibt es im freigegebenen Stand nicht mehr. Schreib deine Anmerkung zur ganzen Szene.', 'line_gone');
-      s.db.prepare('INSERT INTO script_remarks VALUES(?,?,?,?,?,?,?,?,?,0)').run(productionId, id, a.uid, a.personId, scene, line?.id ?? null, line?.text ?? '', words, at);
+      s.db.prepare('INSERT INTO script_remarks VALUES(?,?,?,?,?,?,?,?,?,0)').run(productionId, id, a.uid, a.personId, scene, line?.id ?? null, quoted(line?.text ?? ''), words, at);
     }
     remarksChanged(s, productionId);
     return { remark: publicRemark(remarkOf(s, productionId, id)) };

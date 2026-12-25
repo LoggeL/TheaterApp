@@ -270,6 +270,8 @@ Die Nahtstelle zwischen Zustand und Oberfläche ist `lib/features/script_editor/
 
 **Ungesendetes auf dem Gerät.** Jede Sitzung des Editors legt ab, was der Server noch nicht hat und was zu entscheiden ist, unter einem eigenen Schlüssel (`script_open:<Stück>/<Sitzung>`, Text aus gelöschten Entwürfen unter `script_lost:…`), getrennt vom übrigen Konto, damit es das Abmelden übersteht. Zwei Tabs desselben Browsers kommen sich so nicht in die Quere.
 
+**Die Kopie des Drehbuchs** (`script_source:…`, `script_log:…`) geht nach dem nächsten vollständigen Abgleich, sobald das Konto das Stück nicht mehr bearbeiten darf, auch wenn niemand den Editor öffnet. Nach einem Fehler, ohne Verbindung und ohne Stückliste (`scriptService.available: false`) bleibt sie. Wartet noch ungesendeter Text, entscheidet zuerst der Versand im Hintergrund darüber: So steht beim Kopieren dabei, zu welcher Szene und Rolle er gehört.
+
 - Eine Sitzung hält eine Sperre auf ihren Schlüssel, solange sie lebt (Web Locks, sonst ein Zeitstempel im `localStorage`, der nach drei Minuten Stille als erloschen gilt; `data/session_claim*.dart`).
 - Beim Öffnen, beim Versand im Hintergrund und danach jede Minute übernimmt eine Sitzung die Ablagen, deren Sperre frei ist. Die alte Ablage verschwindet erst, wenn ihr Inhalt in der eigenen steht.
 - Gilt eine lebende Sitzung doch einmal als erloschen, senden beide. Pakete behalten ihre ID, und bei `exists` mit anderem Text wird die eigene Fassung nachgesendet, wenn sie nur mehr enthält, sonst ein Konflikt.

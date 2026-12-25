@@ -249,7 +249,8 @@ const peopleAtOnce = 200;
 /**
  * Shares areas and scenes with one or more people, or with none of them nothing any more: all of it
  * or nothing. Answers like `storyShares`. A scene nobody had so far is kept as it is now. One that
- * others have already stays what it is for all of them: only releaseScenes() shows newer words.
+ * others have already stays what it is for all of them, unless it is named in `release`: then all of
+ * them read it as it is now, like after releaseScenes().
  */
 export function shareStory(theater, uid, productionId, body) {
   const s = theater.store;
@@ -258,6 +259,7 @@ export function shareStory(theater, uid, productionId, body) {
   for (const { areas } of wishes) if (!Array.isArray(areas) || areas.some(x => !storyAreas.includes(x))) fail(400, 'Unbekannter Bereich der Story.');
   s.transaction(() => {
     const a = ownStory(theater, uid, productionId), play = playOf(s, productionId), at = new Date(+theater.clock()).toISOString(), known = new Set(play.scenes.map(x => x.id)), had = sharedScenes(s, productionId), anew = new Set(), accounts = s.accounts();
+    const news = [], release = body.release ?? [];
     let any = false, reload = false;
     for (const { personId, mode, areas, writes, scenes } of wishes) {
       const to = accounts.find(x => x.personId === personId && approved(s, x));
@@ -280,31 +282,50 @@ export function shareStory(theater, uid, productionId, body) {
       }
       if (newScenes) setReader(s, productionId, to.uid, { mode: as, scenes: read }, at);
       for (const id of added) if (!had.has(id)) anew.add(id);
-      // Admins can look into the list of notifications, so it does not say which play.
-      const push = (title, what) => theater.enqueuePush({ title, body: `${person(s, a.personId).name} hat dir ${what} aus einem Stück freigegeben.`, data: {}, recipientPersonIds: [to.personId] });
-      if (read.length && !before?.scenes.length) push('Szenen freigegeben', 'Szenen'); else if (!before) push('Story freigegeben', 'etwas');
+      news.push({ to, scenes: before?.scenes.length ? [] : read, story: !before && share });
     }
-    if (!any) return;
-    keepStands(s, productionId, play, anew, at);
+    checkRelease(s, productionId, play, release);
+    if (!any && !release.length) return;
+    keepNow(s, productionId, play, new Set([...anew, ...release]), at, body.seq);
     dropStands(s, productionId);
+    // Admins can look into the list of notifications, so it does not say which play. Of a scene that is
+    // read as it was published there is nothing to tell.
+    const open = new Set(readableScenes(s, productionId, [...sharedScenes(s, productionId)]).map(x => x.id));
+    for (const { to, scenes, story } of news) {
+      const [title, what] = scenes.some(id => open.has(id)) ? ['Szenen freigegeben', 'Szenen'] : story ? ['Story freigegeben', 'etwas'] : [];
+      if (title) theater.enqueuePush({ title, body: `${person(s, a.personId).name} hat dir ${what} aus einem Stück freigegeben.`, data: {}, recipientPersonIds: [to.personId] });
+    }
     if (reload) startAgain(s, productionId);
-    s.audit(uid, 'story.share', productionId);
+    if (any) s.audit(uid, 'story.share', productionId);
+    if (release.length) s.audit(uid, 'story.release', productionId);
   });
   return storyShares(theater, uid, productionId);
 }
 
+/** Whether everybody who has the scenes `ids` can be given them as they are now. */
+function checkRelease(s, productionId, play, ids) {
+  if (!texts(ids)) fail(400, 'Ungültige Auswahl der Szenen.');
+  const shared = sharedScenes(s, productionId);
+  if (ids.some(id => !play.scenes.some(x => x.id === id))) fail(400, 'Eine der Szenen gibt es nicht mehr. Bitte lade die Freigaben neu.', 'unknown_scene');
+  if (ids.some(id => isParked(play, id))) fail(400, 'Eine Szene in der Ablage lässt sich nicht freigeben.', 'parked_scene');
+  if (ids.some(id => !shared.has(id))) fail(400, 'Eine der Szenen ist für niemanden freigegeben.', 'unshared_scene');
+}
+/** Keeps scenes as they are now. `seq` says what the author has seen of the script; apps that do not send it take what is there. */
+function keepNow(s, productionId, play, ids, at, seq) {
+  if (ids.size && seq !== undefined && seq !== play.seq) fail(409, 'Das Drehbuch wurde inzwischen geändert. Bitte den neuen Stand ansehen und erneut freigeben.', 'version_conflict');
+  keepStands(s, productionId, play, ids, at);
+}
+
 /** Lets everybody a scene is shared with read it as it is now. Answers like `storyShares`. */
-export function releaseScenes(theater, uid, productionId, { scenes }) {
+export function releaseScenes(theater, uid, productionId, { scenes, seq }) {
   const s = theater.store;
   ownStory(theater, uid, productionId);
   if (!texts(scenes) || !scenes.length) fail(400, 'Bitte mindestens eine Szene auswählen.');
   s.transaction(() => {
     ownStory(theater, uid, productionId);
-    const play = playOf(s, productionId), shared = sharedScenes(s, productionId), ids = [...new Set(scenes)];
-    if (ids.some(id => !play.scenes.some(x => x.id === id))) fail(400, 'Eine der Szenen gibt es nicht mehr. Bitte lade die Freigaben neu.', 'unknown_scene');
-    if (ids.some(id => isParked(play, id))) fail(400, 'Eine Szene in der Ablage lässt sich nicht freigeben.', 'parked_scene');
-    if (ids.some(id => !shared.has(id))) fail(400, 'Eine der Szenen ist für niemanden freigegeben.', 'unshared_scene');
-    keepStands(s, productionId, play, ids, new Date(+theater.clock()).toISOString());
+    const play = playOf(s, productionId);
+    checkRelease(s, productionId, play, scenes);
+    keepNow(s, productionId, play, new Set(scenes), new Date(+theater.clock()).toISOString(), seq);
     s.audit(uid, 'story.release', productionId);
   });
   return storyShares(theater, uid, productionId);

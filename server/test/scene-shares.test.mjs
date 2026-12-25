@@ -155,6 +155,43 @@ test('everybody reads the released state until the author releases a new one', t
   assert.deepEqual([changed(), read('kim').script.roles.map(r => r.name)], [['s1'], ['MIA', 'TOM']]);
 });
 
+test('along with sharing, the author can release the scenes as they are now', t => {
+  const { share, sam, texts, shares, people, theater, id, tick, store } = play(t);
+  const give = (wishes, rest) => shareStory(theater, 'sam', id, { people: wishes.map(([who, mode, scenes = []]) => ({ personId: people[who], mode, areas: [], scenes })), ...rest });
+  share(['kim', 'cast', ['s1', 's2']]);
+  tick(60000);
+  sam.save([set('a2', { text: 'Warm heute.' }, 1), set('b1', { text: 'Wir schwimmen.' }, 1)]);
+  const newer = ['Mia kommt.', 'Warm heute.', 'Geht so.'];
+  const answer = give([['robin', 'review', ['s1', 's2']]], { release: ['s1'] });
+  assert.deepEqual(answer.scenes, [{ id: 's1', at: '2026-12-01T18:01:00.000Z', changed: false }, { id: 's2', at: '2026-12-01T18:00:00.000Z', changed: true }]);
+  for (const uid of ['kim', 'robin']) assert.deepEqual(texts(uid), { s1: newer, ...second }, `${uid}, only the scene that was named`);
+  // What cannot be released is refused, and then nobody is given anything.
+  sam.save([{ op: 'scene.update', id: 's2', rev: 1, set: { parked: true } }]);
+  for (const [release, status, code] of [['s1', 400], [[7], 400], [['nie'], 400, 'unknown_scene'], [['s2'], 400, 'parked_scene'], [['s3'], 400, 'unshared_scene']]) assert.throws(() => give([['admin', 'cast', ['s1']]], { release }), { status, ...(code && { code }) }, JSON.stringify(release));
+  assert.deepEqual(shares().shares.map(x => x.name), ['Kim', 'Robin']);
+  assert.deepEqual(store.db.prepare("SELECT action, count(*) AS n FROM audit WHERE action LIKE 'story.%' GROUP BY action ORDER BY action").all().map(x => [x.action, x.n]), [['story.release', 1], ['story.share', 2]]);
+});
+
+test('what somebody else wrote meanwhile is not released unseen', t => {
+  const { share, sam, texts, theater, id, people } = play(t), seq = () => sam.read().source.seq, conflict = { status: 409, code: 'version_conflict' };
+  const give = (who, mode, scenes, rest) => shareStory(theater, 'sam', id, { people: [{ personId: people[who], mode, areas: [], scenes }], ...rest });
+  share(['kim', 'cast', ['s1']], ['robin', 'write', [], ['notebook']]);
+  sam.save(set('a2', { text: 'Warm heute.' }, 1));
+  const seen = seq();
+  desk(theater, 'robin', id).save(set('a2', { text: 'Warm heu' }, 2));
+  assert.throws(() => releaseScenes(theater, 'sam', id, { scenes: ['s1'], seq: seen }), conflict);
+  assert.throws(() => give('admin', 'cast', ['s1'], { release: ['s1'], seq: seen }), conflict);
+  assert.throws(() => give('admin', 'cast', ['s2'], { seq: seen }), conflict, 'a scene nobody had is kept as it is now, too');
+  assert.deepEqual(texts('kim'), first);
+  assert.throws(() => texts('admin'), gone);
+  // Where nothing is kept anew there is nothing to have seen.
+  give('admin', 'cast', ['s1'], { seq: seen }); give('admin', 'cast', [], { seq: seen });
+  releaseScenes(theater, 'sam', id, { scenes: ['s1'], seq: seq() });
+  assert.deepEqual(texts('kim').s1[1], 'Warm heu');
+  // An app that does not say what it has seen.
+  releaseScenes(theater, 'sam', id, { scenes: ['s1'] });
+});
+
 test('scenes that are new, moved, put aside or deleted', t => {
   const { share, sam, texts, shares, read, release, stories, rows } = play(t);
   share(['kim', 'cast', ['s1', 's2']], ['robin', 'cast', ['s2']]);
@@ -252,6 +289,20 @@ test('a message comes with the first scenes and says nothing of the play', t => 
   assert.deepEqual(admins(), [['Story freigegeben', 'Sam hat dir etwas aus einem Stück freigegeben.']]);
   share(['admin', 'review', ['s2'], ['concept']]);
   assert.deepEqual(admins(), [['Story freigegeben', 'Sam hat dir etwas aus einem Stück freigegeben.'], scenes('admin').slice(0, 2)]);
+});
+
+test('there is no message as long as there is nothing to read', t => {
+  const { share, sam, store, theater, id, people, stories } = play(t, { push: true }), sent = () => store.all('pushJobs').filter(j => /freigegeben$/.test(j.title)).map(j => `${j.title} ${j.recipientPersonIds[0]}`).sort();
+  share(['robin', 'cast', ['s1']]);
+  sam.publish('Erste');
+  const before = [`Szenen freigegeben ${people.robin}`], areas = `Story freigegeben ${people.admin}`;
+  share(['kim', 'cast', ['s1']]);
+  assert.deepEqual([sent(), stories('kim')], [before, []]);
+  share(['admin', 'review', ['s1'], ['concept']]);
+  assert.deepEqual(sent(), [...before, areas].sort(), 'only of the areas');
+  share(['kim', 'cast']);
+  shareStory(theater, 'sam', id, { people: [{ personId: people.kim, mode: 'cast', areas: [], scenes: ['s1'] }], release: ['s1'] });
+  assert.deepEqual(sent(), [...before, areas, `Szenen freigegeben ${people.kim}`].sort());
 });
 
 test('taken back, a scene is closed at once', t => {
@@ -365,6 +416,15 @@ test('a reviewer remarks on lines and scenes, and has only their own', t => {
   assert.deepEqual(own('kim'), ['r1']);
   assert.throws(() => finishRemark(theater, 'sam', id, 'r4', { done: true }), { status: 404 });
   assert.throws(() => finishRemark(theater, 'sam', id, 'r1', { done: 'ja' }), { status: 400 });
+});
+
+test('of a very long line a remark quotes the beginning', t => {
+  const { share, sam, remark } = play(t), long = `${'Wort '.repeat(59)}Ende🎭${' und weiter'.repeat(500)}`;
+  sam.save([set('a2', { text: long }, 1), set('a3', { text: 'x'.repeat(remarkLimits.quote) }, 1)]);
+  share(['kim', 'review', ['s1']]);
+  assert.equal(remark('kim').quote, `${long.slice(0, 299)}…`.replace(/[\ud800-\udbff]…$/, '…'));
+  assert.ok(remark('kim').quote.isWellFormed());
+  assert.equal(remark('kim', { id: 'r2', blockId: 'a3' }).quote, 'x'.repeat(remarkLimits.quote));
 });
 
 test('only a reviewer of the scene remarks on it, within limits', t => {

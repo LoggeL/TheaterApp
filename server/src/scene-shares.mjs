@@ -25,13 +25,13 @@ const tables = ['script_readers', 'script_stands', 'script_remarks', 'script_rem
 
 // --- the play as it is now ---
 
-/** The working copy without its lines, the scenes in playing order: `{ scenes, roles, numbers, … }`, or null. */
+/** The working copy without its lines, the scenes in playing order: `{ seq, scenes, roles, numbers, … }`, or null. */
 export function playOf(s, productionId) {
-  const row = s.db.prepare('SELECT head FROM script_sources WHERE production_id=?').get(productionId);
+  const row = s.db.prepare('SELECT seq, head FROM script_sources WHERE production_id=?').get(productionId);
   if (!row) return null;
   const { scenes, roles, merged = [], byNumber } = JSON.parse(row.head), into = new Map(merged), known = new Set(roles.map(r => r.id));
   return {
-    scenes: byNumber ? [...scenes].sort((a, b) => compareSceneIds(a.legacy?.part ?? a.id, b.legacy?.part ?? b.id)) : scenes, roles, numbers: sceneNumbers({ scenes }),
+    seq: row.seq, scenes: byNumber ? [...scenes].sort((a, b) => compareSceneIds(a.legacy?.part ?? a.id, b.legacy?.part ?? b.id)) : scenes, roles, numbers: sceneNumbers({ scenes }),
     /** The role `id` is now, after it was merged into another; undefined if it is gone. */
     roleNow(id) { for (const seen = new Set(); id !== undefined && !seen.has(id); id = into.get(id)) { if (known.has(id)) return id; seen.add(id); } return undefined; },
   };

@@ -188,6 +188,7 @@ void main() {
             'scenes': ['s2'],
           },
         ],
+        'seq': 7,
       },
     ]);
     expect(find.text('Freigabe für Jörg Köhler gespeichert.'), findsOneWidget);
@@ -523,12 +524,31 @@ void main() {
       expect(server.releases, [
         ['s1'],
       ]);
-      expect(desk.editor.flushed, 1);
+      // Once to know what has changed, and once more to release it.
+      expect(desk.editor.flushed, 2);
       expect(
         find.text('Eine freigegebene Szene hat sich geändert.'),
         findsOneWidget,
       );
       expect(find.text('Neuer Stand für 1 Szene freigegeben.'), findsOneWidget);
+      await _close(tester, desk);
+    });
+
+    testWidgets('is not released unseen when somebody else wrote', (
+      tester,
+    ) async {
+      final server = _shared()..newestSeq = 9;
+      final desk = await _open(tester, server);
+      desk.editor.newer = 9;
+      await _tap(tester, _key('share-release'));
+      await _tap(tester, _key('share-save'));
+      expect(find.textContaining('inzwischen geändert'), findsOneWidget);
+      expect(server.releases, isEmpty);
+      // By now the new state is here.
+      await _tap(tester, _key('share-save'));
+      expect(server.releases, [
+        ['s1'],
+      ]);
       await _close(tester, desk);
     });
 

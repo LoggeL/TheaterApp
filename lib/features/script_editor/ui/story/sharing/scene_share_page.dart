@@ -189,7 +189,8 @@ class _SceneSharePageState extends State<SceneSharePage> with SharingPage {
             ? null
             : stand == null
             ? 'Was du seitdem geändert hast, sieht noch niemand.'
-            : 'Seitdem hast du die Szene geändert.',
+            : 'Seitdem hast du die Szene geändert. Auch wer neu dazukommt, '
+                  'liest noch diesen Stand.',
         icon: Icons.history_edu_outlined,
         tone: changed ? NoticeTone.accent : NoticeTone.neutral,
       ),

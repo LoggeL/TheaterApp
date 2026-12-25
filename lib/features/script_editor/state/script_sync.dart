@@ -248,8 +248,8 @@ class ScriptSync {
 
   String get _path =>
       '/productions/${Uri.encodeComponent(productionId)}/script';
-  String get _sourceKey => 'script_source:$productionId';
-  String get _logKey => 'script_log:$productionId';
+  String get _sourceKey => scriptCopyKey(productionId);
+  String get _logKey => scriptLogKey(productionId);
 
   final _session = newScriptId();
   late final _openKey = UnsentKind.open.key(productionId, _session);

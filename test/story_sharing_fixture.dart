@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:http/http.dart' as http;
 import 'package:theater_app/core/models.dart';
+import 'package:theater_app/data/api_client.dart';
 import 'package:theater_app/features/script_editor/domain/script_editor.dart';
 import 'package:theater_app/features/script_editor/domain/script_source.dart';
 import 'package:theater_app/features/script_editor/domain/story/story_access.dart';
@@ -70,6 +71,19 @@ class SharingServer extends ScriptServer {
   };
 
   static const _now = '2026-12-24T18:30:00.000Z';
+
+  /// The state of the script here, once somebody else has written in it.
+  int? newestSeq;
+
+  http.Response? _isOutdated(JsonMap body) =>
+      newestSeq == null || body['seq'] == null || body['seq'] == newestSeq
+      ? null
+      : jsonResponse({
+          'error':
+              'Das Drehbuch wurde inzwischen geändert. Bitte den neuen Stand '
+              'ansehen und erneut freigeben.',
+          'code': 'version_conflict',
+        }, 409);
 
   void _share(JsonMap body) {
     final id = intValue(body['personId']), scenes = jsonList(body['scenes']);
@@ -175,13 +189,19 @@ class SharingServer extends ScriptServer {
       if (request.method != 'PUT') return jsonResponse(_shares);
       final body = jsonMap(jsonDecode(request.body));
       changes.add(body);
+      if (_isOutdated(body) case final answer?) return answer;
       body['people'] is List
           ? jsonList(body['people']).map(jsonMap).forEach(_share)
           : _share(body);
+      for (final scene in jsonList(body['release'])) {
+        stands['$scene'] = {'at': _now, 'changed': false};
+      }
       return _changed(_shares);
     }
     if (path.endsWith('/scenes/release')) {
-      final scenes = jsonList(jsonMap(jsonDecode(request.body))['scenes']);
+      final body = jsonMap(jsonDecode(request.body));
+      final scenes = jsonList(body['scenes']);
+      if (_isOutdated(body) case final answer?) return answer;
       releases.add(scenes);
       for (final scene in scenes) {
         stands['$scene'] = {'at': _now, 'changed': false};
@@ -386,6 +406,20 @@ class ReviewedEditor extends MemoryEditor implements ScriptEditorRemarks {
 
   @override
   final ValueNotifier<int?> remarksVersion = ValueNotifier(null);
+
+  /// The state of the script here, and at the server after a conflict.
+  int seq = 7;
+  int? newer;
+
+  @override
+  Future<T> withSeq<T>(Future<T> Function(int seq) work) async {
+    try {
+      return await work(seq);
+    } on ApiException catch (error) {
+      if (error.code == 'version_conflict') seq = newer ?? seq;
+      rethrow;
+    }
+  }
 
   /// How often everything had to be sent.
   int flushed = 0;

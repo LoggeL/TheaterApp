@@ -59,21 +59,42 @@ class SceneSharing extends ChangeNotifier {
   bool isChanged(String sceneId) =>
       isShared(sceneId) && (_shares?.stands[sceneId]?.changed ?? false);
 
-  Future<StoryShares> load() async =>
+  /// The shares as they are now, for a page that shows them: what was written
+  /// last counts as a change, too.
+  Future<StoryShares> load() async {
+    await editor.flush();
+    return _ask();
+  }
+
+  Future<StoryShares> _ask() async =>
       _adopt(await _controller.storyShares(_id));
 
-  /// Shares with several people at once.
-  Future<StoryShares> share(Map<int, StoryShare> people) async {
-    if (people.values.any((share) => share.fitting.scenes.isNotEmpty)) {
-      await _sendText();
+  /// Shares with several people at once. Everybody who has the scenes
+  /// [release] reads them as they are now.
+  Future<StoryShares> share(
+    Map<int, StoryShare> people, {
+    Set<String> release = const {},
+  }) async {
+    // Taking something back does not depend on the text.
+    if (people.values.every((share) => share.fitting.scenes.isEmpty)) {
+      return _adopt(await _controller.shareWith(_id, people));
     }
-    return _adopt(await _controller.shareWith(_id, people));
+    await _sendText();
+    return _adopt(
+      await editor.withSeq(
+        (seq) => _controller.shareWith(_id, people, release: release, seq: seq),
+      ),
+    );
   }
 
   /// Lets the readers of [scenes] see them as they are now.
   Future<StoryShares> release(Iterable<String> scenes) async {
     await _sendText();
-    return _adopt(await _controller.releaseScenes(_id, scenes));
+    return _adopt(
+      await editor.withSeq(
+        (seq) => _controller.releaseScenes(_id, scenes, seq: seq),
+      ),
+    );
   }
 
   /// The server holds on to a scene as it has it: first everything that is
@@ -127,7 +148,7 @@ class SceneSharing extends ChangeNotifier {
     _look = null;
     if (_disposed || !isOwner) return;
     try {
-      await load();
+      await _ask();
     } catch (_) {
       if (!_disposed && _shares == null) _look ??= Timer(pause, _refresh);
     }

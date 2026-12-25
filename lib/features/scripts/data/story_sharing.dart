@@ -416,11 +416,15 @@ extension StorySharing on AppController {
   );
 
   /// The same for several people at once, all or none of them. Scenes that
-  /// nobody read so far are held on to as they are now.
+  /// nobody read so far are held on to as they are now, and so are those in
+  /// [release], for everybody who has them. With [seq], the state of the script
+  /// here, that fails as `version_conflict` if there is a newer one.
   Future<StoryShares> shareWith(
     String productionId,
-    Map<int, StoryShare> shares,
-  ) async => StoryShares.fromJson(
+    Map<int, StoryShare> shares, {
+    Set<String> release = const {},
+    int? seq,
+  }) async => StoryShares.fromJson(
     await remote(
       _story(productionId, '/shares'),
       method: 'PUT',
@@ -429,19 +433,23 @@ extension StorySharing on AppController {
           for (final MapEntry(key: id, value: share) in shares.entries)
             {'personId': id, ...share.fitting.toJson()},
         ],
+        if (release.isNotEmpty) 'release': release.toList(),
+        'seq': ?seq,
       },
     ),
   );
 
-  /// Lets everybody who reads these [scenes] see them as they are now.
+  /// Lets everybody who reads these [scenes] see them as they are now; [seq]
+  /// as in [shareWith].
   Future<StoryShares> releaseScenes(
     String productionId,
-    Iterable<String> scenes,
-  ) async => StoryShares.fromJson(
+    Iterable<String> scenes, {
+    int? seq,
+  }) async => StoryShares.fromJson(
     await remote(
       _story(productionId, '/scenes/release'),
       method: 'POST',
-      body: {'scenes': scenes.toList()},
+      body: {'scenes': scenes.toList(), 'seq': ?seq},
     ),
   );
 }

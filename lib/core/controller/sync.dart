@@ -521,7 +521,10 @@ extension SyncController on AppController {
         );
       }
       var tag = answer.tag;
+      // Whether the plays are those of now.
+      var complete = snapshot['productions'] is List;
       if (jsonMap(snapshot['scriptService'])['available'] == false) {
+        complete = false;
         snapshot['productions'] = jsonList(_baseSnapshot['productions']);
         tag = null;
       }
@@ -548,6 +551,10 @@ extension SyncController on AppController {
             /* The stored copy stays valid without it. */
           }
         }
+        // Something may have been left by an earlier start.
+        if (complete && _scriptsLookedAt != generation) {
+          await _forgetClosedScripts(generation);
+        }
         return;
       }
       _rebuild();
@@ -557,6 +564,7 @@ extension SyncController on AppController {
         _rebuild();
         return;
       }
+      if (complete) await _forgetClosedScripts(generation);
       if (_identity != null && hasAccess && _current(generation)) {
         try {
           await _storeFirebaseUser(generation, _user!);
