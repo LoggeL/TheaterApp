@@ -184,7 +184,7 @@ List<CueScene> cuesOfKinds(List<CueScene> scenes, Set<String>? kinds) =>
 /// Whether somebody wrote a cue into [document]; the ones for microphones
 /// that the app works out itself are in every play.
 bool hasWrittenCues(ScriptDocument document) =>
-    document.cues.any((cue) => cue.isTechnical && !cue.isAutoMic);
+    document.cues.any((cue) => cue.isWrittenCue);
 
 /// The cues of [document], from nothing but what it holds: whoever has only
 /// some of the scenes gets their cues, numbered as if there were no others.

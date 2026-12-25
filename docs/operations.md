@@ -53,7 +53,7 @@ Unter "Drehbücher" stehen die aktuellen Produktionen. "Drehbucharchiv" öffnet 
 
 ### Drehbücher schreiben und übernehmen
 
-Alles hier braucht das Server-Feature `scriptEditor` und das Recht „Drehbuch bearbeiten“; ohne beides bleibt die App beim Lesen. Datenmodell und Editor stehen in [script-editor.md](script-editor.md).
+Alles hier braucht das Server-Feature `scriptEditor` und das Recht „Drehbuch bearbeiten“, nur Cues auch mit dem Recht „Technik“; ohne beides bleibt die App beim Lesen. Datenmodell und Editor stehen in [script-editor.md](script-editor.md).
 
 - **Neues Stück:** Reiter „Drehbuch“ → „Meine Stücke“ → „Neues Stück“, Titel eingeben, „Anlegen und schreiben“. Es öffnet sich gleich mit der Schreibmarke in der ersten Zeile. Bis zur ersten Veröffentlichung ist es ein Entwurf und wird nie als aktuelles Stück vorgeschlagen. Legt ihn jemand mit dem Recht „Autor“ an, sehen ihn nur diese Person und wer mitschreiben darf, auch Admins nicht. Einzelne Szenen daraus kann sie auch anderen zu lesen geben ([story-writer.md](story-writer.md), „Szenen freigeben“).
 - **Weiterschreiben:** „Meine Stücke“ zeigt alles, was das eigene Konto begonnen hat oder wem die Story gehört, Entwürfe wie Veröffentlichtes, das zuletzt bearbeitete oben mit „Weiterschreiben“. Was andere freigeben, steht unter „Für dich freigegeben“. Entwürfe ohne Autor, die alle mit dem Recht sehen, stehen bei den anderen unter „Gemeinsame Entwürfe“.
@@ -64,7 +64,8 @@ Alles hier braucht das Server-Feature `scriptEditor` und das Recht „Drehbuch b
 - **Entwurf löschen:** im Menü der Zeile unter „Meine Stücke“ oder „Gemeinsame Entwürfe“ oder in der Produktion, solange nichts veröffentlicht ist. Nur für Admins und wer ihn angelegt hat, bei privaten nur für den Autor, dem er gehört, ohne Rückgängig. Ein neues Stück verschwindet ganz, sonst nur das Drehbuch.
 - **Übernehmen (Admin):** „Produktionen & Besetzung“ → Stück → „In die App übernehmen“. Das geht einmal und lässt sich nicht zurücknehmen. Danach zeigt die App, was an der Tabelle auffällig war, mit den Tabellenzeilen. Übernommene Stücke bietet der Import nicht mehr an.
 - **Kleine Änderungen im Leser:** Textstelle gedrückt halten → „Zeile bearbeiten“, „Cue eintragen“ oder „Cue löschen“. Nur mit Verbindung; alle sehen es sofort. Automatische Mikrofon-Cues und Szenentitel ändert man nur im Editor.
-- **Cue-Liste für die Technik:** im Leser unter „Weitere Aktionen“ → „Cue-Liste“, für alle, die das Stück lesen, auch ohne Verbindung. Zum Drucken und als Tabelle (CSV). Die Nummern gelten für die Ausgabe, die dabeisteht; mit der nächsten können sie sich verschieben. Fehlt der Eintrag, hat das Stück keine eigenen Cues.
+- **Cue-Liste für die Technik:** im Leser unter „Weitere Aktionen“ → „Cue-Liste“, für alle, die das Stück lesen, auch ohne Verbindung. Zum Drucken und als Tabelle (CSV). Die Nummern gelten für die Ausgabe, die dabeisteht; mit der nächsten oder einem neuen Cue können sie sich verschieben, dann neu drucken. Fehlt der Eintrag, hat das Stück keine eigenen Cues.
+- **Technik ändert Cues selbst:** „Personen & Zugänge“ → „Rechte bearbeiten…“ → „Technik“. Die Person kann danach in allen veröffentlichten Stücken, die nicht im Archiv sind, Cues ändern, ergänzen und löschen: im Leser wie oben oder mit dem Stift in der Cue-Liste. Den Text und Entwürfe öffnet das Recht nicht. Die gleichnamige Rolle „Technik“ an der Person ist nur eine Bezeichnung. Hat der Autor denselben Cue in seiner Arbeitsfassung schon anders, gilt mit der nächsten Ausgabe seine Fassung; er sieht den Unterschied vor dem Veröffentlichen.
 - **Feste Zeilen-IDs:** Notizen, Lesezeichen, Kommentare, Leseposition und Regie hängen bei diesen Stücken an der Zeile und gelten in jeder neuen Fassung weiter. Zeilen, die sich in der neuesten Ausgabe geändert haben, tragen einen Strich am rechten Rand.
 - **Link auf ein Stück:** `https://app.kolpingtheater-ramsen.de/?target=theaterapp%3A%2F%2Fapp%2Fproductions%2F<ID>` öffnet das Drehbuch, nötigenfalls nach der Anmeldung. Ein unbekanntes Stück führt zur Liste. Dorthin leitet skript.logge.top `?play=<ID>` um.
 
@@ -492,6 +493,7 @@ Der Auto-Deploy fällt ohne Rückfrage zurück, wenn eine neue Release nicht ges
 - **Veröffentlichte Stücke von Autoren sind offen.** Alle mit dem Recht „Drehbuch bearbeiten“, auch Admins, können ihre Arbeitsfassung mit Randnotizen und Ablage öffnen und ändern. Vorher den Autoren Bescheid sagen. Nie veröffentlichte Entwürfe bleiben privat.
 - Offene Entwürfe mit Karten eines Autors sind für alle anderen wieder zu, auch für die, die sie angelegt haben, bis die neue Version zurück ist.
 - Beiseitegelegte Sicherungen (`sealed`) zeigt 0.22 niemandem.
+- Das Recht „Technik“ wirkt nicht. Speichert ein Admin dort die Rechte eines Kontos, geht es verloren und muss danach neu vergeben werden.
 - Zurück auf 0.23 gilt wieder, was vor dem Rückfall gespeichert war. Hat inzwischen jemand anderes in einer privaten Arbeitsfassung geschrieben, ist sie für ihn wieder zu; der Autor kann ihn als Co-Autor dazunehmen. Stücke, die unter 0.22 zum ersten Mal veröffentlicht wurden, bleiben privat, dort neu begonnene behandelt der Start wie jedes ältere Stück (`decideCopies`).
 
 **Von 0.22 auf 0.21.1** geht es ohne Vorbereitung. Freigegebene Szenen, ihre Stände und die Anmerkungen liegen in eigenen Tabellen, die 0.21.1 nicht kennt. Bis zur Rückkehr gilt:

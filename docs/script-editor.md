@@ -14,7 +14,9 @@ Die Theater-App ist die Quelle der Drehbücher. Geschrieben wird im Editor der A
 
 `script` („Drehbuch bearbeiten“) gilt für alle Stücke: schreiben, Cues eintragen, neue Stücke anlegen, ein Drehbuch zu einer vorhandenen Produktion beginnen, veröffentlichen, Ausgaben wiederherstellen. Admins haben es immer. Einen Entwurf löschen dürfen Admins und wer ihn angelegt hat; einen privaten nur, wem er gehört. Nur Admins übernehmen Stücke aus dem alten Skriptdienst. Feature-Flag des Servers: `scriptEditor`.
 
-**Private Arbeitsfassung.** Was ein Autor beginnt, ist privat und bleibt es auch nach der ersten Ausgabe ([story-writer.md](story-writer.md), „Wer was sieht“). Alle Wege unten gibt es dann nur für ihn und seine Co-Autoren, Veröffentlichen nur für ihn (`403 not_your_story`). Alle anderen mit dem Recht `script`, auch Admins, bekommen bei einem veröffentlichten Stück überall dieselbe Antwort, `404 private_script`, egal was sie senden. Dass es ein `404` ist, hat einen Grund: Auch ältere Apps verwerfen dann ihre Kopie und bieten Ungesendetes zum Kopieren an. Der Besitzer kann die Arbeitsfassung für alle mit dem Recht `script` öffnen. Ob sie privat ist, steht in `script_copies`, nicht in der Produktion.
+`cues` („Technik“) gilt nur für die Cues der veröffentlichten Fassung, im Leser und in der Cue-Liste. `script` schließt es ein. Feature-Flag: `cueEditing`.
+
+**Private Arbeitsfassung.** Was ein Autor beginnt, ist privat und bleibt es auch nach der ersten Ausgabe ([story-writer.md](story-writer.md), „Wer was sieht“). Alle Wege unten gibt es dann nur für ihn und seine Co-Autoren, Veröffentlichen nur für ihn (`403 not_your_story`). Alle anderen mit dem Recht `script`, auch Admins, bekommen bei einem veröffentlichten Stück überall dieselbe Antwort, `404 private_script`, egal was sie senden. Nur Cues der Ausgabe können sie ändern, wie die Technik (unten, „Nur Cues“). Dass es ein `404` ist, hat einen Grund: Auch ältere Apps verwerfen dann ihre Kopie und bieten Ungesendetes zum Kopieren an. Der Besitzer kann die Arbeitsfassung für alle mit dem Recht `script` öffnen. Ob sie privat ist, steht in `script_copies`, nicht in der Produktion.
 
 ## Datenmodell der Quelle
 
@@ -92,7 +94,7 @@ Der Server nimmt weiter jede gültige ID an. Bei übernommenen Szenen ist die ID
 
 ## Schnittstelle
 
-Alle Wege verlangen das Recht `script`, sofern nichts anderes steht.
+Alle Wege verlangen das Recht `script`, sofern nichts anderes steht. Mit `cues` geht nur `ops` mit `live: true` („Nur Cues“).
 
 | Weg | Zweck |
 | --- | --- |
@@ -122,6 +124,13 @@ Stücke ohne Drehbuch in der App beantworten diese Wege mit `409 legacy_script` 
 - **Einfügen:** `block.insert` nimmt hier statt `after` auch `before` (Zeilen-ID). Die neue Zeile steht in jeder Fassung direkt neben der genannten, auch wenn die an verschiedenen Stellen steht.
 - **Löschen und Rückgängig:** Ein `block.insert` mit der ID einer im Leser gelöschten Zeile stellt in jeder Fassung deren eigene Zeile wieder her, Text, Art, Rollen und Platz, egal was die Op sonst sendet. Der Client sendet, was im Leser stand. Gibt es die Szene nicht mehr, kommt `missing`, gibt es keine ihrer Rollen mehr, `missing_role`; der Leser sagt dann, dass die Zeile gelöscht bleibt.
 - Zeilen und Szenen, die in der Ausgabe fehlen (nur im Entwurf oder dort in der Ablage), gelten als `missing`.
+
+**Nur Cues.** So wirkt `live` für alle, die an die Arbeitsfassung nicht herankommen: Konten, die nur `cues` haben, und bei privaten Arbeitsfassungen alle mit `script`, auch Admins, die dort nicht mitschreiben.
+
+- **Erlaubt** sind Cues ohne Rollen, von einer Art in eine andere, aber nie zu oder aus Sprechtext und Regieanweisung. Sonst wird das ganze Paket abgelehnt, `403 only_cues`, mit dem Recht `script` wie überall `404 private_script`. Zeilen einer unbekannten Kategorie aus der alten Tabelle zählen als Text.
+- **Allein die Ausgabe entscheidet**, und nur sie steht in der Antwort: `{ rejected }`, ohne `seq`, `batches` und `published`, `current` ohne `rev`. `base` und `rev` haben keine Bedeutung. Dafür sagt `block.update` mit `was: { text, kind, … }`, was vorher dastand; steht in der Ausgabe inzwischen etwas anderes, kommt `conflict` mit der Zeile aus der Ausgabe.
+- **Entwürfe gibt es nicht:** Was nie veröffentlicht wurde, meldet dasselbe `404` wie ein Stück oder Drehbuch, das es nicht gibt. Stücke im Archiv ändern sich nicht mehr, `409 archived`.
+- **Die Arbeitsfassung zieht mit**, wo der Cue dort noch so steht wie in der Ausgabe, Feld für Feld. Ein neuer Cue kommt neben dieselbe Zeile, sonst neben die nächste, die in der Szene noch steht; ist die Szene weg, dorthin, wo Zeilen daraus geblieben sind. Hat der Autor den Cue selbst umgeschrieben oder gestrichen, bleibt es in der Arbeitsfassung dabei. Die Fassungen unterscheiden sich dann, und der Autor sieht den Unterschied vor dem nächsten Veröffentlichen in der Liste der Änderungen; veröffentlicht er, gilt seine Fassung. Wer den Cue geändert hat, steht wie immer im Verlauf.
 
 Ein Paket in `batches`: `{ id, seq, at, by: { id, name }, ops }`. Die Ops stehen darin so, wie sie angewendet wurden: `after` ist der tatsächlich benutzte Anker, `ids` enthält keine fehlenden Einträge, abgelehnte Ops fehlen. So kommen alle Geräte auf denselben Stand. `*.update` und `*.insert` tragen darin die neue `rev`. `editors`: `[{ id, name, blockId }]`, nur andere und nur der letzten 30 Sekunden.
 
@@ -271,12 +280,13 @@ Das Manuskript gibt es auch als Datei zum Weiterschreiben: ein Tipp auf „Als W
 - In Word hat jede Art von Zeile eine eigene Formatvorlage, Akt und Szene sind Überschrift 1 und 2, Randnotizen sind Kommentare. Schrift, Größe, Zeilenabstand, Absatzabstand und Rand kommen aus `PageFormat`. Zwischen zwei Absätzen ist immer nur „Abstand nach“ oder „Abstand vor“ gesetzt, weil manche Programme beide addieren und andere den größeren nehmen. Das Stück beginnt auf Seite 1, Titel und Personen zählen nicht mit.
 - Was exportiert ist, lässt sich ohne Verlust wieder einfügen. `test/script_export_test.dart` prüft das für alle drei Formate, auch mit zufälligen Texten. Wer an `domain/export` oder `script_parser.dart` etwas ändert, ändert beides. Weitere Zeilen derselben Zeile beginnen deshalb in der Datei mit einem geschützten Leerzeichen. Regie, die ganz in Klammern stand, kommt ohne sie zurück.
 
-**Cue-Liste.** Der Autor schreibt die Cues als Zeilen in den Text; die Liste für die Technik entsteht daraus, ohne dass jemand sie pflegt. Lesen kann sie jeder, der das veröffentlichte Stück liest: im Leser unter „Weitere Aktionen“ → „Cue-Liste“, wenn das Stück eigene Cues hat. Sie braucht kein Recht und keine Verbindung, denn sie kommt aus dem Drehbuch auf dem Gerät (`lib/features/scripts/domain/cue_list.dart`).
+**Cue-Liste.** Der Autor schreibt die Cues als Zeilen in den Text; die Liste für die Technik entsteht daraus, ohne dass jemand sie pflegt. Lesen kann sie jeder, der das veröffentlichte Stück liest: im Leser unter „Weitere Aktionen“ → „Cue-Liste“, wenn das Stück eigene Cues hat. Sie zu lesen braucht kein Recht und keine Verbindung, denn sie kommt aus dem Drehbuch auf dem Gerät (`lib/features/scripts/domain/cue_list.dart`).
 
-- **Nummern** zählen je Art durch das ganze Stück: Licht 1, 2, 3 …, daneben Ton 1, 2, 3 … Sie sind abgeleitet und werden nicht gespeichert; in einer neuen Ausgabe können sie sich verschieben. Deshalb steht die Ausgabe auf der Liste, dem Ausdruck und im Dateinamen. Ein Filter ändert keine Nummer. Leser, Ausdruck und Tabelle zählen gleich.
+- **Nummern** zählen je Art durch das ganze Stück: Licht 1, 2, 3 …, daneben Ton 1, 2, 3 … Sie sind abgeleitet und werden nicht gespeichert; mit einer neuen Ausgabe oder einem neuen Cue können sie sich verschieben. Deshalb steht die Ausgabe auf der Liste, dem Ausdruck und im Dateinamen. Ein Filter ändert keine Nummer. Leser, Ausdruck und Tabelle zählen gleich.
 - **Stichwort** sind die letzten Worte davor in derselben Szene und wer sie spricht, sonst die Regieanweisung davor oder „Am Anfang der Szene“. Mehrere Cues hintereinander warten auf dasselbe.
 - **Automatische Mikrofon-Cues** stehen unter „Alle“ und „Auto-Mikro“ und zählen für sich, damit sie die Nummern des Autors nicht verschieben. Der Ausdruck aus dem Editor kennt sie nicht, weil sie erst beim Veröffentlichen entstehen.
 - **Antippen** führt zur Stelle im Text, auch wenn die Ansicht diese Art gerade ausblendet.
+- **Ändern:** Wer Cues ändern darf (`cues` oder `script`), hat an jeder Zeile einen Stift: „Cue ändern“, „Cue ergänzen“ (davor oder danach) und „Cue löschen“ mit „Rückgängig“. Es ist derselbe Weg wie im Leser und gilt gleich für alle. Automatische Cues und die Cue-Liste freigegebener Szenen haben keinen.
 - **Mitnehmen:** drucken oder als Tabelle speichern, jeweils mit dem gewählten Filter. Im Editor geht beides unter „Drucken & Exportieren …“ → „Cue-Liste“. Die Tabelle ist CSV mit Semikolon und UTF-8 mit BOM, damit ein deutsches Excel sie mit Umlauten öffnet. Felder, die wie eine Formel beginnen (`=`, `+`, `-`, `@`), bekommen ein Hochkomma davor (`lib/features/scripts/data/cue_table.dart`).
 
 **Dialoge.** Escape und ein Klick daneben fragen nach, sobald etwas getippt ist; nur „Abbrechen“ verwirft ohne Rückfrage. Ein Notizentwurf in der Seitenspalte bleibt beim Wechsel des Reiters stehen.

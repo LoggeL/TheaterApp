@@ -1,9 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { AppError, can, mayDeleteScript } from './theater.mjs';
 import { ScriptServiceError, toScriptDocument } from './mobile-scripts.mjs';
-import { ScriptDraft, emptySource, isTyped, nameKey, publicEntry, readOps } from './script-ops.mjs';
+import { ScriptDraft, cueKinds, emptySource, isTyped, nameKey, publicEntry, readOps, scriptLimits } from './script-ops.mjs';
 import { linesWithoutRole, playedScenes, publishedDocument, publishedRoles, sourceFromRows } from './script-document.mjs';
-import { assignStories, beginSecret, beginWithCard, claimDrafts, createStoryTables, decideCopies, forgetStory, isLeft, isPrivate, keepCopy, keepWriters, mayCorrect, mayPublish, mayWriteCard, openCopy, publicAccess, seesScript, storyOwner, visibleCard, visibleOps, writesStory, writingAccess } from './story-access.mjs';
+import { assignStories, beginSecret, beginWithCard, claimDrafts, createStoryTables, decideCopies, forgetStory, isLeft, isPrivate, keepCopy, keepWriters, mayPublish, mayWriteCard, openCopy, publicAccess, seesScript, storyOwner, visibleCard, visibleOps, writesStory, writingAccess } from './story-access.mjs';
 import { createSceneTables, forgetRemarkAuthor, forgetScene, forgetStands, remarkCount, tidyScenes } from './scene-shares.mjs';
 
 // The scripts written in the app (docs/script-editor.md): the working copy, its changes, the editions made from it and the published document of the last one.
@@ -68,10 +68,11 @@ function start(s, productionId, { requestKey = null, personId, at }) {
  * published version, which loses lines by itself only through the reader.
  */
 const memoryOf = (s, productionId, of = '') => {
-  const deleted = s.db.prepare('SELECT entry FROM script_gone WHERE production_id=? AND type=? AND id=? AND entry IS NOT NULL ORDER BY seq DESC LIMIT 1');
+  const deleted = s.db.prepare('SELECT entry, seq FROM script_gone WHERE production_id=? AND type=? AND id=? AND entry IS NOT NULL ORDER BY seq DESC LIMIT 1');
   const before = s.db.prepare('SELECT prev FROM script_gone WHERE production_id=? AND type=? AND id=? AND scene_id=?');
   return {
     deleted: (type, id) => { const row = deleted.get(productionId, of + type, id); return row ? JSON.parse(row.entry) : null; },
+    goneAt: (type, id) => deleted.get(productionId, of + type, id)?.seq ?? null,
     before: (type, id, sceneId) => { const row = before.get(productionId, of + type, id, sceneId); return row ? { id: row.prev } : null; },
   };
 };
@@ -139,12 +140,24 @@ const secretScript = () => fail(409, 'Für dieses Stück schreibt schon jemand e
  */
 const privateScript = () => fail(404, 'An diesem Drehbuch schreibt nur, wem es gehört und wer dort Co-Autor ist. Lesen kannst du die veröffentlichte Ausgabe.', 'private_script');
 /** The production if its script is written in the app; says why not otherwise. */
-function scriptProduction(theater, a, productionId, may = seesScript) {
+function scriptProduction(theater, a, productionId) {
   const p = appProduction(theater, a, productionId);
-  if (p.scriptSource === 'app' && p.scriptEdition) return may(theater.store, a, p) ? p : privateScript();
+  if (p.scriptSource === 'app' && p.scriptEdition) return seesScript(theater.store, a, p) ? p : privateScript();
   // The same answer whether there is none or it is the secret of somebody else.
   if (p.scriptSource !== 'app' || !seesScript(theater.store, a, p)) fail(404, 'Für dieses Stück gibt es kein Drehbuch.', 'no_script');
   return p;
+}
+
+/**
+ * The production for a change out of the reader, and whether it can be one of cues only: for the crew,
+ * and for all who edit scripts but have no part in the working copy of this one. They know the edition
+ * and nothing else, so nothing here tells them that there is more.
+ */
+function liveProduction(theater, a, productionId) {
+  const p = appProduction(theater, a, productionId);
+  if (p.scriptSource !== 'app' || !p.scriptEdition || seesScript(theater.store, a, p)) return { p: scriptProduction(theater, a, productionId), cuesOnly: false };
+  if (p.archived === true) fail(409, 'Dieses Stück ist im Archiv. Dort lässt sich nichts mehr ändern.', 'archived');
+  return { p, cuesOnly: true };
 }
 
 // Who has the editor open, and at which line. In memory only: it is gone after half a minute.
@@ -282,6 +295,88 @@ function applyLive(draft, shown, op, edition) {
   else { if (shown.blocks.has(op.id)) shown.apply({ op: 'block.delete', ids: [op.id] }); publish({ ...op, ...at }); }
   return result;
 }
+/** Whether everybody reads the line as a cue; the old table had rows of no known kind. */
+const isCue = line => cueKinds.includes(line?.kind) && line.legacy?.category === undefined;
+const onlyCues = () => fail(403, 'Mit dem Recht „Technik“ lassen sich nur Cues ändern, nicht der Text.', 'only_cues');
+/** Refuses a batch that would be more than a change of cues, whatever it is about. */
+function checkCueOps(ops, refuseText) {
+  for (const { op, values, was } of ops) {
+    if (op === 'block.delete') continue;
+    if (values.roles?.length || !(values.kind === undefined ? op === 'block.update' : cueKinds.includes(values.kind))) refuseText();
+    // Apps from before this right do not say it; they want to change the script itself.
+    if (op === 'block.update' && Object.keys(values).some(field => field !== 'roles' && was?.[field] === undefined)) { if (refuseText === privateScript) refuseText(); fail(400, 'Die Änderung sagt nicht, was vorher dastand (was).'); }
+  }
+}
+/** A cue as everybody reads it; how often it was changed is not for everybody. */
+const publicCue = ({ id, sceneId, kind, text, microphone }) => ({ id, sceneId, kind, roles: [], text, microphone });
+
+/**
+ * The same for somebody who may only change cues: the published version alone decides, and only that is
+ * answered. The draft follows where it still has the cue as everybody reads it. What its author has
+ * struck, rewritten or turned into text there stays the author's; publishing the next time shows them
+ * the difference. `everShown` tells whether a line of any edition had the id, `refuseText` throws if
+ * the change is about something else than cues.
+ */
+function applyCue(draft, shown, op, { everShown, refuseText }) {
+  const refuse = (reason, current = null) => ({ reason, current }), rev = Number.MAX_SAFE_INTEGER;
+  if (op.invalid) return refuse('invalid');
+  const visible = id => { const line = shown.blocks.get(id); return line && shown.isPublished(line.sceneId) ? line : null; };
+  const asShown = (line, field) => { const there = draft.blocks.get(line.id); return isCue(there) && there[field] === line[field]; };
+  const follow = change => ({ applied: draft.apply(change).applied ?? [] });
+  const add = ({ id, sceneId, kind, text, microphone }, near) => {
+    const place = draft.blocks.size < scriptLimits.blocks ? placeInDraft(draft, shown, shown.blocks.get(id), near) : null;
+    return place ? follow({ op: 'block.insert', id, ...place, values: { kind, roles: [], text, microphone } }) : { applied: [] };
+  };
+
+  if (op.op === 'block.delete') {
+    const lines = op.ids.map(visible).filter(Boolean);
+    if (!lines.length) return refuse('missing');
+    if (!lines.every(isCue)) refuseText();
+    const there = lines.filter(line => ['kind', 'text', 'microphone'].every(field => asShown(line, field))).map(line => line.id);
+    shown.apply({ ...op, ids: lines.map(line => line.id) });
+    return there.length ? follow({ ...op, ids: there }) : { applied: [] };
+  }
+  if (op.op === 'block.update') {
+    const line = visible(op.id), plain = text => text.replace(/\s+/g, ' ').trim();
+    if (!line) return refuse('missing');
+    if (!isCue(line)) refuseText();
+    const changed = Object.keys(op.values).filter(field => field !== 'roles' && op.values[field] !== line[field]), only = fields => Object.fromEntries(fields.map(field => [field, op.values[field]]));
+    if (changed.some(field => plain(op.was[field]) !== plain(line[field]))) return refuse('conflict', line);
+    if (!changed.length) return { applied: [] };
+    const there = changed.filter(field => asShown(line, field));
+    shown.apply({ ...op, rev, values: only(changed) });
+    return there.length ? follow({ ...op, rev, values: only(there) }) : { applied: [] };
+  }
+  const near = op.before ?? op.after, lost = shown.blocks.has(op.id) ? null : shown.deletedEntry('block', op.id);
+  if (lost) {
+    // Undoing a deletion. In the draft only what went with it comes back, not what was struck there.
+    if (!isCue(lost)) refuseText();
+    if (!shown.isPublished(lost.sceneId)) return refuse('missing');
+    shown.reviveBlock(op.id);
+    if (draft.blocks.has(op.id)) return { applied: [] };
+    const gone = draft.goneAt('block', op.id);
+    if (gone === null) return add(lost, near);
+    return { applied: gone === shown.goneAt('block', op.id) && isCue(draft.deletedEntry('block', op.id)) ? draft.reviveBlock(op.id).applied ?? [] : [] };
+  }
+  const there = visible(op.id);
+  if (there) return isCue(there) ? shown.present('block', there, op.values) : refuse('exists');
+  if (shown.blocks.has(op.id) || draft.blocks.has(op.id) || draft.deletedEntry('block', op.id) || everShown(op.id)) return refuse('exists');
+  const beside = near === null ? null : visible(near), sceneId = beside?.sceneId ?? op.sceneId;
+  if (!shown.isPublished(sceneId)) return refuse('missing');
+  const { reason } = shown.apply({ ...op, sceneId, after: beside && op.before !== null ? shown.previous(beside) : near });
+  return reason ? refuse(reason) : add(shown.blocks.get(op.id), near);
+}
+/**
+ * Where the draft has the place of a new line of the published version, or null: next to `near`,
+ * wherever that stands now, or to what is left around it in the scene. Without the scene it goes along
+ * with the lines that were moved out of it.
+ */
+function placeInDraft(draft, shown, line, near) {
+  const { sceneId } = line, lines = shown.lists.get(sceneId), at = lines.indexOf(line), around = [...lines.slice(0, at).reverse(), ...lines.slice(at + 1)], now = b => draft.blocks.get(b.id), stays = draft.lists.has(sceneId);
+  const beside = around.find(b => b.id === near && now(b)) ?? around.find(b => now(b)?.sceneId === sceneId) ?? (stays ? undefined : around.find(now));
+  if (!beside) return stays ? { sceneId, after: near } : null;
+  return { sceneId: now(beside).sceneId, after: lines.indexOf(beside) < at ? beside.id : draft.previous(now(beside)) };
+}
 /** Whether two versions have the same lines to play. */
 const samePlay = (...versions) => {
   const [a, b] = versions.map(({ scenes, blocks }) => { const parked = new Set(scenes.filter(x => x.parked === true).map(x => x.id)); return JSON.stringify(blocks.filter(x => !parked.has(x.sceneId)).map(x => [x.id, x.sceneId, x.kind, x.roles, x.text, x.microphone, x.legacy ?? null])); });
@@ -366,18 +461,25 @@ export function scriptSource(theater, uid, productionId) {
   return { source: publicSource(s, productionId, seq, source, access), story: publicAccess(access), ...remarks(s, a, productionId), status: last ? 'published' : 'draft', canDelete: !last && mayDeleteScript(s, a, productionId), published: publicEdition(s, last), editors: editors(theater, a, p) };
 }
 
-/** Applies a batch of changes: `{ seq, batches, rejected, published }`, or `reset` instead of `batches`. */
+/**
+ * Applies a batch of changes: `{ seq, batches, rejected, published }`, or `reset` instead of `batches`.
+ * Whoever may only change cues does so with `live` and hears no more than `{ rejected }`.
+ */
 export function saveScriptOps(theater, uid, productionId, { batchId, base, ops, live }) {
-  const s = theater.store;
+  const s = theater.store, right = live === true ? 'cues' : 'script';
   // First the right: what is wrong with a batch is nobody else's business.
-  theater.permitted(uid, 'script');
+  theater.permitted(uid, right);
   if (typeof batchId !== 'string' || !/^[\w.:-]{1,100}$/.test(batchId)) fail(400, 'Das Paket hat keine gültige Kennung.');
   if (!isCount(base)) fail(400, 'Ungültige Angabe des Stands (base).');
   if (live !== undefined && live !== null && typeof live !== 'boolean') fail(400, 'Ungültige Angabe für „live“.');
-  const read = readOps(ops, { live: live === true }), hash = createHash('sha256').update(JSON.stringify([uid, live === true, ops])).digest('hex');
+  const read = readOps(ops, { live: live === true });
   return s.transaction(() => {
-    const a = theater.permitted(uid, 'script'), p = scriptProduction(theater, a, productionId, live === true ? mayCorrect : seesScript);
+    const a = theater.permitted(uid, right), { p, cuesOnly } = live === true ? liveProduction(theater, a, productionId) : { p: scriptProduction(theater, a, productionId), cuesOnly: false };
+    // With the right to edit scripts, only that this one is private stands in the way.
+    const refuseText = can(a, 'script') ? privateScript : onlyCues, hash = createHash('sha256').update(JSON.stringify([uid, cuesOnly ? 'cues' : live === true, ops])).digest('hex');
+    if (cuesOnly) checkCueOps(read, refuseText);
     const answer = rejected => {
+      if (cuesOnly) return { rejected: rejected.map(({ index, reason, current }) => ({ index, reason, current: current && publicCue(current) })) };
       const access = writingAccess(s, a, productionId);
       const now = s.db.prepare('SELECT seq, reset_seq FROM script_sources WHERE production_id=?').get(productionId), batches = batchesSince(s, productionId, now, base, access);
       const shown = (type, current) => { const entry = publicEntry(type, current, person(s)); return type === 'card' ? visibleCard(access, entry) : entry; };
@@ -398,6 +500,7 @@ export function saveScriptOps(theater, uid, productionId, { batchId, base, ops, 
       shownMemory = memoryOf(s, productionId, 'shown-');
       shown = new ScriptDraft(JSON.parse(edition.source), { memory: shownMemory });
     }
+    const everShown = id => s.db.prepare('SELECT 1 FROM script_editions WHERE production_id=? AND instr(source, ?) LIMIT 1').get(productionId, `"id":${JSON.stringify(id)}`) !== undefined;
     const applied = [], rejected = [], access = writingAccess(s, a, productionId);
     read.forEach((op, index) => {
       const type = op.op.split('.')[0];
@@ -405,7 +508,7 @@ export function saveScriptOps(theater, uid, productionId, { batchId, base, ops, 
       if (type === 'card' && !mayWriteCard(access, op, draft.card(op.id) ?? draft.deletedEntry('card', op.id))) { rejected.push({ index, reason: 'missing', type, current: null }); return; }
       // Whoever has left stays forgotten, also when a device was offline or takes something back.
       if (op.values?.people) op.values.people = op.values.people.filter(id => s.get('members', id));
-      const result = shown ? applyLive(draft, shown, op, last.edition) : draft.apply(op);
+      const result = cuesOnly ? applyCue(draft, shown, op, { everShown, refuseText }) : shown ? applyLive(draft, shown, op, last.edition) : draft.apply(op);
       if (result.reason) { rejected.push({ index, reason: result.reason, type, current: structuredClone(result.current) }); return; }
       for (const done of result.applied) applied.push(structuredClone(done));
     });

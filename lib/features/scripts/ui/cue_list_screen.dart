@@ -14,6 +14,16 @@ import '../domain/cue_list.dart';
 import '../domain/script_document.dart';
 import 'widgets/reader_list.dart';
 
+/// What somebody may do with the written cues of the list. A change and a new
+/// cue return the id of the line once it is saved, a new one goes beside the
+/// cue given. [ready] says whether it can be done right now.
+typedef CueEditing = ({
+  ValueGetter<bool> ready,
+  Future<String?> Function(ScriptCue cue) change,
+  Future<String?> Function(ScriptCue beside) add,
+  Future<void> Function(ScriptCue cue) delete,
+});
+
 /// The PDF tools load on first use.
 final _pdf = DeferredPart(pdf.loadLibrary);
 
@@ -30,6 +40,7 @@ class CueListScreen extends StatefulWidget {
     this.kind,
     this.onKind,
     this.selection = false,
+    this.editing,
   });
 
   /// Of the play.
@@ -50,6 +61,9 @@ class CueListScreen extends StatefulWidget {
   /// Only some scenes of the play. Their cues are counted among themselves,
   /// and they stay in the app.
   final bool selection;
+
+  /// Null for all who only read.
+  final CueEditing? editing;
 
   @override
   State<CueListScreen> createState() => _CueListScreenState();
@@ -167,6 +181,60 @@ class _CueListScreenState extends State<CueListScreen> {
     widget.onKind?.call(kind);
   }
 
+  Future<void> _edit(
+    Future<String?> Function(ScriptCue) write,
+    String id,
+  ) async {
+    final cue = _document?.cues.where((c) => c.id == id).firstOrNull;
+    if (cue == null) return;
+    final saved = await write(cue);
+    if (saved == null || !mounted || _kind == null) return;
+    // What was just written has to be there to see.
+    if (_scenes.every((s) => s.cues.every((c) => c.id != saved))) _choose(null);
+  }
+
+  /// Changing the cue of a row; there is nothing to change about those the
+  /// app works out itself.
+  Widget? _editButton(CueEntry cue) {
+    final editing = widget.editing;
+    if (editing == null) return null;
+    // The columns stay in line.
+    if (cue.kind == 'autoMicrophone') {
+      return const SizedBox(width: kMinInteractiveDimension);
+    }
+    return ListenableBuilder(
+      listenable: widget.changes ?? const AlwaysStoppedAnimation(null),
+      builder: (context, _) {
+        final ready = editing.ready();
+        return PopupMenuButton<VoidCallback>(
+          key: ValueKey('cue-edit-${cue.id}'),
+          enabled: ready,
+          tooltip: ready ? '${cue.name} ändern' : 'Nur mit Verbindung',
+          iconColor: Theme.of(context).colorScheme.onSurfaceVariant,
+          icon: const Icon(Icons.edit_outlined, size: 20),
+          onSelected: (action) => editing.ready() ? action() : null,
+          itemBuilder: (_) => [
+            PopupMenuItem(
+              value: () => _edit(editing.change, cue.id),
+              child: const Text('Cue ändern'),
+            ),
+            PopupMenuItem(
+              value: () => _edit(editing.add, cue.id),
+              child: const Text('Cue ergänzen'),
+            ),
+            PopupMenuItem(
+              value: () => _edit((cue) async {
+                await editing.delete(cue);
+                return null;
+              }, cue.id),
+              child: const Text('Cue löschen'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   Future<void> _print() async {
     if (!await _pdf.ensure(context) || !mounted) return;
     setState(() => _working = true);
@@ -205,8 +273,8 @@ class _CueListScreenState extends State<CueListScreen> {
             'können sich noch ändern.'
       : switch (_document?.edition) {
           final edition? =>
-            'Die Nummern gelten für Ausgabe $edition. Mit der nächsten können '
-                'sie sich verschieben.',
+            'Die Nummern gelten für Ausgabe $edition. Kommt ein Cue dazu oder '
+                'fällt einer weg, verschieben sie sich.',
           null =>
             'Mit einer neuen Fassung können sich die Nummern verschieben.',
         };
@@ -335,6 +403,7 @@ class _CueListScreenState extends State<CueListScreen> {
               side: side,
               wide: wide,
               onTap: () => Navigator.pop(context, cue.id),
+              action: _editButton(cue),
             ),
           },
   );
@@ -349,15 +418,20 @@ class _CueRow extends StatelessWidget {
     required this.side,
     required this.wide,
     required this.onTap,
+    this.action,
   });
   final CueEntry cue;
   final double side;
   final bool wide;
   final VoidCallback onTap;
 
+  /// At the end of the row, with large text at the end of the name.
+  final Widget? action;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context), scheme = theme.colorScheme;
+    final large = StageText.isLarge(context);
     final info = cueCategoryInfo(cue.kind);
     final ink = StageTheme.tintedLabel(info.color, theme.brightness).foreground;
     final quiet = StageText.note.copyWith(
@@ -367,7 +441,7 @@ class _CueRow extends StatelessWidget {
     final name = Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (!StageText.isLarge(context)) ...[
+        if (!large) ...[
           Icon(info.icon, size: 18, color: ink),
           const SizedBox(width: StageSpace.s),
         ],
@@ -398,6 +472,40 @@ class _CueRow extends StatelessWidget {
       cue.text,
       style: StageText.row.copyWith(color: scheme.onSurface),
     );
+    Widget withAction(Widget child) => switch (action) {
+      null => child,
+      final action => Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(child: child),
+          action,
+        ],
+      ),
+    };
+    final content = Padding(
+      padding: const EdgeInsets.symmetric(vertical: StageSpace.m),
+      child: wide
+          ? Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(width: 148, child: name),
+                const SizedBox(width: StageSpace.l),
+                Expanded(child: signal),
+                const SizedBox(width: StageSpace.l),
+                Expanded(child: text),
+              ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                large ? withAction(name) : name,
+                const SizedBox(height: StageSpace.xs),
+                signal,
+                const SizedBox(height: StageSpace.xs),
+                text,
+              ],
+            ),
+    );
     return Semantics(
       container: true,
       button: true,
@@ -414,30 +522,7 @@ class _CueRow extends StatelessWidget {
                 ),
               ),
             ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: StageSpace.m),
-              child: wide
-                  ? Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        SizedBox(width: 148, child: name),
-                        const SizedBox(width: StageSpace.l),
-                        Expanded(child: signal),
-                        const SizedBox(width: StageSpace.l),
-                        Expanded(child: text),
-                      ],
-                    )
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        name,
-                        const SizedBox(height: StageSpace.xs),
-                        signal,
-                        const SizedBox(height: StageSpace.xs),
-                        text,
-                      ],
-                    ),
-            ),
+            child: large ? content : withAction(content),
           ),
         ),
       ),
