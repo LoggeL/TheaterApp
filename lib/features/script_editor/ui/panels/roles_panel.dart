@@ -7,7 +7,7 @@ import '../../domain/script_mentions.dart';
 import '../actions/edit_dialogs.dart';
 import '../actions/role_dialog.dart' show atPlaces;
 import '../actions/line_actions.dart';
-import '../dialogs/role_matrix.dart';
+import '../dialogs/overview_screen.dart';
 import '../watch.dart';
 import '../workspace/workbench.dart';
 import 'panel_parts.dart';
@@ -145,9 +145,9 @@ class _RolesPanelState extends State<RolesPanel> {
                 TextButton.icon(
                   onPressed: roles.isEmpty
                       ? null
-                      : () => showRoleMatrix(context, _bench),
+                      : () => showOverview(context, _bench),
                   icon: const Icon(Icons.grid_on_rounded, size: 18),
-                  label: const Text('Matrix'),
+                  label: const Text('Übersicht'),
                 ),
               ],
             ),

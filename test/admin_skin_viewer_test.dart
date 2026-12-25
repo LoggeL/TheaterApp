@@ -670,7 +670,10 @@ void main() {
     expect(find.text('Elena'), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('admin-skins-status-all')));
-    expect(find.byKey(const ValueKey('admin-skins-category-legacy')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('admin-skins-category-legacy')),
+      findsNothing,
+    );
     await tester.tap(find.byKey(const ValueKey('admin-skins-category-unique')));
     await tester.pump();
     expect(find.text('Beatrice'), findsOneWidget);

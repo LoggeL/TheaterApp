@@ -138,7 +138,8 @@ class _SpyCanvas implements Canvas {
   final paragraphs = <(Offset, double)>[];
 
   @override
-  void drawLine(Offset p1, Offset p2, Paint paint) => lines.add((p1, p2, paint));
+  void drawLine(Offset p1, Offset p2, Paint paint) =>
+      lines.add((p1, p2, paint));
 
   @override
   void drawOval(Rect rect, Paint paint) => ovals.add((rect, paint));
@@ -490,7 +491,10 @@ void main() {
         final game = games.single;
         game.invincible = true;
         await tester.pump(const Duration(milliseconds: 60));
-        expect(find.byKey(const ValueKey('runner-pause-button')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('runner-pause-button')),
+          findsOneWidget,
+        );
 
         // AppBar pause button pauses run and shows card with Weiter + Neu starten.
         await tester.tap(find.byKey(const ValueKey('runner-pause-button')));
@@ -636,7 +640,10 @@ void main() {
           findsNothing,
           reason: 'ranked weekly run must not offer instant restart',
         );
-        expect(find.byKey(const ValueKey('runner-pause-ghosts')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('runner-pause-ghosts')),
+          findsOneWidget,
+        );
         expect(
           find.byKey(const ValueKey('runner-pause-missions')),
           findsOneWidget,
@@ -868,7 +875,9 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Wertungslauf abbrechen?'), findsOneWidget);
         expect(
-          find.textContaining('beim Start gezählt und geht beim Abbruch verloren'),
+          find.textContaining(
+            'beim Start gezählt und geht beim Abbruch verloren',
+          ),
           findsOneWidget,
         );
         await tester.tap(find.text('Abbrechen'));
@@ -1129,7 +1138,9 @@ void main() {
         await tester.pumpAndSettle();
 
         // 'Kiste öffnen' CTA opens WardrobeScreen directly on Kisten-Tab (1).
-        final openCrate = find.byKey(const ValueKey('runner-result-open-crate'));
+        final openCrate = find.byKey(
+          const ValueKey('runner-result-open-crate'),
+        );
         expect(openCrate, findsOneWidget);
         await tester.tap(openCrate);
         await tester.pumpAndSettle();
@@ -1517,7 +1528,9 @@ void main() {
         expect(liveFinder, findsOneWidget);
         expect(find.textContaining('Ohne Requisite:'), findsOneWidget);
 
-        final hudRect = tester.getRect(find.byKey(const ValueKey('runner-hud')));
+        final hudRect = tester.getRect(
+          find.byKey(const ValueKey('runner-hud')),
+        );
         final liveRect = tester.getRect(liveFinder);
         expect(
           liveRect.top,
@@ -1764,10 +1777,7 @@ void main() {
       () async {
         SharedPreferences.setMockInitialValues({});
         final audio = _FakeWebAudio();
-        final sound = WebRunnerSound(
-          open: () => audio,
-          bundle: _FakeBundle(),
-        );
+        final sound = WebRunnerSound(open: () => audio, bundle: _FakeBundle());
         addTearDown(sound.dispose);
         await runnerSoundSettingsReady(sound);
 

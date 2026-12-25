@@ -10,6 +10,8 @@ import '../../../../../app/theme/stage_theme.dart';
 import '../../../../../shared/format.dart';
 import '../../../../scripts/domain/cue_category.dart';
 import '../../../../scripts/domain/cue_list.dart';
+import '../../../domain/planning/ensemble_plan.dart';
+import '../../../domain/planning/ensemble_words.dart';
 import '../../../domain/planning/page_layout.dart';
 import '../../../domain/planning/page_type.dart';
 import '../../../domain/planning/printouts.dart';
@@ -22,6 +24,8 @@ import '../../line_look.dart';
 import 'manuscript_type.dart';
 import 'print_job.dart';
 import 'typesetter.dart';
+
+part 'ensemble_printout.dart';
 
 /// Sets [job] and opens the print dialog of the system.
 Future<void> printJob(PrintJob job) async {
@@ -58,6 +62,7 @@ Future<Uint8List> buildPrintout(PrintJob job) async {
       ],
     ],
     ...?job.dossier?.texts,
+    ...?job.ensemble?.plan.names,
   ]);
   final document = pw.Document(
     title: '${job.title} – ${job.kind.label}',
@@ -71,6 +76,8 @@ Future<Uint8List> buildPrintout(PrintJob job) async {
       printout.parts();
     case PrintKind.cues:
       printout.cues();
+    case PrintKind.ensemble:
+      printout.ensemble();
     case PrintKind.dossier:
       printout.dossier();
   }

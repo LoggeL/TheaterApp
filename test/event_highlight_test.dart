@@ -149,7 +149,10 @@ void main() {
     await tester.pumpAndSettle();
     final tile = find.byKey(const ValueKey('schedule-event-premiere'));
     expect(
-      find.descendant(of: tile, matching: find.textContaining('Als Nächstes · ')),
+      find.descendant(
+        of: tile,
+        matching: find.textContaining('Als Nächstes · '),
+      ),
       findsOneWidget,
     );
     expect(

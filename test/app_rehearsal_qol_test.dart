@@ -23,7 +23,8 @@ import 'package:theater_app/features/scripts/ui/widgets/cue_card.dart';
 import 'package:theater_app/features/today/domain/today_digest.dart';
 import 'package:theater_app/features/today/ui/today_screen.dart';
 
-import 'app_controller_test.dart' show TestServer, fixedNow, jsonResponse, signIn;
+import 'app_controller_test.dart'
+    show TestServer, fixedNow, jsonResponse, signIn;
 
 JsonMap _messageWithForm(
   String id,
@@ -283,76 +284,79 @@ void main() {
       },
     );
 
-    test('scriptPdfCueHeader includes EIN/AUS, AUTO, and microphone channel', () {
-      expect(
-        scriptPdfCueHeader(
-          const ScriptCue(
-            id: '1',
-            sceneId: 's1',
-            ordinal: 1,
-            kind: 'microphone',
-            text: 'LENA (1)',
-            isAutoMic: true,
-            micCueType: 'EIN',
+    test(
+      'scriptPdfCueHeader includes EIN/AUS, AUTO, and microphone channel',
+      () {
+        expect(
+          scriptPdfCueHeader(
+            const ScriptCue(
+              id: '1',
+              sceneId: 's1',
+              ordinal: 1,
+              kind: 'microphone',
+              text: 'LENA (1)',
+              isAutoMic: true,
+              micCueType: 'EIN',
+            ),
           ),
-        ),
-        'Mikrofon · EIN · AUTO',
-      );
-      expect(
-        scriptPdfCueHeader(
-          const ScriptCue(
-            id: '2',
-            sceneId: 's1',
-            ordinal: 2,
-            kind: 'microphone',
-            text: 'LENA (1)',
-            isAutoMic: true,
-            micCueType: 'AUS',
+          'Mikrofon · EIN · AUTO',
+        );
+        expect(
+          scriptPdfCueHeader(
+            const ScriptCue(
+              id: '2',
+              sceneId: 's1',
+              ordinal: 2,
+              kind: 'microphone',
+              text: 'LENA (1)',
+              isAutoMic: true,
+              micCueType: 'AUS',
+            ),
           ),
-        ),
-        'Mikrofon · AUS · AUTO',
-      );
-      expect(
-        scriptPdfCueHeader(
-          const ScriptCue(
-            id: '3',
-            sceneId: 's1',
-            ordinal: 3,
-            kind: 'dialogue',
-            role: 'LENA',
-            microphone: '2',
-            text: 'Hallo',
+          'Mikrofon · AUS · AUTO',
+        );
+        expect(
+          scriptPdfCueHeader(
+            const ScriptCue(
+              id: '3',
+              sceneId: 's1',
+              ordinal: 3,
+              kind: 'dialogue',
+              role: 'LENA',
+              microphone: '2',
+              text: 'Hallo',
+            ),
           ),
-        ),
-        'LENA · Mikro 2',
-      );
-      expect(
-        scriptPdfCueHeader(
-          const ScriptCue(
-            id: '4',
-            sceneId: 's1',
-            ordinal: 4,
-            kind: 'dialogue',
-            role: 'OSKAR',
-            microphone: 'Mikro 4',
-            text: 'Hi',
+          'LENA · Mikro 2',
+        );
+        expect(
+          scriptPdfCueHeader(
+            const ScriptCue(
+              id: '4',
+              sceneId: 's1',
+              ordinal: 4,
+              kind: 'dialogue',
+              role: 'OSKAR',
+              microphone: 'Mikro 4',
+              text: 'Hi',
+            ),
           ),
-        ),
-        'OSKAR · Mikro 4',
-      );
-      expect(
-        scriptPdfCueHeader(
-          const ScriptCue(
-            id: '5',
-            sceneId: 's1',
-            ordinal: 5,
-            kind: 'direction',
-            text: 'Licht aus.',
+          'OSKAR · Mikro 4',
+        );
+        expect(
+          scriptPdfCueHeader(
+            const ScriptCue(
+              id: '5',
+              sceneId: 's1',
+              ordinal: 5,
+              kind: 'direction',
+              text: 'Licht aus.',
+            ),
           ),
-        ),
-        'Regie',
-      );
-    });
+          'Regie',
+        );
+      },
+    );
   });
 
   group('open forms in selectors, Today, Post badge, and MessagesScreen', () {
@@ -414,7 +418,9 @@ void main() {
 
         // Post badge: 2 unread (f-unread, m-unread) + 1 read-only open form
         // (f-read) = 3, NOT 4 (no double-counting of f-unread).
-        final post = appNavigationDestinations(controller)[AppSection.messages.index];
+        final post = appNavigationDestinations(
+          controller,
+        )[AppSection.messages.index];
         expect(post.count, 3);
         expect(post.status, '2 ungelesen · 2 Formulare offen');
 
@@ -435,62 +441,64 @@ void main() {
         expect(digestOnlyForm.openForms.map((m) => m['id']), ['f-read']);
         expect(digestOnlyForm.hasPending, isTrue);
 
-        final postOnlyForm =
-            appNavigationDestinations(controller)[AppSection.messages.index];
+        final postOnlyForm = appNavigationDestinations(
+          controller,
+        )[AppSection.messages.index];
         expect(postOnlyForm.count, 1);
         expect(postOnlyForm.status, '1 Formular offen');
       },
     );
 
-    testWidgets('TodayScreen lists open forms and opens FormResponseScreen directly', (
-      tester,
-    ) async {
-      tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = const Size(390, 1200);
-      addTearDown(tester.view.reset);
+    testWidgets(
+      'TodayScreen lists open forms and opens FormResponseScreen directly',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(390, 1200);
+        addTearDown(tester.view.reset);
 
-      final server = _memberServer();
-      server.data['events'] = <dynamic>[];
-      server.data['polls'] = <dynamic>[];
-      server.data['slotPools'] = <dynamic>[];
-      server.data['messages'] = [
-        _messageWithForm(
-          'f1',
-          'Kostümabfrage',
-          formTitle: 'Konfektionsgrößen',
-          read: true,
-        ),
-      ];
-      final controller = server.controller();
-      await signIn(controller);
+        final server = _memberServer();
+        server.data['events'] = <dynamic>[];
+        server.data['polls'] = <dynamic>[];
+        server.data['slotPools'] = <dynamic>[];
+        server.data['messages'] = [
+          _messageWithForm(
+            'f1',
+            'Kostümabfrage',
+            formTitle: 'Konfektionsgrößen',
+            read: true,
+          ),
+        ];
+        final controller = server.controller();
+        await signIn(controller);
 
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: StageTheme.build(Brightness.light),
-          home: Scaffold(
-            body: TodayScreen(
-              controller: controller,
-              onPlan: () {},
-              onScripts: () {},
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: StageTheme.build(Brightness.light),
+            home: Scaffold(
+              body: TodayScreen(
+                controller: controller,
+                onPlan: () {},
+                onScripts: () {},
+              ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.text('Formular ausfüllen'), findsOneWidget);
-      final tile = find.byKey(const ValueKey('today-form-f1'));
-      expect(tile, findsOneWidget);
-      expect(find.text('Konfektionsgrößen'), findsOneWidget);
+        expect(find.text('Formular ausfüllen'), findsOneWidget);
+        final tile = find.byKey(const ValueKey('today-form-f1'));
+        expect(tile, findsOneWidget);
+        expect(find.text('Konfektionsgrößen'), findsOneWidget);
 
-      await tester.tap(tile);
-      await tester.pumpAndSettle();
-      expect(find.byType(FormResponseScreen), findsOneWidget);
-      expect(tester.takeException(), isNull);
+        await tester.tap(tile);
+        await tester.pumpAndSettle();
+        expect(find.byType(FormResponseScreen), findsOneWidget);
+        expect(tester.takeException(), isNull);
 
-      await tester.pumpWidget(const SizedBox());
-      controller.dispose();
-    });
+        await tester.pumpWidget(const SizedBox());
+        controller.dispose();
+      },
+    );
 
     testWidgets('the Post tab filters open forms cleanly at 320px width', (
       tester,
@@ -515,9 +523,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: StageTheme.build(Brightness.light),
-          home: Scaffold(
-            body: CommunicationScreen(controller: controller),
-          ),
+          home: Scaffold(body: CommunicationScreen(controller: controller)),
         ),
       );
       await tester.pumpAndSettle();
@@ -632,7 +638,11 @@ void main() {
         final roleMember = controller.members.firstWhere(
           (m) => m.roleIds.isNotEmpty,
         );
-        final roleQuery = controller.roleNames(roleMember.roleIds).split(',').first.trim();
+        final roleQuery = controller
+            .roleNames(roleMember.roleIds)
+            .split(',')
+            .first
+            .trim();
         expect(roleQuery, isNotEmpty);
 
         await tester.enterText(find.byType(TextField), roleQuery);

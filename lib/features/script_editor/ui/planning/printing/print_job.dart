@@ -1,4 +1,5 @@
 import '../../../../scripts/domain/cue_list.dart';
+import '../../../domain/planning/ensemble_plan.dart';
 import '../../../domain/planning/page_format.dart';
 import '../../../domain/script_source.dart';
 import '../../../domain/story/story_dossier.dart';
@@ -7,6 +8,7 @@ enum PrintKind {
   manuscript('Manuskript'),
   parts('Rollenheft'),
   cues('Cue-Liste'),
+  ensemble('Ensemble'),
   dossier(StoryDossier.name);
 
   const PrintKind(this.label);
@@ -30,6 +32,7 @@ class PrintJob {
     this.cues,
     this.edition,
     this.dossier,
+    this.ensemble,
   });
   final PrintKind kind;
   final String title;
@@ -71,6 +74,9 @@ class PrintJob {
     final size = '${format.size}'.replaceFirst(RegExp(r'\.0$'), '');
     return '${format.font.label}, ${size.replaceAll('.', ',')} pt';
   }
+
+  /// Who is what in which scene; only [PrintKind.ensemble] needs it.
+  final ({EnsemblePlan plan, bool byScene})? ensemble;
 
   /// A name for the file that every system takes.
   String get fileName {

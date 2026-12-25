@@ -22,9 +22,9 @@ import '../actions/edit_dialogs.dart' as edit;
 import '../actions/line_actions.dart';
 import '../dialogs/jump_palette.dart';
 import '../dialogs/keys_help.dart';
+import '../dialogs/overview_screen.dart';
 import '../dialogs/paste_preview.dart';
 import '../dialogs/publish_dialog.dart';
-import '../dialogs/role_matrix.dart';
 import '../dialogs/text_conflicts_dialog.dart';
 import '../line_look.dart';
 import '../manuscript/manuscript_list.dart';
@@ -899,6 +899,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     title: title,
     subtitle: controller?.productionById(editor.productionId)?.subtitle ?? '',
     memberName: (id) => controller?.memberById(int.tryParse(id) ?? -1)?.name,
+    ensemble: ensembleReader(editor, controller),
   );
 
   List<DeskAction> _actions() {
@@ -957,8 +958,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
         ),
       DeskAction(
         Icons.grid_on_rounded,
-        'Rollenmatrix',
-        _empty ? null : () => showRoleMatrix(context, this),
+        'Übersicht',
+        _empty ? null : () => showOverview(context, this),
       ),
       DeskAction(
         Icons.format_list_numbered_rounded,
