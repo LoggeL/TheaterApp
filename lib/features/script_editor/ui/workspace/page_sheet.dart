@@ -144,6 +144,13 @@ class _PageSheetState extends State<_PageSheet> {
                 _number,
                 (height) => format.copyWith(lineHeight: height),
               ),
+              const SectionHead('Absatzabstand'),
+              _choice(
+                ParagraphGap.values,
+                format.gap,
+                (gap) => gap.label,
+                (gap) => format.copyWith(gap: gap),
+              ),
               const SectionHead('Rand'),
               _choice(
                 const [15.0, 20.0, 25.4, 30.0],
