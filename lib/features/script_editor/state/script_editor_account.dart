@@ -29,6 +29,25 @@ extension ScriptEditorAccount on AppController {
     });
   }
 
+  /// What an author keeps to themselves by now does not stay here, either:
+  /// nobody might open the editor again, which would notice. What the member
+  /// wrote and did not send is kept.
+  Future<void> _forgetClosedScripts(int generation) => _write(() async {
+    final account = _account;
+    if (account == null || !_current(generation)) return;
+    final copies = {
+      for (final play in _productions)
+        if (play.scriptClosed) ...[
+          'script_source:${play.id}',
+          'script_log:${play.id}',
+        ],
+    };
+    if (copies.isEmpty) return;
+    for (final key in await _store.keys(account)) {
+      if (copies.contains(key)) await _store.remove(account, key);
+    }
+  });
+
   /// Deletes text from a deleted script for good.
   Future<void> discardLostScript(String productionId) async {
     final backend = scriptBackend;

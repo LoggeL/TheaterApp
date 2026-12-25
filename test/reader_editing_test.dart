@@ -83,6 +83,11 @@ void main() {
     ('without the right', () => ScriptServer(permissions: const []), false),
     ('without the feature', () => ScriptServer(feature: false), false),
     (
+      'in what an author keeps to themselves',
+      () => ScriptServer()..describe(playId, {'scriptClosed': true}),
+      false,
+    ),
+    (
       'for a script of the old service',
       () => ScriptServer(scriptSource: 'legacy'),
       true,

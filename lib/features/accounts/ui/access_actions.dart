@@ -236,7 +236,8 @@ Future<bool> releaseAccount(BuildContext context, AppController c, JsonMap a) =>
     _release(ScaffoldMessenger.of(context), c, a);
 
 const _draftsToo =
-    'Das gilt auch für Drehbücher dazu, die noch nicht veröffentlicht sind.';
+    'Das gilt auch für alles, was noch nicht veröffentlicht ist. '
+    'Veröffentlichte Stücke kannst du ab der letzten Ausgabe weiterführen.';
 
 /// Deletes the login [a] after a confirmation; the person stays.
 Future<bool> deleteAccount(
