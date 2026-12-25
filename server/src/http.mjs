@@ -25,13 +25,14 @@ const onDemandFile = /^\/web-assets\/[a-f0-9]{16}\/(assets\/assets\/games\/[\w-]
 // evaluates its proof and the form's bot trap (`botTrap`) when an account is created;
 // `clientIpHeader` names the proxy header with the client address for its attempt limit
 // (e.g. `cf-connecting-ip`). `appOrigin` is the public address of the app, used for the
-// personal calendar feed links (see calendar-feed.mjs).
+// personal calendar feed links (see calendar-feed.mjs). `backup` (backup-schedule.mjs) adds one word
+// about the backups to /api/healthz.
 // `verifyToken(token, { fresh })` (auth-cache.mjs) may answer from a short revocation cache;
 // `fresh` asks for a current check where a stale one would matter: registration (POST
 // /auth/session), sign-out, changing `/admin/*` calls and the account administration actions
 // (`account.*` via POST /actions). Errors marked `transient` (Google unreachable) become 503,
 // every other one 401.
-export function createHttpServer({ theater: defaultTheater, verifyToken, deleteIdentity = null, passwordResetAuth = null, passkeys = null, scriptService: defaultScriptService, focusBridge: defaultFocusBridge = null, media: defaultMedia = null, review = null, botCheck = null, clientIpHeader = '', allowedOrigins = [], authProviders = ['password', 'google.com'], webDir = null, appOrigin = null, calendarLimiter = new CalendarFeedLimiter(), perf = null }) {
+export function createHttpServer({ theater: defaultTheater, verifyToken, deleteIdentity = null, passwordResetAuth = null, passkeys = null, scriptService: defaultScriptService, focusBridge: defaultFocusBridge = null, media: defaultMedia = null, review = null, backup = null, botCheck = null, clientIpHeader = '', allowedOrigins = [], authProviders = ['password', 'google.com'], webDir = null, appOrigin = null, calendarLimiter = new CalendarFeedLimiter(), perf = null }) {
   const origins = new Set(allowedOrigins);
   const telemetry = perf ?? new PerfTelemetry(defaultTheater.store);
   // Serialised before the head, so Server-Timing's `app` includes it.
@@ -67,7 +68,7 @@ export function createHttpServer({ theater: defaultTheater, verifyToken, deleteI
       const requestUrl = new URL(req.url, 'http://localhost');
       const path = decodeURIComponent(requestUrl.pathname).replace(/\/+$/, '') || '/';
       timing.api = path.startsWith('/api/mobile/v1');
-      if (path === '/api/healthz') return json(res, 200, { ok: true, service: 'theater-app', firebase: true, release: process.env.RELEASE_SHA ?? 'development' });
+      if (path === '/api/healthz') return json(res, 200, { ok: true, service: 'theater-app', firebase: true, release: process.env.RELEASE_SHA ?? 'development', ...(backup ? { backup: backup.health() } : {}) });
       // Public: calendar apps send no sign-in; the secret token in the path is the only proof.
       // Unknown tokens and accounts without access look the same (404).
       const calendar = path.match(/^\/api\/calendar\/([^/]+)\.ics$/);
