@@ -215,7 +215,7 @@ Ziel: Sebastian schreibt ein ganzes Stück, ohne die Hände von der Tastatur zu 
 
 Die Tasten der anderen Ansichten stehen in der Tastenhilfe unter „Mehr“, die der offenen Ansicht zuerst (`dialogs/keys_help.dart`).
 
-**Einfügen.** Mehrzeiliger Text wird erkannt: `ROLLE: Text`, Rollenname allein in Großbuchstaben mit Text darunter, `(Regieanweisung)`, `Szene 3 – Titel`, `LICHT: …`, `TON: …` sowie aus einer Tabelle kopierte Zeilen mit den Spalten Szene, Kategorie, Charakter, Mikrofon, Text. Vor dem Übernehmen zeigt eine Vorschau das Ergebnis, erkannte neue Rollen und Unklares. Rückgängig nimmt das Einfügen in einem Schritt zurück.
+**Einfügen.** Mehrzeiliger Text wird erkannt: `ROLLE: Text`, Rollenname allein in Großbuchstaben mit Text darunter, `(Regieanweisung)`, `Szene 3 – Titel`, `LICHT: …`, `TON: …` sowie aus einer Tabelle kopierte Zeilen mit den Spalten Szene, Kategorie, Charakter, Mikrofon, Text. Vor dem Übernehmen zeigt eine Vorschau das Ergebnis, erkannte neue Rollen und Unklares. Rückgängig nimmt das Einfügen in einem Schritt zurück. Text aus einer exportierten Datei erkennt die App an der Zeile „Arbeitsfassung vom … aus der Theater-App“ und liest ihn genau: Personen mit Beschreibung, `Szene 10.5 – Titel`, `Ort und Zeit: …`, Akte (nur in der eigenen Story) und die Ablage. Randnotizen und Stoffmappe kommen nicht zurück.
 
 **Überblick.** Je Rolle Zeilen, Wörter und Szenen; Rollenmatrix Szene × Rolle; geschätzte Spieldauer je Szene und gesamt. Prüfung mit Sprung zur Stelle: Rolle ohne Text, fast gleiche Rollennamen, leere Szene oder Zeile, ungewöhnliche Mikrofonnummer. Gezählt wird erst, wenn etwas geschrieben ist.
 
@@ -227,7 +227,14 @@ Die Tasten der anderen Ansichten stehen in der Tastenhilfe unter „Mehr“, die
 
 **Leseprobe.** Das Stück oder eine Szene Zeile für Zeile durchgehen, im Browser auch vorgelesen mit verschiedenen Stimmen je Rolle. Nur Stimmen, die auf dem Gerät selbst laufen, damit kein Text an fremde Server geht. Misst die Dauer.
 
-**Drucken.** Manuskript (Arbeitsfassung mit dem Vermerk „Entwurf“), Rollenheft je Rolle mit Stichworten, Cue-Liste für die Technik, dazu die Stoffmappe. Sie lässt sich drucken, sobald etwas geplant ist, auch ohne Text.
+**Drucken & Exportieren.** Manuskript (Arbeitsfassung mit dem Vermerk „Entwurf“), Rollenheft je Rolle mit Stichworten, Cue-Liste für die Technik, dazu die Stoffmappe. Sie lässt sich drucken, sobald etwas geplant ist, auch ohne Text.
+
+Das Manuskript gibt es auch als Datei zum Weiterschreiben: ein Tipp auf „Als Word-Datei“, unter „Mehr“ auch Markdown oder reiner Text. Die Datei entsteht auf dem Gerät (`domain/export`), der Server ist nicht beteiligt.
+
+- Darin stehen Titel, Personen, Akte, Szenen, Zeilen, Regie und Cues. Randnotizen, Ablage und Stoffmappe nur auf Wunsch, die Stoffmappe nur mit den freigegebenen Bereichen und nie mit der Wunschbesetzung.
+- Nicht enthalten sind Mikrofonnummern, Inhaltsangaben (außer in der Stoffmappe) und Anmerkungen von Reviewern.
+- In Word hat jede Art von Zeile eine eigene Formatvorlage, Akt und Szene sind Überschrift 1 und 2, Randnotizen sind Kommentare. Schrift, Größe, Zeilenabstand und Rand kommen aus `PageFormat`. Das Stück beginnt auf Seite 1, Titel und Personen zählen nicht mit.
+- Was exportiert ist, lässt sich ohne Verlust wieder einfügen. `test/script_export_test.dart` prüft das für alle drei Formate, auch mit zufälligen Texten. Wer an `domain/export` oder `script_parser.dart` etwas ändert, ändert beides. Weitere Zeilen derselben Zeile beginnen deshalb in der Datei mit einem geschützten Leerzeichen. Regie, die ganz in Klammern stand, kommt ohne sie zurück.
 
 **Dialoge.** Escape und ein Klick daneben fragen nach, sobald etwas getippt ist; nur „Abbrechen“ verwirft ohne Rückfrage. Ein Notizentwurf in der Seitenspalte bleibt beim Wechsel des Reiters stehen.
 
@@ -263,6 +270,7 @@ Umsortieren und Stand einer Szene fragen nicht nach. Wer etwas löscht und zurü
 | Quelle, Ops, Rückgängig, Abgleich, Einfügen-Erkennung, Auswertung, Prüfung | `lib/features/script_editor/domain`, `…/state`, `…/data` |
 | Oberfläche des Editors | `lib/features/script_editor/ui`; Rahmen, Reiter, Startseite und Wege in `…/ui/workspace` |
 | Szenenplan, Randnotizen, Besetzung, Leseprobe, Drucken | `lib/features/script_editor/ui/planning`, `…/domain/planning` |
+| Export als Word, Markdown und Text | `…/domain/export`, `…/ui/planning/export_options.dart`, `…/ui/planning/printing/export_file.dart` |
 | Figuren, Stränge, Notizbuch, Stoff | `…/ui/story`, `…/domain/story`, siehe [story-writer.md](story-writer.md) |
 | Leser, Produktionen, Rechte, Einstieg in den Editor | `lib/features/scripts`, `lib/features/productions`, `lib/features/accounts` |
 

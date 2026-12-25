@@ -138,7 +138,7 @@ Oben stehen: **Schreiben · Szenen · Figuren · Stränge · Notizbuch · Stoff*
 
 **Schreiben.** Die Spalte rechts bekommt den Reiter „Story“: was die Szene soll, welche Schritte noch zu erzählen sind (abhakbar), wer dabei ist und wie diese Figuren sprechen, dazu passende Notizen. Strg/Cmd+J hält überall einen Gedanken fest.
 
-**Stoffmappe.** Unter „Drucken“ gibt es alles außer dem Manuskript als PDF oder Text: Stoff, Figuren, Beziehungen, Stränge, Szenen, auf Wunsch das Notizbuch.
+**Stoffmappe.** Unter „Drucken & Exportieren“ gibt es alles außer dem Manuskript als PDF oder Text: Stoff, Figuren, Beziehungen, Stränge, Szenen, auf Wunsch das Notizbuch. Beim Manuskript lässt sie sich unter „Mehr“ an die Word-Datei anhängen, dann ohne Wunschbesetzung.
 
 ## Aufteilung im Code
 

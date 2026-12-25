@@ -158,7 +158,7 @@ final lookAbove = <String, Way>{
     'Marta singt im Schlaf und keiner hört es',
   ),
   'menu': (tester) => tester.tap(find.byTooltip('Mehr').first),
-  'print': (tester) => _more(tester, 'Drucken …'),
+  'print': (tester) => _more(tester, 'Drucken & Exportieren …'),
   // With a keyboard at hand.
   'keys': (tester) async {
     await tester.tap(find.byTooltip('Mehr').first);

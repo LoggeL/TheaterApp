@@ -12,16 +12,20 @@ import '../../domain/script_source.dart';
 import '../../domain/story/story_book.dart';
 import '../../domain/story/story_dossier.dart';
 import '../../domain/story/story_edits.dart';
+import '../../state/page_format_store.dart';
 import '../line_look.dart';
+import 'export_options.dart';
+import 'printing/export_file.dart' deferred as files;
 import 'printing/print_job.dart';
 import 'printing/printout_pdf_exporter.dart' deferred as pdf;
 
 export 'printing/print_job.dart' show PrintKind;
 
 final _pdf = DeferredPart(pdf.loadLibrary);
+final _files = DeferredPart(files.loadLibrary);
 
-/// Asks what to print and sets it: the manuscript, the booklet of a role with
-/// its cues, the cue sheet for the crew, or the story behind it all as a
+/// Asks what to print and sets it: the manuscript, which can be taken along as
+/// a Word document as well, the booklet of a role with its cues, the cue sheet for the crew, or the story behind it all as a
 /// dossier, which can be copied as text as well.
 ///
 /// [kind] is what the sheet begins with; without it the manuscript, or the
@@ -37,6 +41,7 @@ Future<void> showPrintSheet(
   PrintKind? kind,
 }) {
   _pdf.prepare();
+  _files.prepare();
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -44,6 +49,7 @@ Future<void> showPrintSheet(
       title: title,
       subtitle: subtitle,
       played: editor.source.played,
+      file: FileExport(editor, title: title, subtitle: subtitle),
       story: editor.story,
       memberName: memberName,
       kind: kind,
@@ -57,6 +63,7 @@ class _PrintSheet extends StatefulWidget {
     required this.title,
     required this.subtitle,
     required this.played,
+    required this.file,
     required this.story,
     required this.memberName,
     required this.kind,
@@ -64,6 +71,7 @@ class _PrintSheet extends StatefulWidget {
   });
   final String title, subtitle;
   final ScriptSource played;
+  final FileExport file;
   final StoryBook story;
   final String? Function(String id)? memberName;
   final PrintKind? kind;
@@ -80,6 +88,16 @@ class _PrintSheetState extends State<_PrintSheet> {
           ? PrintKind.dossier
           : PrintKind.manuscript);
   bool _withCues = true, _duplex = false, _apart = false, _working = false;
+  FileExport get _file => widget.file;
+
+  /// The page the author measures the play by.
+  final _format = PageFormatStore();
+
+  @override
+  void dispose() {
+    _format.dispose();
+    super.dispose();
+  }
 
   /// Empty for everyone who speaks.
   final _roles = <String>{};
@@ -129,12 +147,8 @@ class _PrintSheetState extends State<_PrintSheet> {
 
   Future<void> _run(Future<void> Function(PrintJob job) send) async {
     if (!await _pdf.ensure(context) || !mounted) return;
-    setState(() => _working = true);
-    // The sheet says so before the page is busy setting type.
-    await WidgetsBinding.instance.endOfFrame;
-    await Future<void>.delayed(const Duration(milliseconds: 50));
-    try {
-      await send(
+    await _work(
+      () => send(
         PrintJob(
           kind: _kind,
           title: widget.title,
@@ -148,13 +162,43 @@ class _PrintSheetState extends State<_PrintSheet> {
           apart: _apart && _kinds.length > 1,
           dossier: _kind == PrintKind.dossier ? _dossier : null,
         ),
-      );
+      ),
+      problem: 'Das PDF ließ sich nicht erstellen.',
+    );
+  }
+
+  Future<void> _work(
+    Future<void> Function() work, {
+    required String problem,
+  }) async {
+    setState(() => _working = true);
+    // The sheet says so before the page is busy setting type.
+    await WidgetsBinding.instance.endOfFrame;
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    try {
+      await work();
     } catch (_) {
-      if (mounted) {
-        showProblem(context, 'Das PDF ließ sich nicht erstellen.');
-      }
+      if (mounted) showProblem(context, problem);
     }
     if (mounted) setState(() => _working = false);
+  }
+
+  /// Hands the play over as a file; [button] is what was tapped.
+  Future<void> _export(BuildContext button) async {
+    final box = button.findRenderObject()! as RenderBox;
+    final origin = box.localToGlobal(Offset.zero) & box.size;
+    if (!await _files.ensure(context)) return;
+    await _format.loaded;
+    if (!mounted) return;
+    await _work(
+      () => files.saveExport(
+        _file.build(cues: _withCues),
+        _file.format,
+        _format.value,
+        origin: origin,
+      ),
+      problem: 'Die Datei ließ sich nicht erstellen.',
+    );
   }
 
   /// A dossier is of the day, whatever the ensemble reads.
@@ -217,11 +261,15 @@ class _PrintSheetState extends State<_PrintSheet> {
     // the remark then scrolls with it.
     final large = StageText.isLarge(context);
     return ReaderSheetFrame(
-      title: 'Drucken',
+      title: 'Drucken & Exportieren',
       subtitle: large ? '' : _remark,
       tall: true,
       header: _choice(),
-      footer: _working ? _progress() : _buttons(),
+      footer: _working
+          ? _progress()
+          : _kind == PrintKind.manuscript
+          ? _manuscriptButtons()
+          : _buttons(),
       child: ListView(
         padding: ReaderSheetFrame.padding,
         children: [
@@ -249,7 +297,7 @@ class _PrintSheetState extends State<_PrintSheet> {
             child: CircularProgressIndicator(strokeWidth: 2.5),
           ),
           SizedBox(width: StageSpace.m),
-          Text('PDF wird erstellt …'),
+          Text('Wird erstellt …'),
         ],
       ),
     ),
@@ -259,13 +307,13 @@ class _PrintSheetState extends State<_PrintSheet> {
     builder: (context, constraints) {
       final save = OutlinedButton.icon(
         key: const ValueKey('print-save'),
-        onPressed: _ready ? () => _run((j) => pdf.saveJob(j)) : null,
+        onPressed: _save,
         icon: const Icon(Icons.download_rounded),
         label: const Text('Als PDF'),
       );
       final print = FilledButton.icon(
         key: const ValueKey('print-run'),
-        onPressed: _ready ? () => _run((j) => pdf.printJob(j)) : null,
+        onPressed: _print,
         icon: const Icon(Icons.print_outlined),
         label: const Text('Drucken'),
       );
@@ -312,6 +360,50 @@ class _PrintSheetState extends State<_PrintSheet> {
     },
   );
 
+  void Function()? get _save =>
+      _ready ? () => _run((j) => pdf.saveJob(j)) : null;
+  void Function()? get _print =>
+      _ready ? () => _run((j) => pdf.printJob(j)) : null;
+
+  /// To go on with it in Word is what most want of the manuscript.
+  Widget _manuscriptButtons() => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: StageSpace.s,
+    children: [
+      Builder(
+        builder: (button) => FilledButton.icon(
+          key: const ValueKey('export-run'),
+          onPressed: _file.ready ? () => _export(button) : null,
+          icon: const Icon(Icons.download_rounded),
+          label: Text('Als ${_file.format.fileLabel}'),
+        ),
+      ),
+      if (!StageText.isLarge(context))
+        Row(
+          spacing: StageSpace.m,
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                key: const ValueKey('print-save'),
+                onPressed: _save,
+                icon: const Icon(Icons.picture_as_pdf_outlined),
+                label: const Text('Als PDF'),
+              ),
+            ),
+            Expanded(
+              child: OutlinedButton.icon(
+                key: const ValueKey('print-run'),
+                onPressed: _print,
+                icon: const Icon(Icons.print_outlined),
+                label: const Text('Drucken'),
+              ),
+            ),
+          ],
+        ),
+    ],
+  );
+
   Widget _tick(bool checked) => Icon(
     checked ? Icons.check_box_rounded : Icons.check_box_outline_blank_rounded,
     color: checked
@@ -331,15 +423,14 @@ class _PrintSheetState extends State<_PrintSheet> {
 
   List<Widget> _manuscript() => [
     _hint(
-      'Das ganze Stück mit Personen und Szenen vorneweg. '
-      'Randnotizen und Inhaltsangaben bleiben bei euch.',
+      'Das ganze Stück mit Personen vorneweg, als Datei zum Weiterschreiben.',
     ),
     if (_cues.isNotEmpty)
       RowSheet(
         leading: false,
         children: [
           SwitchRow(
-            title: 'Cues mitdrucken',
+            title: 'Mit Cues',
             subtitle: 'Licht, Ton und alles andere für die Technik',
             value: _withCues,
             first: true,
@@ -348,6 +439,31 @@ class _PrintSheetState extends State<_PrintSheet> {
           ),
         ],
       ),
+    if (_file.ready) ...[
+      const SizedBox(height: StageSpace.l),
+      FileExportOptions(_file, onChanged: () => setState(() {})),
+    ],
+    // Three buttons in large type would leave no room for the list.
+    if (StageText.isLarge(context)) ...[
+      const SizedBox(height: StageSpace.l),
+      RowSheet(
+        leading: false,
+        children: [
+          SheetRow(
+            key: const ValueKey('print-save'),
+            title: 'Als PDF',
+            trailing: const Icon(Icons.picture_as_pdf_outlined),
+            onTap: _save,
+          ),
+          SheetRow(
+            key: const ValueKey('print-run'),
+            title: 'Drucken',
+            trailing: const Icon(Icons.print_outlined),
+            onTap: _print,
+          ),
+        ],
+      ),
+    ],
   ];
 
   List<Widget> _bookletList() => [
