@@ -12,6 +12,7 @@ import '../../domain/script_statistics.dart';
 import '../desk/writing_desk.dart';
 import '../manuscript/manuscript_list.dart';
 import '../story/story_desk.dart';
+import 'page_count.dart';
 
 export '../desk/writing_desk.dart';
 
@@ -94,6 +95,9 @@ abstract interface class Workbench {
   WritingDesk get desk;
   ManuscriptListController get list;
   ScriptInsight get insight;
+
+  /// How long the script is on paper.
+  PageCount get pages;
 
   /// The story behind the script and the ways to its pages.
   StoryDesk get story;

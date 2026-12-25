@@ -4,9 +4,11 @@ import 'package:flutter/material.dart';
 import '../../domain/script_source.dart';
 import '../desk/writing_desk.dart';
 import '../line_look.dart';
+import '../workspace/page_count.dart';
 import 'line_menu_layer.dart';
 import 'line_row.dart';
 import 'manuscript_list.dart';
+import 'page_marks.dart';
 import 'row_handle.dart';
 import 'row_pointer.dart';
 import 'scene_rows.dart';
@@ -21,6 +23,7 @@ class ManuscriptView extends StatefulWidget {
     required this.title,
     required this.summary,
     required this.summaryChanged,
+    this.pages,
     this.rolesBelow = false,
   });
   final WritingDesk desk;
@@ -30,6 +33,9 @@ class ManuscriptView extends StatefulWidget {
   /// One line about the play below its title; see [CoverRow].
   final String Function() summary;
   final Listenable summaryChanged;
+
+  /// Shows where the pages of paper begin.
+  final PageCount? pages;
 
   /// The roles are offered above the keyboard, not beside the line.
   final bool rolesBelow;
@@ -193,12 +199,22 @@ class _ManuscriptViewState extends State<ManuscriptView>
       summary: widget.summary,
       listenable: widget.summaryChanged,
     ),
-    RowKind.scene => SceneRow(desk: _desk, pointer: _pointer, id: row.id),
-    RowKind.line => LineRow(desk: _desk, pointer: _pointer, id: row.id),
+    RowKind.scene => _paged(
+      row,
+      SceneRow(desk: _desk, pointer: _pointer, id: row.id),
+    ),
+    RowKind.line => _paged(
+      row,
+      LineRow(desk: _desk, pointer: _pointer, id: row.id, pages: widget.pages),
+    ),
     RowKind.vacant => VacantRow(desk: _desk, id: row.id),
     RowKind.tail => TailRow(desk: _desk),
     RowKind.shelf => ShelfRow(desk: _desk),
   };
+
+  Widget _paged(PageRow row, Widget child) => widget.pages == null
+      ? child
+      : PageMarkAbove(pages: widget.pages!, row: row, child: child);
 
   void _hover(PointerHoverEvent event) =>
       _hovered.value = _list.at(_list.toView(event.position).dy);
