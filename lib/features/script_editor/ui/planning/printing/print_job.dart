@@ -1,3 +1,4 @@
+import '../../../domain/planning/ensemble_plan.dart';
 import '../../../domain/script_source.dart';
 import '../../../domain/story/story_dossier.dart';
 
@@ -5,6 +6,7 @@ enum PrintKind {
   manuscript('Manuskript'),
   parts('Rollenheft'),
   cues('Cue-Liste'),
+  ensemble('Ensemble'),
   dossier(StoryDossier.name);
 
   const PrintKind(this.label);
@@ -25,6 +27,7 @@ class PrintJob {
     this.kinds,
     this.apart = false,
     this.dossier,
+    this.ensemble,
   });
   final PrintKind kind;
   final String title;
@@ -52,6 +55,9 @@ class PrintJob {
 
   /// The story in order; only [PrintKind.dossier] needs it, and nothing else.
   final StoryDossier? dossier;
+
+  /// Who is what in which scene; only [PrintKind.ensemble] needs it.
+  final ({EnsemblePlan plan, bool byScene})? ensemble;
 
   /// A name for the file that every system takes.
   String get fileName {

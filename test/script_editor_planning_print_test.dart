@@ -195,7 +195,8 @@ void main() {
         '($long)\nLICHT: $long\nMARTA: 😀 \u2192 中 Łódź\n# 2 | | | | ',
       );
       for (final kind in PrintKind.values) {
-        if (kind == PrintKind.dossier) continue;
+        // These bring more than the script and have tests of their own.
+        if (kind case PrintKind.dossier || PrintKind.ensemble) continue;
         expect(await pages(job(kind, source: source)), greaterThan(1));
       }
     });

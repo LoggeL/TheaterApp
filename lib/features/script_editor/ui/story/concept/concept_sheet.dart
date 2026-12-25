@@ -116,6 +116,7 @@ class ConceptSheetState extends State<ConceptSheet> {
               final id? => controller.memberById(id)?.name,
               _ => null,
             },
+      ensemble: ensembleReader(editor, controller),
       kind: PrintKind.dossier,
     );
   }

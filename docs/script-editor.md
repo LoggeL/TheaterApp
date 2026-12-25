@@ -217,7 +217,16 @@ Die Tasten der anderen Ansichten stehen in der Tastenhilfe unter „Mehr“, die
 
 **Einfügen.** Mehrzeiliger Text wird erkannt: `ROLLE: Text`, Rollenname allein in Großbuchstaben mit Text darunter, `(Regieanweisung)`, `Szene 3 – Titel`, `LICHT: …`, `TON: …` sowie aus einer Tabelle kopierte Zeilen mit den Spalten Szene, Kategorie, Charakter, Mikrofon, Text. Vor dem Übernehmen zeigt eine Vorschau das Ergebnis, erkannte neue Rollen und Unklares. Rückgängig nimmt das Einfügen in einem Schritt zurück.
 
-**Überblick.** Je Rolle Zeilen, Wörter und Szenen; Rollenmatrix Szene × Rolle; geschätzte Spieldauer je Szene und gesamt. Prüfung mit Sprung zur Stelle: Rolle ohne Text, fast gleiche Rollennamen, leere Szene oder Zeile, ungewöhnliche Mikrofonnummer. Gezählt wird erst, wenn etwas geschrieben ist.
+**Überblick.** Je Rolle Zeilen, Wörter und Szenen; geschätzte Spieldauer je Szene und gesamt. Prüfung mit Sprung zur Stelle: Rolle ohne Text, fast gleiche Rollennamen, leere Szene oder Zeile, ungewöhnliche Mikrofonnummer. Gezählt wird erst, wenn etwas geschrieben ist.
+
+**Übersicht.** Unter „Mehr“ und bei den Rollen, mit zwei Reitern: „Rollen“ zeigt Szene × Rolle mit der Zahl der Sprechzeilen und einem Punkt, wo die Rolle ohne eigene Zeile dabei ist, „Ensemble“, wer wann welche Rolle spielt und was dort zu tun ist.
+
+- *Nach Person oder nach Szene*, am Rechner als Tabelle, auf dem Handy als Liste. Ein Tipp führt an die Stelle im Text. Rollen, die noch niemand spielt, stehen am Ende.
+- *Wer spielt:* zuerst die Besetzung der App, dann „Gespielt von“ im Drehbuch, zuletzt die Wunschbesetzung. Die ist mit „Wunsch“ gekennzeichnet und fehlt allen, die sie nicht sehen dürfen.
+- *Was passiert:* die Sätze aus Regieanweisungen, in denen die Rolle vorkommt. „Ensemble 1, 2 und 4“ und „Ensemble 1 bis 3“ meinen die einzelnen Rollen, „ENSEMBLE“ meint sie alle, außer wer in der Szene schon jemand anderes ist, und „ALLE“, wer ohnehin auf der Bühne ist. Der Name einer Person in einer Regieanweisung zählt für ihre Ensemble-Rolle.
+- *Hinweise* auf doppelte Besetzung, Umzüge und unbesetzte Rollen stehen nur hier, in einer Zeile; die Einzelheiten kommen beim Tippen.
+- *Namen aus dem Text:* Steht bei einer Rolle ein Name, etwa „Ensemble 3 (Kim)“, „Ensemble 3: Kim“ oder „Kim als Ensemble 3“, wird er vorgeschlagen, gesammelt an einer Stelle. Zugeordnet wird erst mit einem Tipp, und zwar in „Gespielt von“; die Besetzung der App bleibt, wie sie ist. Passen mehrere Personen zu einem Vornamen, wird nichts geraten. Was man nicht zuordnen will, merkt sich nur das Gerät.
+- *Nicht erkannt* werden „alle“ klein im Satz, Ausnahmen wie „Ensemble ohne 3“, Namen im Genitiv, Tippfehler und Vornamen, die zugleich in einem Rollennamen stehen. Vorschläge kommen nur zu Personen aus der Mitgliederliste.
 
 **Planen.** Szenen lassen sich als Karten planen, bevor eine Zeile Text steht: Nummer, Titel, Inhalt, Ort und Zeit, Stand (Idee, Rohfassung, fertig), Rollen und Dauer; umsortieren durch Ziehen, in die Ablage legen und zurückholen. Was der Plan darüber hinaus zeigt und was die anderen Ansichten können, steht in [story-writer.md](story-writer.md).
 
@@ -227,7 +236,7 @@ Die Tasten der anderen Ansichten stehen in der Tastenhilfe unter „Mehr“, die
 
 **Leseprobe.** Das Stück oder eine Szene Zeile für Zeile durchgehen, im Browser auch vorgelesen mit verschiedenen Stimmen je Rolle. Nur Stimmen, die auf dem Gerät selbst laufen, damit kein Text an fremde Server geht. Misst die Dauer.
 
-**Drucken.** Manuskript (Arbeitsfassung mit dem Vermerk „Entwurf“), Rollenheft je Rolle mit Stichworten, Cue-Liste für die Technik, dazu die Stoffmappe. Sie lässt sich drucken, sobald etwas geplant ist, auch ohne Text.
+**Drucken.** Manuskript (Arbeitsfassung mit dem Vermerk „Entwurf“), Rollenheft je Rolle mit Stichworten, Cue-Liste für die Technik, die Ensemble-Übersicht nach Person oder nach Szene, dazu die Stoffmappe. Wünsche stehen in der Ensemble-Übersicht nur, wenn man sie ausdrücklich mitdruckt. Die Stoffmappe lässt sich drucken, sobald etwas geplant ist, auch ohne Text.
 
 **Dialoge.** Escape und ein Klick daneben fragen nach, sobald etwas getippt ist; nur „Abbrechen“ verwirft ohne Rückfrage. Ein Notizentwurf in der Seitenspalte bleibt beim Wechsel des Reiters stehen.
 
@@ -263,6 +272,8 @@ Umsortieren und Stand einer Szene fragen nicht nach. Wer etwas löscht und zurü
 | Quelle, Ops, Rückgängig, Abgleich, Einfügen-Erkennung, Auswertung, Prüfung | `lib/features/script_editor/domain`, `…/state`, `…/data` |
 | Oberfläche des Editors | `lib/features/script_editor/ui`; Rahmen, Reiter, Startseite und Wege in `…/ui/workspace` |
 | Szenenplan, Randnotizen, Besetzung, Leseprobe, Drucken | `lib/features/script_editor/ui/planning`, `…/domain/planning` |
+| Übersicht: Namen und Rollen in Regieanweisungen, Zuordnung | `…/domain/planning/ensemble_names.dart`, `ensemble_plan.dart` |
+| Übersicht: Seite, Ansichten, Ausdruck | `…/ui/dialogs/overview_screen.dart`, `…/ui/planning/ensemble_*.dart`, `…/ui/planning/printing/ensemble_printout.dart` |
 | Figuren, Stränge, Notizbuch, Stoff | `…/ui/story`, `…/domain/story`, siehe [story-writer.md](story-writer.md) |
 | Leser, Produktionen, Rechte, Einstieg in den Editor | `lib/features/scripts`, `lib/features/productions`, `lib/features/accounts` |
 

@@ -13,9 +13,11 @@ import '../../domain/story/story_book.dart';
 import '../../domain/story/story_dossier.dart';
 import '../../domain/story/story_edits.dart';
 import '../line_look.dart';
+import 'ensemble_print_options.dart';
 import 'printing/print_job.dart';
 import 'printing/printout_pdf_exporter.dart' deferred as pdf;
 
+export 'ensemble_reading.dart' show ensembleReader;
 export 'printing/print_job.dart' show PrintKind;
 
 final _pdf = DeferredPart(pdf.loadLibrary);
@@ -27,13 +29,15 @@ final _pdf = DeferredPart(pdf.loadLibrary);
 /// [kind] is what the sheet begins with; without it the manuscript, or the
 /// dossier as long as nothing is written. [memberName] tells the names for
 /// whom the author imagines in the parts; without it that is not offered for
-/// members.
+/// members. [ensemble] reads who is what in which scene; without it that says
+/// only what the script does.
 Future<void> showPrintSheet(
   BuildContext context, {
   required ScriptEditor editor,
   required String title,
   String subtitle = '',
   String? Function(String id)? memberName,
+  ReadEnsemble? ensemble,
   PrintKind? kind,
 }) {
   _pdf.prepare();
@@ -46,6 +50,7 @@ Future<void> showPrintSheet(
       played: editor.source.played,
       story: editor.story,
       memberName: memberName,
+      ensemble: ensemble ?? ensembleReader(editor, null),
       kind: kind,
       draft: editor.isDraft || editor.hasUnpublished,
     ),
@@ -59,6 +64,7 @@ class _PrintSheet extends StatefulWidget {
     required this.played,
     required this.story,
     required this.memberName,
+    required this.ensemble,
     required this.kind,
     required this.draft,
   });
@@ -66,6 +72,7 @@ class _PrintSheet extends StatefulWidget {
   final ScriptSource played;
   final StoryBook story;
   final String? Function(String id)? memberName;
+  final ReadEnsemble ensemble;
   final PrintKind? kind;
   final bool draft;
 
@@ -98,6 +105,8 @@ class _PrintSheetState extends State<_PrintSheet> {
     (b) => b.text.trim().isNotEmpty,
   );
 
+  late final _ensemble = EnsemblePrint(widget.ensemble);
+
   /// Everything a dossier could hold, to offer what there is.
   late final _all = _dossierOf(DossierPart.values.toSet(), wishes: true);
   final _parts = {...DossierPart.usual};
@@ -124,6 +133,7 @@ class _PrintSheetState extends State<_PrintSheet> {
     PrintKind.manuscript => _written,
     PrintKind.parts => _booklets.isNotEmpty,
     PrintKind.cues => _kinds.isNotEmpty,
+    PrintKind.ensemble => !_ensemble.plan.isEmpty,
     PrintKind.dossier => _dossier.sections.isNotEmpty,
   };
 
@@ -147,6 +157,7 @@ class _PrintSheetState extends State<_PrintSheet> {
           kinds: _kinds.length == _cues.length ? null : _kinds,
           apart: _apart && _kinds.length > 1,
           dossier: _kind == PrintKind.dossier ? _dossier : null,
+          ensemble: _kind == PrintKind.ensemble ? _ensemble.sheet : null,
         ),
       );
     } catch (_) {
@@ -230,6 +241,7 @@ class _PrintSheetState extends State<_PrintSheet> {
             PrintKind.manuscript => _manuscript(),
             PrintKind.parts => _bookletList(),
             PrintKind.cues => _cueSheet(),
+            PrintKind.ensemble => [EnsemblePrintOptions(_ensemble)],
             PrintKind.dossier => _dossierParts(),
           },
         ],
