@@ -49,6 +49,18 @@ extension ScriptWriting on AppController {
         null => false,
       };
 
+  /// The cues of a published play, but not its text: for the crew, and for
+  /// whoever may edit scripts, also one that others keep to themselves.
+  bool canEditCues(String productionId) =>
+      switch (productionById(productionId)) {
+        final play? when play.isAppScript && play.scriptEdition != null =>
+          canEditScript(productionId) ||
+              supports('cueEditing') &&
+                  !play.archived &&
+                  user?.can(cuesPermission) == true,
+        _ => false,
+      };
+
   /// The play has no script at all, neither here nor in the old service.
   bool canStartScript(String productionId) =>
       canEditScripts && productionById(productionId)?.hasNoScript == true;
@@ -137,7 +149,8 @@ enum LiveOutcome {
   /// Somebody else changed the same; see [LiveScript.theirs].
   conflict,
 
-  /// The line is gone from the script that is being written.
+  /// The line is gone from the script that is being written, or, for whoever
+  /// may only change cues, from the published one.
   missing,
 }
 
@@ -145,9 +158,14 @@ enum LiveOutcome {
 /// into the script being written and into the published one. Made for one
 /// change and its further attempts.
 class LiveScript {
-  LiveScript(this.controller, this.productionId);
+  LiveScript(this.controller, this.productionId)
+    : cuesOnly = !controller.canEditScript(productionId);
   final AppController controller;
   final String productionId;
+
+  /// The member may change cues and nothing else. They know the published
+  /// version alone, and the server tells them about no other.
+  final bool cuesOnly;
 
   Future<ScriptSource>? _source;
 
@@ -177,8 +195,30 @@ class LiveScript {
     return loading;
   }
 
-  Future<SourceBlock?> block(String id, {bool fresh = false}) async =>
-      (await source(fresh: fresh)).blocks.where((b) => b.id == id).firstOrNull;
+  Future<SourceBlock?> block(String id, {bool fresh = false}) async {
+    if (!cuesOnly) {
+      return (await source(
+        fresh: fresh,
+      )).blocks.where((b) => b.id == id).firstOrNull;
+    }
+    if (fresh) await controller.loadScript(productionId);
+    return switch (controller.scripts[productionId]?.cues
+        .where((c) => c.id == id)
+        .firstOrNull) {
+      final cue? => asRead(cue),
+      null => null,
+    };
+  }
+
+  /// [cue] as the reader shows it.
+  static SourceBlock asRead(ScriptCue cue) => SourceBlock(
+    id: cue.id,
+    sceneId: cue.sceneId,
+    kind: BlockKind.parse(cue.kind),
+    text: cue.text,
+    microphone: cue.microphone,
+    rev: 0,
+  );
 
   /// Sets the fields in [set] on the line [base]. The same again after a lost
   /// answer counts once.
@@ -194,10 +234,12 @@ class LiveScript {
         base = now;
       }
     }
-    return _send(
-      UpdateOp(EntryType.block, base.id, rev: base.rev, set: set).toJson(),
-      set,
-    );
+    final was = base.toJson();
+    return _send({
+      ...UpdateOp(EntryType.block, base.id, rev: base.rev, set: set).toJson(),
+      // How often the line was changed they do not know, only what it said.
+      if (cuesOnly) 'was': {for (final field in set.keys) field: was[field]},
+    }, set);
   }
 
   /// Adds [block] below the line [beside] or, with [before], above it: right
@@ -225,19 +267,8 @@ class LiveScript {
 
   /// Undoes the deletion of [cue], which stood below [above]. The server puts
   /// the line back as each version had it, so nothing unpublished shows.
-  Future<LiveOutcome> restore(ScriptCue cue, String? above) => _send(
-    BlockInsert(
-      SourceBlock(
-        id: cue.id,
-        sceneId: cue.sceneId,
-        kind: BlockKind.parse(cue.kind),
-        text: cue.text,
-        microphone: cue.microphone,
-      ),
-      above,
-    ).toJson(),
-    null,
-  );
+  Future<LiveOutcome> restore(ScriptCue cue, String? above) =>
+      _send(BlockInsert(asRead(cue), above).toJson(), null);
 
   Future<LiveOutcome> _send(JsonMap json, JsonMap? fields) async {
     final batch = jsonEncode(json);
@@ -245,7 +276,7 @@ class LiveScript {
       _batch = batch;
       _batchId = newScriptId();
     }
-    final base = (await source()).seq;
+    final base = cuesOnly ? 0 : (await source()).seq;
     _unanswered = fields;
     final JsonMap answer;
     try {

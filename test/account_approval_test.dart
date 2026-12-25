@@ -348,6 +348,33 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('"Technik" is given with the approval, unless it is included', (
+    tester,
+  ) async {
+    final server = TestServer();
+    server.data['capabilities'] = {
+      'features': ['accountPermissions', 'scriptEditor', 'cueEditing'],
+    };
+    await _pumpApproval(tester, server, _account('Sam Vorhang'));
+    final cues = find.byKey(const ValueKey('approval-permission-cues'));
+    final script = find.byKey(const ValueKey('approval-permission-script'));
+    Future<void> tap(Finder finder) async {
+      await tester.ensureVisible(finder);
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    await tap(script);
+    expect(find.text('In „Drehbuch bearbeiten“ enthalten'), findsOneWidget);
+    expect(tester.widget<SwitchListTile>(cues).onChanged, isNull);
+    await tap(script);
+    await tap(cues);
+    expect(find.text('Mitglied · Technik'), findsOneWidget);
+    await tap(find.widgetWithText(FilledButton, 'Verknüpfen & freigeben'));
+    expect(server.actionBodies.last['permissions'], ['cues']);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('"Autor" is given with the approval, also to an admin', (
     tester,
   ) async {

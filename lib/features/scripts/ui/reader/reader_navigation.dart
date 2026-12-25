@@ -208,6 +208,7 @@ extension _ReaderNavigation on _ScriptReaderScreenState {
         nearCueId: _firstVisibleCueId ?? _activeCueId,
         kind: ReaderPreferences.read(controller.preferences, id).cueKind,
         onKind: (kind) => _preference('cueKind', kind, notify: false),
+        editing: _cueEditing,
       ),
     );
     if (cueId == null || !mounted) return;

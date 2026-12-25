@@ -77,8 +77,6 @@ export const isPrivate = (s, p) => p.scriptSource === 'app' && copyOf(s, p.id)?.
 export const seesScript = (s, a, p) => can(a, 'script') && (!isPrivate(s, p) || ownsStory(s, a, p.id) || shareOf(s, p.id, a.uid)?.writes === true);
 /** Whether `a` works on the story: its owner, and who writes along. They hear of the remarks of reviewers. */
 export const writesStory = (s, a, productionId) => ownsStory(s, a, productionId) || (can(a, 'script') && shareOf(s, productionId, a.uid)?.writes === true);
-/** Whether `a` may change single lines of the edition at once, from the reader (`live`). Whoever may, but not see the script, must not learn of it from the answer of `saveScriptOps` either. */
-export const mayCorrect = (s, a, p) => seesScript(s, a, p);
 /** What others get to see of a private script is up to its owner alone. */
 export const mayPublish = (s, a, p) => !isPrivate(s, p) || ownsStory(s, a, p.id);
 /** Whether a published script is private for somebody who is gone, or no author any more: nobody can publish it. */

@@ -12,6 +12,8 @@ import { AppError } from './theater.mjs';
 // so an empty one is neither stored nor sent; only the `set` of an update names it, to empty it.
 
 export const blockKinds = Object.freeze(['dialogue', 'direction', 'technical', 'lighting', 'audio', 'props', 'microphone']);
+/** What the crew works by; the others are the text. */
+export const cueKinds = Object.freeze(blockKinds.filter(kind => kind !== 'dialogue' && kind !== 'direction'));
 const sceneStates = ['', 'idea', 'draft', 'done'];
 const noteTargets = ['block', 'scene', 'role'];
 const cardKinds = ['concept', 'page', 'figure', 'scene', 'strand', 'beat', 'act', 'relation', 'event'];
@@ -73,6 +75,12 @@ const checkIds = value => {
   if (!Array.isArray(value) || !value.length || value.length > scriptLimits.blocks) malformed('Ungültige Auswahl von Zeilen.');
   return [...new Set(value.map(x => checkId(x, 'ids')))];
 };
+/** What the reader showed of a line before it was changed there, by field. */
+function checkWas(value) {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'object' || Array.isArray(value) || Object.values(value).some(x => typeof x !== 'string')) malformed('Ungültige Angabe, was vorher dastand (was).');
+  return value;
+}
 const checkRev = value => Number.isSafeInteger(value) && value >= 0 ? value : malformed('Ungültige Angabe des Stands (rev).');
 
 /** Reads the fields of an entry from `input`; `invalid` names a value the op cannot be applied with. */
@@ -126,7 +134,7 @@ export function readOps(input, { live = false } = {}) {
       const { values, invalid } = readFields(type, op.set, { all: false });
       // A field this server does not know must not be lost without a word.
       const unknown = Object.keys(op.set).find(field => !own(fieldRules[type], field));
-      return { op: op.op, id: checkId(op.id), rev: checkRev(op.rev), values, invalid: invalid ?? unknown ?? null };
+      return { op: op.op, id: checkId(op.id), rev: checkRev(op.rev), values, invalid: invalid ?? unknown ?? null, ...(live ? { was: checkWas(op.was) } : {}) };
     }
     switch (op.op) {
       case 'block.move': return { op: op.op, ids: checkIds(op.ids), sceneId: checkId(op.sceneId, 'sceneId'), after: checkRef(op.after, 'after') };
@@ -158,7 +166,7 @@ export class ScriptDraft {
    * playing order.
    * `memory` answers for entries that are no longer there: `deleted(type, id)` the last state of a
    * deleted entry, `before(type, id, sceneId)` `{ id }` of the entry it stood behind (`id` null:
-   * it was the first), or null if nobody knows.
+   * it was the first), or null if nobody knows. `goneAt(type, id)` says with which change it went.
    */
   constructor(source, { memory = null, author = null, at = null } = {}) {
     this.roles = source.roles; this.scenes = source.scenes; this.notes = source.notes ?? []; this.cards = source.cards ?? [];
@@ -228,6 +236,8 @@ export class ScriptDraft {
     if (entry) this.deleted.set(`${type} ${id}`, entry);
   }
   deletedEntry(type, id) { return this.deleted.get(`${type} ${id}`) ?? this.memory?.deleted(type, id) ?? null; }
+  /** The change that deleted the entry, the present one being the last; null if nobody knows. */
+  goneAt(type, id) { return this.deleted.has(`${type} ${id}`) ? Infinity : this.memory?.goneAt(type, id) ?? null; }
   /**
    * A new entry, or one that was deleted and comes back (undo): then its rev goes on, so nothing
    * written against the time before slips through, and what only the server keeps is restored.

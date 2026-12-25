@@ -1,8 +1,10 @@
 part of '../script_reader_screen.dart';
 
-/// Changing the script from the reader, for those with the right to write it.
+/// Changing the script from the reader, for those with the right to write it,
+/// and its cues for the crew.
 extension _ReaderEditing on _ScriptReaderScreenState {
   bool get _mayEdit => widget.controller.canEditScript(widget.productionId);
+  bool get _mayEditCues => widget.controller.canEditCues(widget.productionId);
 
   /// There is nothing to read, but the member can write it.
   bool get _mayBegin =>
@@ -19,17 +21,17 @@ extension _ReaderEditing on _ScriptReaderScreenState {
     null => false,
   };
 
-  /// The part of the cue sheet for those who write the script; empty for
-  /// everybody else.
+  /// The part of the cue sheet for those who write the script or its cues;
+  /// empty for everybody else.
   List<Widget> _editRows(
     ScriptCue cue, {
     required bool covered,
     required VoidCallback Function(VoidCallback) then,
   }) {
     final c = widget.controller;
-    if (!c.canEditScripts) return const [];
-    if (!_mayEdit) {
+    if (!_mayEdit && !_mayEditCues) {
       final legacy =
+          c.canEditScripts &&
           c.productionById(widget.productionId)?.isLegacyScript == true;
       return [
         if (legacy)
@@ -47,7 +49,7 @@ extension _ReaderEditing on _ScriptReaderScreenState {
       ];
     }
     final online = !c.isOffline;
-    final written = _isWritten(cue);
+    final text = _mayEdit, written = _isWritten(cue);
     VoidCallback? live(VoidCallback action) =>
         online && !_writing ? then(action) : null;
     return [
@@ -55,19 +57,20 @@ extension _ReaderEditing on _ScriptReaderScreenState {
       RowSheet(
         children: [
           if (written) ...[
-            SheetRow(
-              icon: Icons.edit_outlined,
-              title: 'Zeile bearbeiten',
-              subtitle: online ? null : 'Nur mit Verbindung',
-              onTap: live(() => _editLine(cue)),
-            ),
+            if (text || cue.isWrittenCue)
+              SheetRow(
+                icon: Icons.edit_outlined,
+                title: text ? 'Zeile bearbeiten' : 'Cue ändern',
+                subtitle: online ? null : 'Nur mit Verbindung',
+                onTap: live(() => _editLine(cue)),
+              ),
             SheetRow(
               icon: Icons.add_rounded,
               title: 'Cue eintragen',
               subtitle: online ? null : 'Nur mit Verbindung',
               onTap: live(() => _addCue(cue, covered: covered)),
             ),
-            if (cue.kind != 'dialogue')
+            if (text ? cue.kind != 'dialogue' : cue.isWrittenCue)
               SheetRow(
                 icon: Icons.delete_outline,
                 title: cue.kind == 'direction'
@@ -84,11 +87,12 @@ extension _ReaderEditing on _ScriptReaderScreenState {
               subtitle:
                   'Entsteht beim Veröffentlichen aus den Mikrofonen der Rollen.',
             ),
-          SheetRow(
-            icon: Icons.edit_document,
-            title: 'Im Editor öffnen',
-            onTap: then(() => _openEditor(written ? cue.id : null)),
-          ),
+          if (text)
+            SheetRow(
+              icon: Icons.edit_document,
+              title: 'Im Editor öffnen',
+              onTap: then(() => _openEditor(written ? cue.id : null)),
+            ),
         ],
       ),
     ];
@@ -114,10 +118,23 @@ extension _ReaderEditing on _ScriptReaderScreenState {
   Future<void> _addCue(ScriptCue beside, {required bool covered}) =>
       _writeLine(beside, adding: true, covered: covered);
 
-  Future<void> _writeLine(
+  /// What the cue list offers for its rows, if anything.
+  CueEditing? get _cueEditing => _mayEditCues
+      ? (
+          ready: () => !widget.controller.isOffline && !_writing,
+          change: (cue) => _writeLine(cue, adding: false, inList: true),
+          add: (beside) => _writeLine(beside, adding: true, inList: true),
+          delete: _deleteCue,
+        )
+      : null;
+
+  /// Returns the id of the line once it is saved. The [inList] shows every
+  /// cue, whatever the view here hides.
+  Future<String?> _writeLine(
     ScriptCue cue, {
     required bool adding,
     bool covered = false,
+    bool inList = false,
   }) async {
     final saved = await openPage<String>(
       context,
@@ -129,10 +146,16 @@ extension _ReaderEditing on _ScriptReaderScreenState {
         covered: covered,
       ),
     );
-    if (saved == null || !mounted) return;
+    if (saved == null || !mounted) return null;
     await _reloadWritten();
-    if (!mounted) return;
-    _sayWritten(saved, adding ? 'Cue eingetragen' : 'Zeile geändert');
+    if (!mounted) return saved;
+    final done = adding
+        ? 'Cue eingetragen'
+        : inList || !_mayEdit
+        ? 'Cue geändert'
+        : 'Zeile geändert';
+    inList ? _notice('$done.') : _sayWritten(saved, done);
+    return saved;
   }
 
   /// Shows what was just written: the snapshot learns of it with the next
@@ -196,8 +219,11 @@ extension _ReaderEditing on _ScriptReaderScreenState {
       if (outcome != LiveOutcome.saved &&
           _document!.cues.any((c) => c.id == cue.id)) {
         return _notice(
-          'In der Arbeitsfassung ist die Stelle schon gestrichen. Sie fällt '
-          'mit der nächsten Ausgabe weg.',
+          live.cuesOnly
+              ? 'Der Cue ließ sich nicht löschen. Versuch es gleich noch '
+                    'einmal.'
+              : 'In der Arbeitsfassung ist die Stelle schon gestrichen. Sie '
+                    'fällt mit der nächsten Ausgabe weg.',
         );
       }
       final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();

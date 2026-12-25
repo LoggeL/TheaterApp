@@ -244,6 +244,7 @@ void main() {
     ('telefon', Size(390, 844), 1.0, Brightness.light),
     ('telefon-dunkel', Size(390, 844), 1.0, Brightness.dark),
     ('telefon-gross', Size(390, 844), 2.0, Brightness.light),
+    ('schmal', Size(320, 640), 1.0, Brightness.light),
     ('klein', Size(320, 640), 2.0, Brightness.light),
   ]) {
     testWidgets('fits $name', (tester) async {
