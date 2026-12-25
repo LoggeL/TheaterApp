@@ -333,7 +333,7 @@ void main() {
     // Nothing more in the menu.
     await tester.tap(find.byTooltip('Mehr').first);
     await tester.pumpAndSettle();
-    expect(find.text('Drucken …'), findsOneWidget);
+    expect(find.text('Drucken & Exportieren …'), findsOneWidget);
     expect(find.textContaining('Seitenformat'), findsNothing);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
