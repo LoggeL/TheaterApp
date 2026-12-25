@@ -12,6 +12,7 @@ import '../../domain/script_source.dart';
 import '../../domain/story/story_book.dart';
 import '../../domain/story/story_dossier.dart';
 import '../../domain/story/story_edits.dart';
+import '../../state/page_format_store.dart';
 import '../line_look.dart';
 import 'printing/print_job.dart';
 import 'printing/printout_pdf_exporter.dart' deferred as pdf;
@@ -81,6 +82,15 @@ class _PrintSheetState extends State<_PrintSheet> {
           : PrintKind.manuscript);
   bool _withCues = true, _duplex = false, _apart = false, _working = false;
 
+  /// The page the author measures the play by.
+  final _format = PageFormatStore();
+
+  @override
+  void dispose() {
+    _format.dispose();
+    super.dispose();
+  }
+
   /// Empty for everyone who speaks.
   final _roles = <String>{};
   late final _booklets = roleParts(widget.played);
@@ -129,6 +139,8 @@ class _PrintSheetState extends State<_PrintSheet> {
 
   Future<void> _run(Future<void> Function(PrintJob job) send) async {
     if (!await _pdf.ensure(context) || !mounted) return;
+    await _format.loaded;
+    if (!mounted) return;
     setState(() => _working = true);
     // The sheet says so before the page is busy setting type.
     await WidgetsBinding.instance.endOfFrame;
@@ -142,6 +154,7 @@ class _PrintSheetState extends State<_PrintSheet> {
           played: widget.played,
           draft: _draft ? DateTime.now() : null,
           withCues: _withCues,
+          format: _format.value,
           roleIds: _roles.isEmpty ? null : _roles,
           duplex: _duplex,
           kinds: _kinds.length == _cues.length ? null : _kinds,
@@ -331,7 +344,8 @@ class _PrintSheetState extends State<_PrintSheet> {
 
   List<Widget> _manuscript() => [
     _hint(
-      'Das ganze Stück mit Personen und Szenen vorneweg. '
+      'Das ganze Stück mit Personen und Szenen vorneweg, der Text auf '
+      'denselben Seiten, die der Editor zählt. '
       'Randnotizen und Inhaltsangaben bleiben bei euch.',
     ),
     if (_cues.isNotEmpty)
