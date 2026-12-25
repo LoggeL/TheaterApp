@@ -395,6 +395,27 @@ test('everybody hears which scripts are their own and which they wrote in last, 
   assert.deepEqual(['robin', 'sam', 'admin'].map(uid => listed(theater, uid).find(x => x[0] === 'Offen')[1]), [true, true, false]);
 });
 
+test('what others change in a play does not make it the one its author wrote in last', async t => {
+  const all = writers(t), { theater, store, action, tick } = all, hour = 3600_000, order = () => listed(theater, 'sam').map(x => x[0]);
+  author(all, 'sam');
+  const begin = name => desk(theater, 'sam', createScript(theater, 'sam', { title: name, requestId: name }).id);
+  const old = begin('Alt'); old.save([{ op: 'role.insert', id: 'mia', name: 'Mia' }, scene, line]); old.publish('Erste'); tick(3 * hour);
+  const now = begin('Neu'); now.save([scene]); tick(3 * hour);
+  assert.deepEqual(order(), ['Neu', 'Alt']);
+  const before = JSON.stringify(theater.snapshot('sam').productions.map(p => p.scriptEditedAt));
+  action({ action: 'account.permissions', uid: 'kim', permissions: ['cues'], known: ['events', 'cues', 'script', 'author'], version: store.account('kim').version });
+  const cue = { op: 'block.insert', id: 'ton', sceneId: 's1', after: 'l1', kind: 'audio', roles: [], text: 'Klingeln', microphone: '' };
+  assert.deepEqual(desk(theater, 'kim', old.id).save([cue], { base: 0, live: true }).rejected, []);
+  assert.ok(old.read().source.blocks.some(b => b.id === 'ton'), 'the working copy has it');
+  openCopy(store, old.id); desk(theater, 'robin', old.id).save([{ op: 'block.update', id: 'l1', rev: 1, set: { text: 'Von Robin' } }]);
+  assert.equal(JSON.stringify(theater.snapshot('sam').productions.map(p => p.scriptEditedAt)), before);
+  tick(hour); old.save([{ op: 'scene.insert', id: 's2', after: 's1', number: '2', title: 'Zwei' }]);
+  assert.deepEqual(order(), ['Alt', 'Neu']);
+  // Without the first changes, which are deleted after a while, the order stays.
+  store.db.prepare('DELETE FROM script_batches WHERE production_id=?').run(now.id);
+  assert.deepEqual(order(), ['Alt', 'Neu']);
+});
+
 test('a script from the old table is nobody\'s own until somebody writes its story', async t => {
   const all = writers(t), { theater, service } = all, table = toScriptDocument('garten', plainTable());
   theater.importScript('admin', { id: 'garten', title: 'Der Garten' }, table);

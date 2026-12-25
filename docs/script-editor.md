@@ -140,7 +140,7 @@ Im Snapshot trägt eine Produktion `scriptSource` (`app` oder `legacy`), `script
 
 - `canDelete: true` steht vor der ersten Ausgabe an Stücken, deren Drehbuch das eigene Konto löschen darf, wie in `source`; sonst fehlt es. So braucht die Liste die Quelle nicht.
 - `scriptMine` steht an jedem Drehbuch der App, das das eigene Konto schreiben darf: `true`, wenn ihm die Story gehört, ohne Story, wenn es das Drehbuch begonnen hat. Übernommene Stücke hat niemand begonnen. Danach trennt die Seite „Drehbücher“ „Meine Stücke“ von den anderen.
-- `scriptEditedAt` steht nur an eigenen Stücken und ordnet „Meine Stücke“. Beim zuletzt bearbeiteten ist es auf die Stunde gekürzt, bleibt aber das neueste: Sonst wäre der Snapshot während des Schreibens jedes Mal ein anderer.
+- `scriptEditedAt` steht nur an eigenen Stücken und ordnet „Meine Stücke“. Es zählt, was das eigene Konto geschrieben hat: Ändert die Technik einen Cue oder schreibt jemand anderes mit, führt „Weiterschreiben“ trotzdem dorthin, wo man selbst zuletzt war. Beim zuletzt bearbeiteten ist es auf die Stunde gekürzt, bleibt aber das neueste: Sonst wäre der Snapshot während des Schreibens jedes Mal ein anderer.
 - `sceneNumbers` ordnet Szenen-IDs ihre Nummer zu, für alle Szenen der letzten Ausgabe, deren ID nicht schon die Nummer ist. Damit nennen Termine ihre Szenen auch ohne das Drehbuch auf dem Gerät. Gibt es keine solche Szene, fehlt das Feld; was noch nicht veröffentlicht ist, steht für niemanden darin.
 
 **Entwurf oder begonnenes Drehbuch.** Bis zur ersten Ausgabe fehlt `scriptEdition`. Bei der Produktion heißt das je nach Herkunft:

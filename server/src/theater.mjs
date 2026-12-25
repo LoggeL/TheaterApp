@@ -247,6 +247,14 @@ export const mayDeleteScript = (store, a, productionId) => isPrivate(store, stor
 export const ownsScript = (store, a, productionId) => ownsStory(store, a, productionId)
   || store.db.prepare("SELECT 1 FROM script_sources WHERE production_id=? AND created_by=? AND NOT EXISTS (SELECT 1 FROM script_backups WHERE script_backups.production_id=script_sources.production_id AND kind='takeover')").get(productionId, a.personId) !== undefined;
 /**
+ * When `a` last wrote in the script. What others change in it, like the crew its cues, does not lead
+ * them there; the first changes are deleted some day (retention.mjs), then its last one has to do.
+ */
+const wroteAt = (store, a, productionId) => store.db.prepare(`SELECT coalesce(
+    (SELECT at FROM script_batches x WHERE x.production_id=s.production_id AND x.person_id=? ORDER BY seq DESC LIMIT 1),
+    CASE WHEN EXISTS (SELECT 1 FROM script_batches x WHERE x.production_id=s.production_id AND x.person_id IS NOT ?) THEN s.created_at ELSE s.updated_at END) AS at
+  FROM script_sources s WHERE production_id=?`).get(a.personId, a.personId, productionId)?.at;
+/**
  * What the list of plays has to know of the scripts `a` may write, by production: `scriptMine`, and of
  * those they work on `scriptEditedAt`. The latest of these is the one being written, and an exact time
  * would make every snapshot a new one meanwhile: it only gets its hour, but stays the latest.
@@ -254,7 +262,7 @@ export const ownsScript = (store, a, productionId) => ownsStory(store, a, produc
 function writersView(store, a, productions) {
   const plays = productions.filter(p => p.scriptSource === 'app' && seesScript(store, a, p)).map(p => ({ id: p.id, mine: ownsScript(store, a, p.id) }));
   const worked = plays.filter(p => p.mine);
-  for (const p of worked) p.at = store.db.prepare('SELECT updated_at FROM script_sources WHERE production_id=?').get(p.id)?.updated_at;
+  for (const p of worked) p.at = wroteAt(store, a, p.id);
   const [latest, next] = worked.filter(p => p.at).sort((x, y) => y.at.localeCompare(x.at));
   if (latest) { const hour = `${latest.at.slice(0, 13)}:00:00.000Z`; latest.at = next && next.at >= hour ? new Date(Date.parse(next.at) + 1).toISOString() : hour; }
   return new Map(plays.map(p => [p.id, { scriptMine: p.mine, ...(p.at ? { scriptEditedAt: p.at } : {}) }]));
