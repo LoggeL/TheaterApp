@@ -20,6 +20,7 @@ class ReaderPreferences {
     required this.showTechnical,
     required this.bookmarks,
     required this.lastCueId,
+    required this.cueKind,
   });
 
   /// Reads the settings of [productionId] from the app [preferences].
@@ -57,6 +58,7 @@ class ReaderPreferences {
           .whereType<String>()
           .toSet(),
       lastCueId: value('lastCueId') as String?,
+      cueKind: value('cueKind') as String?,
     );
   }
 
@@ -80,4 +82,7 @@ class ReaderPreferences {
   final bool showDirections, showTechnical;
   final Set<String> bookmarks;
   final String? lastCueId;
+
+  /// The category the cue list shows, null for all.
+  final String? cueKind;
 }

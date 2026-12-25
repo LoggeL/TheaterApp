@@ -1,3 +1,4 @@
+import '../../../../scripts/domain/cue_list.dart';
 import '../../../domain/script_source.dart';
 import '../../../domain/story/story_dossier.dart';
 
@@ -24,6 +25,8 @@ class PrintJob {
     this.duplex = false,
     this.kinds,
     this.apart = false,
+    this.cues,
+    this.edition,
     this.dossier,
   });
   final PrintKind kind;
@@ -50,6 +53,11 @@ class PrintJob {
   final Set<BlockKind>? kinds;
   final bool apart;
 
+  /// Cue sheets for whoever reads the published script: its cues, which then
+  /// need neither [played] nor [kinds], and its edition.
+  final List<CueScene>? cues;
+  final int? edition;
+
   /// The story in order; only [PrintKind.dossier] needs it, and nothing else.
   final StoryDossier? dossier;
 
@@ -59,7 +67,12 @@ class PrintJob {
         ? played.roles.where((r) => roleIds!.contains(r.id)).firstOrNull
         : null;
     final what = role == null ? kind.label : '${kind.label} ${role.name}';
-    final name = '$title – $what${draft == null ? '' : ' (Entwurf)'}'
+    final version = draft != null
+        ? ' (Entwurf)'
+        : edition != null
+        ? ' (Ausgabe $edition)'
+        : '';
+    final name = '$title – $what$version'
         .replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]+'), ' ')
         .replaceAll(RegExp(r'\s+'), ' ')
         .trim();

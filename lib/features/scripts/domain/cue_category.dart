@@ -76,3 +76,10 @@ String cueCategory(ScriptCue cue) =>
 
 CueCategoryInfo cueCategoryInfo(String key) =>
     cueCategories[key] ?? _otherCategory;
+
+/// 'Mikro 3', however it was written into the script; null without one.
+String? microphoneLabel(String raw) {
+  final value = raw.trim();
+  if (value.isEmpty) return null;
+  return value.toLowerCase().startsWith('mikro') ? value : 'Mikro $value';
+}

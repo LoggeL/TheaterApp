@@ -8,6 +8,8 @@ import 'package:printing/printing.dart';
 
 import '../../../../../app/theme/stage_theme.dart';
 import '../../../../../shared/format.dart';
+import '../../../../scripts/domain/cue_category.dart';
+import '../../../../scripts/domain/cue_list.dart';
 import '../../../domain/planning/printouts.dart';
 import '../../../domain/planning/read_through.dart';
 import '../../../domain/planning/scene_plan.dart';
@@ -45,6 +47,13 @@ Future<Uint8List> buildPrintout(PrintJob job) async {
     for (final r in played.roles) ...[r.name, r.actor],
     for (final s in played.scenes) ...[s.title, s.setting],
     for (final b in played.blocks) b.text,
+    for (final scene in job.cues ?? const <CueScene>[]) ...[
+      scene.title,
+      for (final cue in scene.cues) ...[
+        cue.text,
+        if (cue.after case final after?) ...[after.speaker, after.words],
+      ],
+    ],
     ...?job.dossier?.texts,
   ]);
   final document = pw.Document(
@@ -315,13 +324,11 @@ class _Printout {
     }
   }
 
-  static PdfColor _ink(BlockKind kind) {
-    final Color color = StageTheme.tintedLabel(
-      kind.color,
-      Brightness.light,
-    ).foreground;
-    return PdfColor.fromInt(color.toARGB32());
-  }
+  static PdfColor _ink(BlockKind kind) => _inkOf(kind.color);
+
+  static PdfColor _inkOf(Color color) => PdfColor.fromInt(
+    StageTheme.tintedLabel(color, Brightness.light).foreground.toARGB32(),
+  );
 
   /// One entry of the script: who or what on the left, the text beside it.
   List<pw.Widget> _block(SourceBlock block) => switch (block.kind) {
@@ -509,20 +516,24 @@ class _Printout {
 
   // --------------------------------------------------------- cue sheets
 
-  static const _number = 40.0, _kind = 62.0;
+  static const _number = 30.0, _kind = 62.0;
 
   void cues() {
-    if (!job.apart) return _cues(job.kinds);
-    for (final kind in lineKinds.where((k) => k.isCue)) {
-      if (job.kinds?.contains(kind) ?? true) _cues({kind}, only: kind);
+    final all = job.cues ?? cueSheet(job.played, kinds: job.kinds);
+    if (!job.apart) return _cues(all);
+    for (final kind in cueKinds) {
+      _cues(cuesOfKinds(all, {kind}));
     }
   }
 
-  void _cues(Set<BlockKind>? kinds, {BlockKind? only}) {
-    final scenes = cueSheet(job.played, kinds: kinds);
+  void _cues(List<CueScene> scenes) {
     if (scenes.isEmpty) return;
     final count = scenes.fold(0, (sum, s) => sum + s.cues.length);
-    final single = only ?? (kinds?.length == 1 ? kinds!.single : null);
+    final kinds = {
+      for (final s in scenes)
+        for (final cue in s.cues) cue.kind,
+    };
+    final single = kinds.length == 1 ? kinds.single : null;
     final kind = single == null ? _kind : 0.0;
     final gaps = single == null ? 30 : 20;
     final wait = (_width - _number - kind - gaps) * .47;
@@ -536,8 +547,8 @@ class _Printout {
       child: pw.Row(
         children: [
           for (final (name, width) in [
+            if (single == null) ('Art', kind),
             ('Nr.', _number),
-            if (single == null) ('Kategorie', kind),
             ('Stichwort', wait),
             ('Cue', text),
           ])
@@ -552,37 +563,55 @@ class _Printout {
       ),
     );
     final pages = _Pages();
-    final name = single == null ? 'Cue-Liste' : 'Cue-Liste ${single.label}';
+    final name = single == null
+        ? PrintKind.cues.label
+        : '${PrintKind.cues.label} ${cueKindLabel(single)}';
+    final version = switch (job.edition) {
+      final edition? => 'Ausgabe $edition',
+      null => _draft,
+    };
     _add(pages, title: '${job.title} · $name', columns: heads(), [
       ..._titleBlock(job.title, [
-        [name, ?_draft].join(' · '),
+        [name, ?version].join(' · '),
         '${Fmt.count(count, 'Cue', 'Cues')} in '
-            '${Fmt.count(scenes.length, 'Szene', 'Szenen')}',
+            '${Fmt.count(scenes.length, 'Szene', 'Szenen')}. '
+            'Mit einer neuen Ausgabe können sich die Nummern verschieben.',
       ]),
       pw.SizedBox(height: 16),
       heads(),
       for (final scene in scenes) ...[
-        ..._heading(scene.scene, pages, compact: true),
+        ..._heading(
+          SourceScene(
+            id: scene.id,
+            number: scene.number,
+            title: scene.title,
+            setting: scene.setting,
+          ),
+          pages,
+          compact: true,
+        ),
         for (final cue in scene.cues) ...[
           for (final row in set.rows([
-            _column([Run(cue.number, face: Face.bold, size: 10.5)], _number),
             if (single == null)
               _column(
                 [
                   Run(
-                    cue.block.kind.label.toUpperCase(),
+                    cueKindLabel(cue.kind).toUpperCase(),
                     face: Face.bold,
                     size: 8,
-                    color: _ink(cue.block.kind),
+                    color: _inkOf(cueCategoryInfo(cue.kind).color),
                   ),
                 ],
                 kind,
                 lead: 10.5,
               ),
-            _column(_waitFor(cue), wait, lead: 10.5),
-            _column([Run(cue.block.text, size: 10.5)], text),
+            _column([
+              Run('${cue.number}', face: Face.bold, size: 10.5),
+            ], _number),
+            _column(_waitFor(cue.after), wait, lead: 10.5),
+            _column([Run(cue.text, size: 10.5)], text),
           ]))
-            _placed(row, (page) => pages.at(page, sceneName(scene.scene))),
+            _placed(row, (page) => pages.at(page, scene.name)),
           _rule(),
         ],
       ],
@@ -590,23 +619,20 @@ class _Printout {
   }
 
   /// What the crew waits for: the end of the line before, or the beginning.
-  List<Run> _waitFor(CueEntry cue) {
-    final after = cue.after;
-    if (after == null) {
-      return const [Run('Am Anfang der Szene', size: 9.5, color: _grey)];
-    }
-    final speaker = speakersOf(after, _roles);
-    return [
-      if (speaker.isNotEmpty)
-        Run('$speaker: ', face: Face.bold, size: 9.5, color: _grey),
+  List<Run> _waitFor(CueSignal? after) => [
+    if (after == null)
+      const Run(CueSignal.none, size: 9.5, color: _grey)
+    else ...[
+      if (after.speaker.isNotEmpty)
+        Run('${after.speaker}: ', face: Face.bold, size: 9.5, color: _grey),
       Run(
-        cueWords(after.text),
-        face: after.kind == BlockKind.direction ? Face.italic : Face.regular,
+        after.words,
+        face: after.isDirection ? Face.italic : Face.regular,
         size: 9.5,
         color: _grey,
       ),
-    ];
-  }
+    ],
+  ];
 
   // ----------------------------------------------------------- dossier
 
