@@ -58,6 +58,7 @@ class EditorWorkspace extends StatefulWidget {
     required this.title,
     this.controller,
     this.blockId,
+    this.begin = false,
     this.area,
     this.onArea,
   });
@@ -69,6 +70,10 @@ class EditorWorkspace extends StatefulWidget {
 
   /// The line to begin at.
   final String? blockId;
+
+  /// Goes straight into the first line instead of asking how to begin; for a
+  /// play nobody has written anything in yet.
+  final bool begin;
 
   /// Where one was at work last, to go on there as long as the play has
   /// nothing but plans; null is the manuscript. [onArea] hears of every
@@ -154,6 +159,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
   @override
   void initState() {
     super.initState();
+    if (widget.begin && editor.source.scenes.isEmpty) editor.insertScene();
     final touch = switch (defaultTargetPlatform) {
       TargetPlatform.android || TargetPlatform.iOS => true,
       _ => false,
@@ -215,8 +221,27 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
       _read();
       if (widget.blockId case final id? when desk.block(id) != null) {
         openBlock(id);
+      } else if (widget.begin) {
+        _begin();
       }
     });
+  }
+
+  /// Puts the caret into the first line, which may be there from last time.
+  void _begin() {
+    final scene = desk.scenes.firstOrNull?.id;
+    if (scene == null) return;
+    final line = desk.linesOf(scene).firstOrNull;
+    if (line == null) return desk.addLine(scene);
+    final block = desk.block(line)!;
+    desk.write(
+      WritingPlace(
+        line,
+        block.kind == BlockKind.dialogue && block.roles.isEmpty
+            ? LinePart.role
+            : LinePart.text,
+      ),
+    );
   }
 
   @override

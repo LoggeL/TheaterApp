@@ -94,7 +94,7 @@ Alle Wege verlangen das Recht `script`, sofern nichts anderes steht.
 
 | Weg | Zweck |
 | --- | --- |
-| `POST /scripts` `{ title, subtitle, requestId }` | Neues Stück als Entwurf; liefert `{ id }`. Wiederholung mit gleicher `requestId` legt nichts doppelt an. |
+| `POST /scripts` `{ title, subtitle, requestId }` | Neues Stück als Entwurf; liefert `{ id }`. Die App fragt nur nach dem Titel und lässt `subtitle` weg. Wiederholung mit gleicher `requestId` legt nichts doppelt an. |
 | `POST /productions/:id/script/start` | Leeres Drehbuch für eine vorhandene Produktion ohne Drehbuch; liefert `{ id }`. Gibt es schon eins in der App, ändert der Aufruf nichts. `409 legacy_script`, wenn das Stück noch aus dem alten Dienst kommt, `409 secret_script`, wenn jemand anderes dort ein privates begonnen hat |
 | `DELETE /productions/:id/script/draft` `{ seq }` | Löscht einen nie veröffentlichten Entwurf endgültig, `{ ok: true }`. Nur Admins und wer ihn angelegt hat, einen mit Story nur, wem sie gehört (sonst `403`), siehe `canDelete` in `source`. `409 version_conflict`, wenn `seq` nicht aktuell ist, `409 already_published` nach der ersten Ausgabe. Eine Wiederholung nach geglücktem Löschen meldet `404` |
 | `GET /productions/:id/script/source` | `{ source, status, canDelete, published, editors }`; `status` ist `draft` oder `published`, `published` ist `null` oder `{ edition, seq, at, by, note }`, `canDelete` sagt, ob das eigene Konto diesen Entwurf löschen darf. Besitzer und Co-Autoren einer Story bekommen dazu `remarks`, siehe [story-writer.md](story-writer.md#schnittstelle) |
@@ -124,6 +124,8 @@ Ein Paket in `batches`: `{ id, seq, at, by: { id, name }, ops }`. Die Ops stehen
 Im Snapshot trägt eine Produktion `scriptSource` (`app` oder `legacy`), `scriptEdition` und bei Entwürfen `scriptDraft: true`. Entwürfe liefert der Server niemandem ohne das Recht und solche mit Story nur dem Besitzer und den Mitschreibenden, auch nicht über Umwege wie Termine, Galerien, Kommentare oder Drehbuchabruf. Ihnen sagt `scriptSecret: true`, dass das Drehbuch privat ist.
 
 - `canDelete: true` steht vor der ersten Ausgabe an Stücken, deren Drehbuch das eigene Konto löschen darf, wie in `source`; sonst fehlt es. So braucht die Liste die Quelle nicht.
+- `scriptMine` steht an jedem Drehbuch der App, das das eigene Konto schreiben darf: `true`, wenn ihm die Story gehört, ohne Story, wenn es das Drehbuch begonnen hat. Übernommene Stücke hat niemand begonnen. Danach trennt die Seite „Drehbücher“ „Meine Stücke“ von den anderen.
+- `scriptEditedAt` steht nur an eigenen Stücken und solchen, an denen das Konto mitschreibt, und ordnet „Meine Stücke“. Beim zuletzt bearbeiteten ist es auf die Stunde gekürzt, bleibt aber das neueste: Sonst wäre der Snapshot während des Schreibens jedes Mal ein anderer.
 - `sceneNumbers` ordnet Szenen-IDs ihre Nummer zu, für alle Szenen der letzten Ausgabe, deren ID nicht schon die Nummer ist. Damit nennen Termine ihre Szenen auch ohne das Drehbuch auf dem Gerät. Gibt es keine solche Szene, fehlt das Feld; was noch nicht veröffentlicht ist, steht für niemanden darin.
 
 **Entwurf oder begonnenes Drehbuch.** Bis zur ersten Ausgabe fehlt `scriptEdition`. Bei der Produktion heißt das je nach Herkunft:
@@ -186,7 +188,7 @@ Ziel: Sebastian schreibt ein ganzes Stück, ohne die Hände von der Tastatur zu 
 - Ein Verweis schließt, was über dem Editor liegt und sein Ziel verdecken würde.
 - Rückgängig führt dorthin, wo sich etwas geändert hat, außer es ist schon zu sehen (`undo_trail.dart`). In den Feldern der Ansichten gilt Strg/Cmd+Z dem Stück, nicht dem einzelnen Feld (`ui/story/story_undo.dart`).
 
-**Der Anfang.** Ein leeres Stück bietet fünf gleichwertige Einstiege: losschreiben, eine Idee, eine Figur, den Stoff in einem Satz, vorhandenen Text. Solange es nur Geplantes gibt und keinen Text, öffnet es sich dort, wo man zuletzt war; das merkt sich das Gerät (`script_view:<Stück>`, mit dem Abmelden gelöscht). Danach beginnt es immer beim Text.
+**Der Anfang.** Ein eigenes Stück ohne Text und Pläne öffnet sich in seiner ersten Zeile, mit Schreibmarke und Tastatur; die erste Szene legt es dafür an, eine leere Zeile vom letzten Mal nimmt es wieder (`begin` in `editor_workspace.dart`). Die Startseite mit fünf Einstiegen (losschreiben, eine Idee, eine Figur, den Stoff in einem Satz, vorhandener Text) kommt nur noch, wenn ein Stück danach wieder ganz leer ist oder jemand anderem gehört. Solange es nur Geplantes gibt und keinen Text, öffnet es sich dort, wo man zuletzt war; das merkt sich das Gerät (`script_view:<Stück>`, mit dem Abmelden gelöscht). Danach beginnt es immer beim Text.
 
 **Schreiben.**
 

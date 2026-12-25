@@ -16,6 +16,17 @@ String seenUntilPublished(AppController controller) => controller.writesInSecret
     : 'Bis du es veröffentlichst, sehen es nur alle, die Drehbücher '
           'bearbeiten.';
 
+/// Opens the editor of one of the member's own plays. Asks the server again
+/// afterwards: their list has the one written in last first.
+Future<void> goOnWriting(
+  BuildContext context,
+  AppController controller,
+  String productionId,
+) async {
+  await openScriptEditor(context, controller, productionId);
+  await controller.refresh(silent: true);
+}
+
 /// Opens the editor of a play. One without a script gets an empty one first,
 /// see [seenUntilPublished].
 Future<void> writeScript(
@@ -40,7 +51,7 @@ Future<void> writeScript(
     _busy.remove(productionId);
   }
   if (!page.mounted || route?.isCurrent == false) return;
-  await openScriptEditor(page, controller, productionId);
+  await goOnWriting(page, controller, productionId);
 }
 
 /// Deletes a script that was never published, after a question. True once it
