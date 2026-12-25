@@ -7,6 +7,7 @@ import 'package:theater_app/data/local_store.dart';
 import 'package:theater_app/features/script_editor/ui/story/sharing/shared_story_screen.dart';
 import 'package:theater_app/features/scripts/scripts.dart';
 import 'package:theater_app/features/scripts/ui/widgets/cue_card.dart';
+import 'package:theater_app/features/scripts/ui/widgets/scene_heading.dart';
 import 'package:theater_app/shared/widgets.dart';
 
 import 'app_controller_test.dart' show jsonResponse, signIn;
@@ -119,6 +120,26 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(AlertDialog), findsNothing);
     await _close(tester, controller);
+  });
+
+  testWidgets('a scene without a title is called by its number, once', (
+    tester,
+  ) async {
+    for (final (title, above) in [('Szene 3', false), ('Im Garten', true)]) {
+      final scene = ScriptScene(
+        id: 'k7',
+        title: title,
+        ordinal: 3,
+        number: '3',
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Material(child: SceneHeading(scene: scene)),
+        ),
+      );
+      expect(find.text(title), findsOneWidget);
+      expect(find.text('SZENE 3'), above ? findsOneWidget : findsNothing);
+    }
   });
 
   testWidgets('leads to a scene, with the lines one has there', (tester) async {

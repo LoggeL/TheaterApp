@@ -695,7 +695,8 @@ extension DeskInput on WritingDesk {
             final before = fresh
                 ? const <String>[]
                 : typed.take(typed.length - 1);
-            final keep = fresh && index == null;
+            // Enter alone leaves who speaks, but nobody is no answer.
+            final keep = fresh && index == null && typed.join().isNotEmpty;
             if (keep) return;
             editor.updateBlock(
               id,

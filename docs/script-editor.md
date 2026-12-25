@@ -212,7 +212,7 @@ Ein leeres Stück zeigt weniger: Szenenliste und rechte Spalte sind zu, Rückgä
 
 | Eingabe | Wirkung |
 | --- | --- |
-| Enter | Neue Zeile. Nach Sprechtext wieder Sprechtext, vorgeschlagen ist die Rolle, die vor der letzten sprach |
+| Enter | Neue Zeile. Nach Sprechtext wieder Sprechtext, vorgeschlagen ist die Rolle, die vor der letzten sprach. Solange es im Stück erst eine Rolle gibt, kommt zuerst der Name; Enter nimmt dieselbe noch einmal |
 | Tippen im Rollenfeld | Vorschläge aus der Rollenliste; ein neuer Name legt die Rolle an. Ein ganzer Satz (Satzzeichen am Ende, viele Wörter) wird als Regieanweisung angeboten und nie zum Namen; `/` und `(` wirken wie am Zeilenanfang |
 | Enter in leerer Zeile | Wird zur Regieanweisung, noch einmal Enter beendet die Eingabe |
 | Tab / Umschalt+Tab | Zeilenart wechseln; im Rollenfeld übernimmt Tab, was dort getippt wurde |
