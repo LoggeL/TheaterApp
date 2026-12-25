@@ -231,6 +231,9 @@ class ScriptSync {
 
   /// What the server lets the member see of the story.
   final access = ValueNotifier(StoryAccess.none);
+
+  /// See [ScriptEditorRemarks.remarksVersion].
+  final remarks = ValueNotifier<int?>(null);
   bool _due = false, _pollDue = false, _visible = true, _closed = false;
   int _attempts = 0, _limit = _maxOps;
   bool _limitReached = false;
@@ -595,6 +598,12 @@ class ScriptSync {
     access.value = answer['story'] is Map
         ? StoryAccess.fromJson(jsonMap(answer['story']))
         : StoryAccess.all;
+    // Not every answer says it, only whether nobody may see them any more.
+    if (answer['remarks'] case final num version) {
+      remarks.value = version.toInt();
+    } else if (!access.value.isOwner && !access.value.writes) {
+      remarks.value = null;
+    }
     final value = answer['editors'];
     if (value is! List) return;
     others = List.unmodifiable([

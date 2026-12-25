@@ -44,7 +44,7 @@ bool messageHasOpenFormFor(AppUser? user, JsonMap message) =>
     messageAddressedTo(user, message);
 
 /// Messages with an open form waiting for the member's submission.
-Iterable<JsonMap> openForms(AppController controller) => controller.messages
-    .where((m) => messageHasOpenFormFor(controller.user, m));
+Iterable<JsonMap> openForms(AppController controller) =>
+    controller.messages.where((m) => messageHasOpenFormFor(controller.user, m));
 
 int openFormCount(AppController controller) => openForms(controller).length;

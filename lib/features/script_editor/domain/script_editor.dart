@@ -324,6 +324,21 @@ extension ScriptEditorBackups on ScriptEditor {
   };
 }
 
+/// An editor whose script reviewers can remark on.
+abstract interface class ScriptEditorRemarks {
+  /// Another number after every change of their remarks; null as long as the
+  /// member has none to see.
+  ValueListenable<int?> get remarksVersion;
+}
+
+extension ScriptEditorReview on ScriptEditor {
+  /// Null when this editor knows nothing of remarks.
+  ValueListenable<int?>? get remarksVersion => switch (this) {
+    ScriptEditorRemarks(:final remarksVersion) => remarksVersion,
+    _ => null,
+  };
+}
+
 /// A written text outside of the lines that is not in the script: somebody
 /// else changed the same field, or what it belonged to is gone. It stays on
 /// this device until `ScriptEditorTexts.resolveText` decides.

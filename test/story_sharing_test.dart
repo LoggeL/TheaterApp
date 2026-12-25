@@ -4,6 +4,7 @@ import 'package:theater_app/core/app_controller.dart';
 import 'package:theater_app/features/script_editor/domain/story/story_access.dart';
 import 'package:theater_app/features/script_editor/ui/story/sharing/shared_areas.dart';
 import 'package:theater_app/features/script_editor/ui/story/sharing/story_sharing.dart';
+import 'package:theater_app/features/scripts/domain/scene_sharing.dart';
 import 'package:theater_app/shared/widgets.dart';
 
 import 'app_controller_test.dart' show jsonResponse, signIn, tapTwice;
@@ -221,8 +222,10 @@ void main() {
     );
     await _tap(tester, _key('share-writes'));
     expect(
-      tester.widget<RadioGroup<bool>>(find.byType(RadioGroup<bool>)).groupValue,
-      isFalse,
+      tester
+          .widget<RadioGroup<ShareMode>>(find.byType(RadioGroup<ShareMode>))
+          .groupValue,
+      ShareMode.review,
     );
     await _close(tester, controller);
   });
@@ -295,9 +298,42 @@ void main() {
       };
     final controller = await _open(tester, server);
     await _tap(tester, _key('share-5'));
+    expect(_canSave(tester), isFalse);
+    await _tap(tester, _area(StoryArea.concept));
+    expect(_key('share-save'), findsNothing);
+    expect(
+      find.text('Clara Obermaier sieht dann nichts mehr von der Story.'),
+      findsOneWidget,
+    );
+    await _tap(tester, _key('share-take-back-all'));
+    await _tap(
+      tester,
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('Zurücknehmen'),
+      ),
+    );
+    expect(server.changes, [
+      {'personId': 5, 'areas': <String>[], 'writes': false},
+    ]);
+    expect(find.text('Noch für niemanden freigegeben.'), findsOneWidget);
+    await _close(tester, controller);
+  });
+
+  testWidgets('who is to write along needs an area', (tester) async {
+    final server = SharingServer()
+      ..shares[3] = {
+        'areas': ['concept'],
+        'writes': false,
+      };
+    final controller = await _open(tester, server);
+    await _tap(tester, _key('share-3'));
+    await _tap(tester, _key('share-writes'));
     await _tap(tester, _area(StoryArea.concept));
     expect(_canSave(tester), isFalse);
-    expect(find.textContaining('nimm die Freigabe zurück'), findsOneWidget);
+    expect(find.text('Wähle mindestens einen Bereich.'), findsOneWidget);
+    await _tap(tester, _key('share-reads'));
+    expect(_key('share-take-back-all'), findsOneWidget);
     await _close(tester, controller);
   });
 

@@ -390,7 +390,10 @@ void main() {
       ),
     ]) {
       testWidgets('$who is told who sees what they begin', (tester) async {
-        final mine = find.textContaining('Nur du siehst es, bis du es');
+        final mine = find.textContaining(
+          'Nur du siehst es, bis du es veröffentlichst oder etwas davon '
+          'freigibst.',
+        );
         final all = find.textContaining('sehen es nur alle, die Drehbücher');
         void check() {
           expect(mine, says ? findsOneWidget : findsNothing);

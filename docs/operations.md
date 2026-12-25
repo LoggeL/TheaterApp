@@ -55,7 +55,7 @@ Unter "Drehbücher" stehen die aktuellen Produktionen. "Drehbucharchiv" öffnet 
 
 Alles hier braucht das Server-Feature `scriptEditor` und das Recht „Drehbuch bearbeiten“; ohne beides bleibt die App beim Lesen. Datenmodell und Editor stehen in [script-editor.md](script-editor.md).
 
-- **Neues Stück:** „Drehbücher“ → Plus. Bis zur ersten Veröffentlichung ist es ein Entwurf, steht unter „Entwürfe“ und wird nie als aktuelles Stück vorgeschlagen. Legt ihn jemand mit dem Recht „Autor“ an, sehen ihn nur diese Person und wer mitschreiben darf, auch Admins nicht.
+- **Neues Stück:** „Drehbücher“ → Plus. Bis zur ersten Veröffentlichung ist es ein Entwurf, steht unter „Entwürfe“ und wird nie als aktuelles Stück vorgeschlagen. Legt ihn jemand mit dem Recht „Autor“ an, sehen ihn nur diese Person und wer mitschreiben darf, auch Admins nicht. Einzelne Szenen daraus kann sie auch anderen zu lesen geben ([story-writer.md](story-writer.md), „Szenen freigeben“).
 - **Stück ohne Drehbuch:** „Drehbuch schreiben“ am Stück oder unter „Produktionen & Besetzung“. Das Stück bleibt für alle, wie es ist; vom Drehbuch und seinen Rollen erfahren sie erst mit der ersten Ausgabe. Vorher lassen sich nur Regie und Team zuordnen. Beginnt es ein Autor, erfahren davon auch die anderen Schreibenden und Admins nichts. Wer dann selbst eins beginnen will, liest: „Für dieses Stück schreibt schon jemand ein Drehbuch, das noch privat ist.“ Klären lässt sich das nur im Gespräch; der Autor kann es löschen, jemanden mitschreiben lassen oder veröffentlichen.
 - **Entwurf löschen:** im Menü der Zeile unter „Entwürfe“ oder in der Produktion, solange nichts veröffentlicht ist. Nur für Admins und wer ihn angelegt hat, bei privaten nur für den Autor, dem er gehört, ohne Rückgängig. Ein neues Stück verschwindet ganz, sonst nur das Drehbuch.
 - **Übernehmen (Admin):** „Produktionen & Besetzung“ → Stück → „In die App übernehmen“. Das geht einmal und lässt sich nicht zurücknehmen. Danach zeigt die App, was an der Tabelle auffällig war, mit den Tabellenzeilen. Übernommene Stücke bietet der Import nicht mehr an.
@@ -305,9 +305,13 @@ Der Vertrag zwischen App und Server steht in [script-editor.md](script-editor.md
 | `script_batches` | einzelne Änderungen mit Person und Zeit | 90 Tage (`scriptChangeDays` in `retention.mjs`, im täglichen Löschlauf) |
 | `script_gone` | Gelöschtes, für Rückgängig und fehlende Anker | wie die zugehörigen Änderungen |
 | `script_editions` | alle Ausgaben, vollständig | dauerhaft |
+| `script_stories`, `script_shares`, `script_secrets` | wem eine Story gehört, was er mit wem teilt, welche Drehbücher privat sind | solange es das Drehbuch gibt, Freigaben bis zum Löschen des Kontos |
+| `script_readers` | wer welche Szenen liest | wie Freigaben |
+| `script_stands` | der freigegebene Stand jeder Szene | bis niemand sie mehr hat oder das Stück veröffentlicht wird |
+| `script_remarks`, `script_remark_counts` | Anmerkungen der Reviewer | bis jemand sie oder das Drehbuch löscht |
 | `script_backups` | durch Wiederherstellen ersetzte Arbeitsfassungen und die Rohzeilen jeder Übernahme | die letzten 20 je Stück, Rohzeilen dauerhaft |
 
-Das Dokument, das alle lesen, steht wie bisher unter `entities`, Art `scripts`. Alles liegt in derselben SQLite-Datei und ist damit im Backup enthalten. Laufendes Speichern schreibt weder `requests` noch `audit`; Anlegen, Beginnen, Veröffentlichen, Wiederherstellen, Löschen und Übernehmen stehen als `script.create`, `script.start`, `script.publish`, `script.restore`, `script.delete` und `script.takeover` im Änderungsprotokoll. Ein gelöschter Entwurf ist nur noch im Backup zu finden. Beim Entfernen einer Person verschwindet ihr Name aus Verlauf und Notizen, der Text bleibt.
+Das Dokument, das alle lesen, steht wie bisher unter `entities`, Art `scripts`. Alles liegt in derselben SQLite-Datei und ist damit im Backup enthalten. Laufendes Speichern schreibt weder `requests` noch `audit`; Anlegen, Beginnen, Veröffentlichen, Wiederherstellen, Löschen und Übernehmen stehen als `script.create`, `script.start`, `script.publish`, `script.restore`, `script.delete` und `script.takeover` im Änderungsprotokoll, Freigaben als `story.share` und ein neuer Stand als `story.release`, ohne Personen und Szenen. Ein gelöschter Entwurf ist nur noch im Backup zu finden. Beim Entfernen einer Person verschwindet ihr Name aus Verlauf, Notizen und Anmerkungen, der Text bleibt.
 
 **Alten Skriptdienst ablösen:** erst alle Stücke übernehmen, dafür müssen `SCRIPT_SERVICE_URL` gesetzt und der Dienst erreichbar sein. Solange auf der Bühne noch die Bühnenansicht von skript.logge.top läuft, bleibt alles eingeschaltet, denn ohne `SCRIPT_FOCUS_BRIDGE` folgt sie der Regie in der App nicht mehr. Danach `SCRIPT_SERVICE_URL`, `SCRIPT_FOCUS_BRIDGE` und `SCRIPT_DIRECTOR_PASSWORD_FILE` entfernen (`compose.yaml`, `tool/deploy.py`) und erst dann skript.logge.top umleiten. Ob noch etwas fehlt, zeigt der Snapshot: `scriptSource` darf bei keinem Stück mehr `legacy` sein. Ohne den Dienst fallen nur Import, Übernahme und die alte Bühnenansicht aus.
 
@@ -326,6 +330,14 @@ Vor einem Rückfall deshalb von Hand:
 3. Den Admins sagen, dass sie bis zur Rückkehr kein Drehbuch importieren und keine Rechte ändern.
 
 Der Auto-Deploy fällt ohne Rückfrage zurück, wenn eine neue Release nicht gesund wird. Dann gleich danach prüfen, welche Produktionen sichtbar sind, und zügig wieder auf eine neue Version gehen. Für einen Rückfall auf eine Version, die Entwürfe schon kennt, gilt das alles nicht. Bis 0.20.0 sehen aber alle mit dem Recht „Drehbuch bearbeiten“ auch die privaten Entwürfe samt Story, und 0.21.0 zeigt ihnen Drehbücher, die ein Autor zu einer vorhandenen Produktion begonnen hat.
+
+**Von 0.22 auf 0.21.1** geht es ohne Vorbereitung. Freigegebene Szenen, ihre Stände und die Anmerkungen liegen in eigenen Tabellen, die 0.21.1 nicht kennt. Bis zur Rückkehr gilt:
+
+- Freigegebene Szenen sind für alle Leser zu, und Anmerkungen sieht niemand. Bereiche der Story und Co-Autoren bleiben, wie sie sind.
+- In der Übersicht der Freigaben fehlt, wer nur Szenen hat. Ihm dort alles zu entziehen, geht nicht: Mit der neuen Version sind seine Szenen wieder offen.
+- Für jemanden, der nur Szenen hat, können Admins wieder einen Passwort-Link erzeugen.
+
+Der erste Start der neuen Version holt nach, was inzwischen geschah (`tidyScenes`): Szenen, die gelöscht wurden, Stände aus der Zeit vor einer neuen Ausgabe und Freigaben von Konten, die es nicht mehr gibt oder die jetzt mitschreiben, sind weg.
 
 ### Lokaler Seed
 

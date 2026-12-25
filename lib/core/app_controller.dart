@@ -209,10 +209,7 @@ class AppController extends ChangeNotifier {
         : (personIds is Set<int> ? personIds : personIds.toSet());
     final ensembles = productionIds.isEmpty
         ? const <int>{}
-        : {
-            for (final id in productionIds)
-              ...?_productionById[id]?.ensemble,
-          };
+        : {for (final id in productionIds) ...?_productionById[id]?.ensemble};
     return [
       for (final m in _members)
         if (m.active &&

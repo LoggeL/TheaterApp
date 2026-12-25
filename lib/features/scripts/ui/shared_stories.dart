@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../app/deferred_part.dart';
@@ -43,7 +45,7 @@ Future<void> openSharedStory(
 
 /// Asks what others share with the member while the page is in front, and
 /// hands it to [builder]. A failure shows nowhere: it is a small part of the
-/// page. Nothing of it is kept on the device.
+/// page. Without a connection there are those with scenes to read.
 class SharedStoriesBuilder extends StatefulWidget {
   const SharedStoriesBuilder({
     super.key,
@@ -70,7 +72,7 @@ class _SharedStoriesBuilderState extends State<SharedStoriesBuilder> {
   late final AppLifecycleListener _life;
   late String? _userId = widget.controller.user?.id;
   DateTime? _askedAt;
-  bool _loaded = false, _shown = false;
+  bool _loaded = false, _shown = false, _looked = false;
 
   AppController get _controller => widget.controller;
 
@@ -108,7 +110,7 @@ class _SharedStoriesBuilderState extends State<SharedStoriesBuilder> {
     if (_controller.user?.id != _userId) {
       _userId = _controller.user?.id;
       _askedAt = null;
-      _loaded = false;
+      _loaded = _looked = false;
       if (_stories.isNotEmpty) setState(() => _stories = const []);
     }
     // Only now it is known what the server can do, or it is back again.
@@ -129,6 +131,10 @@ class _SharedStoriesBuilderState extends State<SharedStoriesBuilder> {
     if (!_controller.sharesStories) return;
     _askedAt = DateTime.now();
     final userId = _userId;
+    if (!_looked) {
+      _looked = true;
+      unawaited(_showKept(userId));
+    }
     try {
       final stories = await _controller.sharedStories();
       if (!mounted || userId != _userId) return;
@@ -148,6 +154,18 @@ class _SharedStoriesBuilderState extends State<SharedStoriesBuilder> {
     } catch (error) {
       if (error is ApiException && error.statusCode == 0) _askedAt = null;
     }
+  }
+
+  /// What this device has, until the server has answered.
+  Future<void> _showKept(String? userId) async {
+    final List<SharedStory> kept;
+    try {
+      kept = await _controller.keptStories();
+    } catch (_) {
+      return;
+    }
+    if (!mounted || _loaded || kept.isEmpty || userId != _userId) return;
+    setState(() => _stories = kept);
   }
 
   @override
@@ -177,7 +195,7 @@ class SharedStoryRow extends StatelessWidget {
       if (story.by.isNotEmpty) 'Von ${story.by}',
       story.access.writes && controller.canEditScripts
           ? 'du schreibst mit'
-          : storyAreasText(story.access.areas),
+          : sharedPartsText(scenes: story.scenes, areas: story.access.areas),
     ].join(' · '),
     onTap: () async {
       await openSharedStory(context, controller, story);

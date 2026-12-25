@@ -3,7 +3,8 @@ import { AppError, can, mayDeleteScript } from './theater.mjs';
 import { ScriptServiceError, toScriptDocument } from './mobile-scripts.mjs';
 import { ScriptDraft, emptySource, isTyped, nameKey, publicEntry, readOps } from './script-ops.mjs';
 import { linesWithoutRole, playedScenes, publishedDocument, publishedRoles, sourceFromRows } from './script-document.mjs';
-import { assignStories, beginSecret, beginStory, beginWithCard, claimDrafts, createStoryTables, forgetStory, mayPublish, mayWriteCard, publicAccess, seesScript, storyOwner, visibleCard, visibleOps, writingAccess } from './story-access.mjs';
+import { assignStories, beginSecret, beginStory, beginWithCard, claimDrafts, createStoryTables, forgetStory, mayPublish, mayWriteCard, publicAccess, seesScript, storyOwner, visibleCard, visibleOps, writesStory, writingAccess } from './story-access.mjs';
+import { createSceneTables, forgetRemarkAuthor, forgetScene, forgetStands, remarkCount, tidyScenes } from './scene-shares.mjs';
 
 // The scripts written in the app (docs/script-editor.md): the working copy everybody with the right
 // `script` edits, its changes, the editions made from it and the published document of the last one.
@@ -27,7 +28,7 @@ const presenceMs = 30 * 1000;
 const backupsKept = 20;
 export const editionNoteMaxLength = 500;
 
-export const createScriptTables = store => { createTables(store.db); createStoryTables(store.db); assignStories(store); for (const a of store.accounts()) claimDrafts(store, a); };
+export const createScriptTables = store => { createTables(store.db); createStoryTables(store.db); createSceneTables(store.db); assignStories(store); for (const a of store.accounts()) claimDrafts(store, a); tidyScenes(store); };
 const createTables = db => db.exec(`
   CREATE TABLE IF NOT EXISTS script_sources(production_id TEXT PRIMARY KEY, seq INTEGER NOT NULL, reset_seq INTEGER NOT NULL, head TEXT NOT NULL, request_key TEXT UNIQUE, created_by INTEGER, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS script_scenes(production_id TEXT NOT NULL, scene_id TEXT NOT NULL, blocks TEXT NOT NULL, PRIMARY KEY(production_id, scene_id));
@@ -54,7 +55,7 @@ function save(s, productionId, { seq, resetSeq, formerCasting, stored, source },
   for (const block of blocks) lines.get(block.sceneId).push(block);
   const put = s.db.prepare('INSERT INTO script_scenes VALUES(?,?,?) ON CONFLICT(production_id,scene_id) DO UPDATE SET blocks=excluded.blocks');
   for (const [id, own] of lines) { const text = JSON.stringify(own); if (stored.get(id) !== text) put.run(productionId, id, text); }
-  for (const id of stored.keys()) if (!lines.has(id)) s.db.prepare('DELETE FROM script_scenes WHERE production_id=? AND scene_id=?').run(productionId, id);
+  for (const id of stored.keys()) if (!lines.has(id)) { s.db.prepare('DELETE FROM script_scenes WHERE production_id=? AND scene_id=?').run(productionId, id); forgetScene(s, productionId, id); }
   s.db.prepare('UPDATE script_sources SET seq=?, reset_seq=?, head=?, updated_at=? WHERE production_id=?').run(seq, resetSeq, JSON.stringify({ ...head, ...(Object.keys(formerCasting).length ? { formerCasting } : {}) }), at, productionId);
 }
 const start = (s, productionId, { requestKey = null, personId, at }) => s.db.prepare('INSERT INTO script_sources VALUES(?,0,0,?,?,?,?,?)').run(productionId, JSON.stringify(emptySource()), requestKey, personId, at, at);
@@ -88,6 +89,9 @@ function backup(s, productionId, kind, personId, at, data) {
 }
 
 // --- what clients see ---
+
+/** Lets those who write the story notice remarks of reviewers (story-remarks.mjs). */
+const remarks = (s, a, productionId) => writesStory(s, a, productionId) ? { remarks: remarkCount(s, productionId) } : {};
 
 const person = s => id => { const m = id == null ? null : s.get('members', id); return m ? { id: m.id, name: m.name } : { id: null, name: 'Ehemaliges Mitglied' }; };
 /** `access` says which cards; without it there are none. */
@@ -350,7 +354,7 @@ export function scriptSource(theater, uid, productionId) {
   const a = theater.permitted(uid, 'script'), s = theater.store;
   scriptProduction(theater, a, productionId);
   const { seq, source } = load(s, productionId), last = lastEdition(s, productionId), access = writingAccess(s, a, productionId);
-  return { source: publicSource(s, productionId, seq, source, access), story: publicAccess(access), status: last ? 'published' : 'draft', canDelete: !last && mayDeleteScript(s, a, productionId), published: publicEdition(s, last), editors: editors(theater, a, productionId) };
+  return { source: publicSource(s, productionId, seq, source, access), story: publicAccess(access), ...remarks(s, a, productionId), status: last ? 'published' : 'draft', canDelete: !last && mayDeleteScript(s, a, productionId), published: publicEdition(s, last), editors: editors(theater, a, productionId) };
 }
 
 /** Applies a batch of changes: `{ seq, batches, rejected, published }`, or `reset` instead of `batches`. */
@@ -445,7 +449,7 @@ export function scriptChanges(theater, uid, productionId, { since, editing }) {
   scriptProduction(theater, a, productionId);
   const access = writingAccess(s, a, productionId), now = s.db.prepare('SELECT seq, reset_seq FROM script_sources WHERE production_id=?').get(productionId), batches = batchesSince(s, productionId, now, from, access);
   const others = editors(theater, a, productionId, typeof editing === 'string' && editing && editing.length <= 200 ? editing : null);
-  return { ...(batches ? { seq: now.seq, batches } : { reset: true, seq: now.seq }), story: publicAccess(access), editors: others, published: publicEdition(s, lastEdition(s, productionId)) };
+  return { ...(batches ? { seq: now.seq, batches } : { reset: true, seq: now.seq }), story: publicAccess(access), ...remarks(s, a, productionId), editors: others, published: publicEdition(s, lastEdition(s, productionId)) };
 }
 
 /** Makes the working copy the next edition: `{ edition, revision }`. Repeated without a change it stays. */
@@ -472,6 +476,8 @@ export function publishScript(theater, uid, productionId, { seq, note }) {
     if (jointMics || JSON.stringify(cast.formerCasting) !== JSON.stringify(script.formerCasting)) save(s, productionId, { ...script, formerCasting: cast.formerCasting, source }, at);
     insertEdition(s, productionId, { edition, seq, personId: a.personId, at, note: text, source, published: { auto: result.auto } });
     release(s, p, result.document, cast.fields);
+    // From now on everybody reads the edition.
+    forgetStands(s, productionId);
     s.audit(uid, 'script.publish', productionId);
     return { edition, revision: result.document.revision };
   });
@@ -612,6 +618,7 @@ export function takeoverRows(s, productionId) {
 export function forgetScriptAuthor(s, personId) {
   for (const table of ['script_batches', 'script_editions', 'script_backups']) s.db.prepare(`UPDATE ${table} SET person_id=NULL WHERE person_id=?`).run(personId);
   s.db.prepare('UPDATE script_sources SET created_by=NULL WHERE created_by=?').run(personId);
+  forgetRemarkAuthor(s, personId);
   // Members are numbers, but text in the `people` of a card. `set` of an update names the field even when nobody is left.
   const wished = card => card?.people?.some(id => Number(id) === personId) === true;
   const unwish = (card, isSet = false) => { if (!wished(card)) return false; card.people = card.people.filter(id => Number(id) !== personId); if (!card.people.length && !isSet) delete card.people; return true; };

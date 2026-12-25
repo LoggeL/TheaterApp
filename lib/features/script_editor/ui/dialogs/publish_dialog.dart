@@ -39,7 +39,8 @@ class _PublishDialogState extends State<_PublishDialog> {
 
   ScriptEditor get _editor => widget.bench.editor;
 
-  /// Nobody knows of the script but its owner, who is here, and co-authors.
+  /// Nobody knows of the script but its owner, who is here, and whom they
+  /// share something of it with.
   bool get _isOwnSecret {
     final play = widget.bench.controller?.productionById(_editor.productionId);
     return _editor.access.value.isOwner && (play?.scriptSecret ?? false);
@@ -235,7 +236,7 @@ class _PublishDialogState extends State<_PublishDialog> {
                       first
                           ? 'Danach liest das ganze Ensemble das Stück in der '
                                 'App. Bis dahin sehen es '
-                                '${_isOwnSecret ? 'nur du und deine Co-Autoren' : 'nur alle, die mitschreiben'}.'
+                                '${_isOwnSecret ? 'nur du und alle, für die du etwas freigegeben hast' : 'nur alle, die mitschreiben'}.'
                           : diff.isEmpty
                           ? 'Das Ensemble liest schon diese Fassung.'
                           : summary.join(', '),

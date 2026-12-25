@@ -849,7 +849,8 @@ class _ReleaseLine extends StatelessWidget {
   final String text;
   final TextStyle? style;
 
-  static final _lineHeightCache = <(TextStyle, TextScaler, TextDirection), double>{};
+  static final _lineHeightCache =
+      <(TextStyle, TextScaler, TextDirection), double>{};
 
   static double _lineHeight(
     TextStyle resolved,
@@ -1734,7 +1735,13 @@ class _MoveStageState extends State<_MoveStage>
   Widget build(BuildContext context) => RepaintBoundary(
     child: CustomPaint(
       size: Size.infinite,
-      painter: _MovePainter(widget.art, widget.move, _loop, widget.glow, _bgCache),
+      painter: _MovePainter(
+        widget.art,
+        widget.move,
+        _loop,
+        widget.glow,
+        _bgCache,
+      ),
     ),
   );
 }
@@ -1824,10 +1831,7 @@ class _MovePainter extends CustomPainter {
         canvas.drawLine(Offset(x, floor), Offset(x, size.height), _plank);
       }
     }
-    canvas.drawRect(
-      Rect.fromLTWH(0, floor - 1, size.width, 3),
-      _floorEdge,
-    );
+    canvas.drawRect(Rect.fromLTWH(0, floor - 1, size.width, 3), _floorEdge);
     final (sprite, lift, angle, wire) = switch (move) {
       _Move.run => (RunnerSprite.stride(time * .6), 0.0, 0.0, false),
       _Move.fly => (

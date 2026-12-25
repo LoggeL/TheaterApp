@@ -185,6 +185,12 @@ List<DeskAction> sceneActions(
       () => desk.onNote?.call(id),
     ),
     if (!scene.parked) ...[
+      if (desk.onShare case final share?)
+        DeskAction(
+          Icons.group_add_outlined,
+          'Szene freigeben …',
+          () => share(id),
+        ),
       DeskAction(
         Icons.add_rounded,
         'Neue Szene darunter',

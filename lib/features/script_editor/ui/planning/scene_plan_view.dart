@@ -14,6 +14,7 @@ import '../../domain/planning/source_memo.dart';
 import '../../domain/script_editor.dart';
 import '../../domain/script_source.dart';
 import '../../domain/story/scene_order.dart';
+import '../../state/scene_sharing.dart';
 import '../story/kit/kit.dart';
 import '../story/kit/kit_menu.dart' show KitPill;
 import 'notes_panel.dart';
@@ -40,12 +41,20 @@ class ScenePlanView extends StatefulWidget {
     this.onOpenBlock,
     this.onOpenScene,
     this.story,
+    this.sharing,
+    this.onShare,
   });
   final ScriptEditor editor;
   final ValueChanged<String>? onOpenBlock, onOpenScene;
 
   /// Of the same [editor]; without it the plan knows only the script.
   final StoryDesk? story;
+
+  /// Who else reads single scenes.
+  final SceneSharing? sharing;
+
+  /// Lets others read a scene; null when that is not up to the member.
+  final ValueChanged<String>? onShare;
 
   /// Cards become no narrower than this before a column goes.
   static const _cardWidth = 300.0;
@@ -68,6 +77,9 @@ typedef _Looks = ({
   bool open,
   bool beginsAct,
   bool acts,
+  bool canShare,
+  bool shared,
+  bool changed,
   SceneStory? story,
 });
 
@@ -547,6 +559,8 @@ class _ScenePlanViewState extends State<ScenePlanView> {
           on: NoteTarget.scene,
           target: id,
         );
+      case _CardAction.share:
+        widget.onShare?.call(id);
       case _CardAction.beginAct:
         _beginAct(id);
       case _CardAction.renameAct:
@@ -755,6 +769,9 @@ class _ScenePlanViewState extends State<ScenePlanView> {
       open: _open == id,
       beginsAct: beginsAct,
       acts: _editor.access.value.mayWrite(CardKind.act),
+      canShare: widget.onShare != null,
+      shared: widget.sharing?.isShared(id) ?? false,
+      changed: widget.sharing?.isChanged(id) ?? false,
       story: play.stories[id],
     );
     final built = _built[id];
@@ -791,17 +808,20 @@ class _ScenePlanViewState extends State<ScenePlanView> {
         onInvoke: (_) => _editor.redo(),
       ),
     },
-    child: SourceBuilder(
-      editor: _editor,
-      make: _read,
-      notes: true,
-      cards: widget.story != null,
-      builder: (context, play) {
-        _forget(play);
-        return LayoutBuilder(
-          builder: (context, box) => _page(context, play, box.maxWidth),
-        );
-      },
+    child: ListenableBuilder(
+      listenable: Listenable.merge([widget.sharing]),
+      builder: (context, _) => SourceBuilder(
+        editor: _editor,
+        make: _read,
+        notes: true,
+        cards: widget.story != null,
+        builder: (context, play) {
+          _forget(play);
+          return LayoutBuilder(
+            builder: (context, box) => _page(context, play, box.maxWidth),
+          );
+        },
+      ),
     ),
   );
 

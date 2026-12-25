@@ -60,6 +60,14 @@ class SideColumn extends StatelessWidget {
     );
   }
 
+  /// How many remarks of reviewers wait for an answer.
+  (String, Color)? _waiting(BuildContext context) {
+    final open = bench.desk.sharing?.open ?? 0;
+    return open == 0
+        ? null
+        : ('$open', StageTheme.amberTone.of(Theme.of(context).brightness));
+  }
+
   void _block(String id) {
     onOpened?.call();
     bench.openBlock(id);
@@ -82,7 +90,10 @@ class SideColumn extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsetsDirectional.only(start: StageSpace.xs),
                 child: ListenableBuilder(
-                  listenable: bench.insight,
+                  listenable: Listenable.merge([
+                    bench.insight,
+                    bench.desk.sharing,
+                  ]),
                   builder: (context, _) => TabLine(
                     height: 48,
                     tabs: [
@@ -93,9 +104,11 @@ class SideColumn extends StatelessWidget {
                             other,
                             _label(other),
                             icon: _icon(other),
-                            badge: other == SideTab.checks
-                                ? _findings(context)
-                                : null,
+                            badge: switch (other) {
+                              SideTab.checks => _findings(context),
+                              SideTab.notes => _waiting(context),
+                              _ => null,
+                            },
                           ),
                     ],
                     chosen: tab,
@@ -129,6 +142,7 @@ class SideColumn extends StatelessWidget {
                 listenable: bench.desk,
                 builder: (context, _) => NotesPanel(
                   editor: bench.editor,
+                  sharing: bench.desk.sharing,
                   currentBlockId: bench.desk.subject.firstOrNull,
                   onOpenBlock: _block,
                   onOpenScene: _scene,

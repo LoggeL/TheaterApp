@@ -272,7 +272,7 @@ void main() {
         expect(
           find.textContaining(
             secret
-                ? 'sehen es nur du und deine Co-Autoren.'
+                ? 'sehen es nur du und alle, für die du etwas freigegeben hast.'
                 : 'sehen es nur alle, die mitschreiben.',
           ),
           findsOneWidget,

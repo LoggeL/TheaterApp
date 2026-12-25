@@ -48,12 +48,14 @@ class ReaderList extends StatefulWidget {
     this.initialIndex = 0,
     this.initialAlignment = 0,
     this.padding,
+    this.physics,
   });
   final ReaderListController controller;
   final int itemCount, initialIndex;
   final double initialAlignment;
   final IndexedWidgetBuilder itemBuilder;
   final EdgeInsets? padding;
+  final ScrollPhysics? physics;
 
   @override
   State<ReaderList> createState() => _ReaderListState();
@@ -156,6 +158,7 @@ class _ReaderListState extends State<ReaderList> {
       itemPositionsNotifier: widget.controller._notifier,
       cacheExtent: constraints.maxHeight * _spare,
       padding: widget.padding,
+      physics: widget.physics,
       addAutomaticKeepAlives: false,
     ),
   );

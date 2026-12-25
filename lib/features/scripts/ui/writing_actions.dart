@@ -12,8 +12,7 @@ final _busy = <String>{};
 
 /// Who gets to see a script the member begins, before it is published.
 String seenUntilPublished(AppController controller) => controller.writesInSecret
-    ? 'Nur du siehst es, bis du es veröffentlichst oder jemanden mitschreiben '
-          'lässt.'
+    ? 'Nur du siehst es, bis du es veröffentlichst oder etwas davon freigibst.'
     : 'Bis du es veröffentlichst, sehen es nur alle, die Drehbücher '
           'bearbeiten.';
 

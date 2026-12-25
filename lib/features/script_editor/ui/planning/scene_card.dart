@@ -11,6 +11,7 @@ enum _CardAction {
   later,
   moveTo,
   note,
+  share,
   beginAct,
   renameAct,
   removeAct,
@@ -207,6 +208,17 @@ class _SceneCardState extends State<_SceneCard> {
                             ),
                           ),
                   ),
+                  if (widget.looks.shared)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: Icon(
+                        Icons.group_outlined,
+                        key: ValueKey('plan-shared-${scene.id}'),
+                        size: 18,
+                        semanticLabel: 'Freigegeben',
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
                   if (!large) status,
                   _menu(context),
                 ],
@@ -287,6 +299,7 @@ class _SceneCardState extends State<_SceneCard> {
       ] else
         card.blocks > 0 ? 'Noch kein Dialog' : 'Noch kein Text',
       if (card.notes > 0) Fmt.count(card.notes, 'Randnotiz', 'Randnotizen'),
+      if (widget.looks.changed) 'seit Freigabe geändert',
     ].join(' · ');
     final planned = [
       for (final role in card.planned) role.name,
@@ -402,6 +415,12 @@ class _SceneCardState extends State<_SceneCard> {
           parked ? 'Zurück ins Stück …' : 'Verschieben …',
         ),
         item(_CardAction.note, Icons.sticky_note_2_outlined, 'Randnotiz …'),
+        if (looks.canShare && !parked)
+          item(
+            _CardAction.share,
+            Icons.group_add_outlined,
+            'Szene freigeben …',
+          ),
         if (looks.story != null && looks.acts && !parked) ...[
           const PopupMenuDivider(),
           if (looks.beginsAct) ...[

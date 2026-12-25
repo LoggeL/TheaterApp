@@ -105,7 +105,7 @@ Unter „Personen & Zugänge“ bietet das Drei-Punkte-Menü eines anderen Konto
 
 Der Link wird über [Firebase Admin SDK](https://firebase.google.com/docs/auth/admin/email-action-links) erzeugt. Firebase prüft den Aktionscode beim Zurücksetzen. Der Link bleibt nur im geöffneten Dialog und gegebenenfalls in der Zwischenablage, niemals im App-Cache, der Offline-Warteschlange oder der Datenbank. Das Änderungsprotokoll hält nur den ausführenden Admin, `account.passwordResetLink`, das Zielkonto und den Zeitpunkt fest. Der Link darf nur direkt an die betroffene Person gehen: Wer ihn besitzt, kann das Passwort ändern. Theaterfreigabe, Personenzuordnung und Rechte werden durch die Link-Erzeugung nicht verändert.
 
-Für Konten, hinter denen eine Story steht (Recht `author`, eigene Story oder eine Freigabe), gibt es keinen solchen Link (`409 story_protected`): Mit ihm könnte sich ein Admin als diese Person anmelden und die Story lesen. Diese Personen setzen ihr Passwort selbst über „Passwort vergessen“ zurück.
+Für Konten, hinter denen eine Story steht (Recht `author`, eigene Story oder eine Freigabe, auch von einzelnen Szenen, solange es davon etwas zu lesen gibt), gibt es keinen solchen Link (`409 story_protected`): Mit ihm könnte sich ein Admin als diese Person anmelden und die Story lesen. Diese Personen setzen ihr Passwort selbst über „Passwort vergessen“ zurück.
 
 ## Server, lokale Daten und Migration
 

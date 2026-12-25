@@ -15,6 +15,7 @@ import '../../../scripts/ui/writing_actions.dart' show deleteDraft;
 import '../../domain/planning/script_timeline.dart' show aboutTime;
 import '../../domain/script_editor.dart';
 import '../../domain/script_source.dart';
+import '../../state/scene_sharing.dart';
 import '../actions/edit_dialogs.dart' as edit;
 import '../actions/line_actions.dart';
 import '../dialogs/jump_palette.dart';
@@ -110,6 +111,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
   @override
   ValueListenable<String?> get reading => _reading;
 
+  /// Null where single scenes cannot be shared.
+  SceneSharing? _sharing;
+
   final _scope = FocusScopeNode(debugLabel: 'script editor');
   final _reading = ValueNotifier<String?>(null);
   final _findBar = GlobalKey<FindBarState>();
@@ -169,6 +173,10 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
       ..onLeave = (() => _quiet ? _setQuiet(false) : null)
       ..onTravel = _travelled
       ..onEscape = _escape;
+    if (controller case final controller? when controller.sharesScenes) {
+      desk.sharing = _sharing = SceneSharing(controller, editor);
+      _mayShare();
+    }
     _wasEmpty = _empty;
     insight = ScriptInsight(editor);
     story = StoryDesk(
@@ -221,6 +229,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     insight.dispose();
     story.dispose();
     desk.dispose();
+    _sharing?.dispose();
     _scope.dispose();
     _reading.dispose();
     _first.dispose();
@@ -232,12 +241,19 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
   /// More or less of the story is shared from now on: leaves what is not.
   void _shared() {
     if (!mounted) return;
+    _mayShare();
     _choosePages();
     _trail.removeWhere((at) => at.area != null && !story.has(at.area!));
     if (!_tab.isOpen(_access)) _tab = SideTab.roles;
     if (!_view.isOpen(_access)) _show(EditorView.write);
     setState(() {});
   }
+
+  void _mayShare() =>
+      desk.onShare = _sharing != null && _access.isOwner ? _shareScene : null;
+
+  void _shareScene(String id) =>
+      showSceneSharing(context, controller!, scenes: _sharing!, sceneId: id);
 
   /// Where several pages share a view, one of those there are.
   void _choosePages() {
@@ -905,12 +921,13 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
       if (controller case final controller? when _access.isOwner)
         DeskAction(
           Icons.group_add_outlined,
-          'Story freigeben …',
+          _sharing == null ? 'Story freigeben …' : 'Freigeben …',
           () => showStorySharing(
             context,
             controller,
             productionId: editor.productionId,
             title: title,
+            scenes: _sharing,
           ),
         ),
       if (controller case final controller?
@@ -1130,6 +1147,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
       story: _access.opens(StoryArea.scenes) ? story : null,
       onOpenBlock: openBlock,
       onOpenScene: openScene,
+      sharing: _sharing,
+      onShare: desk.onShare,
     ),
     EditorView.characters => FiguresPage(story: story),
     EditorView.strands => PlotPage(story: story),

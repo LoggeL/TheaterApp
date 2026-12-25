@@ -63,7 +63,10 @@ class OneLineSegmentedButton<T> extends StatelessWidget {
   );
 
   static final _widthCache =
-      <(String, double?, FontWeight?, String?, double, TextDirection), double>{};
+      <
+        (String, double?, FontWeight?, String?, double, TextDirection),
+        double
+      >{};
 
   bool _iconsFit(BuildContext context, double maxWidth) {
     if (!maxWidth.isFinite) return true;

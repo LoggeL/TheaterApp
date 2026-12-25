@@ -87,7 +87,7 @@ test('an admin who becomes an author has stories of their own, not those of othe
 
 test('the author shares single areas to read', t => {
   const { sam, robin, theater, people, id, share, store } = story(t, { push: true }), read = uid => sharedStory(theater, uid, id), ids = uid => read(uid).cards.map(c => c.id);
-  assert.deepEqual(share('kim', ['figures', 'notebook']).shares, [{ id: people.kim, name: 'Kim', areas: ['notebook', 'figures'], writes: false }]);
+  assert.deepEqual(share('kim', ['figures', 'notebook']).shares, [{ id: people.kim, name: 'Kim', mode: 'review', areas: ['notebook', 'figures'], writes: false, scenes: [] }]);
   assert.deepEqual(sharedStories(theater, 'kim').stories, [{ productionId: id, title: 'Am See', subtitle: '', by: { id: people.sam, name: 'Sam' }, owner: false, writes: false, areas: ['notebook', 'figures'] }]);
   assert.deepEqual(ids('kim'), ['p', 'f']);
   // Who is wished for is an area of its own, and only names somebody needs come along.

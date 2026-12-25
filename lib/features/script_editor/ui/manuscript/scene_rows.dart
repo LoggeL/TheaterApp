@@ -30,7 +30,14 @@ class _SceneRowState extends State<SceneRow>
   final _text = GlobalKey();
   WritingDesk get _desk => widget.desk;
   late final _page = Listenable.merge([_desk, _desk.headings]);
-  late ({bool writing, String number, String title, String setting, int notes})
+  late ({
+    bool writing,
+    String number,
+    String title,
+    String setting,
+    int notes,
+    int remarks,
+  })
   _state = _look();
 
   @override
@@ -48,7 +55,14 @@ class _SceneRowState extends State<SceneRow>
     super.dispose();
   }
 
-  ({bool writing, String number, String title, String setting, int notes})
+  ({
+    bool writing,
+    String number,
+    String title,
+    String setting,
+    int notes,
+    int remarks,
+  })
   _look() {
     final scene = _desk.scene(widget.id);
     final writing =
@@ -66,6 +80,7 @@ class _SceneRowState extends State<SceneRow>
       title: writing ? '' : scene?.title ?? '',
       setting: scene?.setting ?? '',
       notes: _desk.notesOn(widget.id),
+      remarks: _desk.remarksOn(widget.id),
     );
   }
 
@@ -80,7 +95,7 @@ class _SceneRowState extends State<SceneRow>
   Widget build(BuildContext context) {
     super.build(context);
     final look = ManuscriptStyle.of(context), metrics = look.metrics;
-    final (:writing, :number, :title, :setting, :notes) = _state;
+    final (:writing, :number, :title, :setting, :notes, :remarks) = _state;
     final quiet = look.scheme.onSurfaceVariant;
     final Widget heading = writing
         ? KeyedSubtree(
@@ -119,11 +134,12 @@ class _SceneRowState extends State<SceneRow>
                     textScaler: look.scaler,
                   ),
                 ),
-                if (notes > 0)
+                if (notes > 0 || remarks > 0)
                   Flexible(
                     child: RowMarks(
                       desk: _desk,
                       notes: notes,
+                      remarks: remarks,
                       presence: '',
                       wide: true,
                     ),
@@ -148,6 +164,7 @@ class _SceneRowState extends State<SceneRow>
         number,
         title.isEmpty ? 'ohne Titel' : title,
         if (setting.isNotEmpty) setting,
+        ...marksSpoken(notes: 0, remarks: remarks),
       ].join(', '),
       customSemanticsActions: {
         const CustomSemanticsAction(label: 'Titel ändern'): () =>

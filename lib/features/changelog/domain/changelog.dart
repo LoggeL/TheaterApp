@@ -27,6 +27,16 @@ class ChangelogEntry {
 /// matches the app version.
 const changelog = [
   ChangelogEntry(
+    version: '0.22.0',
+    date: '25. Dezember 2026',
+    items: [
+      'Für Autoren: Du kannst jetzt einzelne Szenen freigeben, bevor das Stück veröffentlicht ist. Schauspieler lesen nur die Szenen, die du für sie auswählst, auf Wunsch gleich alle mit ihrer Rolle.',
+      'Reviewer lesen mit und schreiben dir Anmerkungen zu einer Zeile oder zur ganzen Szene. Du findest sie im Drehbuch-Editor unter „Notizen“ und hakst sie dort ab.',
+      'Gelesen wird der Stand, den du freigegeben hast. Schreibst du weiter, entscheidest du selbst, wann die anderen die neue Fassung sehen.',
+      'Hat jemand dir Szenen freigegeben, findest du sie unter „Drehbücher“ bei „Für dich freigegeben“. Einmal geöffnet, kannst du sie auch ohne Internet lesen.',
+    ],
+  ),
+  ChangelogEntry(
     version: '0.21.1',
     date: '24. Dezember 2026',
     items: [

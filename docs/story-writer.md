@@ -16,12 +16,12 @@ Der Drehbuch-Editor ist mehr als die Seite, auf der geschrieben wird: Hier entst
 Eine Story gehört genau einem Konto. Beginnen kann sie nur, wer das Recht `author` („Autor“) hat, siehe [auth-and-approval.md](auth-and-approval.md). Admins haben es nicht von selbst, und auch mit dem Recht sehen sie nur eigene Storys. Regeln und Freigaben stehen zusammen in `server/src/story-access.mjs`.
 
 - **Besitz.** Legt ein Autor ein Stück an oder beginnt er das Drehbuch zu einer vorhandenen Produktion, gehört ihm die Story sofort, auch ohne eine einzige Karte. Bei einem Stück ohne Story gehört sie dem Autor, der die erste Karte schreibt. Besitz hängt am Konto, nicht an der Person: Wer einer Person ein anderes Konto zuordnet, öffnet damit nichts.
-- **Freigeben** kann nur der Besitzer, je Stück und je Person (Editor, Menü „Story freigeben …“). Er wählt Bereiche und ob die Person liest oder mitschreibt. Mitschreiben verlangt das Recht `script`, lesen nicht.
+- **Freigeben** kann nur der Besitzer, je Stück und je Person (Editor, Menü „Freigeben …“). Er wählt, wie die Person beteiligt ist (`mode`): als **Schauspieler** (`cast`) liest sie ausgewählte Szenen, als **Reviewer** (`review`) ausgewählte Szenen und Bereiche der Story und schreibt Anmerkungen dazu, als **Co-Autor** (`write`) schreibt sie im ganzen Text und in den gewählten Bereichen mit. Mitschreiben verlangt das Recht `script`, lesen nicht. Was für Szenen gilt, steht unter „Szenen freigeben“.
 - **Bereiche** (`StoryArea`, `storyAreas`): `concept` Stoff, `notebook` Notizbuch, `figures` Figuren, `relations` Beziehungen, `wishes` Wunschbesetzung, `scenes` Szenenbögen, `strands` Stränge mit Schritten, `structure` Aufbau, `timeline` Zeitleiste. Die Wunschbesetzung (`people`, `guest`) steht auf der Karte der Figur und ist trotzdem ein eigener Bereich. Beziehungen und Wunschbesetzung gibt es nur zusammen mit den Figuren. Wer am Aufbau mitschreibt, braucht auch Stoff, Szenenbögen und Stränge, weil diese Seite dort hineinschreibt (`StoryArea.needs`).
 - **Mitschreibende** arbeiten im Editor und sehen dort nur ihre Bereiche. Ohne Freigabe bleibt der Editor, was er ohne Story ist: Text, Szenen, Rollen.
 - **Lesende** öffnen die Story unter „Drehbücher“ in „Für dich freigegeben“, als Stoffmappe zum Lesen. Rollen, Szenen und Personen nennt der Server ihnen nur, wenn eine sichtbare Karte darauf verweist.
-- **Entwürfe mit Story** (nie veröffentlicht) sehen nur der Besitzer und wer mitschreibt, auch in den Listen für Admins. Zum ersten Mal veröffentlichen und löschen kann sie nur der Besitzer. Nach der ersten Ausgabe gilt für den Text, was für alle Stücke gilt; die Story bleibt beim Besitzer.
-- **Drehbuch zu einer vorhandenen Produktion.** Die Produktion sehen weiter alle, und Admins verwalten sie wie immer: umbenennen, besetzen, archivieren. Am Drehbuch ändert das nichts. Dass es eins gibt, sehen nur der Besitzer und wer mitschreibt; für alle anderen ist es eine Produktion ohne Drehbuch. Wer dort selbst eins beginnen oder übernehmen will, bekommt `409 secret_script`, ohne Namen und Inhalt. Welche Drehbücher das sind, steht in `script_secrets`. Schreibt ein Autor erst später die erste Karte in ein offen begonnenes Drehbuch, wird es nur privat, wenn sonst niemand darin geschrieben hat.
+- **Entwürfe mit Story** (nie veröffentlicht) sehen nur der Besitzer und wer mitschreibt, auch in den Listen für Admins. Einzelne Szenen daraus kann er auch anderen zu lesen geben („Szenen freigeben“). Zum ersten Mal veröffentlichen und löschen kann sie nur der Besitzer. Nach der ersten Ausgabe gilt für den Text, was für alle Stücke gilt; die Story bleibt beim Besitzer.
+- **Drehbuch zu einer vorhandenen Produktion.** Die Produktion sehen weiter alle, und Admins verwalten sie wie immer: umbenennen, besetzen, archivieren. Am Drehbuch ändert das nichts. Dass es eins gibt, erfahren nur der Besitzer, wer mitschreibt und wem er etwas daraus zu lesen gibt; für alle anderen ist es eine Produktion ohne Drehbuch. Wer dort selbst eins beginnen oder übernehmen will, bekommt `409 secret_script`, ohne Namen und Inhalt. Welche Drehbücher das sind, steht in `script_secrets`. Schreibt ein Autor erst später die erste Karte in ein offen begonnenes Drehbuch, wird es nur privat, wenn sonst niemand darin geschrieben hat.
 - **Das Recht kommt später.** Bekommt ein Konto `author`, gehen seine nie veröffentlichten Entwürfe ohne Besitzer an es über (`script_sources.created_by` ist die Person des Kontos), auf jedem Weg, der Rechte vergibt, und für vorhandene Autoren beim Start des Servers (`claimDrafts`). Hat jemand anderes darin geschrieben, bleibt der Entwurf offen wie bisher: Niemand verliert den Zugang zur eigenen Arbeit. Er bleibt es auch, wenn der Anfang des Verlaufs schon gelöscht ist (nach 90 Tagen), denn dann lässt sich das nicht mehr feststellen.
 - **Was der Server nicht herausgibt, steht auch nicht auf dem Gerät.** `source`, `ops` und `changes` enthalten nur erlaubte Karten. Ändert sich eine Freigabe oder das Recht, laden alle Geräte die Quelle neu (`reset`), und die Kopie auf dem Gerät wird ersetzt. Das gilt auch für Apps vor 0.21. Eine Kopie, die 0.20.0 gespeichert hat, zeigt die App nicht mehr an, bevor der Server gesagt hat, was darin sichtbar ist.
 - **Selbst Geschriebenes bleibt.** Was ein Gerät erst nach dem Entzug sendet, lehnt der Server mit `missing` ab, ohne zu verraten, was dort steht. Die eigenen Worte bietet der Editor zum Kopieren an.
@@ -33,14 +33,42 @@ Eine Story gehört genau einem Konto. Beginnen kann sie nur, wer das Recht `auth
 
 **Grenze.** Die Karten liegen unverschlüsselt in der Datenbank. Wer Zugang zum Server oder zu seinen Sicherungen hat, kann sie dort lesen. Die Regeln oben gelten für alles, was über die App und ihre Schnittstelle geht.
 
+## Szenen freigeben
+
+Vor der ersten Ausgabe sieht einen privaten Entwurf nur, wer mitschreibt. Einzelne Szenen kann der Besitzer trotzdem schon zeigen: Schauspielern, die ihre Rolle kennenlernen, und Reviewern, die etwas dazu sagen sollen. Was gespeichert ist, steht in `server/src/scene-shares.mjs`, die Anmerkungen in `story-remarks.mjs`.
+
+- **Gelesen wird ein Stand, nie die Arbeitsfassung.** Hat eine Szene noch niemand, hält der Server beim Freigeben fest, wie sie gerade ist. Alle, die sie haben, lesen dasselbe, auch wer später dazukommt. Neue Worte sehen sie erst nach „Neuen Stand freigeben“. `changed` sagt dem Besitzer, dass sich etwas geändert hat, das man lesen würde: Zeilen, Titel, Rollennamen. Nummer, Randnotizen und Inhalt zählen nicht.
+- **Nummer und Reihenfolge** sind die des Stücks von jetzt, damit alle von derselben Szene sprechen, auch nach „Neu nummerieren“.
+- **Neue Szenen** sind nie von selbst dabei, auch wenn jemand alle hat.
+- **Ablage:** Solange eine Szene dort liegt, liest sie niemand, und sie lässt sich nicht freigeben. Kommt sie zurück, ist sie wieder da.
+- **Gelöscht** ist sie auch für Leser weg, samt Freigabe. Das gilt auch, wenn das Zurückholen einer Ausgabe sie entfernt. Kommt sie mit Rückgängig wieder, muss der Besitzer sie neu freigeben.
+- **Zusammengeführte und umbenannte Rollen** heißen für Leser wie im Stand. Wem eine Rolle gehört, stimmt trotzdem.
+- **Veröffentlichen** löscht alle Stände, denn jetzt lesen alle die Ausgabe. Wer welche Szenen hat, bleibt gewählt. Einen neuen Stand gibt es erst mit „Neuen Stand freigeben“, nicht schon, wenn eine weitere Person dazukommt: Sonst sähen die anderen unveröffentlichten Text, ohne dass es jemand wollte.
+- **Zurückgenommen** ist eine Szene sofort zu. Hat sie niemand mehr, fängt sie beim nächsten Mal neu an.
+- **Von allem anderen erfahren Leser nichts:** keine Randnotizen, Karten, Zusammenfassungen, keine anderen Szenen und nicht, wie viele es sind, keine Rolle, die in ihren Szenen nicht vorkommt, und keine Wunschbesetzung. Jede Szene wird für sich zu einem Dokument, deshalb verraten auch die automatischen Mikrofon-Cues nichts. Eine Szene, die es gibt und die jemand nicht hat, sieht aus wie eine, die es nicht gibt.
+- **Eigene Rollen** (`myRoleIds`) kommen nur aus der Besetzung der Produktion. Wer die anderen spielt, steht nur dabei, wenn die Person die Produktion ohnehin sieht.
+- **Eine Nachricht** gibt es nur mit den ersten Szenen: „Sam hat dir Szenen aus einem Stück freigegeben.“ Den Titel nennt sie nicht, weil Admins die Liste der Nachrichten sehen.
+
+**Anmerkungen** schreiben nur Reviewer, zu einer Zeile oder zur ganzen Szene, solange sie die Szene haben. Jede ist höchstens 2.000 Zeichen lang, je Person und Stück gehen 500. Der Server merkt sich den Wortlaut der Zeile (`quote`) aus dem Stand, den die Person gelesen hat. Reviewer sehen nur ihre eigenen und ob sie erledigt sind; schreiben sie eine erledigte um, ist sie wieder offen. Der Besitzer und Co-Autoren sehen alle mit Namen und haken sie ab, sonst niemand, auch kein Admin. Endet die Freigabe, bleiben sie beim Stück. Wird eine Person gelöscht, steht dort „Ehemaliges Mitglied“. Wird ihr Konto gelöscht, bleibt ihr Name, aber kein neues Konto findet die Anmerkungen wieder.
+
+## Schnittstelle
+
 | Weg | Zweck |
 | --- | --- |
 | `GET /stories` | `{ stories: [{ productionId, title, subtitle, by, writes, areas }] }`: was andere freigegeben haben |
+| `GET /stories?scenes=1` | Dazu `mode`, `scenes` (wie viele Szenen es zu lesen gibt) und `updatedAt`. Ohne `scenes=1` fehlen Stücke, von denen jemand nur Szenen hat: Apps bis 0.21.1 können sie nicht zeigen |
 | `GET /productions/:id/story` | Dazu `cards`, `roles`, `scenes`, `people` zum Lesen; sonst `404 not_shared` |
-| `GET /productions/:id/story/shares` | Nur für den Besitzer (sonst `404 not_your_story`): `{ people, shares }`; `editor` sagt, wer mitschreiben könnte |
-| `PUT /productions/:id/story/shares` `{ personId, areas, writes }` | Setzt die Freigabe einer Person; ohne Bereiche ist sie weg. `409 not_an_editor`, wenn das Recht zum Mitschreiben fehlt |
+| `GET /productions/:id/story?scenes=1` | Dazu `mode`, `updatedAt`, `myRoleIds`, `script` (wie `GET …/script`, je Szene `releasedAt`; `null` ohne lesbare Szene) und `remarks`, die eigenen: `[{ id, sceneId, blockId, quote, text, at, done }]` |
+| `GET /productions/:id/story/shares` | Nur für den Besitzer (sonst `404 not_your_story`): `{ people: [{ id, name, editor, plays }], shares: [{ id, name, mode, areas, writes, scenes }], scenes: [{ id, at, changed }] }`. `editor` sagt, wer mitschreiben könnte, `plays` nennt die Rollen aus der Besetzung, `scenes` sind die festgehaltenen Stände |
+| `PUT /productions/:id/story/shares` `{ people: [{ personId, mode, areas, scenes }] }` | Setzt die Freigaben von bis zu 200 Personen, alle oder keine; ohne Bereiche und Szenen ist eine weg. Antwort wie `GET`. `409 not_an_editor`, wenn das Recht zum Mitschreiben fehlt, `400 unknown_scene` und `parked_scene` |
+| `PUT /productions/:id/story/shares` `{ personId, areas, writes }` | Dasselbe von Apps bis 0.21.1. Die Szenen der Person bleiben, außer sie schreibt jetzt mit |
+| `POST /productions/:id/story/scenes/release` `{ scenes }` | Neuer Stand für Szenen, die schon jemand hat (sonst `400 unshared_scene`). Antwort wie `GET …/shares` |
+| `POST /productions/:id/story/remarks` `{ id, sceneId, blockId, text }` | Legt eine Anmerkung an oder ändert die eigene mit dieser `id`, `{ remark }`. `blockId` ist `null` für die ganze Szene. `409 line_gone`, wenn der Stand die Zeile nicht (mehr) hat, auch bei automatischen Mikrofon-Cues |
+| `DELETE /productions/:id/story/remarks/:id` | Löscht eine eigene, `{ ok: true }` |
+| `GET /productions/:id/story/remarks` | Alle, dazu `by: { id, name }`. Nur für Besitzer und Co-Autoren (sonst `404 not_your_story`) |
+| `PUT /productions/:id/story/remarks/:id/done` `{ done }` | Hakt eine ab oder öffnet sie wieder, `{ remark }` |
 
-`script/source`, `script/ops` und `script/changes` nennen dazu `story: { owner, writes, areas }`, das, was im Editor steht. Wer nur liest, bekommt hier leere `areas`. Fehlt `story`, ist der Server älter und alles offen. Feature-Flag: `storyShares`.
+`script/source`, `script/ops` und `script/changes` nennen dazu `story: { owner, writes, areas }`, das, was im Editor steht. Wer nur liest, bekommt hier leere `areas`. Fehlt `story`, ist der Server älter und alles offen. Besitzern und Co-Autoren nennen `source` und `changes` außerdem `remarks`: eine Zahl, die mit jeder Änderung an Anmerkungen steigt. Dann holt der Editor sie neu. Feature-Flags: `storyShares`, für Szenen und Anmerkungen `sceneShares`.
 
 ## Datenmodell: Karten
 
@@ -127,5 +155,5 @@ Oben stehen: **Schreiben · Szenen · Figuren · Stränge · Notizbuch · Stoff*
 | Wege zwischen den Seiten | `ui/story/story_desk.dart` |
 | Gemeinsame Bausteine | `ui/story/kit/` |
 | Seiten | `ui/story/<Seite>/` |
-| Server | `server/src/script-ops.mjs`, `script-source.mjs`, `story-access.mjs` |
+| Server | `server/src/script-ops.mjs`, `script-source.mjs`, `story-access.mjs`, `scene-shares.mjs`, `story-remarks.mjs` |
 | Tests, erfundene Beispielgeschichte | `test/story_*.dart`, `test/story_fixture.dart` |

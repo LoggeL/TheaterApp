@@ -19,6 +19,7 @@ typedef _State = ({
   String speakers,
   String presence,
   int notes,
+  int remarks,
   bool conflict,
   int found,
 });
@@ -83,6 +84,7 @@ class _LineRowState extends State<LineRow> with AutomaticKeepAliveClientMixin {
           .map((other) => other.name)
           .join(', '),
       notes: _desk.notesOn(id),
+      remarks: _desk.remarksOn(id),
       conflict: _desk.editor.conflicts.any((c) => c.id == id),
       found: hits.isEmpty
           ? 0
@@ -165,8 +167,7 @@ class _LineRowState extends State<LineRow> with AutomaticKeepAliveClientMixin {
       _state.speakers,
     if (block.microphone.isNotEmpty) 'Mikro ${block.microphone}',
     block.text.isEmpty ? 'leere Zeile' : block.text,
-    if (_state.notes > 0)
-      _state.notes == 1 ? '1 Randnotiz' : '${_state.notes} Randnotizen',
+    ...marksSpoken(notes: _state.notes, remarks: _state.remarks),
     if (_state.presence.isNotEmpty) '${_state.presence} schreibt hier',
   ].join(': ');
 
@@ -195,6 +196,7 @@ class _LineRowState extends State<LineRow> with AutomaticKeepAliveClientMixin {
           child: RowMarks(
             desk: _desk,
             notes: _state.notes,
+            remarks: _state.remarks,
             presence: _state.presence,
             height: look.lineHeight(style),
           ),
@@ -213,10 +215,12 @@ class _LineRowState extends State<LineRow> with AutomaticKeepAliveClientMixin {
     final marks = RowMarks(
       desk: _desk,
       notes: _state.notes,
+      remarks: _state.remarks,
       presence: _state.presence,
       wide: true,
     );
-    final marked = _state.notes > 0 || _state.presence.isNotEmpty;
+    final marked =
+        _state.notes > 0 || _state.remarks > 0 || _state.presence.isNotEmpty;
     final body = SizedBox(
       width: look.widthOf(LinePart.text, kind),
       child: _body(look, block),

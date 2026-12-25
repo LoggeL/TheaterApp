@@ -42,6 +42,9 @@ class CueCard extends StatelessWidget {
     this.hasNote = false,
     this.commentCount = 0,
     this.showActionsButton = false,
+    this.actionsLabel = 'Aktionen zur Textstelle',
+    this.actionsIcon = Icons.more_vert,
+    this.minHeight = 0,
   });
   final ScriptCue cue;
   final String? speakerLabel;
@@ -53,6 +56,13 @@ class CueCard extends StatelessWidget {
   final int commentCount;
   final double fontScale;
   final String query;
+
+  /// What the button on desktops does.
+  final String actionsLabel;
+  final IconData actionsIcon;
+
+  /// Of what can be tapped, for pages where a tap opens something.
+  final double minHeight;
   final VoidCallback onTap, onBookmark, onActions, onNote, onComments;
 
   @override
@@ -132,6 +142,8 @@ class CueCard extends StatelessWidget {
               mark: CueMark(bar: bar, fill: fill, edge: edge),
               onTap: onTap,
               onActions: onActions,
+              actionsLabel: actionsLabel,
+              actionsIcon: actionsIcon,
               child: child,
             )
           : _TouchCue(
@@ -141,7 +153,15 @@ class CueCard extends StatelessWidget {
               pressedFill: theme.colorScheme.onSurface.withValues(alpha: .06),
               onTap: onTap,
               onActions: onActions,
-              child: child,
+              child: minHeight == 0
+                  ? child
+                  : ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight: minHeight - _TouchCue.padding.vertical,
+                        minWidth: double.infinity,
+                      ),
+                      child: child,
+                    ),
             ),
     );
   }
@@ -336,6 +356,8 @@ class _TouchCue extends StatefulWidget {
   final VoidCallback onTap, onActions;
   final Widget child;
 
+  static const padding = EdgeInsets.fromLTRB(16 + CueMark.width, 7, 12, 9);
+
   @override
   State<_TouchCue> createState() => _TouchCueState();
 }
@@ -386,10 +408,7 @@ class _TouchCueState extends State<_TouchCue> {
         fill: _pressed ? widget.pressedFill : widget.fill,
         edge: widget.edge,
       ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16 + CueMark.width, 7, 12, 9),
-        child: widget.child,
-      ),
+      child: Padding(padding: _TouchCue.padding, child: widget.child),
     ),
   );
 }
@@ -401,10 +420,14 @@ class _DesktopCue extends StatefulWidget {
     required this.mark,
     required this.onTap,
     required this.onActions,
+    required this.actionsLabel,
+    required this.actionsIcon,
     required this.child,
   });
   final CueMark mark;
   final VoidCallback onTap, onActions;
+  final String actionsLabel;
+  final IconData actionsIcon;
   final Widget child;
 
   @override
@@ -441,10 +464,10 @@ class _DesktopCueState extends State<_DesktopCue> {
                     height: 40,
                     child: _hovering || _focused
                         ? IconButton(
-                            tooltip: 'Aktionen zur Textstelle',
+                            tooltip: widget.actionsLabel,
                             visualDensity: VisualDensity.compact,
                             onPressed: widget.onActions,
-                            icon: const Icon(Icons.more_vert, size: 20),
+                            icon: Icon(widget.actionsIcon, size: 20),
                           )
                         : null,
                   ),
