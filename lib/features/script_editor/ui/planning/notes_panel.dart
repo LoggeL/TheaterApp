@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../../shared/feedback.dart';
 import '../../../../shared/widgets.dart';
 import '../../../scripts/ui/annotations/cue_comments_screen.dart'
     show commentTime;
@@ -9,7 +10,9 @@ import '../../domain/planning/printouts.dart';
 import '../../domain/planning/scene_plan.dart';
 import '../../domain/script_editor.dart';
 import '../../domain/script_source.dart';
+import '../../state/scene_sharing.dart';
 import '../actions/written_guard.dart';
+import '../story/sharing/sharing_frame.dart' show sharingProblem;
 import '../undo_message.dart';
 import 'planning_parts.dart';
 
@@ -88,6 +91,47 @@ class _Drafts {
   final changes = <String, ({String from, String text})>{};
 }
 
+/// A remark of a reviewer, and what is still there of its place.
+class _PlacedRemark {
+  const _PlacedRemark(this.remark, this.scene, this.block);
+  final StoryRemark remark;
+  final SourceScene? scene;
+  final SourceBlock? block;
+}
+
+/// The open or done remarks in the order of the play: per scene first those on
+/// all of it, then those on its lines, the oldest first. Last come those whose
+/// scene is gone.
+List<_PlacedRemark> _arrangeRemarks(
+  ScriptSource source,
+  List<StoryRemark> remarks, {
+  required bool done,
+}) {
+  final wanted = remarks.where((r) => r.done == done).toList();
+  if (wanted.isEmpty) return const [];
+  final scenes = {for (final (i, s) in source.scenes.indexed) s.id: (i, s)};
+  final blocks = {for (final (i, b) in source.blocks.indexed) b.id: (i, b)};
+  final placed = [
+    for (final (i, remark) in wanted.indexed)
+      (
+        scene: scenes[remark.sceneId]?.$1 ?? scenes.length,
+        line: blocks[remark.blockId]?.$1 ?? -1,
+        nth: i,
+        remark: _PlacedRemark(
+          remark,
+          scenes[remark.sceneId]?.$2,
+          blocks[remark.blockId]?.$2,
+        ),
+      ),
+  ];
+  placed.sort((a, b) {
+    if (a.scene != b.scene) return a.scene - b.scene;
+    if (a.line != b.line) return a.line - b.line;
+    return a.nth - b.nth;
+  });
+  return [for (final at in placed) at.remark];
+}
+
 /// The notes in the margin: open or done, in the order of the play, with the
 /// way to where they belong.
 class NotesPanel extends StatefulWidget {
@@ -97,8 +141,12 @@ class NotesPanel extends StatefulWidget {
     this.onOpenBlock,
     this.onOpenScene,
     this.currentBlockId,
+    this.sharing,
   });
   final ScriptEditor editor;
+
+  /// Brings the remarks of reviewers, which stand above the notes.
+  final SceneSharing? sharing;
   final ValueChanged<String>? onOpenBlock, onOpenScene;
 
   /// Where one is writing; new notes go there unless another place is chosen.
@@ -157,107 +205,140 @@ class _NotesPanelState extends State<NotesPanel> {
     }
   }
 
+  /// Where the remark belongs: its line, or else its scene.
+  VoidCallback? _way(_PlacedRemark at) => switch (at) {
+    _PlacedRemark(:final block?) when widget.onOpenBlock != null =>
+      () => widget.onOpenBlock!(block.id),
+    _PlacedRemark(:final scene?) when widget.onOpenScene != null =>
+      () => widget.onOpenScene!(scene.id),
+    _ => null,
+  };
+
+  Future<void> _settle(StoryRemark remark, bool done) async {
+    try {
+      await widget.sharing!.settle(remark.id, done: done);
+    } catch (error) {
+      if (mounted) showProblem(context, sharingProblem(error, sent: true));
+    }
+  }
+
   bool _canOpen(PlacedNote note) =>
       note.block != null && widget.onOpenBlock != null ||
       note.scene != null && widget.onOpenScene != null;
 
   @override
-  Widget build(BuildContext context) => SourceBuilder(
-    editor: widget.editor,
-    notes: true,
-    make: (source) => (
-      source: source,
-      open: arrangeNotes(source),
-      done: arrangeNotes(source, done: true),
-      roles: {for (final r in source.roles) r.id: r},
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([widget.sharing]),
+    builder: (context, _) => SourceBuilder(
+      editor: widget.editor,
+      notes: true,
+      make: (source) => (
+        source: source,
+        open: arrangeNotes(source),
+        done: arrangeNotes(source, done: true),
+        roles: {for (final r in source.roles) r.id: r},
+      ),
+      builder: (context, view) {
+        int count(List<NoteGroup> groups) =>
+            groups.fold(0, (sum, g) => sum + g.notes.length);
+        final all = widget.sharing?.remarks ?? const <StoryRemark>[];
+        final waiting = widget.sharing?.open ?? 0;
+        final open = count(view.open) + waiting;
+        final done = count(view.done) + all.length - waiting;
+        final showDone = _done && done > 0;
+        final groups = showDone ? view.done : view.open;
+        final remarks = _arrangeRemarks(view.source, all, done: showDone);
+        final rows = <Object>[
+          if (remarks.isNotEmpty) ...['Von Reviewern', ...remarks],
+          if (remarks.isNotEmpty && groups.isNotEmpty) 'Randnotizen',
+          for (final group in groups) ...[group, ...group.notes],
+        ];
+        return CustomScrollView(
+          slivers: [
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(
+                StageSpace.l,
+                StageSpace.m,
+                StageSpace.l,
+                0,
+              ),
+              sliver: SliverList.list(
+                children: [
+                  _composer(context, view.source),
+                  if (done > 0)
+                    Padding(
+                      padding: const EdgeInsets.only(top: StageSpace.m),
+                      child: FilterChips<bool>(
+                        options: [
+                          FilterOption(false, 'Offen', count: open),
+                          FilterOption(true, 'Erledigt', count: done),
+                        ],
+                        selected: showDone,
+                        onSelected: (value) => setState(() => _done = value),
+                      ),
+                    ),
+                  if (rows.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: StageSpace.m),
+                      child: EmptyRow(
+                        done > 0
+                            ? 'Alles abgehakt.'
+                            : 'Noch keine Randnotizen. Das Ensemble sieht sie nicht.',
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(
+                StageSpace.l,
+                0,
+                StageSpace.l,
+                StageSpace.xl,
+              ),
+              sliver: SliverList.builder(
+                itemCount: rows.length,
+                itemBuilder: (context, i) => switch (rows[i]) {
+                  final String title => SectionHead(title),
+                  final _PlacedRemark at => _RemarkTile(
+                    key: ValueKey('remark-${at.remark.id}'),
+                    at: at,
+                    onOpen: _way(at),
+                    onDone: (done) => _settle(at.remark, done),
+                  ),
+                  final NoteGroup group => _GroupHead(group: group),
+                  final PlacedNote note => _NoteTile(
+                    key: ValueKey(note.note.id),
+                    note: note,
+                    drafts: _drafts,
+                    place: switch (note) {
+                      PlacedNote(:final block?) => lineLabel(block, view.roles),
+                      PlacedNote(:final role?) => role.name,
+                      _ => null,
+                    },
+                    onOpen: _canOpen(note) ? () => _open(note) : null,
+                    onDone: (value) =>
+                        widget.editor.updateNote(note.note.id, done: value),
+                    onText: (text, {required from}) => widget.editor.writeText(
+                      EntryType.note,
+                      note.note.id,
+                      'text',
+                      text,
+                      from: from,
+                    ),
+                    exists: () => widget.editor.source.notes.any(
+                      (n) => n.id == note.note.id,
+                    ),
+                    onDelete: () => _delete(note.note),
+                  ),
+                  _ => null,
+                },
+              ),
+            ),
+          ],
+        );
+      },
     ),
-    builder: (context, view) {
-      int count(List<NoteGroup> groups) =>
-          groups.fold(0, (sum, g) => sum + g.notes.length);
-      final open = count(view.open), done = count(view.done);
-      final showDone = _done && done > 0;
-      final groups = showDone ? view.done : view.open;
-      final rows = <Object>[
-        for (final group in groups) ...[group, ...group.notes],
-      ];
-      return CustomScrollView(
-        slivers: [
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(
-              StageSpace.l,
-              StageSpace.m,
-              StageSpace.l,
-              0,
-            ),
-            sliver: SliverList.list(
-              children: [
-                _composer(context, view.source),
-                if (done > 0)
-                  Padding(
-                    padding: const EdgeInsets.only(top: StageSpace.m),
-                    child: FilterChips<bool>(
-                      options: [
-                        FilterOption(false, 'Offen', count: open),
-                        FilterOption(true, 'Erledigt', count: done),
-                      ],
-                      selected: showDone,
-                      onSelected: (value) => setState(() => _done = value),
-                    ),
-                  ),
-                if (groups.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: StageSpace.m),
-                    child: EmptyRow(
-                      done > 0
-                          ? 'Alles abgehakt.'
-                          : 'Noch keine Randnotizen. Das Ensemble sieht sie nicht.',
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(
-              StageSpace.l,
-              0,
-              StageSpace.l,
-              StageSpace.xl,
-            ),
-            sliver: SliverList.builder(
-              itemCount: rows.length,
-              itemBuilder: (context, i) => switch (rows[i]) {
-                final NoteGroup group => _GroupHead(group: group),
-                final PlacedNote note => _NoteTile(
-                  key: ValueKey(note.note.id),
-                  note: note,
-                  drafts: _drafts,
-                  place: switch (note) {
-                    PlacedNote(:final block?) => lineLabel(block, view.roles),
-                    PlacedNote(:final role?) => role.name,
-                    _ => null,
-                  },
-                  onOpen: _canOpen(note) ? () => _open(note) : null,
-                  onDone: (value) =>
-                      widget.editor.updateNote(note.note.id, done: value),
-                  onText: (text, {required from}) => widget.editor.writeText(
-                    EntryType.note,
-                    note.note.id,
-                    'text',
-                    text,
-                    from: from,
-                  ),
-                  exists: () => widget.editor.source.notes.any(
-                    (n) => n.id == note.note.id,
-                  ),
-                  onDelete: () => _delete(note.note),
-                ),
-                _ => null,
-              },
-            ),
-          ),
-        ],
-      );
-    },
   );
 
   Widget _composer(BuildContext context, ScriptSource source) {
@@ -403,6 +484,117 @@ class _GroupHead extends StatelessWidget {
               style: StageText.note.copyWith(color: scheme.onSurfaceVariant),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// What a reviewer wrote, with the words it is about: they may read
+/// differently by now.
+class _RemarkTile extends StatelessWidget {
+  const _RemarkTile({
+    super.key,
+    required this.at,
+    required this.onOpen,
+    required this.onDone,
+  });
+  final _PlacedRemark at;
+  final VoidCallback? onOpen;
+  final ValueChanged<bool> onDone;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context), scheme = theme.colorScheme;
+    final _PlacedRemark(:remark, :scene, :block) = at;
+    final quiet = StageText.note.copyWith(color: scheme.onSurfaceVariant);
+    final place = [
+      scene == null ? 'Szene gelöscht' : sceneName(scene),
+      if (scene != null && remark.blockId != null && block == null)
+        'Zeile gelöscht',
+    ].join(' · ');
+    return Padding(
+      padding: const EdgeInsets.only(bottom: StageSpace.s),
+      child: Material(
+        color: theme.cardTheme.color,
+        borderRadius: StageRadius.controlAll,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Semantics(
+              label: remark.done ? 'Wieder öffnen' : 'Abhaken',
+              child: SizedBox.square(
+                dimension: 44,
+                child: Checkbox(
+                  value: remark.done,
+                  onChanged: (value) => onDone(value ?? false),
+                ),
+              ),
+            ),
+            Expanded(
+              child: Semantics(
+                container: true,
+                button: onOpen != null,
+                hint: onOpen == null ? null : 'Zur Stelle',
+                child: InkWell(
+                  borderRadius: StageRadius.controlAll,
+                  onTap: onOpen,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      minHeight: 44,
+                      minWidth: double.infinity,
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsetsDirectional.only(
+                        top: 11,
+                        bottom: 11,
+                        end: StageSpace.m,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(place, style: quiet),
+                          if (remark.quote.isNotEmpty)
+                            Text(
+                              '„${remark.quote}“',
+                              maxLines: 3,
+                              overflow: TextOverflow.ellipsis,
+                              style: quiet.copyWith(
+                                fontStyle: FontStyle.italic,
+                              ),
+                            ),
+                          const SizedBox(height: 2),
+                          Text(
+                            remark.text,
+                            style: StageText.row.copyWith(
+                              fontSize: 15,
+                              height: 1.4,
+                              fontWeight: FontWeight.w400,
+                              color: remark.done
+                                  ? scheme.onSurfaceVariant
+                                  : scheme.onSurface,
+                              decoration: remark.done
+                                  ? TextDecoration.lineThrough
+                                  : null,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            [
+                              if (remark.by.isNotEmpty) remark.by,
+                              if (remark.at case final at?)
+                                commentTime(at, DateTime.now()),
+                            ].join(' · '),
+                            style: quiet.copyWith(fontSize: 12),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

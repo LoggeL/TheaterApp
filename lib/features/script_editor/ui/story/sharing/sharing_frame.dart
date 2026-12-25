@@ -8,8 +8,8 @@ import '../../../../../shared/layout/breakpoints.dart';
 import '../../../../../shared/widgets.dart';
 
 /// Opens [page] as a sheet on phones and as a dialog on wider windows. It
-/// closes only through its buttons and the way back, which its pages guard:
-/// dragging it down would lose what is chosen.
+/// closes only through its buttons and the way back: dragging it down would
+/// lose what is chosen.
 Future<void> openSharing(BuildContext context, Widget page) {
   final size = MediaQuery.sizeOf(context);
   if (size.width < Breakpoints.compact) {
@@ -145,3 +145,59 @@ String sharingProblem(Object error, {bool sent = false}) =>
           'Versuche es noch einmal, sobald du wieder Verbindung hast.'
     : 'Keine Verbindung zum Server. Freigaben lassen sich nur online ansehen '
           'und ändern.';
+
+/// A page of the sheet that changes something at the server: it waits for the
+/// answer, and says above everything else why something did not work.
+mixin SharingPage<T extends StatefulWidget> on State<T> {
+  /// Of the list of the page.
+  final scroll = ScrollController();
+  bool busy = false;
+  String? error;
+
+  /// The server did not take a change: what is shown may be out of date.
+  void refused(String message) {}
+
+  @override
+  void dispose() {
+    scroll.dispose();
+    super.dispose();
+  }
+
+  Future<void> run(Future<void> Function() work) async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      await work();
+    } catch (failure) {
+      if (!mounted) return;
+      final message = sharingProblem(failure, sent: true);
+      setState(() => error = message);
+      // It stands above everything else, where even the largest text has room.
+      if (scroll.hasClients) {
+        scroll.animateTo(0, duration: Durations.medium2, curve: Curves.ease);
+      }
+      if (failure is ApiException && !failure.retryable) refused(message);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  /// The [error], as the first of the page.
+  List<Widget> problem() => [
+    if (error case final error?) ...[
+      Semantics(
+        liveRegion: true,
+        child: NoticeBar(
+          error,
+          key: const ValueKey('share-error'),
+          icon: Icons.error_outline_rounded,
+          tone: NoticeTone.error,
+        ),
+      ),
+      const SizedBox(height: StageSpace.l),
+    ],
+  ];
+}

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Template. tool/fetch-backup.py fills in the @…@ with the option print-agent (docs/operations.md, "Kopie auf dem Mac"). -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>de.kolpingtheater.theater-backup</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/python3</string>
+    <!-- An installed copy: macOS keeps background programs out of ~/Documents. -->
+    <string>@HOME@/.local/share/theater-backup/fetch-backup.py</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>THEATER_SSH_HOST</key>
+    <string>@SSH_HOST@</string>
+    <key>THEATER_SSH_KEY</key>
+    <string>@SSH_KEY@</string>
+    <key>THEATER_BACKUP_DRIVE</key>
+    <string>@DRIVE@</string>
+    <key>THEATER_BACKUP_DATA</key>
+    <string>@DATA@</string>
+    <key>THEATER_BACKUP_COPIES</key>
+    <string>@COPIES@</string>
+  </dict>
+  <!-- Every hour, and after waking up if one was missed. The script itself works once a day. -->
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Minute</key>
+    <integer>17</integer>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>ProcessType</key>
+  <string>Background</string>
+  <key>StandardOutPath</key>
+  <string>@HOME@/Library/Logs/theater-backup.log</string>
+  <key>StandardErrorPath</key>
+  <string>@HOME@/Library/Logs/theater-backup.log</string>
+</dict>
+</plist>

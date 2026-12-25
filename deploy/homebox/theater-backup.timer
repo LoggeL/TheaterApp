@@ -1,0 +1,10 @@
+[Unit]
+Description=Copy Theater-App backups to the second drive every 15 minutes
+
+[Timer]
+OnBootSec=3min
+OnUnitInactiveSec=15min
+Unit=theater-backup.service
+
+[Install]
+WantedBy=timers.target

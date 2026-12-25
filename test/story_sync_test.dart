@@ -1628,8 +1628,6 @@ void main() {
   });
 
   group('Wer was sieht', () {
-    const figures = StoryAccess(writes: true, areas: {StoryArea.figures});
-
     testWidgets('Ohne Angabe des Servers ist alles offen', (tester) async {
       final editor = await tester.open(Device(server, 'Leo'));
       await tester.pass(1);
@@ -1637,36 +1635,28 @@ void main() {
       await tester.close(editor);
     });
 
-    testWidgets('Der Rest kommt nicht an und lässt sich nicht schreiben', (
+    testWidgets('Sonst kommt nichts an und lässt sich nichts schreiben', (
       tester,
     ) async {
-      server.share('Leo', figures);
+      server.share('Leo', StoryAccess.none);
       final device = Device(server, 'Leo');
       final editor = await tester.open(device);
       await tester.pass(1);
-      expect(editor.access.value, figures);
-      expect({for (final c in editor.source.cards) c.kind}, {CardKind.figure});
+      expect(editor.access.value, StoryAccess.none);
+      expect(editor.source.cards, isEmpty);
 
       editor
         ..addPage(title: 'Heimlich')
         ..addStrand(title: 'Heimlich')
-        ..updateCard('figure:ida', {
-          'people': ['7'],
-        })
+        ..updateCard('figure:ida', {'want': 'Kuchen'})
         ..deleteCard('idee');
       expect(editor.canUndo, isFalse);
-      editor.updateCard('figure:ida', {'want': 'Kuchen'});
       await tester.pass(3);
-      expect(
-        [for (final op in opsOf(device)) op['set']],
-        [
-          {'want': 'Kuchen'},
-        ],
-      );
+      expect(opsOf(device), isEmpty);
       await tester.close(editor);
     });
 
-    testWidgets('Eine zurückgenommene Freigabe nimmt die Karten mit', (
+    testWidgets('Gehört das Stück jemand anderem, gehen die Karten mit', (
       tester,
     ) async {
       server.share('Leo', StoryAccess.all);
@@ -1675,18 +1665,14 @@ void main() {
       await tester.pass(1);
       expect(device.stored.values.join(), contains('Trocken.'));
 
-      server.share('Leo', figures);
+      server.share('Leo', StoryAccess.none);
       var told = 0;
       editor.access.addListener(() => told++);
       await tester.pass(8);
       expect(told, 1);
-      expect(editor.access.value, figures);
-      expect(editor.card('idee'), isNull);
-      expect(editor.saveState, SaveState.saved);
-
-      server.share('Leo', StoryAccess.none);
-      await tester.pass(8);
+      expect(editor.access.value, StoryAccess.none);
       expect(editor.source.cards, isEmpty);
+      expect(editor.saveState, SaveState.saved);
       await tester.close(editor);
       // Not on the device either, where one could look it up without the app.
       final kept = device.stored.values.join();
@@ -1714,7 +1700,7 @@ void main() {
           ..addPage(text: 'Noch ein Einfall')
           ..updateBlock('b1', text: 'Tee?');
         await tester.pass(2);
-        server.share('Leo', figures);
+        server.share('Leo', StoryAccess.none);
         device.trouble = Trouble.none;
         await tester.pass(40);
         expect(there('idee').text, 'Trocken.');
@@ -1736,7 +1722,7 @@ void main() {
     );
 
     testWidgets('Eine Kopie ohne Angabe gilt nichts mehr', (tester) async {
-      server.share('Leo', figures);
+      server.share('Leo', StoryAccess.none);
       var device = Device(server, 'Leo');
       var editor = await tester.open(device);
       await tester.pass(1);
@@ -1754,7 +1740,7 @@ void main() {
       editor = await tester.open(device);
       expect(editor.access.value, isNot(StoryAccess.all));
       await tester.pass(3);
-      expect(editor.access.value, figures);
+      expect(editor.access.value, StoryAccess.none);
       expect(editor.card('idee'), isNull);
       expect(device.stored.values.join(), isNot(contains('Trocken.')));
       await tester.close(editor);

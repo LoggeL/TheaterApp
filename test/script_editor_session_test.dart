@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -83,6 +84,98 @@ void main() {
       expect(editor.saveState, SaveState.saved);
       await tester.pass(2);
       expect(device.sent, isEmpty);
+      await tester.close(editor);
+    });
+
+    testWidgets('Der leere Anfang eines leeren Stücks bleibt hier', (
+      tester,
+    ) async {
+      ScriptServer empty() =>
+          ScriptServer(const ScriptSource(productionId: 'leer'), draft: true);
+      final server = empty(), device = Device(server, 'Leo');
+      Future<(ScriptEditorSession, String)> begin() async {
+        final editor = await tester.open(device);
+        final scene = editor.insertScene();
+        final line = editor.insertBlock(
+          sceneId: scene,
+          kind: BlockKind.dialogue,
+        );
+        return (editor, line);
+      }
+
+      var (editor, line) = await begin();
+      expect(editor.saveState, SaveState.saved);
+      editor.updateBlock(line, kind: BlockKind.direction);
+      editor.updateBlock(line, text: 'x');
+      expect(editor.saveState, SaveState.saving);
+      editor.updateBlock(line, text: ' ');
+      expect(editor.saveState, SaveState.saved);
+      await tester.pass(8);
+      await tester.close(editor);
+      expect([device.sent, device.hasUnsent], [isEmpty, isFalse]);
+      expect([server.model.seq, server.batches], [0, isEmpty]);
+
+      // With the first word all of it goes out at once.
+      (editor, line) = await begin();
+      await tester.typeOn(editor, line, 'Es regnet.');
+      await tester.pass(2);
+      expect(device.sent, hasLength(1));
+      expect(
+        jsonList(device.sent.single['ops']).map((op) => op['op']),
+        containsAll(['scene.insert', 'block.insert']),
+      );
+      expect(server.model.blocks.single.text, 'Es regnet.');
+      await tester.close(editor);
+
+      // So does anything else somebody does there.
+      for (final act in <void Function(ScriptEditorSession)>[
+        (editor) => editor.roleNamed('MARTA'),
+        (editor) =>
+            editor.updateScene(editor.source.scenes.single.id, title: 'A'),
+        (editor) => editor.insertScene(after: editor.source.scenes.single.id),
+        // Asked for, as before a scene is shared.
+        (editor) => unawaited(editor.flush()),
+      ]) {
+        final server = empty(), device = Device(server, 'Leo');
+        final editor = await tester.open(device);
+        editor.insertBlock(
+          sceneId: editor.insertScene(),
+          kind: BlockKind.dialogue,
+        );
+        act(editor);
+        await tester.pass(2);
+        expect(server.model.sceneOrder, isNotEmpty);
+        await tester.close(editor);
+      }
+    });
+
+    testWidgets('Der leere Anfang weicht dem, was woanders geschrieben wird', (
+      tester,
+    ) async {
+      final server = ScriptServer(
+        const ScriptSource(productionId: 'leer'),
+        draft: true,
+      );
+      final device = Device(server, 'Leo'), editor = await tester.open(device);
+      editor.insertBlock(
+        sceneId: editor.insertScene(),
+        kind: BlockKind.dialogue,
+      );
+      // A figure alone is no place to write in.
+      server.change([const RoleInsert(SourceRole(id: 'ida', name: 'IDA'))]);
+      await tester.pass(4);
+      expect(editor.source.roles, hasLength(1));
+      expect(editor.source.scenes, hasLength(1));
+      server.change([
+        const SceneInsert(SourceScene(id: 's1', number: '1'), null),
+      ]);
+      await tester.pass(4);
+      expect(editor.source.scenes.map((s) => s.id), ['s1']);
+      expect(editor.source.blocks, isEmpty);
+      expect(device.sent, isEmpty);
+      editor.undo();
+      await tester.pass(2);
+      expect(server.model.sceneOrder, ['s1']);
       await tester.close(editor);
     });
 

@@ -27,6 +27,20 @@ class ChangelogEntry {
 /// matches the app version.
 const changelog = [
   ChangelogEntry(
+    version: '0.23.0',
+    date: '25. Dezember 2026',
+    items: [
+      'Für Autoren: Ein Stück, das du neu beginnst, siehst nur du, auch nach dem Veröffentlichen. Alle anderen lesen die Ausgabe, die du zuletzt veröffentlicht hast.',
+      'Du kannst einzelne Szenen vorab freigeben, für ausgewählte Reviewer oder für das ganze Ensemble. Reviewer schreiben dir Anmerkungen zu einer Zeile oder zur ganzen Szene. Notizen, Figuren und Stoff siehst immer nur du; wer bisher bei dir mitschreiben durfte, ist jetzt Reviewer.',
+      'Unter „Meine Stücke“ fängst du mit einem Titel an und schreibst sofort los. „Weiterschreiben“ öffnet dein Stück dort, wo du aufgehört hast.',
+      'Beim Schreiben siehst du, wie viele A4-Seiten dein Stück hat. Unter „Drucken & Exportieren …“ bekommst du es mit einem Tipp als Word-Datei.',
+      'Die neue „Übersicht“ im Drehbuch-Editor zeigt, wer in welcher Szene welche Rolle spielt und was dort zu tun ist, auch bei stummen Auftritten.',
+      'Für alle: Zu jedem Drehbuch aus der App gibt es eine Cue-Liste für Licht, Ton, Technik und Requisiten, zum Drucken oder als Tabelle. Freigegebene Szenen findest du unter „Drehbücher“ bei „Für dich freigegeben“.',
+      'Für die Technik: Mit dem neuen Recht „Technik“ kannst du Cues direkt im Drehbuch und in der Cue-Liste ändern, ergänzen und löschen. Alle sehen es sofort.',
+      'Für die Theaterleitung: Das Recht „Technik“ vergebt ihr unter „Personen & Zugänge“. Private Stücke verwaltet ihr wie immer, nur den Text seht ihr erst nach der Veröffentlichung.',
+    ],
+  ),
+  ChangelogEntry(
     version: '0.21.0',
     date: '24. Dezember 2026',
     items: [

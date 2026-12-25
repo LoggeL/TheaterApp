@@ -93,6 +93,7 @@ class ParsedScript {
     this.blocks = const [],
     this.unclear = const [],
     this.cast = const [],
+    this.acts = const [],
   });
 
   /// Names that are no role of the script yet.
@@ -108,9 +109,13 @@ class ParsedScript {
   /// Indexes of [blocks] whose kind or speaker was guessed.
   final List<int> unclear;
 
-  /// Players and microphones given with the roles; the names are as in
-  /// [roles], the ids are empty.
+  /// Players, microphones and descriptions given with the roles; the names
+  /// are as in [roles], the ids are empty.
   final List<SourceRole> cast;
+
+  /// Titles of acts, each with the one of [scenes] it begins with; only from
+  /// a file the app has written.
+  final List<({String title, String sceneId})> acts;
 }
 
 /// A script being written: the seam between the editor's state and its
@@ -312,8 +317,8 @@ abstract interface class ScriptEditorHistory {
 }
 
 extension ScriptEditorAccess on ScriptEditor {
-  /// Whether the member has all of an [area] of the story.
-  bool opens(StoryArea area) => access.value.opens(area);
+  /// Whether the member has the story behind the script.
+  bool get hasStory => access.value.hasStory;
 }
 
 extension ScriptEditorBackups on ScriptEditor {
@@ -321,6 +326,31 @@ extension ScriptEditorBackups on ScriptEditor {
   ScriptEditorHistory? get history => switch (this) {
     final ScriptEditorHistory editor => editor,
     _ => null,
+  };
+}
+
+/// An editor whose script others read scene by scene, and remark on.
+abstract interface class ScriptEditorRemarks {
+  /// Another number after every change of their remarks; null as long as the
+  /// member has none to see.
+  ValueListenable<int?> get remarksVersion;
+
+  /// Does [work] with the state of the script as it is here. If the server has
+  /// a newer one and refuses, that is here before the failure is passed on.
+  Future<T> withSeq<T>(Future<T> Function(int seq) work);
+}
+
+extension ScriptEditorReview on ScriptEditor {
+  /// Null when this editor knows nothing of remarks.
+  ValueListenable<int?>? get remarksVersion => switch (this) {
+    ScriptEditorRemarks(:final remarksVersion) => remarksVersion,
+    _ => null,
+  };
+
+  /// See [ScriptEditorRemarks.withSeq]; other editors know no state.
+  Future<T> withSeq<T>(Future<T> Function(int? seq) work) => switch (this) {
+    final ScriptEditorRemarks editor => editor.withSeq(work),
+    _ => work(null),
   };
 }
 

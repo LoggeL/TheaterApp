@@ -49,6 +49,7 @@ class _LiveLineScreenState extends State<LiveLineScreen> {
   final _textKey = GlobalKey(),
       _rolesKey = GlobalKey(),
       _otherKey = GlobalKey();
+  bool get _cuesOnly => _live.cuesOnly;
   late final _id = widget.adding ? newScriptId() : widget.cue.id;
   late BlockKind _kind = widget.adding
       ? BlockKind.lighting
@@ -57,7 +58,8 @@ class _LiveLineScreenState extends State<LiveLineScreen> {
   late Set<String> _roles = widget.adding ? {} : widget.cue.roles.toSet();
   bool _before = false;
 
-  /// The line in the script that is being written.
+  /// The line in the script that is being written; in [_cuesOnly] as it is
+  /// read.
   SourceBlock? _base;
 
   /// The roles of that script; the published one may lack some of them.
@@ -92,6 +94,10 @@ class _LiveLineScreenState extends State<LiveLineScreen> {
   @override
   void initState() {
     super.initState();
+    if (_cuesOnly) {
+      if (!widget.adding) _base = LiveScript.asRead(widget.cue);
+      return;
+    }
     // Loads while one is writing; if it fails, saving asks again.
     _load().ignore();
   }
@@ -208,8 +214,14 @@ class _LiveLineScreenState extends State<LiveLineScreen> {
   @override
   Widget build(BuildContext context) => EditorPage(
     controller: widget.controller,
-    title: widget.adding ? 'Cue eintragen' : 'Zeile bearbeiten',
-    allowed: widget.controller.canEditScripts,
+    title: widget.adding
+        ? 'Cue eintragen'
+        : _cuesOnly
+        ? 'Cue ändern'
+        : 'Zeile bearbeiten',
+    allowed:
+        widget.controller.canEditScripts ||
+        widget.controller.canEditCues(widget.document.productionId),
     listenable: _text,
     status: () => EditorStatus(
       dirty: _dirty,
@@ -221,6 +233,8 @@ class _LiveLineScreenState extends State<LiveLineScreen> {
           ? EditorGap(
               widget.adding
                   ? 'Die Szene gibt es nicht mehr.'
+                  : _cuesOnly
+                  ? 'Den Cue gibt es nicht mehr.'
                   : 'Die Zeile gibt es nicht mehr.',
             )
           : _other != null
@@ -235,12 +249,17 @@ class _LiveLineScreenState extends State<LiveLineScreen> {
     children: (context) => [
       if (_gone) ...[
         NoticeBar(
-          widget.adding
-              ? 'Diese Szene steht nicht mehr in der Arbeitsfassung.'
-              : 'Diese Zeile steht nicht mehr in der Arbeitsfassung.',
+          switch ((_cuesOnly, widget.adding)) {
+            (true, true) => 'Diese Szene gibt es nicht mehr.',
+            (true, false) => 'Diesen Cue gibt es nicht mehr.',
+            (false, true) =>
+              'Diese Szene steht nicht mehr in der Arbeitsfassung.',
+            (false, false) =>
+              'Diese Zeile steht nicht mehr in der Arbeitsfassung.',
+          },
           detail:
-              'Sie fällt mit der nächsten Ausgabe weg. Dein Text bleibt hier '
-              'stehen, damit du ihn kopieren kannst.',
+              '${_cuesOnly ? '' : 'Sie fällt mit der nächsten Ausgabe weg. '}'
+              'Dein Text bleibt hier stehen, damit du ihn kopieren kannst.',
           icon: Icons.link_off,
           tone: NoticeTone.error,
         ),
@@ -316,7 +335,8 @@ class _LiveLineScreenState extends State<LiveLineScreen> {
           children: [
             Text(
               _conflict
-                  ? 'Diese Zeile hat gerade noch jemand geändert.'
+                  ? '${_cuesOnly ? 'Diesen Cue' : 'Diese Zeile'} hat gerade '
+                        'noch jemand geändert.'
                   : 'In der Arbeitsfassung steht hier schon etwas anderes.',
               style: StageText.rowStrong,
             ),
@@ -392,7 +412,8 @@ class _LiveLineScreenState extends State<LiveLineScreen> {
     runSpacing: StageSpace.s,
     children: [
       for (final kind in BlockKind.values)
-        if (cueCategories[kind.name] case final info?)
+        if (cueCategories[kind.name] case final info?
+            when !_cuesOnly || kind != BlockKind.direction)
           ChoiceChip(
             key: ValueKey('live-category-${kind.name}'),
             avatar: Icon(info.icon, size: 18),

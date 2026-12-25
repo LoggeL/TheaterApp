@@ -681,6 +681,116 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('the crew gets a right for cues, which editing scripts has', (
+    tester,
+  ) async {
+    final server = TestServer();
+    _features(server, [
+      'accountRole',
+      'accountPermissions',
+      'scriptEditor',
+      'cueEditing',
+    ]);
+    final changes = <JsonMap>[];
+    _serve(server, _withSam(), changes);
+    await _pump(tester, server, (c) => AccountsAdminScreen(controller: c));
+    final cues = find.byKey(const ValueKey('rights-permission-cues'));
+    final script = find.byKey(const ValueKey('rights-permission-script'));
+    CheckboxListTile box(Finder finder) => tester.widget(finder);
+    Future<void> tap(Finder finder) async {
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> open() async {
+      await _menu(tester, '2');
+      await tap(find.text('Rechte bearbeiten…'));
+    }
+
+    Future<void> save(String asks, String confirm, String done) async {
+      await tap(find.text('Speichern'));
+      expect(find.textContaining(asks), findsOneWidget);
+      await tap(find.widgetWithText(FilledButton, confirm).last);
+      expect(find.text(done), findsOneWidget);
+      _clearSnackBars(tester);
+      await tester.pumpAndSettle();
+    }
+
+    await open();
+    expect(find.text('Technik'), findsOneWidget);
+    expect(
+      find.text(
+        'Licht, Ton, Technik, Requisiten und Mikrofone im veröffentlichten '
+        'Drehbuch eintragen und ändern, den Text nicht',
+      ),
+      findsOneWidget,
+    );
+    await tap(cues);
+    await save(
+      'eintragen, ändern und löschen, den Text aber nicht.',
+      'Erlauben',
+      'Sam darf jetzt Cues eintragen und ändern.',
+    );
+    expect(changes.last, {
+      'action': 'account.permissions',
+      'uid': 'sam',
+      'version': 3,
+      'permissions': ['cues'],
+      'known': ['events', 'cues', 'script'],
+    });
+    expect(_inRow('2', 'Technik'), findsOneWidget);
+    await _filter(tester, 'right-cues');
+    expect(_rows, findsOneWidget);
+    await _filter(tester, 'right-all');
+
+    // Whoever edits scripts has it anyway, and keeps it as a right of its own.
+    await open();
+    await tap(script);
+    expect((box(cues).value, box(cues).onChanged), (true, null));
+    expect(find.text('In „Drehbuch bearbeiten“ enthalten'), findsOneWidget);
+    await save(
+      'Sam kann danach Drehbücher schreiben',
+      'Erlauben',
+      'Sam darf jetzt Drehbücher bearbeiten.',
+    );
+    await open();
+    await tap(script);
+    await save(
+      'schreiben oder ändern. Cues ändern geht weiter.',
+      'Entziehen',
+      'Sam bearbeitet keine Drehbücher mehr.',
+    );
+    expect(changes.last['permissions'], ['cues']);
+    await open();
+    await tap(cues);
+    await save(
+      'Sam kann danach keine Cues mehr eintragen oder ändern.',
+      'Entziehen',
+      'Sam ändert keine Cues mehr.',
+    );
+    expect(changes.last['permissions'], <String>[]);
+    expect(_inRow('2', 'Technik'), findsNothing);
+
+    // Admins have it, too; it needs no words beside the scripts.
+    await open();
+    await tap(find.byKey(const ValueKey('rights-admin')));
+    expect((box(cues).value, box(cues).onChanged), (true, null));
+    await save(
+      'anderen Admin-Rechte geben',
+      'Admin-Rechte geben',
+      'Sam ist jetzt Admin.',
+    );
+    await open();
+    await tap(find.byKey(const ValueKey('rights-admin')));
+    await save(
+      'weiterhin alle Termine verwalten und alle Drehbücher bearbeiten',
+      'Entziehen',
+      'Sam ist jetzt Mitglied.',
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('to be an author is a choice of its own, also for admins', (
     tester,
   ) async {
@@ -854,6 +964,7 @@ void main() {
       await tester.pumpAndSettle();
       await ask('2');
       expect(find.textContaining(text), findsOneWidget);
+      expect(find.textContaining('ab der letzten Ausgabe'), findsOneWidget);
       await tester.tap(find.text('Abbrechen'));
       await tester.pumpAndSettle();
     }

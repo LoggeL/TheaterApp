@@ -6,7 +6,9 @@ import '../../../../app/theme/stage_tokens.dart';
 import '../../domain/script_source.dart';
 import '../desk/writing_desk.dart';
 import '../line_look.dart';
+import '../workspace/page_count.dart';
 import 'conflict_card.dart';
+import 'page_marks.dart';
 import 'row_marks.dart';
 import 'row_pointer.dart';
 import 'writing_field.dart';
@@ -19,6 +21,7 @@ typedef _State = ({
   String speakers,
   String presence,
   int notes,
+  int remarks,
   bool conflict,
   int found,
 });
@@ -30,10 +33,14 @@ class LineRow extends StatefulWidget {
     required this.desk,
     required this.pointer,
     required this.id,
+    this.pages,
   });
   final WritingDesk desk;
   final RowPointer pointer;
   final String id;
+
+  /// Shows where pages of paper begin within the text.
+  final PageCount? pages;
 
   @override
   State<LineRow> createState() => _LineRowState();
@@ -83,6 +90,7 @@ class _LineRowState extends State<LineRow> with AutomaticKeepAliveClientMixin {
           .map((other) => other.name)
           .join(', '),
       notes: _desk.notesOn(id),
+      remarks: _desk.remarksOn(id),
       conflict: _desk.editor.conflicts.any((c) => c.id == id),
       found: hits.isEmpty
           ? 0
@@ -165,8 +173,7 @@ class _LineRowState extends State<LineRow> with AutomaticKeepAliveClientMixin {
       _state.speakers,
     if (block.microphone.isNotEmpty) 'Mikro ${block.microphone}',
     block.text.isEmpty ? 'leere Zeile' : block.text,
-    if (_state.notes > 0)
-      _state.notes == 1 ? '1 Randnotiz' : '${_state.notes} Randnotizen',
+    ...marksSpoken(notes: _state.notes, remarks: _state.remarks),
     if (_state.presence.isNotEmpty) '${_state.presence} schreibt hier',
   ].join(': ');
 
@@ -195,6 +202,7 @@ class _LineRowState extends State<LineRow> with AutomaticKeepAliveClientMixin {
           child: RowMarks(
             desk: _desk,
             notes: _state.notes,
+            remarks: _state.remarks,
             presence: _state.presence,
             height: look.lineHeight(style),
           ),
@@ -213,10 +221,12 @@ class _LineRowState extends State<LineRow> with AutomaticKeepAliveClientMixin {
     final marks = RowMarks(
       desk: _desk,
       notes: _state.notes,
+      remarks: _state.remarks,
       presence: _state.presence,
       wide: true,
     );
-    final marked = _state.notes > 0 || _state.presence.isNotEmpty;
+    final marked =
+        _state.notes > 0 || _state.remarks > 0 || _state.presence.isNotEmpty;
     final body = SizedBox(
       width: look.widthOf(LinePart.text, kind),
       child: _body(look, block),
@@ -412,7 +422,18 @@ class _LineRowState extends State<LineRow> with AutomaticKeepAliveClientMixin {
   static String _channel(String value) =>
       value.toLowerCase().startsWith('mikro') ? value : 'Mikro $value';
 
-  Widget _body(ManuscriptLook look, SourceBlock block) {
+  Widget _body(ManuscriptLook look, SourceBlock block) =>
+      switch (widget.pages) {
+        null => _words(look, block),
+        final pages => PageMarksInside(
+          pages: pages,
+          desk: _desk,
+          id: block.id,
+          child: _words(look, block),
+        ),
+      };
+
+  Widget _words(ManuscriptLook look, SourceBlock block) {
     final kind = block.kind;
     if (_state.writing == LinePart.text) {
       return KeyedSubtree(

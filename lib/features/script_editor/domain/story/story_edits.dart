@@ -1,6 +1,5 @@
 import '../script_editor.dart';
 import '../script_source.dart';
-import 'story_access.dart';
 import 'story_book.dart';
 import 'story_rank.dart';
 import 'story_words.dart';
@@ -112,21 +111,13 @@ extension StoryEdits on ScriptEditor {
         there?.description.trim() ?? '',
         idea.text.trim(),
       ].where((text) => text.isNotEmpty).join('\n\n');
-      // More than a role can say about itself goes along as a note. Without
-      // a notebook it stays on the sheet.
-      final fits = said.length <= roleTextLimit;
+      // More than a role can say about itself goes along as a note.
       if (idea.text.isNotEmpty) {
-        if (fits) {
-          updateRole(id, description: said);
-        } else if (opens(StoryArea.notebook)) {
-          addPage(title: idea.title, text: idea.text, links: [ref]);
-        }
+        said.length <= roleTextLimit
+            ? updateRole(id, description: said)
+            : addPage(title: idea.title, text: idea.text, links: [ref]);
       }
-      updateCard(idea.id, {
-        'role': id,
-        if (idea.text.isNotEmpty && (fits || opens(StoryArea.notebook)))
-          'text': '',
-      });
+      updateCard(idea.id, {'role': id, if (idea.text.isNotEmpty) 'text': ''});
       return id;
     });
   }

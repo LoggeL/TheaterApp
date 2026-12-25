@@ -73,6 +73,7 @@ final _save = find.byKey(const ValueKey('editor-save'));
 
 const _rows = [
   'Zeile bearbeiten',
+  'Cue ändern',
   'Cue eintragen',
   'Cue löschen',
   'Im Editor öffnen',
@@ -82,6 +83,32 @@ void main() {
   for (final (what, server, notice) in [
     ('without the right', () => ScriptServer(permissions: const []), false),
     ('without the feature', () => ScriptServer(feature: false), false),
+    (
+      'in what an author keeps to themselves',
+      () => ScriptServer()..describe(playId, {'scriptClosed': true}),
+      false,
+    ),
+    (
+      'by the crew with a server that does not know their right',
+      () => ScriptServer(permissions: const ['cues']),
+      false,
+    ),
+    (
+      'by the crew in the archive',
+      () =>
+          ScriptServer(permissions: const ['cues'], cueEditing: true)
+            ..describe(playId, {'archived': true}),
+      false,
+    ),
+    (
+      'by the crew in a script of the old service',
+      () => ScriptServer(
+        permissions: const ['cues'],
+        cueEditing: true,
+        scriptSource: 'legacy',
+      ),
+      false,
+    ),
     (
       'for a script of the old service',
       () => ScriptServer(scriptSource: 'legacy'),
@@ -621,6 +648,182 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Änderungen verwerfen?'), findsOneWidget);
     await _close(tester, controller);
+  });
+
+  group('the crew', () {
+    ScriptServer crew() =>
+        ScriptServer(permissions: const ['cues'], cueEditing: true);
+    JsonMap sent(ScriptServer server) =>
+        jsonMap(jsonList(server.packages.last['ops']).single);
+
+    for (final (who, start) in [
+      ('with their right', crew),
+      (
+        'and whoever edits scripts in what others keep to themselves',
+        () =>
+            ScriptServer(cueEditing: true)
+              ..describe(playId, {'scriptClosed': true}),
+      ),
+    ]) {
+      testWidgets('$who gets at cues, not at the text', (tester) async {
+        final server = start();
+        final controller = await _open(tester, server);
+        for (final (text, rows) in [
+          (_light, ['Cue ändern', 'Cue eintragen', 'Cue löschen']),
+          (_lena, ['Cue eintragen']),
+          ('Die Bühne ist leer.', ['Cue eintragen']),
+        ]) {
+          await _sheet(tester, text);
+          for (final row in [..._rows, 'Regieanweisung löschen']) {
+            expect(
+              find.text(row),
+              rows.contains(row) ? findsOneWidget : findsNothing,
+              reason: '$text: $row',
+            );
+          }
+          Navigator.pop(tester.element(find.text('Cue eintragen')));
+          await tester.pumpAndSettle();
+        }
+        await tester.tap(find.byTooltip('Weitere Aktionen'));
+        await tester.pumpAndSettle();
+        expect(find.text('Cue-Liste'), findsOneWidget);
+        expect(find.text('Drehbuch bearbeiten'), findsNothing);
+        expect(server.fetches, 0);
+        await _close(tester, controller);
+      });
+    }
+
+    testWidgets('changes, adds and removes cues for everybody at once', (
+      tester,
+    ) async {
+      final server = crew();
+      // What only the author knows of.
+      server.block('light')['text'] = 'Blackout zum großen Verrat.';
+      final controller = await _open(tester, server);
+      await _sheet(tester, _light);
+      await _choose(tester, 'Cue ändern');
+      expect(find.widgetWithText(TextField, _light), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('live-category-direction')),
+        findsNothing,
+      );
+      expect(find.textContaining('Arbeitsfassung'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('live-category-audio')));
+      await tester.enterText(_field, 'Kaltes Licht.');
+      await tester.pumpAndSettle();
+      await tester.tap(_save);
+      await tester.pumpAndSettle();
+      expect(sent(server), {
+        'op': 'block.update',
+        'id': 'light',
+        'rev': 0,
+        'set': {'text': 'Kaltes Licht.', 'kind': 'audio'},
+        'was': {'text': _light, 'kind': 'lighting'},
+      });
+      expect(server.packages.last['base'], 0);
+      expect(server.line('light')['text'], 'Kaltes Licht.');
+      expect(
+        find.text(
+          'Cue geändert. „Ton / Einspieler“ ist in deiner Ansicht '
+          'ausgeblendet.',
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Einblenden'));
+      await tester.pumpAndSettle();
+
+      await _sheet(tester, _lena);
+      await _choose(tester, 'Cue eintragen');
+      expect(
+        find.byKey(const ValueKey('live-category-direction')),
+        findsNothing,
+      );
+      await tester.enterText(_field, 'Spot auf Lena.');
+      await tester.pumpAndSettle();
+      await tester.tap(_save);
+      await tester.pumpAndSettle();
+      expect(find.text('Cue eingetragen.'), findsOneWidget);
+      expect(find.text('Spot auf Lena.'), findsOneWidget);
+
+      await _sheet(tester, 'Kaltes Licht.');
+      await _choose(tester, 'Cue löschen');
+      expect(find.text('Kaltes Licht.'), findsNothing);
+      await tester.tap(find.text('Rückgängig'));
+      await tester.pumpAndSettle();
+      expect(find.text('Kaltes Licht.'), findsOneWidget);
+      expect(server.fetches, 0);
+      await _close(tester, controller);
+    });
+
+    testWidgets('decides when somebody else was faster', (tester) async {
+      final server = crew();
+      final controller = await _open(tester, server);
+      await _sheet(tester, _light);
+      await _choose(tester, 'Cue ändern');
+      await tester.enterText(_field, 'Kaltes Licht.');
+      await tester.pumpAndSettle();
+      server.line('light')['text'] = 'Gelbes Licht.';
+      await tester.tap(_save);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Diesen Cue hat gerade noch jemand geändert.'),
+        findsOneWidget,
+      );
+      expect(find.text('Gelbes Licht.'), findsOneWidget);
+      await tester.ensureVisible(find.text('Meinen Text nehmen'));
+      await tester.tap(find.text('Meinen Text nehmen'));
+      await tester.pumpAndSettle();
+      expect(find.byType(LiveLineScreen), findsNothing);
+      expect(server.line('light')['text'], 'Kaltes Licht.');
+      expect(find.text('Cue geändert.'), findsOneWidget);
+      await _close(tester, controller);
+    });
+
+    testWidgets('keeps what was typed for a cue that is gone', (tester) async {
+      final server = crew();
+      final controller = await _open(tester, server);
+      await _sheet(tester, _light);
+      await _choose(tester, 'Cue ändern');
+      await tester.enterText(_field, 'Kaltes Licht.');
+      await tester.pumpAndSettle();
+      server.lines.removeWhere((l) => l['id'] == 'light');
+      await tester.tap(_save);
+      await tester.pumpAndSettle();
+      expect(find.text('Diesen Cue gibt es nicht mehr.'), findsOneWidget);
+      expect(find.textContaining('Arbeitsfassung'), findsNothing);
+      expect(find.widgetWithText(TextField, 'Kaltes Licht.'), findsOneWidget);
+      await _close(tester, controller);
+    });
+
+    testWidgets('may go on writing after a lost answer', (tester) async {
+      final server = crew();
+      final controller = await _open(tester, server);
+      for (final (row, first, then) in [
+        ('Cue ändern', 'Kaltes Licht.', 'Kaltes Licht, 20 %.'),
+        ('Cue eintragen', 'Nebel.', 'Nebel, viel davon.'),
+      ]) {
+        await _sheet(
+          tester,
+          row == 'Cue ändern' ? _light : 'Kaltes Licht, 20 %.',
+        );
+        await _choose(tester, row);
+        await tester.enterText(_field, first);
+        await tester.pumpAndSettle();
+        server.loseAnswer = true;
+        await tester.tap(_save);
+        await tester.pumpAndSettle();
+        expect(find.byType(LiveLineScreen), findsOneWidget);
+        await tester.enterText(_field, then);
+        await tester.pumpAndSettle();
+        await tester.tap(_save);
+        await tester.pumpAndSettle();
+        expect(find.byType(LiveLineScreen), findsNothing, reason: row);
+        expect(server.lines.where((l) => l['text'] == then), hasLength(1));
+        expect(server.lines.where((l) => l['text'] == first), isEmpty);
+      }
+      expect(server.lines, hasLength(7));
+      await _close(tester, controller);
+    });
   });
 
   group('lines changed in the newest edition', () {

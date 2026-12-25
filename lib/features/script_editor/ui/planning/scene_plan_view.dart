@@ -14,8 +14,10 @@ import '../../domain/planning/source_memo.dart';
 import '../../domain/script_editor.dart';
 import '../../domain/script_source.dart';
 import '../../domain/story/scene_order.dart';
+import '../../state/scene_sharing.dart';
 import '../story/kit/kit.dart';
 import '../story/kit/kit_menu.dart' show KitPill;
+import '../workspace/page_count.dart';
 import 'notes_panel.dart';
 import 'planning_parts.dart';
 import 'scene_act_head.dart';
@@ -40,12 +42,24 @@ class ScenePlanView extends StatefulWidget {
     this.onOpenBlock,
     this.onOpenScene,
     this.story,
+    this.sharing,
+    this.onShare,
+    this.pages,
   });
   final ScriptEditor editor;
   final ValueChanged<String>? onOpenBlock, onOpenScene;
 
   /// Of the same [editor]; without it the plan knows only the script.
   final StoryDesk? story;
+
+  /// Who else reads single scenes.
+  final SceneSharing? sharing;
+
+  /// Lets others read a scene; null when that is not up to the member.
+  final ValueChanged<String>? onShare;
+
+  /// How long the scenes are on paper.
+  final PageCount? pages;
 
   /// Cards become no narrower than this before a column goes.
   static const _cardWidth = 300.0;
@@ -68,6 +82,10 @@ typedef _Looks = ({
   bool open,
   bool beginsAct,
   bool acts,
+  bool canShare,
+  SceneReaders readers,
+  bool changed,
+  String? length,
   SceneStory? story,
 });
 
@@ -547,6 +565,8 @@ class _ScenePlanViewState extends State<ScenePlanView> {
           on: NoteTarget.scene,
           target: id,
         );
+      case _CardAction.share:
+        widget.onShare?.call(id);
       case _CardAction.beginAct:
         _beginAct(id);
       case _CardAction.renameAct:
@@ -646,7 +666,7 @@ class _ScenePlanViewState extends State<ScenePlanView> {
         'Eine Szene später beginnen',
         first == null ? null : () => _place(first, _endOf(before)),
       ),
-      if (widget.story?.has(StoryArea.structure) ?? false)
+      if (widget.story != null)
         DeskAction(
           Icons.show_chart_rounded,
           'Im Aufbau zeigen',
@@ -754,7 +774,11 @@ class _ScenePlanViewState extends State<ScenePlanView> {
       canOpen: widget.onOpenScene != null,
       open: _open == id,
       beginsAct: beginsAct,
-      acts: _editor.access.value.mayWrite(CardKind.act),
+      acts: _editor.hasStory,
+      canShare: widget.onShare != null,
+      readers: widget.sharing?.readersOf(id) ?? SceneReaders.author,
+      changed: widget.sharing?.isChanged(id) ?? false,
+      length: widget.pages?.lengthOf(id),
       story: play.stories[id],
     );
     final built = _built[id];
@@ -791,17 +815,24 @@ class _ScenePlanViewState extends State<ScenePlanView> {
         onInvoke: (_) => _editor.redo(),
       ),
     },
-    child: SourceBuilder(
-      editor: _editor,
-      make: _read,
-      notes: true,
-      cards: widget.story != null,
-      builder: (context, play) {
-        _forget(play);
-        return LayoutBuilder(
-          builder: (context, box) => _page(context, play, box.maxWidth),
-        );
-      },
+    child: ListenableBuilder(
+      listenable: Listenable.merge([
+        widget.sharing,
+        // Behind the manuscript the plan rests and catches up when called.
+        if (TickerMode.valuesOf(context).enabled) widget.pages,
+      ]),
+      builder: (context, _) => SourceBuilder(
+        editor: _editor,
+        make: _read,
+        notes: true,
+        cards: widget.story != null,
+        builder: (context, play) {
+          _forget(play);
+          return LayoutBuilder(
+            builder: (context, box) => _page(context, play, box.maxWidth),
+          );
+        },
+      ),
     ),
   );
 

@@ -2,7 +2,8 @@ import { berlinDateTime, customReminderMinutes, defaultReminders, eventNotificat
 import { berlinDay, berlinParts, fromBerlin, seriesExtension, seriesOccurrences, seriesRetime, seriesRhythm, seriesSummary, seriesUntil } from './event-series.mjs';
 import { compareProductionsNewestFirst } from './production-order.mjs';
 import { forgetScriptAuthor } from './script-source.mjs';
-import { authorChanged, forgetShares, ownsStory, seesDraft, storiesOwned, storyOwner } from './story-access.mjs';
+import { authorChanged, claimDrafts, isLeft, isPrivate, ownsStory, seesScript, storiesOwned } from './story-access.mjs';
+import { forgetReviewer } from './scene-shares.mjs';
 import { leadPushKinds, memberPushKinds } from './push-kinds.mjs';
 import { migrateSharedSpeakers, sharedSpeakersMigrationId, splitSharedSpeakers } from './shared-speakers.mjs';
 import { feedbackList, feedbackTicketsMigrationId, forgetFeedbackAccount, forgetFeedbackPerson, migrateFeedbackTickets, setFeedbackStatus, submitFeedback } from './feedback-tickets.mjs';
@@ -77,30 +78,34 @@ export const plannedReminderMinLeadMs = 2 * 60 * 60 * 1000;
 // An optional reason when an event is called off (`event.cancel`); shown in the app and in the push.
 export const cancelReasonMaxLength = 300;
 // Additive API features this server supports; clients only offer what is listed here.
-export const apiFeatures = Object.freeze(['addressedToMe', 'absenceOutcome', 'eventDetailsV2', 'pollPush', 'pollRemind', 'pollDelete', 'pollMultiSelect', 'nudges', 'errorCodes', 'slotNotices', 'lateDeclines', 'seriesEdit', 'feedback', 'feedbackTickets', 'productionScopeEvents', 'stageRunner', 'ensembleProfiles', 'pushSettings', 'accountRole', 'calendarFeed', 'autoAccept', 'accountPermissions', 'storyShares', 'seriesManage', 'runnerUnlocks', 'perfTelemetry', 'runnerDupes', 'runnerEnsemble', 'runnerDailyBonus', 'runnerMissions', 'runnerEventCrates', 'runnerRoleFigures', 'runnerUniqueFigures', 'runnerCratePoints', 'runnerCrateTargets', 'runnerPackGoals', 'runnerContentReleases', 'forms', 'runnerGiftFigure', 'runnerCollection', 'runnerMonthlyLeaderboard', 'runnerAdminCatalog', 'accountPasswordResetLink', 'runnerMonthlyGala', 'runnerGageCrates', 'eventCancel', 'runnerWeekly', 'runnerWeeklyRewards', 'runnerWeeklyResults', 'runnerReleaseSchedule', 'serverNotices', 'runnerCalendar', 'scriptEditor']);
+export const apiFeatures = Object.freeze(['addressedToMe', 'absenceOutcome', 'eventDetailsV2', 'pollPush', 'pollRemind', 'pollDelete', 'pollMultiSelect', 'nudges', 'errorCodes', 'slotNotices', 'lateDeclines', 'seriesEdit', 'feedback', 'feedbackTickets', 'productionScopeEvents', 'stageRunner', 'ensembleProfiles', 'pushSettings', 'accountRole', 'calendarFeed', 'autoAccept', 'accountPermissions', 'storyShares', 'sceneShares', 'seriesManage', 'runnerUnlocks', 'perfTelemetry', 'runnerDupes', 'runnerEnsemble', 'runnerDailyBonus', 'runnerMissions', 'runnerEventCrates', 'runnerRoleFigures', 'runnerUniqueFigures', 'runnerCratePoints', 'runnerCrateTargets', 'runnerPackGoals', 'runnerContentReleases', 'forms', 'runnerGiftFigure', 'runnerCollection', 'runnerMonthlyLeaderboard', 'runnerAdminCatalog', 'accountPasswordResetLink', 'runnerMonthlyGala', 'runnerGageCrates', 'eventCancel', 'runnerWeekly', 'runnerWeeklyRewards', 'runnerWeeklyResults', 'runnerReleaseSchedule', 'serverNotices', 'runnerCalendar', 'scriptEditor', 'cueEditing']);
 // Rights an admin can give single member accounts on top of their role; admins have all of them.
 // `events` ("Termine verwalten") covers planning and running all events, series and Terminfinder,
-// `script` ("Drehbuch bearbeiten") writing scripts and changing their lines and cues. `author`
-// ("Autor") is the one admins do not have by themselves: it opens a story of one's own, never that of
-// somebody else (story-access.mjs), and includes `script`.
-export const accountPermissions = Object.freeze(['events', 'script', 'author']);
+// `cues` ("Technik") the cues of published scripts and nothing else in them, `script` ("Drehbuch
+// bearbeiten") writing scripts and changing their lines and cues. `author` ("Autor") is the one admins
+// do not have by themselves: it opens a story of one's own, never that of somebody else
+// (story-access.mjs).
+export const accountPermissions = Object.freeze(['events', 'cues', 'script', 'author']);
 const ofAdmins = accountPermissions.filter(p => p !== 'author');
+/** The rights that come with another one. */
+const includedIn = Object.freeze({ cues: ['script', 'author'], script: ['author'] });
 const permissionTexts = Object.freeze({
   events: { label: 'Termine verwalten', gained: ['Termine verwalten freigeschaltet', 'Du kannst jetzt Termine anlegen, ändern und Rückmeldungen einsehen.'], lost: ['Termine-Recht entzogen', 'Du kannst keine Termine mehr verwalten.'] },
+  cues: { label: 'Technik', gained: ['Technik freigeschaltet', 'Du kannst jetzt Cues für Licht, Ton, Technik, Requisiten und Mikrofone ins veröffentlichte Drehbuch eintragen und dort ändern.'], lost: ['Technik-Recht entzogen', 'Du kannst keine Cues mehr eintragen oder ändern.'] },
   script: { label: 'Drehbuch bearbeiten', gained: ['Drehbuch bearbeiten freigeschaltet', 'Du kannst jetzt Drehbücher schreiben und Zeilen und Cues ändern.'], lost: ['Drehbuch-Recht entzogen', 'Du kannst keine Drehbücher mehr bearbeiten.'] },
   author: { label: 'Autor', gained: ['Du bist jetzt Autor', 'Du kannst Stücke schreiben und eigene Storys anlegen. Nur du siehst sie, bis du etwas freigibst.'], lost: ['Autor-Rolle entzogen', 'Du kommst nicht mehr an deine Storys. Sie bleiben gespeichert und für andere verschlossen.'] },
 });
 const permissionLabels = permissions => new Intl.ListFormat('de').format(permissions.map(p => `„${permissionTexts[p].label}“`));
-/** The push after a change of rights: the text of the single right, or one list for several. */
+/** The push after a change of rights: the text of the single right, or one list for several. One that comes with another right anyway is no news. */
 const permissionNotice = (before, after) => {
-  const gained = after.filter(p => !before.includes(p)), lost = before.filter(p => !after.includes(p) && permissionTexts[p]);
+  const has = (permissions, p) => can({ permissions }, p), gained = after.filter(p => !has(before, p)), lost = before.filter(p => !has(after, p) && permissionTexts[p]);
   if (gained.length + lost.length === 0) return null;
   const [title, body] = gained.length + lost.length === 1
     ? gained.length ? permissionTexts[gained[0]].gained : permissionTexts[lost[0]].lost
     : ['Deine Rechte wurden geändert', [gained.length ? `Neu: ${permissionLabels(gained)}.` : '', lost.length ? `Entzogen: ${permissionLabels(lost)}.` : ''].filter(Boolean).join(' ')];
   return { title, body };
 };
-export const can = (a, permission) => (a?.role === 'admin' && permission !== 'author') || list(a?.permissions).includes(permission) || (permission === 'script' && list(a?.permissions).includes('author'));
+export const can = (a, permission) => (a?.role === 'admin' && permission !== 'author') || [permission, ...includedIn[permission] ?? []].some(p => list(a?.permissions).includes(p));
 const rightsOf = a => accountPermissions.filter(p => can(a, p));
 /** Whether somebody is an author, once `sent` is saved: an app that does not know of it decides nothing. */
 const staysAuthor = (before, sent, known) => (Array.isArray(known) && known.includes('author') ? sent : list(before)).includes('author');
@@ -222,15 +227,46 @@ export const migrateGroupsToRoles = store => {
   store.put('settings', 'groupsMigrated', { at: now() });
 };
 // Where the script of a production comes from; those of the old service carry no mark of their own.
-// As long as the first edition of a script is missing, only those who write know that there is one.
-const productionView = (p, writes = true) => {
+// As long as the first edition of a script is missing, only those who may write in it know that there
+// is one, and whether it is a secret even among those who edit scripts (`scriptSecret`). Published,
+// these hear whether the working copy is private (`scriptPrivate`) or closed to them (`scriptClosed`),
+// and admins whether its author is gone (`scriptLeft`, see `reopenScript`).
+const productionView = (store, a, p) => {
   if (!p.scriptSource) return p.revision ? { ...p, scriptSource: 'legacy' } : p;
-  if (writes || p.scriptEdition) return p;
+  if (seesScript(store, a, p)) return isPrivate(store, p) ? { ...p, [p.scriptEdition ? 'scriptPrivate' : 'scriptSecret']: true } : p;
+  if (p.scriptEdition) return can(a, 'script') ? { ...p, scriptClosed: true, ...(a.role === 'admin' && isLeft(store, p) ? { scriptLeft: true } : {}) } : p;
   const { scriptSource, ...rest } = p;
   return rest;
 };
-/** Who may delete a script nobody has published: admins, and who created it; with a story in it only whose it is. */
-export const mayDeleteScript = (store, a, productionId) => storyOwner(store, productionId) !== null ? ownsStory(store, a, productionId) : a.role === 'admin' || store.db.prepare('SELECT created_by FROM script_sources WHERE production_id=?').get(productionId)?.created_by === a.personId;
+/** Who may delete a script nobody has published: admins, and who created it; a private one only whose it is. */
+export const mayDeleteScript = (store, a, productionId) => isPrivate(store, store.get('productions', productionId)) ? ownsStory(store, a, productionId) : a.role === 'admin' || store.db.prepare('SELECT created_by FROM script_sources WHERE production_id=?').get(productionId)?.created_by === a.personId;
+/**
+ * Whether the script is somebody's own: their story, or what they began, also if the cards in it are an
+ * author's. One taken over from the table nobody began.
+ */
+export const ownsScript = (store, a, productionId) => ownsStory(store, a, productionId)
+  || store.db.prepare("SELECT 1 FROM script_sources WHERE production_id=? AND created_by=? AND NOT EXISTS (SELECT 1 FROM script_backups WHERE script_backups.production_id=script_sources.production_id AND kind='takeover')").get(productionId, a.personId) !== undefined;
+/**
+ * When `a` last wrote in the script. What others change in it, like the crew its cues, does not lead
+ * them there; the first changes are deleted some day (retention.mjs), then its last one has to do.
+ */
+const wroteAt = (store, a, productionId) => store.db.prepare(`SELECT coalesce(
+    (SELECT at FROM script_batches x WHERE x.production_id=s.production_id AND x.person_id=? ORDER BY seq DESC LIMIT 1),
+    CASE WHEN EXISTS (SELECT 1 FROM script_batches x WHERE x.production_id=s.production_id AND x.person_id IS NOT ?) THEN s.created_at ELSE s.updated_at END) AS at
+  FROM script_sources s WHERE production_id=?`).get(a.personId, a.personId, productionId)?.at;
+/**
+ * What the list of plays has to know of the scripts `a` may write, by production: `scriptMine`, and of
+ * those they work on `scriptEditedAt`. The latest of these is the one being written, and an exact time
+ * would make every snapshot a new one meanwhile: it only gets its hour, but stays the latest.
+ */
+function writersView(store, a, productions) {
+  const plays = productions.filter(p => p.scriptSource === 'app' && seesScript(store, a, p)).map(p => ({ id: p.id, mine: ownsScript(store, a, p.id) }));
+  const worked = plays.filter(p => p.mine);
+  for (const p of worked) p.at = wroteAt(store, a, p.id);
+  const [latest, next] = worked.filter(p => p.at).sort((x, y) => y.at.localeCompare(x.at));
+  if (latest) { const hour = `${latest.at.slice(0, 13)}:00:00.000Z`; latest.at = next && next.at >= hour ? new Date(Date.parse(next.at) + 1).toISOString() : hour; }
+  return new Map(plays.map(p => [p.id, { scriptMine: p.mine, ...(p.at ? { scriptEditedAt: p.at } : {}) }]));
+}
 const cancelledEvent = e => ({ id: e.id, title: e.title, startsAt: e.startsAt, endsAt: e.endsAt, place: e.place, roleIds: e.roleIds, personIds: e.personIds, productionIds: e.productionIds });
 const initials = name => name.split(/\s+/).filter(Boolean).slice(0, 2).map(n => n[0]).join('').toUpperCase();
 // Keep stored finished-round results compact: strip `stageCalendar` before saving and re-attach live on replay.
@@ -388,17 +424,18 @@ export class Theater {
     }
     const inactive = new Set(members.filter(m => m.active === false).map(m => m.id));
     const writes = can(a, 'script'), deletable = p => writes && p.scriptSource === 'app' && !p.scriptEdition && mayDeleteScript(this.store, a, p.id);
+    const productions = this.store.all('productions'), written = writersView(this.store, a, productions);
     const receipts = this.store.all('receipts').filter(r => r.personId === a.personId), formSubmissions = this.store.all('formSubmissions');
-    return { apiVersion: 1, user: this.profile(a), events: visibleEvents, attendanceByEvent: Object.fromEntries(own.map(r => [r.eventId, r.status])), declineReasons: Object.fromEntries(own.map(r => [r.eventId, r.reason])), expectedArrivals: Object.fromEntries(own.map(r => [r.eventId, r.expectedArrivalAt])), absences: this.store.all('absences').filter(x => x.personId === a.personId), polls: this.polls(a, admin ? nudges : null), slotPools: this.slotPools(a, nudges), personRoles: this.store.all('personRoles'), members: members.filter(m => !inactive.has(m.id)), productions: this.store.all('productions').filter(p => this.seesProduction(a, p)).sort(compareProductionsNewestFirst).map(p => ({ ...ensembleProduction(productionView(p, writes), inactive, admin), ...(deletable(p) ? { canDelete: true } : {}) })), checkinsByEvent, autoCheckinsByEvent, memberAttendanceByEvent, implicitAttendanceByEvent, arrivalsByEvent, checkinVersions: events ? Object.fromEntries(this.store.all('checkins').map(c => [`${c.eventId}:${c.personId}`, c.version])) : {}, reminders: { ...defaultReminders, ...this.store.get('reminders', a.personId) }, messages: this.store.all('messages').filter(m => this.canReadMessage(a, m)).map(m => ({ ...m, ...(inactive.has(m.authorId) ? { authorName: 'Ehemaliges Mitglied', authorId: null } : {}), read: receipts.some(r => r.messageId === m.id) || m.authorId === a.personId, addressedToMe: this.messageAddresses(member, m), ...formStatus(a, m, formSubmissions, this.clock()), ...(admin ? { ...this.messageReach(m), ...this.reminded(nudges, 'message', m.id) } : {}) })).sort((x, y) => y.createdAt.localeCompare(x.createdAt)), pendingAccounts: admin ? this.store.accounts().filter(x => x.status === 'pending') : [], capabilities: { pushConfigured: this.pushEnabled, emailConfigured: this.emailEnabled, firebaseAuth: true, checkins: true, admin: true, sampleData: this.store.get('settings', 'sampleData')?.enabled === true, features: [...apiFeatures] }, serverTime: now() };
+    return { apiVersion: 1, user: this.profile(a), events: visibleEvents, attendanceByEvent: Object.fromEntries(own.map(r => [r.eventId, r.status])), declineReasons: Object.fromEntries(own.map(r => [r.eventId, r.reason])), expectedArrivals: Object.fromEntries(own.map(r => [r.eventId, r.expectedArrivalAt])), absences: this.store.all('absences').filter(x => x.personId === a.personId), polls: this.polls(a, admin ? nudges : null), slotPools: this.slotPools(a, nudges), personRoles: this.store.all('personRoles'), members: members.filter(m => !inactive.has(m.id)), productions: productions.filter(p => this.seesProduction(a, p)).sort(compareProductionsNewestFirst).map(p => ({ ...ensembleProduction(productionView(this.store, a, p), inactive, admin), ...written.get(p.id), ...(deletable(p) ? { canDelete: true } : {}) })), checkinsByEvent, autoCheckinsByEvent, memberAttendanceByEvent, implicitAttendanceByEvent, arrivalsByEvent, checkinVersions: events ? Object.fromEntries(this.store.all('checkins').map(c => [`${c.eventId}:${c.personId}`, c.version])) : {}, reminders: { ...defaultReminders, ...this.store.get('reminders', a.personId) }, messages: this.store.all('messages').filter(m => this.canReadMessage(a, m)).map(m => ({ ...m, ...(inactive.has(m.authorId) ? { authorName: 'Ehemaliges Mitglied', authorId: null } : {}), read: receipts.some(r => r.messageId === m.id) || m.authorId === a.personId, addressedToMe: this.messageAddresses(member, m), ...formStatus(a, m, formSubmissions, this.clock()), ...(admin ? { ...this.messageReach(m), ...this.reminded(nudges, 'message', m.id) } : {}) })).sort((x, y) => y.createdAt.localeCompare(x.createdAt)), pendingAccounts: admin ? this.store.accounts().filter(x => x.status === 'pending') : [], capabilities: { pushConfigured: this.pushEnabled, emailConfigured: this.emailEnabled, firebaseAuth: true, checkins: true, admin: true, sampleData: this.store.get('settings', 'sampleData')?.enabled === true, features: [...apiFeatures] }, serverTime: now() };
   }
   /** A play nobody published yet is a draft of those who write it. */
-  seesProduction(a, p) { return p.scriptDraft !== true || seesDraft(this.store, a, p.id); }
-  /** The production as an admin may handle it, or null: a draft with a story is not theirs to see. */
+  seesProduction(a, p) { return p.scriptDraft !== true || seesScript(this.store, a, p); }
+  /** The production as an admin may handle it, or null: the draft of an author is not theirs to see. */
   adminProduction(a, productionId) { const p = this.store.get('productions', productionId); return p && this.seesProduction(a, p) ? p : null; }
-  /** A production others can be pointed to: by an event, a gallery or an audience. Drafts are not. */
+  /** A production others can be pointed to: by an event, a gallery or an audience. Drafts are not, and nobody learns here of a private one. */
   shownProduction(productionId, message = 'Produktion nicht gefunden.') {
     const p = this.store.get('productions', productionId);
-    if (!p) fail(400, message);
+    if (!p || (p.scriptDraft === true && isPrivate(this.store, p))) fail(400, message);
     if (p.scriptDraft === true) fail(400, `„${p.title}“ ist noch ein Entwurf. Erst nach dem Veröffentlichen lässt sich das Stück auswählen.`, 'script_draft');
     return p;
   }
@@ -551,7 +588,7 @@ export class Theater {
     });
     return { ...doc, roles, fetchedAt: now(), stale: false };
   }
-  adminData(uid) { const a = this.account(uid, true); return { accounts: this.store.accounts().map(x => { const stories = storiesOwned(this.store, x.uid); return stories ? { ...x, stories } : x; }), members: this.store.all('members'), productions: this.store.all('productions').filter(p => this.seesProduction(a, p)).sort(compareProductionsNewestFirst).map(p => productionView(p)) }; }
+  adminData(uid) { const a = this.account(uid, true); return { accounts: this.store.accounts().map(x => { const stories = storiesOwned(this.store, x.uid); return stories ? { ...x, stories } : x; }), members: this.store.all('members'), productions: this.store.all('productions').filter(p => this.seesProduction(a, p)).sort(compareProductionsNewestFirst).map(p => productionView(this.store, a, p)) }; }
   eventDetails(uid, eventId) {
     this.permitted(uid, 'events');
     const e = this.store.get('events', eventId);
@@ -706,7 +743,7 @@ export class Theater {
     // Feedback stays with the person; only the deleted login is removed from it.
     forgetFeedbackAccount(this.store, targetUid);
     forgetFormSubmissions(this.store, submission => submission.accountUid === targetUid);
-    forgetShares(this.store, targetUid);
+    forgetReviewer(this.store, targetUid);
     this.store.deleteAccount(targetUid);
     this.store.audit(actor, 'account.delete', targetUid);
   }
@@ -853,6 +890,7 @@ export class Theater {
         // Rights on top of the member role; admins have all of them anyway. Older apps send none.
         const permissions = b.permissions === undefined ? [] : permissionSet(b.permissions).filter(p => b.role === 'member' || p === 'author');
         s.saveAccount({ ...target, personId: member.id, status: 'approved', role: b.role, permissions, approvedBy: a.uid, approvedAt: now(), version: target.version + 1 });
+        claimDrafts(s, s.account(target.uid));
         // Reaches devices registered while the account was still waiting.
         this.enqueuePush({ title: 'Zugang freigegeben', body: 'Dein Theaterzugang ist jetzt freigeschaltet.', data: {}, recipientPersonIds: [member.id] }); return {};
       }
@@ -864,7 +902,8 @@ export class Theater {
         if (b.status === 'approved' && (!target.personId || !target.identityReady)) fail(409, 'Das Konto benötigt erst eine bestätigte Identität und Personenzuordnung.');
         if (target.role === 'admin' && target.status === 'approved' && s.accounts().filter(x => x.status === 'approved' && x.role === 'admin').length <= 1) fail(409, 'Der letzte Admin muss erhalten bleiben.');
         // A suspended account keeps its rights for a later return (they are shown as resting); a rejected one loses them.
-        s.saveAccount({ ...target, status: b.status, ...(b.status === 'rejected' ? { permissions: [] } : {}), statusChangedAt: now(), version: target.version + 1 }); return {};
+        s.saveAccount({ ...target, status: b.status, ...(b.status === 'rejected' ? { permissions: [] } : {}), statusChangedAt: now(), version: target.version + 1 });
+        claimDrafts(s, s.account(target.uid)); return {};
       }
       case 'account.role': {
         // Admin rights of a linked account after its approval; the role is read on every request,

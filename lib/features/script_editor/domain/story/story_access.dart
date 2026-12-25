@@ -3,8 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../../../../core/json.dart';
 import 'story_card.dart';
 
-/// The pages of the story. Each can be shared on its own; the server calls
-/// them the same (`storyAreas` in story-access.mjs).
+/// The pages of the story.
 enum StoryArea {
   scenes('Szenenbögen'),
   figures('Figuren'),
@@ -31,109 +30,49 @@ enum StoryArea {
     CardKind.event => timeline,
     CardKind.other => null,
   };
-
-  /// It says something about characters and cannot be shared without them.
-  bool get needsFigures => this == relations || this == wishes;
-
-  /// What has to be shared along with it. Whoever [writes] on the page of the
-  /// acts also changes what the scenes, strands and concept say.
-  Set<StoryArea> needs({required bool writes}) => switch (this) {
-    relations || wishes => const {figures},
-    structure when writes => const {concept, scenes, strands},
-    _ => const {},
-  };
 }
 
-/// What somebody may see of the story of a play. The server decides; this
-/// only keeps the app from offering what would be refused.
+/// Whether somebody has the story of a play: its owner alone, and as long as
+/// nobody has begun it every author. The server decides; this only keeps the
+/// app from offering what would be refused.
 @immutable
 class StoryAccess {
-  const StoryAccess({
-    this.isOwner = false,
-    this.writes = false,
-    this.areas = const {},
-  });
+  const StoryAccess({this.isOwner = false, this.hasStory = false});
 
   /// Of a server that says nothing about it, or in tests of a single part.
-  static const all = StoryAccess(
-    writes: true,
-    areas: {
-      StoryArea.scenes,
-      StoryArea.figures,
-      StoryArea.relations,
-      StoryArea.wishes,
-      StoryArea.strands,
-      StoryArea.structure,
-      StoryArea.timeline,
-      StoryArea.notebook,
-      StoryArea.concept,
-    },
-  );
+  static const all = StoryAccess(hasStory: true);
   static const none = StoryAccess();
 
+  /// The server names every one of its pages, or none.
   factory StoryAccess.fromJson(JsonMap json) => StoryAccess(
     isOwner: json['owner'] == true,
-    writes: json['writes'] == true,
-    areas: {
-      for (final name in jsonList(json['areas']))
-        ?StoryArea.values.asNameMap()[name],
-    },
+    hasStory: jsonList(
+      json['areas'],
+    ).toSet().containsAll(StoryArea.values.map((area) => area.name)),
   );
 
-  /// Whether the story is the member's own, to share as they like.
+  /// Whether the play is the member's own, to share its scenes.
   final bool isOwner;
+  final bool hasStory;
 
-  /// Whether they write along, or only read.
-  final bool writes;
-  final Set<StoryArea> areas;
-
-  bool sees(StoryArea area) => areas.contains(area);
-
-  /// Whether the editor has the page of [area] for them.
-  bool opens(StoryArea area) =>
-      sees(area) && areas.containsAll(area.needs(writes: true));
-
-  /// Whether there is a page for [area] at all. The scenes and roles belong to
-  /// the script: whoever writes has them, also without what the story says.
+  /// Whether there is a page for [area]. The scenes and roles belong to the
+  /// script: whoever writes has them, also without what the story says.
   bool hasPage(StoryArea area) =>
-      opens(area) || area == StoryArea.scenes || area == StoryArea.figures;
-
-  /// Whether a thought can be kept somewhere in the story.
-  bool get takesThoughts => const [
-    StoryArea.notebook,
-    StoryArea.figures,
-    StoryArea.strands,
-  ].any(opens);
-
-  /// Whether nothing of the story is kept from them.
-  bool get isWhole => areas.length == StoryArea.values.length;
-
-  /// Whether they may change [fields] of a card of this [kind]; all of it if
-  /// they are null.
-  bool mayWrite(CardKind kind, [Iterable<String>? fields]) {
-    final area = StoryArea.of(kind);
-    return area != null &&
-        sees(area) &&
-        (kind != CardKind.figure ||
-            sees(StoryArea.wishes) ||
-            !(fields?.any(const {'people', 'guest'}.contains) ?? false));
-  }
-
-  bool get isEmpty => areas.isEmpty;
+      hasStory || area == StoryArea.scenes || area == StoryArea.figures;
 
   JsonMap toJson() => {
     'owner': isOwner,
-    'writes': writes,
-    'areas': [for (final area in areas) area.name],
+    'areas': [
+      if (hasStory)
+        for (final area in StoryArea.values) area.name,
+    ],
   };
 
   @override
   bool operator ==(Object other) =>
       other is StoryAccess &&
       other.isOwner == isOwner &&
-      other.writes == writes &&
-      setEquals(other.areas, areas);
+      other.hasStory == hasStory;
   @override
-  int get hashCode =>
-      Object.hash(isOwner, writes, Object.hashAllUnordered(areas));
+  int get hashCode => Object.hash(isOwner, hasStory);
 }

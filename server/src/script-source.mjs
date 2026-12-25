@@ -1,22 +1,23 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { AppError, can, mayDeleteScript } from './theater.mjs';
+import { AppError, can, mayDeleteScript, ownsScript } from './theater.mjs';
 import { ScriptServiceError, toScriptDocument } from './mobile-scripts.mjs';
-import { ScriptDraft, emptySource, isTyped, nameKey, publicEntry, readOps } from './script-ops.mjs';
+import { ScriptDraft, cueKinds, emptySource, isTyped, nameKey, publicEntry, readOps, scriptLimits } from './script-ops.mjs';
 import { linesWithoutRole, playedScenes, publishedDocument, publishedRoles, sourceFromRows } from './script-document.mjs';
-import { assignStories, beginStory, createStoryTables, forgetStory, mayWriteCard, ownsStory, publicAccess, seesDraft, storyOwner, visibleCard, visibleOps, writingAccess } from './story-access.mjs';
+import { assignStories, beginSecret, beginWithCard, claimDrafts, createStoryTables, forgetStory, isLeft, isPrivate, keepCopy, mayWriteCard, openCopy, ownsStory, publicAccess, seesScript, storyAccess, storyOwner, takeOverAccess, visibleCard, visibleOps } from './story-access.mjs';
+import { createSceneTables, forgetRemarkAuthor, forgetScene, forgetStands, remarkCount, tidyScenes } from './scene-shares.mjs';
 
-// The scripts written in the app (docs/script-editor.md): the working copy everybody with the right
-// `script` edits, its changes, the editions made from it and the published document of the last one.
+// The scripts written in the app (docs/script-editor.md): the working copy, its changes, the editions made from it and the published document of the last one.
 //
 //   script_sources   working copy without its lines: roles, scenes, notes, cards, and how far it is (`seq`)
 //   script_scenes    the lines of a scene; a change writes the scenes it touches, not the whole play
 //   script_batches   the changes as they took effect, for other devices and as history
 //   script_gone      what was deleted or moved away: where it stood, and how it was
 //   script_editions  what was published, complete enough to go back to it
-//   script_backups   working copies replaced by an older edition, and the table of a takeover
+//   script_backups   working copies replaced by an older edition (`restore`) or put aside when somebody
+//                    else went on with the play (`sealed`), and the table of a takeover
 //   entities/scripts the published document, as for scripts of the old service
 //
-// Whose the cards are and who else sees them: story-access.mjs. Every function checks the right itself. Saving goes on all the time and stays out of `requests`
+// Whose the cards are, and who gets at the working copy: story-access.mjs. Every function checks the right itself. Saving goes on all the time and stays out of `requests`
 // and `audit`; whoever creates, publishes, restores, deletes or takes over is recorded there.
 
 const fail = (status, message, code) => { throw new AppError(status, message, code); };
@@ -27,7 +28,7 @@ const presenceMs = 30 * 1000;
 const backupsKept = 20;
 export const editionNoteMaxLength = 500;
 
-export const createScriptTables = store => { createTables(store.db); createStoryTables(store.db); assignStories(store); };
+export const createScriptTables = store => { createTables(store.db); createStoryTables(store.db); createSceneTables(store.db); assignStories(store); takeOverAccess(store); for (const a of store.accounts()) claimDrafts(store, a); tidyScenes(store); };
 const createTables = db => db.exec(`
   CREATE TABLE IF NOT EXISTS script_sources(production_id TEXT PRIMARY KEY, seq INTEGER NOT NULL, reset_seq INTEGER NOT NULL, head TEXT NOT NULL, request_key TEXT UNIQUE, created_by INTEGER, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS script_scenes(production_id TEXT NOT NULL, scene_id TEXT NOT NULL, blocks TEXT NOT NULL, PRIMARY KEY(production_id, scene_id));
@@ -54,20 +55,24 @@ function save(s, productionId, { seq, resetSeq, formerCasting, stored, source },
   for (const block of blocks) lines.get(block.sceneId).push(block);
   const put = s.db.prepare('INSERT INTO script_scenes VALUES(?,?,?) ON CONFLICT(production_id,scene_id) DO UPDATE SET blocks=excluded.blocks');
   for (const [id, own] of lines) { const text = JSON.stringify(own); if (stored.get(id) !== text) put.run(productionId, id, text); }
-  for (const id of stored.keys()) if (!lines.has(id)) s.db.prepare('DELETE FROM script_scenes WHERE production_id=? AND scene_id=?').run(productionId, id);
+  for (const id of stored.keys()) if (!lines.has(id)) { s.db.prepare('DELETE FROM script_scenes WHERE production_id=? AND scene_id=?').run(productionId, id); forgetScene(s, productionId, id); }
   s.db.prepare('UPDATE script_sources SET seq=?, reset_seq=?, head=?, updated_at=? WHERE production_id=?').run(seq, resetSeq, JSON.stringify({ ...head, ...(Object.keys(formerCasting).length ? { formerCasting } : {}) }), at, productionId);
 }
-const start = (s, productionId, { requestKey = null, personId, at }) => s.db.prepare('INSERT INTO script_sources VALUES(?,0,0,?,?,?,?,?)').run(productionId, JSON.stringify(emptySource()), requestKey, personId, at, at);
+function start(s, productionId, { requestKey = null, personId, at }) {
+  s.db.prepare('INSERT INTO script_sources VALUES(?,0,0,?,?,?,?,?)').run(productionId, JSON.stringify(emptySource()), requestKey, personId, at, at);
+  keepCopy(s, productionId, at);
+}
 
 /**
  * What is gone, for the anchors of a change and for undoing a deletion. `of` is `shown-` for the
  * published version, which loses lines by itself only through the reader.
  */
 const memoryOf = (s, productionId, of = '') => {
-  const deleted = s.db.prepare('SELECT entry FROM script_gone WHERE production_id=? AND type=? AND id=? AND entry IS NOT NULL ORDER BY seq DESC LIMIT 1');
+  const deleted = s.db.prepare('SELECT entry, seq FROM script_gone WHERE production_id=? AND type=? AND id=? AND entry IS NOT NULL ORDER BY seq DESC LIMIT 1');
   const before = s.db.prepare('SELECT prev FROM script_gone WHERE production_id=? AND type=? AND id=? AND scene_id=?');
   return {
     deleted: (type, id) => { const row = deleted.get(productionId, of + type, id); return row ? JSON.parse(row.entry) : null; },
+    goneAt: (type, id) => deleted.get(productionId, of + type, id)?.seq ?? null,
     before: (type, id, sceneId) => { const row = before.get(productionId, of + type, id, sceneId); return row ? { id: row.prev } : null; },
   };
 };
@@ -89,17 +94,14 @@ function backup(s, productionId, kind, personId, at, data) {
 
 // --- what clients see ---
 
+/** Lets the author notice remarks of reviewers (story-remarks.mjs). */
+const remarks = (s, a, productionId) => ownsStory(s, a, productionId) ? { remarks: remarkCount(s, productionId) } : {};
+
 const person = s => id => { const m = id == null ? null : s.get('members', id); return m ? { id: m.id, name: m.name } : { id: null, name: 'Ehemaliges Mitglied' }; };
 /** `access` says which cards; without it there are none. */
 const publicSource = (s, productionId, seq, source, access = null) => ({ productionId, seq, ...Object.fromEntries([['role', 'roles'], ['scene', 'scenes'], ['block', 'blocks'], ['note', 'notes']].map(([type, list]) => [list, (source[list] ?? []).map(x => publicEntry(type, x, person(s)))])), cards: access ? (source.cards ?? []).map(x => visibleCard(access, publicEntry('card', x))).filter(Boolean) : [] });
 const publicEdition = (s, e) => e && { edition: e.edition, seq: e.seq, at: e.at, by: person(s)(e.person_id), note: e.note };
 const publicBatch = (s, row, ops) => ({ id: row.batch_id, seq: row.seq, at: row.at, by: person(s)(row.person_id), ops: ops.map(op => op.op === 'note.insert' ? { ...op, by: person(s)(op.by) } : op) });
-/** The kind of a card, also of one that was deleted. */
-function cardKinds(s, productionId) {
-  let cards = null;
-  const memory = memoryOf(s, productionId);
-  return id => (cards ??= new Map((JSON.parse(s.db.prepare('SELECT head FROM script_sources WHERE production_id=?').get(productionId).head).cards ?? []).map(c => [c.id, c.kind]))).get(id) ?? memory.deleted('card', id)?.kind;
-}
 /** All changes after `since` as `access` allows, or null when a device has to start again from the whole script. */
 function batchesSince(s, productionId, { seq, reset_seq: resetSeq }, since, access) {
   if (since > seq || since < resetSeq || seq - since > changesAnswered.batches) return null;
@@ -107,11 +109,9 @@ function batchesSince(s, productionId, { seq, reset_seq: resetSeq }, since, acce
   const { n, bytes } = s.db.prepare('SELECT count(*) AS n, sum(length(ops)) AS bytes FROM script_batches WHERE production_id=? AND seq>?').get(productionId, since);
   // Older changes are deleted some day (retention.mjs).
   if (n !== seq - since || bytes > changesAnswered.bytes) return null;
-  const kindOf = cardKinds(s, productionId), batches = [];
+  const batches = [];
   for (const row of s.db.prepare('SELECT * FROM script_batches WHERE production_id=? AND seq>? ORDER BY seq').all(productionId, since)) {
-    const ops = visibleOps(access, JSON.parse(row.ops), kindOf);
-    if (!ops) return null;
-    batches.push(publicBatch(s, row, ops));
+    batches.push(publicBatch(s, row, visibleOps(access, JSON.parse(row.ops))));
   }
   return batches;
 }
@@ -119,21 +119,43 @@ function batchesSince(s, productionId, { seq, reset_seq: resetSeq }, since, acce
 /** A production whose script is written in the app or that has none; those of the old service have to be taken over. */
 function appProduction(theater, a, productionId) {
   const s = theater.store, p = s.get('productions', productionId);
-  // A draft with a story is a secret of those who write it.
-  if (!p || (p.scriptDraft === true && !seesDraft(s, a, p.id))) fail(404, 'Produktion nicht gefunden.');
+  // A draft of an author is a secret of those who write it.
+  if (!p || (p.scriptDraft === true && !seesScript(s, a, p))) fail(404, 'Produktion nicht gefunden.');
   if (p.scriptSource !== 'app' && (p.revision || s.get('scripts', productionId))) fail(409, 'Dieses Stück kommt noch aus der bisherigen Drehbuchquelle. Ein Admin muss es zuerst in die App übernehmen.', 'legacy_script');
   return p;
 }
+/** There can be only one script, so whoever wants to begin another has to hear of the secret one, but not whose it is. */
+const secretScript = () => fail(409, 'Für dieses Stück schreibt schon jemand ein Drehbuch, das noch privat ist. Ein zweites lässt sich nicht beginnen.', 'secret_script');
+/**
+ * Everybody knows the edition of a published play; the rest is private, and the answer the same whatever
+ * was asked. To the app a 404 says that nothing is saved any more: it offers one's own words to copy.
+ */
+const privateScript = () => fail(404, 'An diesem Drehbuch schreibt nur, wem es gehört. Lesen kannst du die veröffentlichte Ausgabe.', 'private_script');
 /** The production if its script is written in the app; says why not otherwise. */
 function scriptProduction(theater, a, productionId) {
   const p = appProduction(theater, a, productionId);
-  if (p.scriptSource !== 'app') fail(404, 'Für dieses Stück gibt es kein Drehbuch.', 'no_script');
+  if (p.scriptSource === 'app' && p.scriptEdition) return seesScript(theater.store, a, p) ? p : privateScript();
+  // The same answer whether there is none or it is the secret of somebody else.
+  if (p.scriptSource !== 'app' || !seesScript(theater.store, a, p)) fail(404, 'Für dieses Stück gibt es kein Drehbuch.', 'no_script');
   return p;
+}
+
+/**
+ * The production for a change out of the reader, and whether it can be one of cues only: for the crew,
+ * and for all who edit scripts but have no part in the working copy of this one. They know the edition
+ * and nothing else, so nothing here tells them that there is more.
+ */
+function liveProduction(theater, a, productionId) {
+  const p = appProduction(theater, a, productionId);
+  if (p.scriptSource !== 'app' || !p.scriptEdition || seesScript(theater.store, a, p)) return { p: scriptProduction(theater, a, productionId), cuesOnly: false };
+  if (p.archived === true) fail(409, 'Dieses Stück ist im Archiv. Dort lässt sich nichts mehr ändern.', 'archived');
+  return { p, cuesOnly: true };
 }
 
 // Who has the editor open, and at which line. In memory only: it is gone after half a minute.
 const presence = new WeakMap();
-function editors(theater, a, productionId, blockId) {
+function editors(theater, a, p, blockId) {
+  const productionId = p.id;
   if (!presence.has(theater)) presence.set(theater, new Map());
   const all = presence.get(theater), now = +theater.clock();
   for (const [key, x] of all) if (now - x.at > presenceMs) all.delete(key);
@@ -142,7 +164,7 @@ function editors(theater, a, productionId, blockId) {
   for (const x of all.values()) {
     if (x.productionId !== productionId || x.uid === a.uid) continue;
     const other = s.account(x.uid);
-    if (other?.status === 'approved' && other.personId !== a.personId && can(other, 'script')) found.set(other.personId, { ...person(s)(other.personId), blockId: x.blockId });
+    if (other?.status === 'approved' && other.personId !== a.personId && seesScript(s, other, p)) found.set(other.personId, { ...person(s)(other.personId), blockId: x.blockId });
   }
   return [...found.values()];
 }
@@ -265,6 +287,88 @@ function applyLive(draft, shown, op, edition) {
   else { if (shown.blocks.has(op.id)) shown.apply({ op: 'block.delete', ids: [op.id] }); publish({ ...op, ...at }); }
   return result;
 }
+/** Whether everybody reads the line as a cue; the old table had rows of no known kind. */
+const isCue = line => cueKinds.includes(line?.kind) && line.legacy?.category === undefined;
+const onlyCues = () => fail(403, 'Mit dem Recht „Technik“ lassen sich nur Cues ändern, nicht der Text.', 'only_cues');
+/** Refuses a batch that would be more than a change of cues, whatever it is about. */
+function checkCueOps(ops, refuseText) {
+  for (const { op, values, was } of ops) {
+    if (op === 'block.delete') continue;
+    if (values.roles?.length || !(values.kind === undefined ? op === 'block.update' : cueKinds.includes(values.kind))) refuseText();
+    // Apps from before this right do not say it; they want to change the script itself.
+    if (op === 'block.update' && Object.keys(values).some(field => field !== 'roles' && was?.[field] === undefined)) { if (refuseText === privateScript) refuseText(); fail(400, 'Die Änderung sagt nicht, was vorher dastand (was).'); }
+  }
+}
+/** A cue as everybody reads it; how often it was changed is not for everybody. */
+const publicCue = ({ id, sceneId, kind, text, microphone }) => ({ id, sceneId, kind, roles: [], text, microphone });
+
+/**
+ * The same for somebody who may only change cues: the published version alone decides, and only that is
+ * answered. The draft follows where it still has the cue as everybody reads it. What its author has
+ * struck, rewritten or turned into text there stays the author's; publishing the next time shows them
+ * the difference. `everShown` tells whether a line of any edition had the id, `refuseText` throws if
+ * the change is about something else than cues.
+ */
+function applyCue(draft, shown, op, { everShown, refuseText }) {
+  const refuse = (reason, current = null) => ({ reason, current }), rev = Number.MAX_SAFE_INTEGER;
+  if (op.invalid) return refuse('invalid');
+  const visible = id => { const line = shown.blocks.get(id); return line && shown.isPublished(line.sceneId) ? line : null; };
+  const asShown = (line, field) => { const there = draft.blocks.get(line.id); return isCue(there) && there[field] === line[field]; };
+  const follow = change => ({ applied: draft.apply(change).applied ?? [] });
+  const add = ({ id, sceneId, kind, text, microphone }, near) => {
+    const place = draft.blocks.size < scriptLimits.blocks ? placeInDraft(draft, shown, shown.blocks.get(id), near) : null;
+    return place ? follow({ op: 'block.insert', id, ...place, values: { kind, roles: [], text, microphone } }) : { applied: [] };
+  };
+
+  if (op.op === 'block.delete') {
+    const lines = op.ids.map(visible).filter(Boolean);
+    if (!lines.length) return refuse('missing');
+    if (!lines.every(isCue)) refuseText();
+    const there = lines.filter(line => ['kind', 'text', 'microphone'].every(field => asShown(line, field))).map(line => line.id);
+    shown.apply({ ...op, ids: lines.map(line => line.id) });
+    return there.length ? follow({ ...op, ids: there }) : { applied: [] };
+  }
+  if (op.op === 'block.update') {
+    const line = visible(op.id), plain = text => text.replace(/\s+/g, ' ').trim();
+    if (!line) return refuse('missing');
+    if (!isCue(line)) refuseText();
+    const changed = Object.keys(op.values).filter(field => field !== 'roles' && op.values[field] !== line[field]), only = fields => Object.fromEntries(fields.map(field => [field, op.values[field]]));
+    if (changed.some(field => plain(op.was[field]) !== plain(line[field]))) return refuse('conflict', line);
+    if (!changed.length) return { applied: [] };
+    const there = changed.filter(field => asShown(line, field));
+    shown.apply({ ...op, rev, values: only(changed) });
+    return there.length ? follow({ ...op, rev, values: only(there) }) : { applied: [] };
+  }
+  const near = op.before ?? op.after, lost = shown.blocks.has(op.id) ? null : shown.deletedEntry('block', op.id);
+  if (lost) {
+    // Undoing a deletion. In the draft only what went with it comes back, not what was struck there.
+    if (!isCue(lost)) refuseText();
+    if (!shown.isPublished(lost.sceneId)) return refuse('missing');
+    shown.reviveBlock(op.id);
+    if (draft.blocks.has(op.id)) return { applied: [] };
+    const gone = draft.goneAt('block', op.id);
+    if (gone === null) return add(lost, near);
+    return { applied: gone === shown.goneAt('block', op.id) && isCue(draft.deletedEntry('block', op.id)) ? draft.reviveBlock(op.id).applied ?? [] : [] };
+  }
+  const there = visible(op.id);
+  if (there) return isCue(there) ? shown.present('block', there, op.values) : refuse('exists');
+  if (shown.blocks.has(op.id) || draft.blocks.has(op.id) || draft.deletedEntry('block', op.id) || everShown(op.id)) return refuse('exists');
+  const beside = near === null ? null : visible(near), sceneId = beside?.sceneId ?? op.sceneId;
+  if (!shown.isPublished(sceneId)) return refuse('missing');
+  const { reason } = shown.apply({ ...op, sceneId, after: beside && op.before !== null ? shown.previous(beside) : near });
+  return reason ? refuse(reason) : add(shown.blocks.get(op.id), near);
+}
+/**
+ * Where the draft has the place of a new line of the published version, or null: next to `near`,
+ * wherever that stands now, or to what is left around it in the scene. Without the scene it goes along
+ * with the lines that were moved out of it.
+ */
+function placeInDraft(draft, shown, line, near) {
+  const { sceneId } = line, lines = shown.lists.get(sceneId), at = lines.indexOf(line), around = [...lines.slice(0, at).reverse(), ...lines.slice(at + 1)], now = b => draft.blocks.get(b.id), stays = draft.lists.has(sceneId);
+  const beside = around.find(b => b.id === near && now(b)) ?? around.find(b => now(b)?.sceneId === sceneId) ?? (stays ? undefined : around.find(now));
+  if (!beside) return stays ? { sceneId, after: near } : null;
+  return { sceneId: now(beside).sceneId, after: lines.indexOf(beside) < at ? beside.id : draft.previous(now(beside)) };
+}
 /** Whether two versions have the same lines to play. */
 const samePlay = (...versions) => {
   const [a, b] = versions.map(({ scenes, blocks }) => { const parked = new Set(scenes.filter(x => x.parked === true).map(x => x.id)); return JSON.stringify(blocks.filter(x => !parked.has(x.sceneId)).map(x => [x.id, x.sceneId, x.kind, x.roles, x.text, x.microphone, x.legacy ?? null])); });
@@ -273,43 +377,71 @@ const samePlay = (...versions) => {
 
 // --- the routes ---
 
+/** A title as it is stored: one line. */
+const titleLine = (value, what, needed) => {
+  if (value !== undefined && value !== null && typeof value !== 'string') fail(400, `${what} ist ungültig.`);
+  const line = (value ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim();
+  if (needed && !line) fail(400, `${what} fehlt.`);
+  if (line.length > 200) fail(400, `${what} ist zu lang.`);
+  return line;
+};
+
 /** Creates a play as a draft: `{ id }`. The same `requestId` creates it once. */
 export function createScript(theater, uid, { title, subtitle, requestId }) {
   const s = theater.store;
   return s.transaction(() => {
     const a = theater.permitted(uid, 'script');
-    const text = (value, what, needed) => {
-      if (value !== undefined && value !== null && typeof value !== 'string') fail(400, `${what} ist ungültig.`);
-      const line = (value ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim();
-      if (needed && !line) fail(400, `${what} fehlt.`);
-      if (line.length > 200) fail(400, `${what} ist zu lang.`);
-      return line;
-    };
     if (typeof requestId !== 'string' || !requestId || requestId.length > 150) fail(400, 'Ein gültiger Änderungsschlüssel fehlt.');
     const key = createHash('sha256').update(JSON.stringify([uid, requestId])).digest('hex');
     const known = s.db.prepare('SELECT production_id FROM script_sources WHERE request_key=?').get(key);
     if (known) return { id: known.production_id };
     const id = randomUUID(), at = new Date(+theater.clock()).toISOString();
-    s.put('productions', id, { id, title: text(title, 'Der Titel', true), subtitle: text(subtitle, 'Der Untertitel'), premiereAt: null, createdAt: at, archived: false, roles: [], sceneCount: 0, revision: '', casting: {}, directorMemberIds: [], memberIds: [], scriptSource: 'app', scriptDraft: true, version: 1 });
+    s.put('productions', id, { id, title: titleLine(title, 'Der Titel', true), subtitle: titleLine(subtitle, 'Der Untertitel'), premiereAt: null, createdAt: at, archived: false, roles: [], sceneCount: 0, revision: '', casting: {}, directorMemberIds: [], memberIds: [], scriptSource: 'app', scriptDraft: true, version: 1 });
     start(s, id, { requestKey: key, personId: a.personId, at });
     // What an author begins is theirs from the first word.
-    if (can(a, 'author')) beginStory(s, a, id, at);
+    if (can(a, 'author')) beginSecret(s, a, id, at);
     s.audit(uid, 'script.create', id);
     return { id };
   });
 }
 
 /**
+ * Gives a play another title: `{ version }`; the same title again changes nothing. Only whose play it
+ * is, and only while it is a draft of `createScript`: a production that was there before its script,
+ * or has an edition, belongs to everybody, and its title to the admins (`production.save`). Like
+ * writing, this leaves nothing in `audit`.
+ */
+export function renameScript(theater, uid, productionId, { title, version }) {
+  const s = theater.store;
+  theater.permitted(uid, 'script');
+  if (!isCount(version)) fail(400, 'Ungültige Angabe des Stands (version).');
+  return s.transaction(() => {
+    const a = theater.permitted(uid, 'script'), p = scriptProduction(theater, a, productionId), now = p.version ?? 1;
+    if (!ownsScript(s, a, p.id)) fail(403, 'Den Titel ändern kann nur, wem dieser Entwurf gehört.');
+    if (p.scriptDraft !== true) fail(409, 'Den Titel dieses Stücks können nur Admins ändern.', 'not_a_draft');
+    const line = titleLine(title, 'Der Titel', true);
+    // Also what a second attempt finds after a lost answer.
+    if (line === p.title) return { version: now };
+    if (version !== now) fail(409, 'Das Stück wurde inzwischen geändert.', 'version_conflict');
+    s.put('productions', p.id, { ...p, title: line, version: now + 1 });
+    return { version: now + 1 };
+  });
+}
+
+/**
  * Starts a script for a production that has none: `{ id }`; again it changes nothing. The production
  * was there for everybody and stays so, therefore it is no draft like those of `createScript`. That
- * a script is being written only those who write see (`productionView` in theater.mjs).
+ * a script is being written only those who write see (`productionView` in theater.mjs), and if an
+ * author began it, only the author.
  */
 export function startScript(theater, uid, productionId) {
   const s = theater.store;
   return s.transaction(() => {
     const a = theater.permitted(uid, 'script'), p = appProduction(theater, a, productionId);
-    if (p.scriptSource === 'app') return { id: p.id };
-    start(s, p.id, { personId: a.personId, at: new Date(+theater.clock()).toISOString() });
+    if (p.scriptSource === 'app') return seesScript(s, a, p) ? { id: p.id } : p.scriptEdition ? privateScript() : secretScript();
+    const at = new Date(+theater.clock()).toISOString();
+    start(s, p.id, { personId: a.personId, at });
+    if (can(a, 'author')) beginSecret(s, a, p.id, at);
     s.put('productions', p.id, { ...p, scriptSource: 'app' });
     s.audit(uid, 'script.start', p.id);
     return { id: p.id };
@@ -328,7 +460,7 @@ export function deleteScriptDraft(theater, uid, productionId, { seq }) {
   return s.transaction(() => {
     const a = theater.permitted(uid, 'script'), p = scriptProduction(theater, a, productionId);
     if (lastEdition(s, p.id)) fail(409, 'Dieses Stück ist veröffentlicht und lässt sich nicht löschen. Ein Admin kann es ins Archiv verschieben.', 'already_published');
-    if (!mayDeleteScript(s, a, p.id)) fail(403, storyOwner(s, p.id) === null ? 'Löschen können diesen Entwurf nur Admins und wer ihn angelegt hat.' : 'Zu diesem Entwurf gehört eine Story. Löschen kann ihn nur, wem sie gehört.');
+    if (!mayDeleteScript(s, a, p.id)) fail(403, !isPrivate(s, p) ? 'Löschen können diesen Entwurf nur Admins und wer ihn angelegt hat.' : 'Zu diesem Entwurf gehört eine Story. Löschen kann ihn nur, wem sie gehört.');
     if (s.db.prepare('SELECT seq FROM script_sources WHERE production_id=?').get(p.id).seq !== seq) fail(409, 'Das Drehbuch wurde inzwischen geändert. Bitte den neuen Stand ansehen, bevor du es löschst.', 'version_conflict');
     for (const table of ['script_sources', 'script_scenes', 'script_batches', 'script_gone', 'script_editions', 'script_backups']) s.db.prepare(`DELETE FROM ${table} WHERE production_id=?`).run(p.id);
     forgetStory(s, p.id);
@@ -341,25 +473,31 @@ export function deleteScriptDraft(theater, uid, productionId, { seq }) {
 
 /** The working copy as the editor opens it. */
 export function scriptSource(theater, uid, productionId) {
-  const a = theater.permitted(uid, 'script'), s = theater.store;
-  scriptProduction(theater, a, productionId);
-  const { seq, source } = load(s, productionId), last = lastEdition(s, productionId), access = writingAccess(s, a, productionId);
-  return { source: publicSource(s, productionId, seq, source, access), story: publicAccess(access), status: last ? 'published' : 'draft', canDelete: !last && mayDeleteScript(s, a, productionId), published: publicEdition(s, last), editors: editors(theater, a, productionId) };
+  const a = theater.permitted(uid, 'script'), s = theater.store, p = scriptProduction(theater, a, productionId);
+  const { seq, source } = load(s, productionId), last = lastEdition(s, productionId), access = storyAccess(s, a, productionId);
+  return { source: publicSource(s, productionId, seq, source, access), story: publicAccess(access), ...remarks(s, a, productionId), status: last ? 'published' : 'draft', canDelete: !last && mayDeleteScript(s, a, productionId), published: publicEdition(s, last), editors: editors(theater, a, p) };
 }
 
-/** Applies a batch of changes: `{ seq, batches, rejected, published }`, or `reset` instead of `batches`. */
+/**
+ * Applies a batch of changes: `{ seq, batches, rejected, published }`, or `reset` instead of `batches`.
+ * Whoever may only change cues does so with `live` and hears no more than `{ rejected }`.
+ */
 export function saveScriptOps(theater, uid, productionId, { batchId, base, ops, live }) {
-  const s = theater.store;
+  const s = theater.store, right = live === true ? 'cues' : 'script';
   // First the right: what is wrong with a batch is nobody else's business.
-  theater.permitted(uid, 'script');
+  theater.permitted(uid, right);
   if (typeof batchId !== 'string' || !/^[\w.:-]{1,100}$/.test(batchId)) fail(400, 'Das Paket hat keine gültige Kennung.');
   if (!isCount(base)) fail(400, 'Ungültige Angabe des Stands (base).');
   if (live !== undefined && live !== null && typeof live !== 'boolean') fail(400, 'Ungültige Angabe für „live“.');
-  const read = readOps(ops, { live: live === true }), hash = createHash('sha256').update(JSON.stringify([uid, live === true, ops])).digest('hex');
+  const read = readOps(ops, { live: live === true });
   return s.transaction(() => {
-    const a = theater.permitted(uid, 'script'), p = scriptProduction(theater, a, productionId);
+    const a = theater.permitted(uid, right), { p, cuesOnly } = live === true ? liveProduction(theater, a, productionId) : { p: scriptProduction(theater, a, productionId), cuesOnly: false };
+    // With the right to edit scripts, only that this one is private stands in the way.
+    const refuseText = can(a, 'script') ? privateScript : onlyCues, hash = createHash('sha256').update(JSON.stringify([uid, cuesOnly ? 'cues' : live === true, ops])).digest('hex');
+    if (cuesOnly) checkCueOps(read, refuseText);
     const answer = rejected => {
-      const access = writingAccess(s, a, productionId);
+      if (cuesOnly) return { rejected: rejected.map(({ index, reason, current }) => ({ index, reason, current: current && publicCue(current) })) };
+      const access = storyAccess(s, a, productionId);
       const now = s.db.prepare('SELECT seq, reset_seq FROM script_sources WHERE production_id=?').get(productionId), batches = batchesSince(s, productionId, now, base, access);
       const shown = (type, current) => { const entry = publicEntry(type, current, person(s)); return type === 'card' ? visibleCard(access, entry) : entry; };
       return { seq: now.seq, story: publicAccess(access), ...(batches ? { batches } : { reset: true, batches: [] }), rejected: rejected.map(({ index, reason, type, current }) => ({ index, reason, current: shown(type, current) })), published: publicEdition(s, lastEdition(s, productionId)) };
@@ -379,18 +517,18 @@ export function saveScriptOps(theater, uid, productionId, { batchId, base, ops, 
       shownMemory = memoryOf(s, productionId, 'shown-');
       shown = new ScriptDraft(JSON.parse(edition.source), { memory: shownMemory });
     }
-    const applied = [], rejected = [], access = writingAccess(s, a, productionId);
+    const everShown = id => s.db.prepare('SELECT 1 FROM script_editions WHERE production_id=? AND instr(source, ?) LIMIT 1').get(productionId, `"id":${JSON.stringify(id)}`) !== undefined;
+    const applied = [], rejected = [], access = storyAccess(s, a, productionId);
     read.forEach((op, index) => {
       const type = op.op.split('.')[0];
       // Refused alone and like one that is gone: the same device may send lines of the play with it.
-      if (type === 'card' && !mayWriteCard(access, op, draft.card(op.id) ?? draft.deletedEntry('card', op.id))) { rejected.push({ index, reason: 'missing', type, current: null }); return; }
+      if (type === 'card' && !mayWriteCard(access, op)) { rejected.push({ index, reason: 'missing', type, current: null }); return; }
       // Whoever has left stays forgotten, also when a device was offline or takes something back.
       if (op.values?.people) op.values.people = op.values.people.filter(id => s.get('members', id));
-      const result = shown ? applyLive(draft, shown, op, last.edition) : draft.apply(op);
+      const result = cuesOnly ? applyCue(draft, shown, op, { everShown, refuseText }) : shown ? applyLive(draft, shown, op, last.edition) : draft.apply(op);
       if (result.reason) { rejected.push({ index, reason: result.reason, type, current: structuredClone(result.current) }); return; }
       for (const done of result.applied) applied.push(structuredClone(done));
     });
-    if (applied.some(op => op.op === 'card.insert')) beginStory(s, a, productionId, at);
     const seq = script.seq + 1, source = draft.source;
     let { formerCasting } = script;
     // A draft can be cast, too, so the production knows its roles. Its version stays: nothing
@@ -403,6 +541,7 @@ export function saveScriptOps(theater, uid, productionId, { batchId, base, ops, 
     save(s, productionId, { ...script, seq, formerCasting, source }, at);
     remember(s, productionId, draft.gone.values(), seq);
     s.db.prepare('INSERT INTO script_batches VALUES(?,?,?,?,?,?,?,?)').run(productionId, seq, batchId, hash, a.personId, at, JSON.stringify(applied), JSON.stringify(rejected.map(x => ({ ...x, current: x.current && stripped(x.current) }))));
+    if (applied.some(op => op.op === 'card.insert')) beginWithCard(s, a, p, at);
     shortenHistory(s, productionId, { seq, personId: a.personId, applied });
     if (shown?.changed) {
       const { auto, origin } = JSON.parse(edition.published), next = shown.source, before = s.get('scripts', productionId), cues = new Map(before.cues.map(c => [c.id, c]));
@@ -436,10 +575,10 @@ function shortenHistory(s, productionId, { seq, personId, applied }) {
 export function scriptChanges(theater, uid, productionId, { since, editing }) {
   const a = theater.permitted(uid, 'script'), s = theater.store;
   const from = /^\d{1,15}$/.test(since ?? '') ? Number(since) : fail(400, 'Ungültige Angabe des Stands (since).');
-  scriptProduction(theater, a, productionId);
-  const access = writingAccess(s, a, productionId), now = s.db.prepare('SELECT seq, reset_seq FROM script_sources WHERE production_id=?').get(productionId), batches = batchesSince(s, productionId, now, from, access);
-  const others = editors(theater, a, productionId, typeof editing === 'string' && editing && editing.length <= 200 ? editing : null);
-  return { ...(batches ? { seq: now.seq, batches } : { reset: true, seq: now.seq }), story: publicAccess(access), editors: others, published: publicEdition(s, lastEdition(s, productionId)) };
+  const p = scriptProduction(theater, a, productionId);
+  const access = storyAccess(s, a, productionId), now = s.db.prepare('SELECT seq, reset_seq FROM script_sources WHERE production_id=?').get(productionId), batches = batchesSince(s, productionId, now, from, access);
+  const others = editors(theater, a, p, typeof editing === 'string' && editing && editing.length <= 200 ? editing : null);
+  return { ...(batches ? { seq: now.seq, batches } : { reset: true, seq: now.seq }), story: publicAccess(access), ...remarks(s, a, productionId), editors: others, published: publicEdition(s, lastEdition(s, productionId)) };
 }
 
 /** Makes the working copy the next edition: `{ edition, revision }`. Repeated without a change it stays. */
@@ -452,8 +591,6 @@ export function publishScript(theater, uid, productionId, { seq, note }) {
   if (text.length > editionNoteMaxLength) fail(400, `Die Notiz darf höchstens ${editionNoteMaxLength} Zeichen haben.`);
   return s.transaction(() => {
     const a = theater.permitted(uid, 'script'), p = scriptProduction(theater, a, productionId), script = load(s, productionId), last = lastEdition(s, productionId);
-    // From then on everybody sees the play, so that is up to whose secret it was.
-    if (p.scriptDraft === true && storyOwner(s, p.id) !== null && !ownsStory(s, a, p.id)) fail(403, 'Zum ersten Mal veröffentlichen kann dieses Stück nur, wem die Story gehört.', 'not_your_story');
     if (seq !== script.seq) fail(409, 'Das Drehbuch wurde inzwischen geändert. Bitte den neuen Stand ansehen und erneut veröffentlichen.', 'version_conflict');
     if (last?.seq === script.seq) return { edition: last.edition, revision: p.revision };
     // From its second edition on, a play of the table counts for microphones like any other.
@@ -467,31 +604,36 @@ export function publishScript(theater, uid, productionId, { seq, note }) {
     if (jointMics || JSON.stringify(cast.formerCasting) !== JSON.stringify(script.formerCasting)) save(s, productionId, { ...script, formerCasting: cast.formerCasting, source }, at);
     insertEdition(s, productionId, { edition, seq, personId: a.personId, at, note: text, source, published: { auto: result.auto } });
     release(s, p, result.document, cast.fields);
+    // From now on everybody reads the edition.
+    forgetStands(s, productionId);
     s.audit(uid, 'script.publish', productionId);
     return { edition, revision: result.document.revision };
   });
 }
 const insertEdition = (s, productionId, { edition, seq, personId, at, note, source, published }) => s.db.prepare('INSERT INTO script_editions VALUES(?,?,?,?,?,?,?,?,?,?)').run(productionId, edition, seq, personId, at, note, playedScenes(source), playedBlocks(source), JSON.stringify(withoutPlans(source)), JSON.stringify(published));
 
+/** What was put aside when somebody else went on with a play is still a secret of its author. */
+const backupKinds = (s, a, productionId) => ownsStory(s, a, productionId) ? "'restore','sealed'" : "'restore'";
 /** All editions, the newest first, and the working copies that were replaced by one. */
 export function scriptEditions(theater, uid, productionId) {
   const a = theater.permitted(uid, 'script'), s = theater.store;
   scriptProduction(theater, a, productionId);
   return {
     editions: s.db.prepare(`SELECT ${editionFields} FROM script_editions WHERE production_id=? ORDER BY edition DESC`).all(productionId).map(e => ({ ...publicEdition(s, e), scenes: e.scenes, blocks: e.blocks })),
-    backups: s.db.prepare("SELECT id, person_id, at, json_extract(data, '$.scenes') AS scenes, json_extract(data, '$.blocks') AS blocks FROM script_backups WHERE production_id=? AND kind='restore' ORDER BY id DESC").all(productionId).map(b => ({ backup: b.id, at: b.at, by: person(s)(b.person_id), scenes: b.scenes, blocks: b.blocks })),
+    backups: s.db.prepare(`SELECT id, kind, person_id, at, json_extract(data, '$.scenes') AS scenes, json_extract(data, '$.blocks') AS blocks FROM script_backups WHERE production_id=? AND kind IN (${backupKinds(s, a, productionId)}) ORDER BY id DESC`).all(productionId).map(b => ({ backup: b.id, at: b.at, by: person(s)(b.person_id), scenes: b.scenes, blocks: b.blocks, ...(b.kind === 'sealed' ? { sealed: true } : {}) })),
   };
 }
-const storedVersion = (s, productionId, { edition, backup: backupId }) => {
+const storedVersion = (s, a, productionId, { edition, backup: backupId }) => {
   if (isCount(edition)) { const row = s.db.prepare('SELECT seq, source FROM script_editions WHERE production_id=? AND edition=?').get(productionId, edition); if (row) return { seq: row.seq, source: JSON.parse(row.source) }; }
-  else if (isCount(backupId)) { const row = s.db.prepare("SELECT data FROM script_backups WHERE production_id=? AND id=? AND kind='restore'").get(productionId, backupId); if (row) return JSON.parse(row.data); }
+  else if (isCount(backupId)) { const row = s.db.prepare(`SELECT data FROM script_backups WHERE production_id=? AND id=? AND kind IN (${backupKinds(s, a, productionId)})`).get(productionId, backupId); if (row) return JSON.parse(row.data); }
   return fail(404, 'Diese Ausgabe gibt es nicht.');
 };
 /** One of them in the form of the working copy, without notes and cards. */
 export function scriptVersion(theater, uid, productionId, which) {
-  scriptProduction(theater, theater.permitted(uid, 'script'), productionId);
-  const { seq, source } = storedVersion(theater.store, productionId, which);
-  return { source: publicSource(theater.store, productionId, seq, source) };
+  const a = theater.permitted(uid, 'script');
+  scriptProduction(theater, a, productionId);
+  const { seq, source } = storedVersion(theater.store, a, productionId, which);
+  return { source: publicSource(theater.store, productionId, seq, { ...source, notes: [] }) };
 }
 
 /** The older version `old` in place of the working copy `now`; `memory` knows what was deleted since. */
@@ -517,7 +659,7 @@ function restoredSource(old, now, memory) {
     if (named) alias.set(id, named.id); else roles.push(role);
   }
   const merged = [...new Map([...now.merged ?? [], ...old.merged ?? [], ...alias].filter(([from]) => !roles.some(r => r.id === from)))];
-  const source = { ...old, roles, scenes: [...scenes, ...parked], notes: now.notes, cards: now.cards, merged, blocks: [...blocks, ...aside.map(b => b.roles.some(id => alias.has(id)) ? { ...b, roles: [...new Set(b.roles.map(id => alias.get(id) ?? id))] } : b)] };
+  const source = { ...old, roles, scenes: [...scenes, ...parked], notes: [...now.notes, ...old.notes.filter(n => !now.notes.some(x => x.id === n.id))], cards: now.cards, merged, blocks: [...blocks, ...aside.map(b => b.roles.some(id => alias.has(id)) ? { ...b, roles: [...new Set(b.roles.map(id => alias.get(id) ?? id))] } : b)] };
   // What the story says about somebody goes to the role that has the name now.
   const draft = new ScriptDraft(source);
   for (const role of now.roles) {
@@ -535,7 +677,7 @@ export function restoreScript(theater, uid, productionId, { edition, backup: bac
   s.transaction(() => {
     const a = theater.permitted(uid, 'script'), p = scriptProduction(theater, a, productionId), script = load(s, productionId);
     if (seq !== script.seq) fail(409, 'Das Drehbuch wurde inzwischen geändert. Bitte den neuen Stand ansehen und erneut versuchen.', 'version_conflict');
-    const { source: old } = storedVersion(s, productionId, { edition, backup: backupId }), { source: now } = script, at = new Date(+theater.clock()).toISOString();
+    const { source: old } = storedVersion(s, a, productionId, { edition, backup: backupId }), { source: now } = script, at = new Date(+theater.clock()).toISOString();
     backup(s, productionId, 'restore', a.personId, at, { seq, scenes: playedScenes(now), blocks: playedBlocks(now), source: withoutPlans(now) });
     const source = restoredSource(old, now, memoryOf(s, productionId));
     const gone = [], left = Object.fromEntries(['blocks', 'scenes', 'roles'].map(list => [list, new Set(source[list].map(x => x.id))]));
@@ -555,15 +697,41 @@ export function restoreScript(theater, uid, productionId, { edition, backup: bac
 }
 
 /**
+ * Goes on with a published play whose author is gone (admins): `{ ok }`; again it changes nothing. The
+ * working copy begins anew at the last edition and is open. What the author had not published is put
+ * aside unread, for them, should they come back.
+ */
+export function reopenScript(theater, uid, productionId) {
+  const s = theater.store;
+  return s.transaction(() => {
+    const a = theater.account(uid, true), p = appProduction(theater, a, productionId);
+    if (p.scriptSource !== 'app' || !p.scriptEdition) fail(404, 'Für dieses Stück gibt es kein Drehbuch.', 'no_script');
+    if (!isPrivate(s, p)) return { ok: true };
+    if (!isLeft(s, p)) privateScript();
+    const script = load(s, p.id), { edition } = lastEdition(s, p.id), { source: old } = storedVersion(s, a, p.id, { edition }), { source: now } = script, seq = script.seq + 1, at = new Date(+theater.clock()).toISOString();
+    s.db.prepare("UPDATE script_backups SET kind='sealed' WHERE production_id=? AND kind='restore'").run(p.id);
+    backup(s, p.id, 'sealed', a.personId, at, { seq: script.seq, scenes: playedScenes(now), blocks: playedBlocks(now), source: { ...now, cards: [] } });
+    // An insert under the id of something deleted would bring back what it was. The cards stay where they are, closed.
+    s.db.prepare("DELETE FROM script_gone WHERE production_id=? AND type IN ('block','scene','role','note')").run(p.id);
+    // Nobody can ask for the changes from before `resetSeq`.
+    save(s, p.id, { ...script, seq, resetSeq: seq, source: { ...old, cards: now.cards } }, at);
+    s.db.prepare('UPDATE script_editions SET seq=? WHERE production_id=? AND edition=?').run(seq, p.id, edition);
+    openCopy(s, p.id);
+    s.audit(uid, 'script.reopen', p.id);
+    return { ok: true };
+  });
+}
+
+/**
  * Takes a play over from the old Skript service (admins): `{ edition, revision, scenes, blocks,
  * notes }`, where `notes` say what is odd about the table. Needs the service only now, once.
  */
 export async function takeOverScript(theater, uid, productionId, scriptService) {
   const s = theater.store;
   const check = () => {
-    theater.account(uid, true);
-    const p = s.get('productions', productionId);
-    if (!p) fail(404, 'Produktion nicht gefunden.');
+    const a = theater.account(uid, true), p = s.get('productions', productionId);
+    if (!p || !theater.seesProduction(a, p)) fail(404, 'Produktion nicht gefunden.');
+    if (p.scriptSource === 'app' && !p.scriptEdition && !seesScript(s, a, p)) secretScript();
     if (p.scriptSource === 'app') fail(409, 'Dieses Stück ist schon in der App.', 'already_taken_over');
     return p;
   };
@@ -607,6 +775,7 @@ export function takeoverRows(s, productionId) {
 export function forgetScriptAuthor(s, personId) {
   for (const table of ['script_batches', 'script_editions', 'script_backups']) s.db.prepare(`UPDATE ${table} SET person_id=NULL WHERE person_id=?`).run(personId);
   s.db.prepare('UPDATE script_sources SET created_by=NULL WHERE created_by=?').run(personId);
+  forgetRemarkAuthor(s, personId);
   // Members are numbers, but text in the `people` of a card. `set` of an update names the field even when nobody is left.
   const wished = card => card?.people?.some(id => Number(id) === personId) === true;
   const unwish = (card, isSet = false) => { if (!wished(card)) return false; card.people = card.people.filter(id => Number(id) !== personId); if (!card.people.length && !isSet) delete card.people; return true; };
@@ -618,6 +787,10 @@ export function forgetScriptAuthor(s, personId) {
     const ops = JSON.parse(row.ops), rejected = JSON.parse(row.rejected);
     const changed = [change(ops, inOp), change(rejected, inRejected)];
     if (changed.includes(true)) s.db.prepare('UPDATE script_batches SET ops=?, rejected=? WHERE production_id=? AND seq=?').run(JSON.stringify(ops), JSON.stringify(rejected), row.production_id, row.seq);
+  }
+  for (const row of s.db.prepare("SELECT id, data FROM script_backups WHERE kind='sealed'").all()) {
+    const data = JSON.parse(row.data);
+    if (change(data.source.notes, forgetAuthor)) s.db.prepare('UPDATE script_backups SET data=? WHERE id=?').run(JSON.stringify(data), row.id);
   }
   s.db.prepare("UPDATE script_gone SET entry=json_set(entry, '$.by', NULL) WHERE type='note' AND json_extract(entry, '$.by')=?").run(personId);
   for (const row of s.db.prepare(`SELECT production_id, id, entry FROM script_gone WHERE type='card' AND instr(entry, '"people"')`).all()) {

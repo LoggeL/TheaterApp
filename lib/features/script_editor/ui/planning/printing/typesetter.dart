@@ -157,6 +157,17 @@ class Typesetter {
     unicode: true,
   );
 
+  /// The font that has the sign [rune], with what to draw in it. A sign none
+  /// of them has is an empty box, or null without [box].
+  (PdfFont, String)? signFor(int rune, Face face, {bool box = true}) {
+    if (!_known(face, rune) && !box) return null;
+    final sign = _drawable(String.fromCharCode(rune), face);
+    final font = _pdfFonts[face]!;
+    return font.isRuneSupported(sign.runes.first)
+        ? (font, sign)
+        : (_symbols!, sign);
+  }
+
   /// [runs] in lines of at most [width].
   List<Line> lay(List<Run> runs, double width) {
     final lines = <Line>[];

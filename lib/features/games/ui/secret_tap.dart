@@ -63,15 +63,16 @@ class _SecretTapState extends State<SecretTap> with TickerProviderStateMixin {
       duration: widget.window + _fadeOut,
       animationBehavior: AnimationBehavior.preserve,
     );
-    final finale = _finale = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 320),
-    )..addStatusListener((status) {
-        if (status == AnimationStatus.completed) {
-          _finale!.value = 0;
-          widget.onUnlocked();
-        }
-      });
+    final finale = _finale =
+        AnimationController(
+          vsync: this,
+          duration: const Duration(milliseconds: 320),
+        )..addStatusListener((status) {
+          if (status == AnimationStatus.completed) {
+            _finale!.value = 0;
+            widget.onUnlocked();
+          }
+        });
     _merged = Listenable.merge([kick, series, finale]);
     setState(() {});
   }

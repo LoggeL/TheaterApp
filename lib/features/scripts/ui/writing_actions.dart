@@ -10,8 +10,25 @@ import 'open_editor.dart';
 /// Plays with a request on its way: a second tap does nothing.
 final _busy = <String>{};
 
+/// Who gets to see a script the member begins, before it is published.
+String seenUntilPublished(AppController controller) => controller.writesInSecret
+    ? 'Nur du siehst es, bis du es veröffentlichst oder etwas davon freigibst.'
+    : 'Bis du es veröffentlichst, sehen es nur alle, die Drehbücher '
+          'bearbeiten.';
+
+/// Opens the editor of one of the member's own plays. Asks the server again
+/// afterwards: their list has the one written in last first.
+Future<void> goOnWriting(
+  BuildContext context,
+  AppController controller,
+  String productionId,
+) async {
+  await openScriptEditor(context, controller, productionId);
+  await controller.refresh(silent: true);
+}
+
 /// Opens the editor of a play. One without a script gets an empty one first,
-/// which only those who write scripts see until it is published.
+/// see [seenUntilPublished].
 Future<void> writeScript(
   BuildContext context,
   AppController controller,
@@ -34,7 +51,7 @@ Future<void> writeScript(
     _busy.remove(productionId);
   }
   if (!page.mounted || route?.isCurrent == false) return;
-  await openScriptEditor(page, controller, productionId);
+  await goOnWriting(page, controller, productionId);
 }
 
 /// Deletes a script that was never published, after a question. True once it

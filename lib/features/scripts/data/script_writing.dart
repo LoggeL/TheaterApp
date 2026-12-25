@@ -7,6 +7,7 @@ import '../../../core/json.dart';
 import '../../../data/api_client.dart';
 import '../../script_editor/domain/script_ops.dart';
 import '../../script_editor/domain/script_source.dart';
+import '../domain/production.dart';
 import '../domain/script_document.dart';
 
 /// A new id in the form of a UUID, for lines and packages of changes.
@@ -32,13 +33,59 @@ extension ScriptWriting on AppController {
   bool get canEditScripts =>
       supports('scriptEditor') && user?.can(scriptPermission) == true;
 
-  /// Scripts of the old service have to be taken over first.
+  /// A script begun by the member is theirs alone until it is published.
+  bool get writesInSecret =>
+      canEditScripts &&
+      supports('storyShares') &&
+      user?.can(authorPermission) == true;
+
+  /// Scripts of the old service have to be taken over first, and what others
+  /// keep to themselves is not for the member to edit.
   bool canEditScript(String productionId) =>
-      canEditScripts && productionById(productionId)?.isAppScript == true;
+      canEditScripts &&
+      switch (productionById(productionId)) {
+        final play? => play.isAppScript && !play.scriptClosed,
+        null => false,
+      };
+
+  /// The cues of a published play, but not its text: for the crew, and for
+  /// whoever may edit scripts, also one that others keep to themselves.
+  bool canEditCues(String productionId) =>
+      switch (productionById(productionId)) {
+        final play? when play.isAppScript && play.scriptEdition != null =>
+          canEditScript(productionId) ||
+              supports('cueEditing') &&
+                  !play.archived &&
+                  user?.can(cuesPermission) == true,
+        _ => false,
+      };
 
   /// The play has no script at all, neither here nor in the old service.
   bool canStartScript(String productionId) =>
       canEditScripts && productionById(productionId)?.hasNoScript == true;
+
+  /// The plays the member writes, published or not, the one written in last
+  /// first.
+  List<Production> get ownPlays => !canEditScripts
+      ? const []
+      : ([
+          for (final p in activeProductions)
+            if (p.isOwnScript) p,
+        ]..sort((a, b) {
+          final last = _lastEdit(b).compareTo(_lastEdit(a));
+          return last != 0 ? last : a.title.compareTo(b.title);
+        }));
+
+  /// Nobody has published the play, and it began with its script: then its
+  /// title is up to the one it belongs to.
+  bool canRename(Production play) =>
+      canEditScripts &&
+      play.isOwnScript &&
+      play.scriptDraft &&
+      play.isUnpublished;
+
+  static DateTime _lastEdit(Production p) =>
+      p.scriptEditedAt ?? p.createdAt ?? DateTime.utc(0);
 
   String _script(String productionId, String what) =>
       '/productions/${Uri.encodeComponent(productionId)}/script/$what';
@@ -46,13 +93,12 @@ extension ScriptWriting on AppController {
   /// Creates a draft and returns its id. The same [requestId] creates it once.
   Future<String> createScript({
     required String title,
-    required String subtitle,
     required String requestId,
   }) async {
     final answer = await remote(
       '/scripts',
       method: 'POST',
-      body: {'title': title, 'subtitle': subtitle, 'requestId': requestId},
+      body: {'title': title, 'requestId': requestId},
     );
     final id = textValue(answer['id']);
     if (id.isEmpty) {
@@ -65,6 +111,18 @@ extension ScriptWriting on AppController {
   /// one by now.
   Future<void> startScript(String productionId) =>
       remote(_script(productionId, 'start'), method: 'POST', body: const {});
+
+  /// Gives a play another title, see [canRename]. Refused with
+  /// `version_conflict` when the play is not the one of [version] any more.
+  Future<void> renameScript(
+    String productionId, {
+    required String title,
+    required int version,
+  }) => remote(
+    _script(productionId, 'title'),
+    method: 'PUT',
+    body: {'title': title, 'version': version},
+  );
 
   /// What there is to know before a script is deleted.
   Future<ScriptDraft> scriptDraft(String productionId) async {
@@ -92,6 +150,11 @@ extension ScriptWriting on AppController {
         body: {'seq': seq},
       );
 
+  /// Lets all who edit scripts go on with a published play whose author is
+  /// gone, from its last edition.
+  Future<void> reopenScript(String productionId) =>
+      remote(_script(productionId, 'reopen'), method: 'POST', body: const {});
+
   /// Moves a script of the old service into the app, for good. Returns what
   /// the server has to say about it.
   Future<JsonMap> takeOverScript(String productionId) =>
@@ -105,7 +168,8 @@ enum LiveOutcome {
   /// Somebody else changed the same; see [LiveScript.theirs].
   conflict,
 
-  /// The line is gone from the script that is being written.
+  /// The line is gone from the script that is being written, or, for whoever
+  /// may only change cues, from the published one.
   missing,
 }
 
@@ -113,9 +177,14 @@ enum LiveOutcome {
 /// into the script being written and into the published one. Made for one
 /// change and its further attempts.
 class LiveScript {
-  LiveScript(this.controller, this.productionId);
+  LiveScript(this.controller, this.productionId)
+    : cuesOnly = !controller.canEditScript(productionId);
   final AppController controller;
   final String productionId;
+
+  /// The member may change cues and nothing else. They know the published
+  /// version alone, and the server tells them about no other.
+  final bool cuesOnly;
 
   Future<ScriptSource>? _source;
 
@@ -145,8 +214,30 @@ class LiveScript {
     return loading;
   }
 
-  Future<SourceBlock?> block(String id, {bool fresh = false}) async =>
-      (await source(fresh: fresh)).blocks.where((b) => b.id == id).firstOrNull;
+  Future<SourceBlock?> block(String id, {bool fresh = false}) async {
+    if (!cuesOnly) {
+      return (await source(
+        fresh: fresh,
+      )).blocks.where((b) => b.id == id).firstOrNull;
+    }
+    if (fresh) await controller.loadScript(productionId);
+    return switch (controller.scripts[productionId]?.cues
+        .where((c) => c.id == id)
+        .firstOrNull) {
+      final cue? => asRead(cue),
+      null => null,
+    };
+  }
+
+  /// [cue] as the reader shows it.
+  static SourceBlock asRead(ScriptCue cue) => SourceBlock(
+    id: cue.id,
+    sceneId: cue.sceneId,
+    kind: BlockKind.parse(cue.kind),
+    text: cue.text,
+    microphone: cue.microphone,
+    rev: 0,
+  );
 
   /// Sets the fields in [set] on the line [base]. The same again after a lost
   /// answer counts once.
@@ -162,10 +253,12 @@ class LiveScript {
         base = now;
       }
     }
-    return _send(
-      UpdateOp(EntryType.block, base.id, rev: base.rev, set: set).toJson(),
-      set,
-    );
+    final was = base.toJson();
+    return _send({
+      ...UpdateOp(EntryType.block, base.id, rev: base.rev, set: set).toJson(),
+      // How often the line was changed they do not know, only what it said.
+      if (cuesOnly) 'was': {for (final field in set.keys) field: was[field]},
+    }, set);
   }
 
   /// Adds [block] below the line [beside] or, with [before], above it: right
@@ -193,19 +286,8 @@ class LiveScript {
 
   /// Undoes the deletion of [cue], which stood below [above]. The server puts
   /// the line back as each version had it, so nothing unpublished shows.
-  Future<LiveOutcome> restore(ScriptCue cue, String? above) => _send(
-    BlockInsert(
-      SourceBlock(
-        id: cue.id,
-        sceneId: cue.sceneId,
-        kind: BlockKind.parse(cue.kind),
-        text: cue.text,
-        microphone: cue.microphone,
-      ),
-      above,
-    ).toJson(),
-    null,
-  );
+  Future<LiveOutcome> restore(ScriptCue cue, String? above) =>
+      _send(BlockInsert(asRead(cue), above).toJson(), null);
 
   Future<LiveOutcome> _send(JsonMap json, JsonMap? fields) async {
     final batch = jsonEncode(json);
@@ -213,7 +295,7 @@ class LiveScript {
       _batch = batch;
       _batchId = newScriptId();
     }
-    final base = (await source()).seq;
+    final base = cuesOnly ? 0 : (await source()).seq;
     _unanswered = fields;
     final JsonMap answer;
     try {

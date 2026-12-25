@@ -6,11 +6,17 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:pdf/widgets.dart' as pw;
+// To see what is shared.
+// ignore: depend_on_referenced_packages
+import 'package:share_plus_platform_interface/share_plus_platform_interface.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:theater_app/features/script_editor/domain/planning/page_format.dart';
 import 'package:theater_app/features/script_editor/domain/script_editor.dart';
 import 'package:theater_app/features/script_editor/domain/script_source.dart';
 import 'package:theater_app/features/script_editor/domain/story/story_book.dart';
 import 'package:theater_app/features/script_editor/domain/story/story_dossier.dart';
 import 'package:theater_app/features/script_editor/domain/story/story_edits.dart';
+import 'package:theater_app/features/script_editor/state/page_format_store.dart';
 import 'package:theater_app/features/script_editor/ui/planning/planning.dart';
 import 'package:theater_app/features/script_editor/ui/planning/printing/print_job.dart';
 import 'package:theater_app/features/script_editor/ui/planning/printing/printout_pdf_exporter.dart';
@@ -20,6 +26,17 @@ import 'page_quality.dart';
 import 'probentag_fixture.dart';
 import 'script_editor_planning_fixture.dart';
 import 'story_fixture.dart' show loadStoryFonts, shoot, storyEditor;
+
+/// Keeps what would go to the share sheet.
+class _Shares extends SharePlatform {
+  final List<ShareParams> sent = [];
+
+  @override
+  Future<ShareResult> share(ShareParams params) async {
+    sent.add(params);
+    return ShareResult.unavailable;
+  }
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -149,7 +166,10 @@ void main() {
 
   group('the file', () {
     test('has the manuscript, and only what is played', () async {
-      expect(await pages(job(PrintKind.manuscript)), 3);
+      // The title, persons and scenes, and two pages of text.
+      expect(await pages(job(PrintKind.manuscript), name: 'manuskript'), 4);
+      final alone = readPlay('# 1 | Anfang\n(Es ist dunkel.)');
+      expect(await pages(job(PrintKind.manuscript, source: alone)), 2);
     });
 
     test('has the subtitle below the title', () async {
@@ -195,7 +215,8 @@ void main() {
         '($long)\nLICHT: $long\nMARTA: 😀 \u2192 中 Łódź\n# 2 | | | | ',
       );
       for (final kind in PrintKind.values) {
-        if (kind == PrintKind.dossier) continue;
+        // These bring more than the script and have tests of their own.
+        if (kind case PrintKind.dossier || PrintKind.ensemble) continue;
         expect(await pages(job(kind, source: source)), greaterThan(1));
       }
     });
@@ -400,6 +421,48 @@ void main() {
     expect(print.onPressed, isNull);
   });
 
+  testWidgets('the chosen cues go out as a table as well', (tester) async {
+    setDevice(tester, const Size(390, 1100));
+    final before = SharePlatform.instance, shares = _Shares();
+    SharePlatform.instance = shares;
+    addTearDown(() => SharePlatform.instance = before);
+    final editor = MemoryScriptEditor(readPlay(busPlay));
+    await tester.pumpWidget(
+      stageApp(
+        Builder(
+          builder: (context) => TextButton(
+            onPressed: () => showPrintSheet(
+              context,
+              editor: editor,
+              title: 'Der Bus',
+              kind: PrintKind.cues,
+            ),
+            child: const Text('Los'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Los'));
+    await tester.pumpAndSettle();
+    await shoot(tester, 'druckblatt-cues');
+    for (final kind in ['Licht', 'Technik', 'Requisite']) {
+      await tester.tap(find.text(kind));
+    }
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('print-cue-table')));
+    await tester.pumpAndSettle();
+    final sent = shares.sent.single;
+    expect(sent.fileNameOverrides, ['Der Bus – Cue-Liste (Entwurf).csv']);
+    final bytes = await tester.runAsync(sent.files!.single.readAsBytes);
+    final rows = utf8.decode(bytes!).trim().split('\r\n');
+    expect(rows.skip(1), [
+      'Ton;1;Szene 1;Der Aushang;PAUL;Dann fahre ich mit.;'
+          'Vereinsglocke, zweimal',
+      'Ton;2;Szene 2;Fahrt ins Blaue;MARTA & PAUL;Anhalten!;'
+          'Bremsen, dann Stille',
+    ]);
+  });
+
   testWidgets('what is published prints without the mark of a draft', (
     tester,
   ) async {
@@ -420,6 +483,58 @@ void main() {
     await tester.tap(find.text('Los'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Als Entwurf'), findsNothing);
+  });
+
+  testWidgets('the manuscript comes on the pages this person counts', (
+    tester,
+  ) async {
+    setDevice(tester, const Size(700, 1400));
+    SharedPreferences.setMockInitialValues({
+      PageFormatStore.key: jsonEncode(
+        const PageFormat(font: PageFont.mono, size: 12).toJson(),
+      ),
+    });
+    const printer = MethodChannel('net.nfet.printing');
+    final sent = <MethodCall>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(printer, (
+      call,
+    ) async {
+      sent.add(call);
+      return 1;
+    });
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        printer,
+        null,
+      ),
+    );
+    final editor = MemoryScriptEditor(readPlay(busPlay));
+    await tester.pumpWidget(
+      stageApp(
+        Builder(
+          builder: (context) => TextButton(
+            onPressed: () =>
+                showPrintSheet(context, editor: editor, title: 'Der Bus'),
+            child: const Text('Los'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Los'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('print-save')));
+    for (var i = 0; i < 100 && sent.isEmpty; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump(const Duration(milliseconds: 60));
+    }
+    final file = latin1.decode(
+      (sent.single.arguments as Map)['doc'] as Uint8List,
+    );
+    expect(file, contains('/Courier'));
+    expect(file, isNot(contains('/Helvetica')));
+    await tester.pumpAndSettle();
   });
 
   group('the sheet with the dossier', () {

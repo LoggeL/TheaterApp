@@ -27,15 +27,18 @@ class SceneHeading extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'SZENE ${scene.shownNumber}',
-              style: TextStyle(
-                fontSize: 11,
-                letterSpacing: 1.5,
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
+            // Without a title of its own a scene is called by its number.
+            if (scene.title != 'Szene ${scene.shownNumber}') ...[
+              Text(
+                'SZENE ${scene.shownNumber}',
+                style: TextStyle(
+                  fontSize: 11,
+                  letterSpacing: 1.5,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
               ),
-            ),
-            const SizedBox(height: 8),
+              const SizedBox(height: 8),
+            ],
             Text(
               scene.title,
               style: Theme.of(

@@ -31,6 +31,21 @@ const _known = {
   'lib/features/script_editor/domain/story/story_search.dart': {
     0x0308, 0x1e9e, 0x200c, 0x200d, 0x2012, 0x201f, 0x202f, 0x2060, //
   },
+  // Never shown: line breaks and signs a file must not have, looked for to
+  // take them out.
+  'lib/features/script_editor/domain/export/script_export.dart': {
+    0x200f, 0x2028, 0x2029, 0xfffe, 0xffff, //
+  },
+  'lib/features/script_editor/domain/export/exported_text.dart': {
+    0x2028, 0x2029, //
+  },
+  'lib/features/script_editor/domain/export/export_docx.dart': {
+    0xfffe, 0xffff, //
+  },
+  // Never shown: a cell that begins with one of these could be a formula.
+  'lib/features/scripts/data/cue_table.dart': {
+    0xff0b, 0xff0d, 0xff1d, 0xff20, //
+  },
 };
 
 void main() {

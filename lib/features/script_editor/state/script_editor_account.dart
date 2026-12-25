@@ -29,6 +29,57 @@ extension ScriptEditorAccount on AppController {
     });
   }
 
+  /// Removes the copies of scripts the member no longer gets to edit: a share
+  /// was taken back, a draft deleted, or the right is gone. Nobody might open
+  /// the editor again, which would notice. What was written here and not sent
+  /// stays, and so does the copy as long as `ScriptDelivery` still has to find
+  /// out what becomes of it: it knows where in the script the text belongs.
+  ///
+  /// Only for the plays of a complete sync. A failure is tried again with the
+  /// next one.
+  Future<void> _forgetClosedScripts(int generation) async {
+    if (!supports('scriptEditor')) return;
+    try {
+      await _write(() async {
+        final account = _account;
+        if (account == null || !_current(generation)) return;
+        final closed = <String, List<String>>{};
+        for (final key in await _store.keys(account)) {
+          final id = scriptCopyOf(key);
+          if (id != null && !canEditScript(id)) (closed[id] ??= []).add(key);
+        }
+        if (closed.isNotEmpty) {
+          await _store.refresh();
+          final unsent = canEditScripts
+              ? {
+                  for (final key in await _store.keys(
+                    _AccountBackend.unsentSpace(account),
+                  ))
+                    UnsentKind.open.playOf(key),
+                }
+              : const <String>{};
+          for (final MapEntry(key: id, value: keys) in closed.entries) {
+            if (unsent.contains(id)) continue;
+            for (final key in keys) {
+              await _store.remove(account, key);
+            }
+          }
+        }
+        _scriptsLookedAt = generation;
+      });
+    } catch (_) {
+      _scriptsLookedAt = null;
+    }
+  }
+
+  /// The plays whose text written here has to go to the server, or is to be
+  /// kept for copying because it has no place there any more.
+  Set<String> get unsettledScripts => {
+    ..._unsentScripts.value.waiting,
+    for (final id in _unsentScripts.value.undecided)
+      if (!canEditScript(id)) id,
+  };
+
   /// Deletes text from a deleted script for good.
   Future<void> discardLostScript(String productionId) async {
     final backend = scriptBackend;

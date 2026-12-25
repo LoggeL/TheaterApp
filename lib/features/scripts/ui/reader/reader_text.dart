@@ -27,8 +27,7 @@ extension _ReaderText on _ScriptReaderScreenState {
             message: begun
                 ? 'Lesen lässt es sich, sobald es zum ersten Mal '
                       'veröffentlicht ist.'
-                : 'Bis du es veröffentlichst, sehen es nur alle, die '
-                      'Drehbücher bearbeiten.',
+                : seenUntilPublished(widget.controller),
             action: FilledButton.icon(
               onPressed: () => _openEditor(null),
               icon: const Icon(Icons.edit_outlined),

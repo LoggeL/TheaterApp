@@ -101,13 +101,15 @@ class CastingCheck {
   static const short = Duration(minutes: 2);
 }
 
-/// Checks the casting [playerOf] gives against [played].
+/// Checks the casting [playerOf] gives against [played]. Who is on stage when
+/// is read from the text unless [presence] says so.
 CastingCheck checkCasting(
   ScriptSource played,
-  Player? Function(SourceRole role) playerOf,
-) {
+  Player? Function(SourceRole role) playerOf, {
+  StagePresence? presence,
+}) {
   final timeline = ScriptTimeline.of(played);
-  final presence = StagePresence.of(played);
+  presence ??= StagePresence.of(played);
   final roles = {for (final r in played.roles) r.id: r};
   final players = {for (final r in played.roles) r.id: ?playerOf(r)};
   final lines = <String, int>{}, words = <String, int>{};

@@ -74,20 +74,21 @@ function assignAutoIds(cues, known, taken) {
 }
 const autoCuesKept = 1000;
 
+/** What each scene to play is called by; one that somebody left without a number by its place. */
+export function sceneNumbers(source) {
+  const taken = new Set(source.scenes.map(s => s.number)), played = source.scenes.filter(s => s.parked !== true);
+  return new Map(played.map((s, i) => [s.id, s.number || (s.legacy || taken.has(String(i + 1)) ? '' : String(i + 1))]));
+}
+
 /** The lines in playing order as rows for the microphone engine, each with its cue. */
-function rowsOf(source) {
+function rowsOf(source, numbers) {
   const roles = new Map(source.roles.map(r => [r.id, r])), rows = [];
   const name = id => upper(roles.get(id)?.name ?? id), names = ids => speakerLabel(ids.map(name));
   const blocks = new Map(source.scenes.map(s => [s.id, []]));
   for (const b of source.blocks) blocks.get(b.sceneId).push(b);
-  const numbers = new Set(source.scenes.map(s => s.number));
-  let position = 0;
   for (const scene of source.scenes) {
     if (scene.parked === true) continue;
-    position++;
-    // A scene somebody left without a number is called by its place.
-    const number = scene.number || (scene.legacy ? '' : numbers.has(String(position)) ? '' : String(position));
-    const own = scene.legacy ?? {}, id = own.part ?? scene.id, lines = blocks.get(scene.id);
+    const number = numbers.get(scene.id), own = scene.legacy ?? {}, id = own.part ?? scene.id, lines = blocks.get(scene.id);
     const add = (sceneId, category, ids, text, microphone, cue, speaker) => {
       const label = names(ids);
       rows.push({
@@ -118,10 +119,10 @@ const plainHeading = cue => cue.category === 'scene' && /^Szene(?: \S+)?$/.test(
  * again as `{ document, auto }` with the current ones first. `origin` (of a play taken over):
  * `{ revision, content }`; the same content keeps the revision of the import. `autoIds` are given
  * ids for the microphone cues, in order. `casting` is that of the production; `listed` are roles that
- * stay in the list, because a small change does not decide about them.
+ * stay in the list, because a small change does not decide about them. `numbers` are those of the scenes.
  */
-export function publishedDocument(productionId, source, { edition = 1, previous = null, auto = [], autoIds = null, origin = null, casting = {}, listed = [], at = new Date().toISOString() } = {}) {
-  const rows = generateSceneMicCues(rowsOf(source)), keys = new Map();
+export function publishedDocument(productionId, source, { edition = 1, previous = null, auto = [], autoIds = null, origin = null, casting = {}, listed = [], numbers = sceneNumbers(source), at = new Date().toISOString() } = {}) {
+  const rows = generateSceneMicCues(rowsOf(source, numbers)), keys = new Map();
   for (const { Charakter, speakers, ref } of rows) if (ref) (speakers ?? [Charakter]).forEach((name, i) => { if (!keys.has(name)) keys.set(name, speakers ? ref.keys[i] : ref.keys.join('+')); });
   const taken = new Set(rows.filter(r => r.ref).map(r => r.ref.cue.id)), generated = [];
   const cues = rows.map(row => {
@@ -160,6 +161,46 @@ export function publishedDocument(productionId, source, { edition = 1, previous 
   document.revision = origin && edition === 1 && origin.content === content ? origin.revision : `script-v2-${digest([edition, content]).slice(0, 16)}`;
   const current = generated.map(({ id, scene, type, keys: k }) => ({ id, scene, type, keys: k })), ids = new Set(current.map(x => x.id));
   return { document, content, auto: [...current, ...auto.filter(x => !ids.has(x.id))].slice(0, autoCuesKept) };
+}
+
+// --- single scenes, for those they are shared with before the play is published (scene-shares.mjs) ---
+
+/**
+ * What the ensemble would read of one scene, to be kept as it is now: `{ title, legacy, roles,
+ * blocks }`. It says nothing about the rest of the play, not even in fields nobody gets to see:
+ * the number is that of the present play, and the roles are those the scene shows as speaking.
+ */
+export function sceneStand(source, sceneId) {
+  const scene = source.scenes.find(s => s.id === sceneId), only = (object, keys) => Object.fromEntries(keys.filter(k => object?.[k] !== undefined).map(k => [k, object[k]]));
+  const legacy = only(scene.legacy, ['cue', 'none', 'blank', 'after', 'roles', 'microphone']);
+  const blocks = source.blocks.filter(b => b.sceneId === sceneId).map(b => {
+    const spoken = (b.legacy?.category ?? b.kind) === 'dialogue', own = only(b.legacy, ['category', 'speaker', ...(spoken ? [] : ['roles'])]);
+    return { id: b.id, kind: b.kind, roles: spoken ? b.roles : [], text: b.text.trim(), microphone: b.microphone.trim(), ...(Object.keys(own).length ? { legacy: own } : {}) };
+  });
+  const shown = new Set([...legacy.roles ?? [], ...blocks.flatMap(b => [...b.roles, ...b.legacy?.roles ?? []])]);
+  const roles = source.roles.filter(r => shown.has(r.id)).map(r => ({ id: r.id, name: upper(r.name), ...(r.legacy?.aliases ? { aliases: r.legacy.aliases } : {}) }));
+  return { title: scene.title.trim(), legacy, roles, blocks };
+}
+
+/** The id of the heading of a scene among the lines. */
+export const headingId = (sceneId, stand) => stand.legacy.cue ?? `scene-${sceneId}`;
+
+/**
+ * The document of the kept scenes `[{ id, number, at, stand }]`, in this order, in the form of a
+ * published one. Each scene is made by itself, so nothing in it can come from any other.
+ */
+export function sharedDocument(productionId, shared) {
+  const cues = [], scenes = [], roles = new Map();
+  for (const { id, number, at, stand } of shared) {
+    const source = { roles: stand.roles.map(({ aliases, ...r }) => ({ ...r, ...(aliases ? { legacy: { aliases } } : {}) })), scenes: [{ id, number: '', title: stand.title, legacy: stand.legacy }], blocks: stand.blocks.map(b => ({ ...b, sceneId: id })) };
+    const { document } = publishedDocument(productionId, source, { numbers: new Map([[id, number]]), at });
+    for (const cue of document.cues) cues.push({ ...cue, ordinal: cues.length });
+    for (const scene of document.scenes) scenes.push({ ...scene, ordinal: scenes.length, releasedAt: at });
+    // Somebody who was renamed in between has the name of the scene released last.
+    for (const role of document.roles) if (!roles.has(role.id) || roles.get(role.id).at < at) roles.set(role.id, { at, role });
+  }
+  const all = [...roles.values()].map(x => x.role);
+  return { productionId, revision: `shared-${digest([cues, all, scenes]).slice(0, 16)}`, cues, roles: all, scenes };
 }
 
 const kindOf = Object.freeze({ __proto__: null, schauspieler: 'dialogue', anweisung: 'direction', technik: 'technical', licht: 'lighting', einspieler: 'audio', ton: 'audio', requisiten: 'props', mikrofon: 'microphone' });

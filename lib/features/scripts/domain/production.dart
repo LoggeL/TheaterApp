@@ -48,7 +48,13 @@ class Production {
     this.scriptSource = '',
     this.scriptEdition,
     this.scriptDraft = false,
+    this.scriptSecret = false,
+    this.scriptPrivate = false,
+    this.scriptClosed = false,
+    this.scriptLeft = false,
     this.canDeleteScript = false,
+    this.scriptMine,
+    this.scriptEditedAt,
     this.sceneNumbers = const {},
   });
   final String id, title, subtitle, revision;
@@ -71,8 +77,29 @@ class Production {
   /// Never published so far; only sent to those who may write it.
   final bool scriptDraft;
 
+  /// Until it is published, only the author of the script knows of it; only
+  /// sent to them.
+  final bool scriptSecret;
+
+  /// Published, but what is written since belongs to the author.
+  /// [scriptPrivate] is sent to them, [scriptClosed] to all others who edit
+  /// scripts: for them there is only the edition.
+  final bool scriptPrivate, scriptClosed;
+
+  /// The author of a closed script is gone; only sent to admins, who can let
+  /// others go on from the edition.
+  final bool scriptLeft;
+
   /// The signed-in member may delete the script, which nobody has published.
   final bool canDeleteScript;
+
+  /// Whether the signed-in member began the script or its story is theirs;
+  /// only sent to those who may write it. See [isOwnScript].
+  final bool? scriptMine;
+
+  /// When somebody last wrote in a script the member works on. The latest one
+  /// comes with its hour only.
+  final DateTime? scriptEditedAt;
 
   /// The numbers of the published scenes whose id is not their number, by id.
   final Map<String, String> sceneNumbers;
@@ -84,6 +111,10 @@ class Production {
   /// begun for a play that was there before. Everybody sees such a play, but
   /// only those who write scripts are told about the script.
   bool get isUnpublished => scriptDraft || isAppScript && scriptEdition == null;
+
+  /// A play of one's own, published or not. Servers before 0.23 only say
+  /// which drafts may be deleted, mostly by who began them.
+  bool get isOwnScript => isAppScript && (scriptMine ?? canDeleteScript);
 
   /// With servers that keep the scripts themselves, see [scriptSource].
   bool get hasNoScript => scriptSource.isEmpty && revision.isEmpty;
@@ -143,7 +174,13 @@ class Production {
         ? null
         : intValue(json['scriptEdition']),
     scriptDraft: json['scriptDraft'] == true,
+    scriptSecret: json['scriptSecret'] == true,
+    scriptPrivate: json['scriptPrivate'] == true,
+    scriptClosed: json['scriptClosed'] == true,
+    scriptLeft: json['scriptLeft'] == true,
     canDeleteScript: json['canDelete'] == true,
+    scriptMine: json['scriptMine'] is bool ? json['scriptMine'] as bool : null,
+    scriptEditedAt: dateValue(json['scriptEditedAt']),
     sceneNumbers: {
       for (final e in jsonMap(json['sceneNumbers']).entries)
         e.key: textValue(e.value),
@@ -167,7 +204,13 @@ class Production {
     scriptSource: scriptSource,
     scriptEdition: scriptEdition,
     scriptDraft: scriptDraft,
+    scriptSecret: scriptSecret,
+    scriptPrivate: scriptPrivate,
+    scriptClosed: scriptClosed,
+    scriptLeft: scriptLeft,
     canDeleteScript: canDeleteScript,
+    scriptMine: scriptMine,
+    scriptEditedAt: scriptEditedAt,
     sceneNumbers: sceneNumbers,
   );
   JsonMap toJson() => {
@@ -185,7 +228,13 @@ class Production {
     if (scriptSource.isNotEmpty) 'scriptSource': scriptSource,
     'scriptEdition': ?scriptEdition,
     if (scriptDraft) 'scriptDraft': true,
+    if (scriptSecret) 'scriptSecret': true,
+    if (scriptPrivate) 'scriptPrivate': true,
+    if (scriptClosed) 'scriptClosed': true,
+    if (scriptLeft) 'scriptLeft': true,
     if (canDeleteScript) 'canDelete': true,
+    'scriptMine': ?scriptMine,
+    'scriptEditedAt': ?scriptEditedAt?.toUtc().toIso8601String(),
     if (sceneNumbers.isNotEmpty) 'sceneNumbers': sceneNumbers,
   };
 }

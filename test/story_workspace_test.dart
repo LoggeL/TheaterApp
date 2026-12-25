@@ -677,7 +677,7 @@ void main() {
         await tester.pumpAndSettle();
         final entry = tester.widget<MenuItemButton>(
           find.ancestor(
-            of: find.text('Drucken …'),
+            of: find.text('Drucken & Exportieren …'),
             matching: find.byType(MenuItemButton),
           ),
         );
@@ -688,7 +688,7 @@ void main() {
       expect(await canPrint(), isFalse);
       await open(tester, script: empty()..addFigure('Marta'));
       expect(await canPrint(), isTrue);
-      await tester.tap(find.text('Drucken …'));
+      await tester.tap(find.text('Drucken & Exportieren …'));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       await shoot(tester, 'print-plans');

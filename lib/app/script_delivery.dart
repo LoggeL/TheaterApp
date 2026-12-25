@@ -55,8 +55,7 @@ class ScriptDelivery {
       unawaited(_lookUp());
       return;
     }
-    if (controller.isOffline ||
-        controller.unsentScripts.value.waiting.isEmpty) {
+    if (controller.isOffline || controller.unsettledScripts.isEmpty) {
       _due = true;
       return;
     }

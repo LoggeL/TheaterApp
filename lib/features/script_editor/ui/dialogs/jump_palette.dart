@@ -206,7 +206,7 @@ class _PaletteState extends State<_Palette> {
 
   _Way _view(EditorView view, [String query = '']) => _Way(
     view.icon,
-    view.nameFor(_access),
+    view.label,
     () => widget.onView(view),
     word: viewKeys(view) ?? 'Ansicht',
     query: query,
@@ -251,12 +251,11 @@ class _PaletteState extends State<_Palette> {
     }
 
     for (final view in EditorView.openFor(_access)) {
-      way(view.nameFor(_access), () => _view(view, query));
+      way(view.label, () => _view(view, query));
     }
     for (final MapEntry(key: area, value: label) in _areas.entries) {
       // One that is all there is on its view has the name of the view already.
-      if (!_access.hasPage(area) ||
-          EditorView.of(area).nameFor(_access) == label) {
+      if (!_access.hasPage(area) || EditorView.of(area).label == label) {
         continue;
       }
       way(

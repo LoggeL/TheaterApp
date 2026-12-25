@@ -15,13 +15,16 @@ import '../../../scripts/ui/writing_actions.dart' show deleteDraft;
 import '../../domain/planning/script_timeline.dart' show aboutTime;
 import '../../domain/script_editor.dart';
 import '../../domain/script_source.dart';
+import '../../state/page_format_store.dart';
+import '../../state/page_marks_store.dart';
+import '../../state/scene_sharing.dart';
 import '../actions/edit_dialogs.dart' as edit;
 import '../actions/line_actions.dart';
 import '../dialogs/jump_palette.dart';
 import '../dialogs/keys_help.dart';
+import '../dialogs/overview_screen.dart';
 import '../dialogs/paste_preview.dart';
 import '../dialogs/publish_dialog.dart';
-import '../dialogs/role_matrix.dart';
 import '../dialogs/text_conflicts_dialog.dart';
 import '../line_look.dart';
 import '../manuscript/manuscript_list.dart';
@@ -35,7 +38,7 @@ import '../story/concept/concept_view.dart';
 import '../story/figures_page.dart';
 import '../story/notebook/notebook_view.dart';
 import '../story/plot_page.dart';
-import '../story/sharing/story_sharing.dart';
+import '../story/sharing/share_scenes_page.dart';
 import '../story/story_desk.dart';
 import '../story/story_undo.dart';
 import '../undo_message.dart';
@@ -43,6 +46,8 @@ import 'choice_bar.dart';
 import 'find_bar.dart';
 import 'kept_pages.dart';
 import 'keyboard_bar.dart';
+import 'page_count.dart';
+import 'page_sheet.dart';
 import 'start_page.dart';
 import 'top_bar.dart';
 import 'undo_trail.dart';
@@ -57,6 +62,7 @@ class EditorWorkspace extends StatefulWidget {
     required this.title,
     this.controller,
     this.blockId,
+    this.begin = false,
     this.area,
     this.onArea,
   });
@@ -68,6 +74,10 @@ class EditorWorkspace extends StatefulWidget {
 
   /// The line to begin at.
   final String? blockId;
+
+  /// Goes straight into the first line instead of asking how to begin; for a
+  /// play nobody has written anything in yet.
+  final bool begin;
 
   /// Where one was at work last, to go on there as long as the play has
   /// nothing but plans; null is the manuscript. [onArea] hears of every
@@ -100,6 +110,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
   @override
   late final ScriptInsight insight;
   @override
+  late final PageCount pages;
+  @override
   ScriptEditor get editor => widget.editor;
   @override
   String get title => widget.title;
@@ -109,6 +121,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
   late final StoryDesk story;
   @override
   ValueListenable<String?> get reading => _reading;
+
+  /// Null where single scenes cannot be shared.
+  SceneSharing? _sharing;
 
   final _scope = FocusScopeNode(debugLabel: 'script editor');
   final _reading = ValueNotifier<String?>(null);
@@ -122,7 +137,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
   /// back.
   final _trail = <({StoryArea? area, String? chosen})>[];
 
-  /// Null as long as the width decides.
+  /// Null as long as the width decides. An empty play opens without them.
   bool? _railOpen, _sideOpen;
   late SideTab _tab =
       editor.source.cards.isEmpty || !SideTab.story.isOpen(_access)
@@ -150,6 +165,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
   @override
   void initState() {
     super.initState();
+    if (widget.begin && editor.source.scenes.isEmpty) editor.insertScene();
     final touch = switch (defaultTargetPlatform) {
       TargetPlatform.android || TargetPlatform.iOS => true,
       _ => false,
@@ -169,8 +185,18 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
       ..onLeave = (() => _quiet ? _setQuiet(false) : null)
       ..onTravel = _travelled
       ..onEscape = _escape;
+    if (controller case final controller? when controller.sharesScenes) {
+      desk.sharing = _sharing = SceneSharing(controller, editor);
+      _mayShare();
+    }
     _wasEmpty = _empty;
     insight = ScriptInsight(editor);
+    pages = PageCount(
+      insight,
+      format: PageFormatStore(),
+      marks: PageMarksStore(),
+    );
+    if (insight.bare) _railOpen = _sideOpen = false;
     story = StoryDesk(
       editor: editor,
       title: title,
@@ -207,8 +233,27 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
       _read();
       if (widget.blockId case final id? when desk.block(id) != null) {
         openBlock(id);
+      } else if (widget.begin) {
+        _begin();
       }
     });
+  }
+
+  /// Puts the caret into the first line, which may be there from last time.
+  void _begin() {
+    final scene = desk.scenes.firstOrNull?.id;
+    if (scene == null) return;
+    final line = desk.linesOf(scene).firstOrNull;
+    if (line == null) return desk.addLine(scene);
+    final block = desk.block(line)!;
+    desk.write(
+      WritingPlace(
+        line,
+        block.kind == BlockKind.dialogue && block.roles.isEmpty
+            ? LinePart.role
+            : LinePart.text,
+      ),
+    );
   }
 
   @override
@@ -218,9 +263,14 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     desk.order.removeListener(_arranged);
     desk.removeListener(_read);
     list.dispose();
+    pages
+      ..dispose()
+      ..format.dispose()
+      ..marks.dispose();
     insight.dispose();
     story.dispose();
     desk.dispose();
+    _sharing?.dispose();
     _scope.dispose();
     _reading.dispose();
     _first.dispose();
@@ -232,12 +282,30 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
   /// More or less of the story is shared from now on: leaves what is not.
   void _shared() {
     if (!mounted) return;
+    _mayShare();
     _choosePages();
     _trail.removeWhere((at) => at.area != null && !story.has(at.area!));
     if (!_tab.isOpen(_access)) _tab = SideTab.roles;
     if (!_view.isOpen(_access)) _show(EditorView.write);
     setState(() {});
   }
+
+  void _mayShare() =>
+      desk.onShare = _sharing != null && _access.isOwner ? _shareScene : null;
+
+  void _shareScene(String id) => _share(controller!, _sharing!, sceneId: id);
+
+  Future<void> _share(
+    AppController controller,
+    SceneSharing sharing, {
+    String? sceneId,
+  }) => showSharing(
+    context,
+    controller,
+    sharing: sharing,
+    title: title,
+    sceneId: sceneId,
+  );
 
   /// Where several pages share a view, one of those there are.
   void _choosePages() {
@@ -759,7 +827,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
 
   /// A thought that belongs nowhere yet, with the scene one is in.
   Future<void> _capture() async {
-    if (!_access.takesThoughts) return;
+    if (!_access.hasStory) return;
     await captureThought(
       context,
       story,
@@ -779,6 +847,14 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     }
   }
 
+  /// What others see of a private play is up to its owner.
+  bool get _mayPublish =>
+      _access.isOwner ||
+      switch (controller?.productionById(editor.productionId)) {
+        final play? => !play.scriptSecret && !play.scriptPrivate,
+        null => true,
+      };
+
   Future<void> _publish() async {
     final edition = await showPublishDialog(context, this);
     if (edition != null && mounted) {
@@ -792,6 +868,27 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
         mounted) {
       page.pop();
     }
+  }
+
+  /// The page of the line being written, else of what is being read.
+  int? _pageHere() {
+    if (_view != EditorView.write) return null;
+    if (desk.place case final place?) {
+      final inText = place.part == LinePart.text;
+      return pages.pageAt(place.row, inText ? desk.text.extent : 0);
+    }
+    final row = list.at(list.height * .25);
+    return row == null ? null : pages.pageAt(row);
+  }
+
+  Future<void> _showPages() async {
+    await showPageSheet(
+      context,
+      pages: pages,
+      insight: insight,
+      here: _pageHere,
+    );
+    await _keepKeys();
   }
 
   void _readThrough() {
@@ -814,26 +911,28 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     title: title,
     subtitle: controller?.productionById(editor.productionId)?.subtitle ?? '',
     memberName: (id) => controller?.memberById(int.tryParse(id) ?? -1)?.name,
+    ensemble: ensembleReader(editor, controller),
   );
 
   List<DeskAction> _actions() {
     final wide = MediaQuery.sizeOf(context).width >= EditorWorkspace.wide;
     final writing = _view == EditorView.write;
-    final publishable = editor.publishable;
+    final publishable = editor.publishable, bare = (insight..catchUp()).bare;
     return [
-      if (!wide)
+      if (!wide && _mayPublish && !bare)
         DeskAction(
           Icons.publish_rounded,
           'Veröffentlichen …',
           publishable && !_empty ? _publish : null,
         ),
-      DeskAction(
-        Icons.redo_rounded,
-        'Wiederholen',
-        editor.canRedo ? desk.redo : null,
-        keys: '$commandKey+Umschalt+Z',
-      ),
-      if (writing)
+      if (!bare)
+        DeskAction(
+          Icons.redo_rounded,
+          'Wiederholen',
+          editor.canRedo ? desk.redo : null,
+          keys: '$commandKey+Umschalt+Z',
+        ),
+      if (writing && !bare)
         DeskAction(
           Icons.search_rounded,
           'Suchen und ersetzen',
@@ -863,7 +962,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
         _empty ? null : _note,
         keys: '$commandKey+Umschalt+M',
       ),
-      if (_access.takesThoughts)
+      if (_access.hasStory)
         DeskAction(
           Icons.lightbulb_outline_rounded,
           'Gedanke festhalten …',
@@ -872,8 +971,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
         ),
       DeskAction(
         Icons.grid_on_rounded,
-        'Rollenmatrix',
-        _empty ? null : () => showRoleMatrix(context, this),
+        'Übersicht',
+        _empty ? null : () => showOverview(context, this),
       ),
       DeskAction(
         Icons.format_list_numbered_rounded,
@@ -892,7 +991,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
       ),
       DeskAction(
         Icons.print_outlined,
-        'Drucken …',
+        'Drucken & Exportieren …',
         // The plans can be printed before anything is written.
         _empty && editor.source.cards.isEmpty ? null : _print,
       ),
@@ -902,16 +1001,14 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
           'Tasten',
           () => showKeysHelp(context, area: _area, access: _access),
         ),
-      if (controller case final controller? when _access.isOwner)
+      if ((controller, _sharing) case (
+        final controller?,
+        final sharing?,
+      ) when _access.isOwner)
         DeskAction(
           Icons.group_add_outlined,
-          'Story freigeben …',
-          () => showStorySharing(
-            context,
-            controller,
-            productionId: editor.productionId,
-            title: title,
-          ),
+          'Freigeben …',
+          () => _share(controller, sharing),
         ),
       if (controller case final controller?
           when editor.history?.canDelete ?? false)
@@ -1045,8 +1142,10 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
                 onRail: _toggleRail,
                 onSide: _toggleSide,
                 onFind: _find,
-                onCapture: _access.takesThoughts ? _capture : null,
+                onCapture: _access.hasStory ? _capture : null,
                 onPublish: _empty ? null : _publish,
+                mayPublish: _mayPublish,
+                onPages: _showPages,
                 actions: _actions,
                 showViews: !keyboard && size.height > 480,
               ),
@@ -1119,17 +1218,20 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
         : StoryUndo(key: _sharedKey, story: story, child: _page(view)),
   );
 
-  /// The pages begin anew when they have to show more or less than before.
-  Key get _sharedKey => ValueKey(Object.hashAllUnordered(_access.areas));
+  /// The pages begin anew when the story comes or goes.
+  Key get _sharedKey => ValueKey(_access.hasStory);
 
   Widget _page(EditorView view) => switch (view) {
     EditorView.write => _manuscript(),
     EditorView.plan => ScenePlanView(
       editor: editor,
       // Without what the story says about them it is a plan of the scenes.
-      story: _access.opens(StoryArea.scenes) ? story : null,
+      story: _access.hasStory ? story : null,
       onOpenBlock: openBlock,
       onOpenScene: openScene,
+      sharing: _sharing,
+      onShare: desk.onShare,
+      pages: pages,
     ),
     EditorView.characters => FiguresPage(story: story),
     EditorView.strands => PlotPage(story: story),
@@ -1165,6 +1267,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
                         desk.order,
                         desk.headings,
                       ]),
+                      pages: pages,
                       rolesBelow: desk.touchKeyboard,
                     ),
                   ),

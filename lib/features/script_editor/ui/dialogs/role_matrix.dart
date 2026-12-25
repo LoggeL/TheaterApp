@@ -2,28 +2,25 @@ import 'package:flutter/material.dart';
 
 import '../../../../app/theme/stage_theme.dart';
 import '../../../../app/theme/stage_tokens.dart';
+import '../../../../shared/widgets/empty_state.dart';
 import '../../domain/planning/script_timeline.dart' show playingTime;
 import '../../domain/script_source.dart';
 import '../workspace/workbench.dart';
 
-/// Which role speaks how much in which scene.
-Future<void> showRoleMatrix(BuildContext context, Workbench bench) {
-  bench.insight.catchUp();
-  return showDialog<void>(
-    context: context,
-    builder: (_) => _RoleMatrixDialog(bench: bench),
-  );
-}
-
-class _RoleMatrixDialog extends StatefulWidget {
-  const _RoleMatrixDialog({required this.bench});
+/// Which role speaks how much in which scene, and where it is on stage without
+/// a line.
+class RoleMatrix extends StatefulWidget {
+  const RoleMatrix({super.key, required this.bench, required this.present});
   final Workbench bench;
 
+  /// Role ids by scene that are on stage there without a line of their own.
+  final Map<String, Set<String>> present;
+
   @override
-  State<_RoleMatrixDialog> createState() => _RoleMatrixDialogState();
+  State<RoleMatrix> createState() => _RoleMatrixState();
 }
 
-class _RoleMatrixDialogState extends State<_RoleMatrixDialog> {
+class _RoleMatrixState extends State<RoleMatrix> {
   final _across = ScrollController(), _headAcross = ScrollController();
 
   @override
@@ -37,11 +34,6 @@ class _RoleMatrixDialogState extends State<_RoleMatrixDialog> {
     _across.dispose();
     _headAcross.dispose();
     super.dispose();
-  }
-
-  void _open(String sceneId) {
-    Navigator.pop(context);
-    widget.bench.openScene(sceneId);
   }
 
   @override
@@ -61,7 +53,7 @@ class _RoleMatrixDialogState extends State<_RoleMatrixDialog> {
     final small = MediaQuery.sizeOf(context).width < 600;
     final names = scaler.scale(small ? 96 : 150).clamp(80.0, 240.0);
     final cell = scaler.scale(44).clamp(44.0, 88.0);
-    final row = scaler.scale(40).clamp(40.0, 80.0);
+    final row = scaler.scale(44).clamp(44.0, 88.0);
     var most = 1;
     for (final scene in insight.statistics.scenes) {
       for (final lines in scene.linesByRole.values) {
@@ -85,114 +77,112 @@ class _RoleMatrixDialogState extends State<_RoleMatrixDialog> {
         ),
       ),
     );
-    return AlertDialog(
-      title: const Text('Wer ist in welcher Szene?'),
-      contentPadding: const EdgeInsets.fromLTRB(
-        StageSpace.xl,
+    if (roles.isEmpty || scenes.isEmpty) {
+      return const Align(
+        alignment: Alignment.topCenter,
+        child: EmptyState(
+          icon: Icons.grid_on_rounded,
+          title: 'Noch gibt es keine Szenen mit Rollen',
+        ),
+      );
+    }
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        StageSpace.page(context),
         StageSpace.m,
-        StageSpace.s,
+        0,
         0,
       ),
-      content: SizedBox(
-        width: names + cell * scenes.length + 40,
-        child: roles.isEmpty || scenes.isEmpty
-            ? const Text('Noch gibt es keine Szenen mit Rollen.')
-            : Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Zahlen sind Sprechzeilen. Eine Szene antippen springt '
-                    'dorthin.',
-                    style: StageText.note.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: StageSpace.s),
-                  Row(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(right: StageSpace.l),
+            child: Text(
+              'Zahlen sind Sprechzeilen, ein Punkt heißt: ohne eigene '
+              'Zeile dabei.',
+              style: StageText.note.copyWith(color: scheme.onSurfaceVariant),
+            ),
+          ),
+          const SizedBox(height: StageSpace.s),
+          Row(
+            children: [
+              name('Szene', style: StageText.chip),
+              Expanded(
+                child: SingleChildScrollView(
+                  controller: _headAcross,
+                  scrollDirection: Axis.horizontal,
+                  physics: const NeverScrollableScrollPhysics(),
+                  child: Row(
                     children: [
-                      name('Szene', style: StageText.chip),
-                      Expanded(
-                        child: SingleChildScrollView(
-                          controller: _headAcross,
-                          scrollDirection: Axis.horizontal,
-                          physics: const NeverScrollableScrollPhysics(),
-                          child: Row(
-                            children: [
-                              for (final (i, scene) in scenes.indexed)
-                                _SceneHead(
-                                  width: cell,
-                                  height: row,
-                                  scene: scene,
-                                  index: i,
-                                  time: playingTime(
-                                    insight.scene(scene.id)?.duration ??
-                                        Duration.zero,
-                                  ),
-                                  onTap: () => _open(scene.id),
-                                ),
-                            ],
+                      for (final (i, scene) in scenes.indexed)
+                        _SceneHead(
+                          width: cell,
+                          height: row,
+                          scene: scene,
+                          index: i,
+                          time: playingTime(
+                            insight.scene(scene.id)?.duration ?? Duration.zero,
                           ),
+                          onTap: () => bench.openScene(scene.id),
                         ),
-                      ),
                     ],
                   ),
-                  Flexible(
-                    child: SingleChildScrollView(
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Column(
-                            children: [
-                              for (final role in roles) name(role.name),
-                            ],
-                          ),
-                          Expanded(
-                            child: Scrollbar(
-                              controller: _across,
-                              child: SingleChildScrollView(
-                                controller: _across,
-                                scrollDirection: Axis.horizontal,
-                                child: Column(
-                                  children: [
-                                    for (final role in roles)
-                                      Row(
-                                        children: [
-                                          for (final scene in scenes)
-                                            _Cell(
-                                              width: cell,
-                                              height: row,
-                                              border: line,
-                                              lines:
-                                                  insight
-                                                      .scene(scene.id)
-                                                      ?.linesByRole[role.id] ??
-                                                  0,
-                                              most: most,
-                                              label:
-                                                  '${role.name}, ${bench.desk.sceneName(scene)}',
-                                            ),
-                                        ],
-                                      ),
-                                    const SizedBox(height: StageSpace.m),
-                                  ],
-                                ),
+                ),
+              ),
+            ],
+          ),
+          Flexible(
+            child: SingleChildScrollView(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Column(children: [for (final role in roles) name(role.name)]),
+                  Expanded(
+                    child: Scrollbar(
+                      controller: _across,
+                      child: SingleChildScrollView(
+                        controller: _across,
+                        scrollDirection: Axis.horizontal,
+                        child: Column(
+                          children: [
+                            for (final role in roles)
+                              Row(
+                                children: [
+                                  for (final scene in scenes)
+                                    _Cell(
+                                      width: cell,
+                                      height: row,
+                                      border: line,
+                                      lines:
+                                          insight
+                                              .scene(scene.id)
+                                              ?.linesByRole[role.id] ??
+                                          0,
+                                      present:
+                                          widget.present[scene.id]?.contains(
+                                            role.id,
+                                          ) ??
+                                          false,
+                                      most: most,
+                                      label:
+                                          '${role.name}, ${bench.desk.sceneName(scene)}',
+                                    ),
+                                ],
                               ),
-                            ),
-                          ),
-                        ],
+                            const SizedBox(height: StageSpace.m),
+                          ],
+                        ),
                       ),
                     ),
                   ),
                 ],
               ),
+            ),
+          ),
+        ],
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Schließen'),
-        ),
-      ],
     );
   }
 }
@@ -240,12 +230,16 @@ class _Cell extends StatelessWidget {
     required this.height,
     required this.border,
     required this.lines,
+    required this.present,
     required this.most,
     required this.label,
   });
   final double width, height;
   final BorderSide border;
   final int lines, most;
+
+  /// On stage, but without a line of its own.
+  final bool present;
   final String label;
 
   @override
@@ -253,7 +247,12 @@ class _Cell extends StatelessWidget {
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
     return Semantics(
-      label: '$label: ${lines == 1 ? '1 Zeile' : '$lines Zeilen'}',
+      label:
+          '$label: ${lines == 1
+              ? '1 Zeile'
+              : lines == 0 && present
+              ? 'ohne eigene Zeile dabei'
+              : '$lines Zeilen'}',
       excludeSemantics: true,
       child: Container(
         width: width,
@@ -267,10 +266,10 @@ class _Cell extends StatelessWidget {
                 ),
         ),
         alignment: Alignment.center,
-        child: lines == 0
+        child: lines == 0 && !present
             ? null
             : Text(
-                '$lines',
+                lines == 0 ? '•' : '$lines',
                 style: StageText.chip.copyWith(
                   color: theme.colorScheme.onSurface,
                 ),

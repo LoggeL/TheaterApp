@@ -11,13 +11,16 @@ import '../../../shared/widgets/visible_listenable_builder.dart';
 import '../data/script_writing.dart';
 import '../data/story_sharing.dart';
 import '../domain/current_production.dart';
+import '../domain/production.dart';
 import 'lost_script_screen.dart';
 import 'new_script_screen.dart';
 import 'production_card.dart';
 import 'shared_stories.dart';
+import 'writing_actions.dart';
 
 /// The plays with their scripts: the current one large with everything to do
-/// with it, the others, the stories others share and the archive as rows.
+/// with it, the others, the stories others share and the archive as rows. For
+/// those who write also their own, see [ScriptWriting.ownPlays].
 class ProductionsScreen extends StatelessWidget {
   const ProductionsScreen({super.key, required this.controller});
   final AppController controller;
@@ -55,17 +58,25 @@ class ProductionsScreen extends StatelessWidget {
             controller: controller,
           );
     final writes = controller.canEditScripts;
-    // The head of a phone has no room for a button with its name.
-    final wide = MediaQuery.sizeOf(context).width >= Breakpoints.rail;
-    // The current play stays the card, also while its script is begun.
-    final drafts = [
+    final own = controller.ownPlays;
+    final ownIds = {for (final production in own) production.id};
+    // Begun by others who are no authors: those write them together.
+    final begun = [
       for (final production in controller.activeProductions)
-        if (production.isUnpublished)
-          DraftRow(
-            key: ValueKey('draft.${production.id}'),
-            production: production,
-            controller: controller,
-          ),
+        if (production.isUnpublished && !ownIds.contains(production.id))
+          production,
+    ];
+    final sharedRows = [
+      for (final story in shared)
+        SharedStoryRow(
+          key: ValueKey('shared-story.${story.productionId}'),
+          story: story,
+          controller: controller,
+          onClosed: reloadShared,
+        ),
+    ];
+    // Rare, and it must not get lost: above everything else.
+    final unsavedRows = [
       if (writes)
         for (final id in controller.unsentScripts.value.undecided)
           if (controller.productionById(id) case final production?)
@@ -80,27 +91,65 @@ class ProductionsScreen extends StatelessWidget {
           script: script,
           controller: controller,
         ),
-      if (writes && !wide)
-        SheetRow(
-          key: const ValueKey('new-script'),
-          icon: Icons.add_rounded,
-          title: 'Neues Stück schreiben',
-          onTap: () => writeNewScript(context, controller),
-        ),
     ];
-    final rows = [
-      for (final production in controller.activeProductions)
-        if (production.id != current?.id && !production.isUnpublished)
-          ProductionRow(
-            key: ValueKey('production.${production.id}'),
-            production: production,
-            controller: controller,
+    final unsaved = [
+      if (unsavedRows.isNotEmpty) ...[
+        const SectionHead('Nicht gespeicherter Text', top: 0),
+        RowSheet(children: unsavedRows),
+      ],
+    ];
+    final mine = [
+      if (writes) ...[
+        const SectionHead('Meine Stücke', top: 0),
+        if (own.isEmpty)
+          _NoPlayYet(controller: controller)
+        else
+          RowSheet(
+            children: [
+              for (final (i, production) in own.indexed)
+                OwnPlayRow(
+                  key: ValueKey('own-play.${production.id}'),
+                  production: production,
+                  controller: controller,
+                  latest: i == 0,
+                ),
+              SheetRow(
+                key: const ValueKey('new-script'),
+                icon: Icons.add_rounded,
+                title: 'Neues Stück',
+                onTap: () => writeNewScript(context, controller),
+              ),
+            ],
           ),
-      if (archived > 0) _ArchiveLink(controller: controller, count: archived),
+      ],
+    ];
+    final sections = [
+      for (final (title, rows) in [
+        ('Für dich freigegeben', sharedRows),
+        ('Gemeinsame Entwürfe', begun.map(_draft).toList()),
+        (
+          'Weitere Stücke',
+          [
+            for (final production in controller.activeProductions)
+              if (production.id != current?.id &&
+                  !production.isUnpublished &&
+                  !ownIds.contains(production.id))
+                ProductionRow(
+                  key: ValueKey('production.${production.id}'),
+                  production: production,
+                  controller: controller,
+                ),
+            if (archived > 0)
+              _ArchiveLink(controller: controller, count: archived),
+          ],
+        ),
+      ])
+        if (rows.isNotEmpty)
+          [SectionHead(title, top: 0), RowSheet(children: rows)],
     ];
     final twoColumns =
         card != null &&
-        (rows.isNotEmpty || drafts.isNotEmpty || shared.isNotEmpty) &&
+        (unsaved.isNotEmpty || mine.isNotEmpty || sections.isNotEmpty) &&
         width - 2 * StageSpace.xl >= Breakpoints.productionsTwoColumn &&
         !StageText.isLarge(context);
     final maxWidth = twoColumns
@@ -110,51 +159,11 @@ class ProductionsScreen extends StatelessWidget {
       StageSpace.pageForWidth(width),
       (width - maxWidth) / 2,
     );
-    final others = [
-      if (drafts.isNotEmpty) ...[
-        SectionHead('Entwürfe', top: twoColumns ? 0 : StageSpace.xl),
-        RowSheet(children: drafts),
-      ],
-      if (shared.isNotEmpty) ...[
-        SectionHead(
-          'Für dich freigegeben',
-          top: twoColumns && drafts.isEmpty ? 0 : StageSpace.xl,
-        ),
-        RowSheet(
-          children: [
-            for (final story in shared)
-              SharedStoryRow(
-                key: ValueKey('shared-story.${story.productionId}'),
-                story: story,
-                controller: controller,
-                onClosed: reloadShared,
-              ),
-          ],
-        ),
-      ],
-      if (rows.isNotEmpty) ...[
-        SectionHead(
-          'Weitere Stücke',
-          top: twoColumns && drafts.isEmpty && shared.isEmpty
-              ? 0
-              : StageSpace.xl,
-        ),
-        RowSheet(children: rows),
-      ],
-    ];
+    final play = card ?? _empty(context, archived, alone: sections.isEmpty);
+    // Authors come to write, everybody else to rehearse.
+    final writesFirst = own.isNotEmpty || controller.writesInSecret;
     return StagePage(
-      header: StageHeader(
-        'Drehbücher.',
-        actions: [
-          if (writes && wide)
-            FilledButton.icon(
-              key: const ValueKey('new-script'),
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('Neues Stück'),
-              onPressed: () => writeNewScript(context, controller),
-            ),
-        ],
-      ),
+      header: const StageHeader('Drehbücher.'),
       side: side,
       child: RefreshIndicator(
         onRefresh: () => Future.wait([
@@ -176,23 +185,42 @@ class ProductionsScreen extends StatelessWidget {
                     flex: 5,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: others,
+                      children: _apart([unsaved, mine, ...sections]),
                     ),
                   ),
                 ],
               )
-            else ...[
-              card ?? _empty(context, archived),
-              ...others,
-            ],
+            else
+              ..._apart([
+                unsaved,
+                if (writesFirst) mine,
+                [?play],
+                if (!writesFirst) mine,
+                ...sections,
+              ]),
           ],
         ),
       ),
     );
   }
 
-  /// In place of the card without an active play.
-  Widget _empty(BuildContext context, int archived) {
+  Widget _draft(Production production) => DraftRow(
+    key: ValueKey('draft.${production.id}'),
+    production: production,
+    controller: controller,
+  );
+
+  /// The parts of the page below each other, with room between them.
+  static List<Widget> _apart(List<List<Widget>> parts) => [
+    for (final (i, part) in parts.where((p) => p.isNotEmpty).indexed) ...[
+      if (i > 0) const SizedBox(height: StageSpace.xl),
+      ...part,
+    ],
+  ];
+
+  /// In place of the card without an active play. Null where the page has
+  /// something else to say; [alone] is it without other sections.
+  Widget? _empty(BuildContext context, int archived, {required bool alone}) {
     if (archived > 0) return const EmptyRow('Kein aktuelles Stück.');
     final error = controller.error;
     if (error != null) {
@@ -206,12 +234,46 @@ class ProductionsScreen extends StatelessWidget {
         (controller.firstSyncPending.value || controller.isRefreshing)) {
       return const LoadingRows(count: 2);
     }
+    if (!alone || controller.canEditScripts) return null;
     return const EmptyState(
       icon: Icons.menu_book_outlined,
       title: 'Noch kein Drehbuch freigegeben.',
       message: 'Sobald ein Stück freigegeben ist, liest und lernst du es hier.',
     );
   }
+}
+
+/// Where the own plays will be: what this is, who gets to see it, and the way
+/// in.
+class _NoPlayYet extends StatelessWidget {
+  const _NoPlayYet({required this.controller});
+  final AppController controller;
+
+  @override
+  Widget build(BuildContext context) => RowSheet(
+    leading: false,
+    children: [
+      Padding(
+        padding: const EdgeInsets.all(StageSpace.l),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Hier schreibst du dein eigenes Stück. '
+              '${seenUntilPublished(controller)}',
+            ),
+            const SizedBox(height: StageSpace.l),
+            FilledButton.icon(
+              key: const ValueKey('new-script'),
+              icon: const Icon(Icons.add_rounded),
+              label: const Text('Neues Stück'),
+              onPressed: () => writeNewScript(context, controller),
+            ),
+          ],
+        ),
+      ),
+    ],
+  );
 }
 
 /// The entry to older, archived scripts.

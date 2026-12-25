@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -8,18 +10,30 @@ import 'package:theater_app/data/local_store.dart';
 import 'package:theater_app/features/script_editor/domain/script_editor.dart';
 import 'package:theater_app/features/script_editor/domain/script_source.dart';
 import 'package:theater_app/features/script_editor/state/script_editor_session.dart';
+import 'package:theater_app/features/scripts/data/script_writing.dart';
 
 import 'app_controller_test.dart' show jsonResponse, signIn;
 import 'script_editor_session_fixture.dart' as fixture;
 import 'script_editor_session_fixture.dart' show SessionTester, teaPlay;
 import 'script_server_fixture.dart' show ScriptServer, playId;
 
+/// Where the store keeps what belongs to the signed-in account.
+final _account = base64Url.encode(
+  utf8.encode('https://theater.example.invalid\nmember-a'),
+);
+
 /// The whole app's server, the script itself kept by the other fixture.
 class AppServer extends ScriptServer {
   AppServer(this.script);
   final fixture.ScriptServer script;
-  bool cut = false, deleted = false;
+  bool cut = false, deleted = false, mayWrite = true;
   final asked = <String>[];
+
+  @override
+  JsonMap get user => {
+    ...super.user,
+    if (!mayWrite) 'permissions': const <String>[],
+  };
 
   @override
   Future<http.Response> handle(http.Request request) async {
@@ -125,6 +139,80 @@ void main() {
     await tester.pass(3);
     expect(next.saveState, SaveState.saved);
     await tester.close(next);
+  });
+
+  group('Die Kopie auf dem Gerät', () {
+    Future<List<String>> copies([LocalStore? of]) async => [
+      for (final key in await (of ?? store).keys(_account))
+        if (key.startsWith('script_')) key,
+    ];
+
+    /// The script was open once, and somebody else wrote in it.
+    Future<void> read(WidgetTester tester) async {
+      final editor = await tester.during(
+        ScriptEditorSession.open(controller, playId),
+      );
+      await tester.pass(2);
+      await tester.close(editor);
+      expect(await copies(), contains('script_source:$playId'));
+    }
+
+    app('geht mit dem Stück, auch wenn niemand den Editor öffnet', (
+      tester,
+    ) async {
+      await read(tester);
+      await tester.during(controller.refresh());
+      expect(await copies(), isNotEmpty, reason: 'still theirs');
+      server.delete();
+      await tester.during(controller.refresh());
+      expect(await copies(), isEmpty);
+    });
+
+    app('geht mit dem Recht', (tester) async {
+      await read(tester);
+      server.mayWrite = false;
+      await tester.during(controller.refresh());
+      expect(controller.productionById(playId), isNotNull);
+      expect(controller.canEditScripts, isFalse);
+      expect(await copies(), isEmpty);
+    });
+
+    app('bleibt, solange der Abgleich nichts Sicheres sagt', (tester) async {
+      await read(tester);
+      final kept = await copies();
+      server
+        ..delete()
+        ..offline = true;
+      await tester.during(controller.refresh());
+      expect(await copies(), kept, reason: 'without a connection');
+      server.offline = false;
+      server.data['scriptService'] = {'available': false};
+      await tester.during(controller.refresh());
+      expect(await copies(), kept, reason: 'without the plays');
+      server.data['scriptService'] = {'available': true};
+      await tester.during(controller.refresh());
+      expect(await copies(), isEmpty);
+    });
+
+    app('eines früheren Starts geht auch, wenn sich nichts geändert hat', (
+      tester,
+    ) async {
+      await read(tester);
+      final left = {
+        for (final key in await copies())
+          key: (await store.read(_account, key))!,
+      };
+      server.delete();
+      await tester.during(controller.refresh());
+      for (final MapEntry(:key, :value) in left.entries) {
+        await store.write(_account, key, value);
+      }
+      final again = server.controller(store: store);
+      await tester.during(signIn(again));
+      await tester.during(again.refresh(silent: true));
+      expect(await copies(), isEmpty);
+      again.dispose();
+    });
   });
 
   app('Ohne Drehbuch und ohne Konto sagt das Öffnen, warum', (tester) async {

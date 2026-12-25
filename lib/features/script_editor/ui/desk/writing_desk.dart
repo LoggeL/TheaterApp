@@ -11,6 +11,7 @@ import '../../domain/script_editor.dart';
 import '../../domain/script_source.dart';
 import '../../domain/story/scene_order.dart';
 import '../../domain/story/story_edits.dart';
+import '../../state/scene_sharing.dart' show SceneSharing;
 import '../line_look.dart';
 import 'find_state.dart';
 import 'line_menu.dart';
@@ -171,6 +172,21 @@ class WritingDesk extends ChangeNotifier {
   /// The notes in the margin are asked for.
   VoidCallback? onShowNotes;
 
+  /// Somebody is to read a scene, or no longer; null when that is not up to
+  /// the member.
+  void Function(String sceneId)? onShare;
+
+  /// Who else reads single scenes, and what they remarked; null where that
+  /// does not exist.
+  SceneSharing? get sharing => _sharing;
+  SceneSharing? _sharing;
+  set sharing(SceneSharing? sharing) {
+    if (sharing == _sharing) return;
+    _sharing?.removeListener(_headings.call);
+    _sharing = sharing?..addListener(_headings.call);
+    _headings();
+  }
+
   /// Something worth telling, with undo if it can be undone.
   void Function(String message, {bool undoable})? onNotice;
 
@@ -205,7 +221,7 @@ class WritingDesk extends ChangeNotifier {
   /// Rows came, went or moved.
   Listenable get order => _order;
 
-  /// Names, numbers, titles or notes changed.
+  /// Names, numbers, titles or notes changed, or who reads a scene.
   Listenable get headings => _headings;
 
   SourceScene? scene(String id) => _scenes[id];
@@ -287,6 +303,9 @@ class WritingDesk extends ChangeNotifier {
   /// How many notes that are not done are pinned to a block or scene.
   int notesOn(String id) => _noted[id] ?? 0;
   Map<String, int> _noted = const {};
+
+  /// Open remarks of reviewers on a line or scene.
+  int remarksOn(String id) => _sharing?.remarksOn(id) ?? 0;
 
   void _countNotes() {
     final noted = <String, int>{};
@@ -639,6 +658,7 @@ class WritingDesk extends ChangeNotifier {
     _disposed = true;
     FocusManager.instance.removeListener(_afterMenu);
     _watched?.removeListener(_pull);
+    _sharing?.removeListener(_headings.call);
     editor.structure.removeListener(_onStructure);
     editor.notes.removeListener(_onNotes);
     text.dispose();

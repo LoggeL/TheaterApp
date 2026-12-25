@@ -270,7 +270,7 @@ extension DeskKeys on WritingDesk {
   }
 
   void _newLine(String sceneId, String? after) {
-    final id = _addLine(sceneId, after);
+    final id = _addLine(sceneId, after, answered: true);
     // Without anybody to propose the name comes first.
     final silent =
         block(id)?.kind == BlockKind.dialogue && block(id)!.roles.isEmpty;
@@ -278,12 +278,22 @@ extension DeskKeys on WritingDesk {
     if (!silent) _proposedIn = id;
   }
 
-  String _addLine(String sceneId, String? after) => editor.insertBlock(
-    sceneId: sceneId,
-    after: after,
-    kind: BlockKind.dialogue,
-    roles: [?_proposed(sceneId, after)],
-  );
+  /// [answered] asks for a name while the script has one role only, and it
+  /// spoke last: a second one is about to come.
+  String _addLine(String sceneId, String? after, {bool answered = false}) {
+    final role = _proposed(sceneId, after);
+    final alone =
+        answered &&
+        after != null &&
+        _roles.length == 1 &&
+        block(after)?.roles.singleOrNull == role;
+    return editor.insertBlock(
+      sceneId: sceneId,
+      after: after,
+      kind: BlockKind.dialogue,
+      roles: [if (!alone) ?role],
+    );
+  }
 
   String? _proposed(String sceneId, String? after) =>
       editor.suggestRoles(sceneId: sceneId, after: after).firstOrNull?.id;

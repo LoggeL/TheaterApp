@@ -345,12 +345,16 @@ extension DeskInput on WritingDesk {
 
   /// The names before the colon in [line], or the kind of cue; null when the
   /// colon is just one within a sentence.
+  ///
+  /// In a line just begun „Licht:“ will do for „LICHT:“, as it does in pasted
+  /// text: phones have no key that keeps to capitals. Whoever means the word
+  /// takes it back, and it stays.
   ({List<String> names, BlockKind? kind, String rest})? _speakerIn(
     String line,
   ) {
     final now = kind;
     if (now != BlockKind.dialogue && now != BlockKind.direction) return null;
-    return _namesIn(line);
+    return _namesIn(line, begun: _proposedIn == lineId);
   }
 
   /// Whether [line], written where a title belongs, is a line of the play:
@@ -365,13 +369,17 @@ extension DeskInput on WritingDesk {
         _ => (name.trim(), ''),
       };
 
-  ({List<String> names, BlockKind? kind, String rest})? _namesIn(String line) {
+  ({List<String> names, BlockKind? kind, String rest})? _namesIn(
+    String line, {
+    bool begun = false,
+  }) {
     final colon = line.indexOf(':');
     if (colon < 1) return null;
     final (head, aside) = _withoutAside(line.substring(0, colon));
     if (head.isEmpty || head.length > 60) return null;
     final rest = '$aside${line.substring(colon + 1).trimLeft()}';
-    if (_kindWords[head] case final kind? when _known(head) == null) {
+    if (_kindWords[begun ? head.toUpperCase() : head] case final kind?
+        when _known(head) == null) {
       return (names: const [], kind: kind, rest: rest);
     }
     if (_known(head) != null) return (names: [head], kind: null, rest: rest);
@@ -687,7 +695,8 @@ extension DeskInput on WritingDesk {
             final before = fresh
                 ? const <String>[]
                 : typed.take(typed.length - 1);
-            final keep = fresh && index == null;
+            // Enter alone leaves who speaks, but nobody is no answer.
+            final keep = fresh && index == null && typed.join().isNotEmpty;
             if (keep) return;
             editor.updateBlock(
               id,

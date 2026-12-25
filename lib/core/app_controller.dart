@@ -11,6 +11,7 @@ import '../data/local_store.dart';
 import '../features/casting/domain/casting.dart';
 import '../features/script_editor/data/script_backend.dart';
 import '../features/script_editor/data/session_claim.dart';
+import '../features/scripts/data/script_writing.dart';
 import 'models.dart';
 import 'identity.dart';
 import 'private_web_caches.dart';
@@ -209,10 +210,7 @@ class AppController extends ChangeNotifier {
         : (personIds is Set<int> ? personIds : personIds.toSet());
     final ensembles = productionIds.isEmpty
         ? const <int>{}
-        : {
-            for (final id in productionIds)
-              ...?_productionById[id]?.ensemble,
-          };
+        : {for (final id in productionIds) ...?_productionById[id]?.ensemble};
     return [
       for (final m in _members)
         if (m.active &&
@@ -260,6 +258,10 @@ class AppController extends ChangeNotifier {
   bool _identityPending = false;
   bool _refreshSilent = false, _refreshing = false;
   int _generation = 0, _busyCount = 0, _mutationVersion = 0;
+
+  /// The session in which the stored scripts were last compared with what the
+  /// server says, see [_forgetClosedScripts].
+  int? _scriptsLookedAt;
   bool _initialized = false,
       _isDemo = false,
       _isOffline = false,

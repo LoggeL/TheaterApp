@@ -22,6 +22,8 @@ import { settleWeeks } from './runner-weekly.mjs';
 import { purgeExpired } from './retention.mjs';
 import { emailFromEnvironment, deliverEmail } from './email.mjs';
 import { passkeysFromEnvironment } from './passkeys.mjs';
+import { backupConfig } from './backup-folder.mjs';
+import { BackupSchedule } from './backup-schedule.mjs';
 
 const firebase = initializeApp(firebaseOptions());
 const auth = getAuth(firebase);
@@ -42,10 +44,13 @@ const verifier = process.env.FIREBASE_AUTH_EMULATOR_HOST ? { verify: token => au
 // Forgotten before and after: a lookup running during the deletion must not keep the user alive.
 const deleteIdentity = async uid => { verifier.forget(uid); try { await auth.deleteUser(uid).catch(e => { if (e.code !== 'auth/user-not-found') throw e; }); } finally { verifier.forget(uid); } };
 const mediaDirectory = process.env.MEDIA_DIR ?? resolve(dirname(process.env.DATABASE_PATH ?? './data/theater.sqlite'), 'media');
-const server = createHttpServer({ theater, review, passkeys, focusBridge, media: new MediaService(theater, { directory: mediaDirectory, immich: new Immich({ hosts: (process.env.GALLERY_HOSTS ?? 'photo.rittmann.cloud').split(',').map(s => s.trim()) }) }), verifyToken: (token, options) => verifier.verify(token, options), deleteIdentity, passwordResetAuth: auth, botCheck: new BotCheck({ store, config: loadBotCheckConfig(process.env.BOT_CHECK_CONFIG_FILE || undefined) }), clientIpHeader: process.env.CLIENT_IP_HEADER ?? '', scriptService: createScriptService(), allowedOrigins: (process.env.ALLOWED_ORIGINS ?? 'http://localhost:8080,http://127.0.0.1:8080,http://127.0.0.1:8787,http://localhost:8787').split(',').map(x => x.trim()), authProviders: (process.env.AUTH_PROVIDERS ?? 'password,google.com').split(','), webDir: process.env.WEB_APP_DIR ?? '../build/web', appOrigin: process.env.APP_ORIGIN ?? null });
+const backupSettings = backupConfig();
+const backup = backupSettings && new BackupSchedule({ config: backupSettings, email: theater.emailEnabled ? email : null, alertTo: process.env.BOOTSTRAP_ADMIN_EMAIL ?? '', appOrigin: process.env.APP_ORIGIN });
+const server = createHttpServer({ theater, review, backup, passkeys, focusBridge, media: new MediaService(theater, { directory: mediaDirectory, immich: new Immich({ hosts: (process.env.GALLERY_HOSTS ?? 'photo.rittmann.cloud').split(',').map(s => s.trim()) }) }), verifyToken: (token, options) => verifier.verify(token, options), deleteIdentity, passwordResetAuth: auth, botCheck: new BotCheck({ store, config: loadBotCheckConfig(process.env.BOT_CHECK_CONFIG_FILE || undefined) }), clientIpHeader: process.env.CLIENT_IP_HEADER ?? '', scriptService: createScriptService(), allowedOrigins: (process.env.ALLOWED_ORIGINS ?? 'http://localhost:8080,http://127.0.0.1:8080,http://127.0.0.1:8787,http://localhost:8787').split(',').map(x => x.trim()), authProviders: (process.env.AUTH_PROVIDERS ?? 'password,google.com').split(','), webDir: process.env.WEB_APP_DIR ?? '../build/web', appOrigin: process.env.APP_ORIGIN ?? null });
 let delivering = false, purgedAt = 0;
 const tick = async () => { if (delivering) return; delivering = true; try { if (Date.now() - purgedAt > 24 * 3600000) { purgedAt = Date.now(); await purgeExpired(theater, { mediaDirectory, deleteIdentity }).then(counts => console.log('Retention:', JSON.stringify(counts)), e => console.error('Retention:', e.code ?? e.message)); } scheduleReminders(theater); try { announceContentDrops(theater); } catch (e) { console.error('Drop-Push:', e.code ?? e.message); } settleAttendance(theater); try { settleGala(theater); } catch (e) { console.error('Monatsgala:', e.code ?? e.message); } try { settleWeeks(theater); } catch (e) { console.error('Wochenprobe:', e.code ?? e.message); } await deliverPush(theater, pushEnabled ? getMessaging(firebase) : null); await deliverEmail(theater, email, process.env.APP_ORIGIN); if (review) { scheduleReminders(review.theater); await deliverPush(review.theater, pushEnabled ? getMessaging(firebase) : null); } } finally { delivering = false; } };
 const interval = setInterval(() => tick().catch(e => console.error('Push worker:', e.code ?? e.message)), 15000);
+backup?.start();
 const host = process.env.HOST ?? '127.0.0.1', port = Number(process.env.PORT ?? 8787);
 server.listen(port, host, () => console.log(`Theater-App: http://${host}:${port}; Firebase ${firebase.options.projectId}; push ${pushEnabled ? 'enabled' : 'disabled'}`));
-for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => { clearInterval(interval); focusBridge?.close(); server.close(() => { review?.close(); store.close(); process.exit(0); }); });
+for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => { clearInterval(interval); backup?.stop(); focusBridge?.close(); server.close(() => { review?.close(); store.close(); process.exit(0); }); });

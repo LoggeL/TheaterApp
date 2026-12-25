@@ -49,6 +49,7 @@ String rightsSummary(AccessRights rights) {
 
 const _permissionIcons = {
   eventsPermission: Icons.edit_calendar_outlined,
+  cuesPermission: Icons.tune_rounded,
   scriptPermission: Icons.history_edu_outlined,
   authorPermission: Icons.auto_stories_outlined,
 };
@@ -164,6 +165,18 @@ const _permissionTexts = <String, _PermissionTexts>{
     gained: 'darf jetzt Termine verwalten.',
     lost: 'verwaltet keine Termine mehr.',
   ),
+  cuesPermission: (
+    give: 'Technik erlauben?',
+    take: 'Technik entziehen?',
+    still: 'Cues ändern',
+    gain:
+        'kann danach in veröffentlichten Drehbüchern Cues für Licht, Ton, '
+        'Technik, Requisiten und Mikrofone eintragen, ändern und löschen, den '
+        'Text aber nicht.',
+    loss: 'kann danach keine Cues mehr eintragen oder ändern.',
+    gained: 'darf jetzt Cues eintragen und ändern.',
+    lost: 'ändert keine Cues mehr.',
+  ),
   scriptPermission: (
     give: 'Drehbuch bearbeiten erlauben?',
     take: 'Drehbuch bearbeiten entziehen?',
@@ -181,7 +194,9 @@ const _permissionTexts = <String, _PermissionTexts>{
     still: 'eigene Storys schreiben',
     gain:
         'kann danach Stücke schreiben und eigene Storys anlegen. Niemand '
-        'sonst sieht sie, auch kein Admin, bis etwas davon freigegeben ist.',
+        'sonst sieht sie, auch kein Admin, bis etwas davon freigegeben ist. '
+        'Das gilt dann auch für eigene Entwürfe, an denen sonst niemand '
+        'geschrieben hat.',
     loss:
         'kommt danach nicht mehr an die eigenen Storys. Sie bleiben '
         'gespeichert und für alle anderen verschlossen.',
@@ -236,7 +251,8 @@ class _AccountRightsSheetState extends State<AccountRightsSheet> {
   /// What goes with the right to be an author, if that was all there was.
   String get _loss =>
       '${widget.name} ${_permissionTexts[_lost.single]!.loss}'
-      '${_lost.single == authorPermission && !_admin && !_selected.contains(scriptPermission) ? ' Drehbücher bearbeiten geht dann auch nicht mehr.' : ''}';
+      '${_lost.single == authorPermission && !_admin && !_selected.contains(scriptPermission) ? ' Drehbücher bearbeiten geht dann auch nicht mehr.' : ''}'
+      '${_lost.single == scriptPermission && _kept.contains(cuesPermission) ? ' Cues ändern geht weiter.' : ''}';
 
   Future<bool> _confirm() {
     final name = widget.name;
@@ -263,7 +279,10 @@ class _AccountRightsSheetState extends State<AccountRightsSheet> {
     if (!_admin && _wasAdmin) {
       final still = Fmt.listed([
         for (final p in _grantable)
-          if (isGranted(p, _kept) && !gained.contains(p))
+          // Whoever edits scripts changes their cues anyway.
+          if (isGranted(p, _kept) &&
+              !gained.contains(p) &&
+              !(p == cuesPermission && isIncluded(p, _kept)))
             _permissionTexts[p]!.still,
       ]);
       return confirmDestructive(
@@ -442,9 +461,8 @@ class _AccountRightsSheetState extends State<AccountRightsSheet> {
                   subtitle: Text(
                     !_open.contains(p)
                         ? 'Haben Admins immer'
-                        : isIncluded(p, _selected)
-                        ? 'In „Autor“ enthalten'
-                        : accountPermissionLabels[p]!.$2,
+                        : includedNote(p, _selected) ??
+                              accountPermissionLabels[p]!.$2,
                   ),
                 ),
               // Inside the sheet: a SnackBar would show beneath it.

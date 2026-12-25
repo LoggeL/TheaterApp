@@ -1,6 +1,6 @@
 # Auto-Deploy auf HomeBox einrichten
 
-Vorlagen für den Pull-Deployer `tool/autodeploy.py`. Ablauf und Betrieb stehen in [docs/operations.md](../../docs/operations.md#web-build-veröffentlichen). Hier steht nur die einmalige Einrichtung als Nutzer `logge`. Es gibt keinen eingehenden Port und keinen Runner am öffentlichen Repository.
+Vorlagen für den Pull-Deployer `tool/autodeploy.py`. Ablauf und Betrieb stehen in [docs/operations.md](../../docs/operations.md#web-build-veröffentlichen). Hier steht nur die einmalige Einrichtung als Nutzer `logge`. Der Timer `theater-backup.*` für die Datensicherung gehört nicht dazu; seine Einrichtung steht in docs/operations.md unter [Backup und Wiederherstellung](../../docs/operations.md#backup-und-wiederherstellung). Es gibt keinen eingehenden Port und keinen Runner am öffentlichen Repository.
 
 **Vertrauensmodell:** Alles, was auf `main` landet und `verify` besteht, läuft danach ohne weitere Prüfung auf HomeBox, als `logge` (Docker-Gruppe, also Root-äquivalent). `tool/deploy.py` und `tool/backup.py` kommen aus dem gepushten Commit. Sie könnten auch den installierten Deployer, die Units, das GitHub-Token, den Dokploy-Schlüssel, die Backups und den `gh`-Login in `~/.config/gh/hosts.yml` lesen oder ändern. Bisher brauchte ein Deploy eine Person, die `deploy.py` startet. Jetzt reicht ein Push. Jede Berechtigung zum Pushen auf `main` ist damit ein Zugang zur Produktion, auch Tokens von Agenten oder Codex-Sitzungen.
 
@@ -28,7 +28,7 @@ Vorlagen für den Pull-Deployer `tool/autodeploy.py`. Ablauf und Betrieb stehen 
    THEATER_BACKUP_DIR=/home/logge/projects/theater-autodeploy/backups
    # Optional: erhält einen kurzen deutschen Statustext als letztes Argument.
    # NOTIFY_CMD=/home/logge/.config/theater-autodeploy/notify
-   # Optional: nur die neuesten N Backups behalten (mindestens 3). Ohne Angabe wird nichts gelöscht.
+   # Optional: nur die neuesten N Backups behalten (mindestens 3). Älter als 34 Tage wird keins, das neueste bleibt immer.
    # THEATER_BACKUP_KEEP=30
    ```
 

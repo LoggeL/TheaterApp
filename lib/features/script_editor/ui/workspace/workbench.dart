@@ -12,6 +12,7 @@ import '../../domain/script_statistics.dart';
 import '../desk/writing_desk.dart';
 import '../manuscript/manuscript_list.dart';
 import '../story/story_desk.dart';
+import 'page_count.dart';
 
 export '../desk/writing_desk.dart';
 
@@ -66,12 +67,6 @@ enum EditorView {
     for (final view in values)
       if (view.isOpen(access)) view,
   ];
-
-  /// What it is called: by what is on it, should that be a single page.
-  String nameFor(StoryAccess access) => switch (areasFor(access)) {
-    [StoryArea.timeline] => StoryArea.timeline.label,
-    _ => label,
-  };
 }
 
 /// The tabs of the column on the right.
@@ -83,9 +78,7 @@ enum SideTab {
   casting,
   history;
 
-  /// Of the story only what belongs to a scene is there.
-  bool isOpen(StoryAccess access) =>
-      this != story || access.takesThoughts || access.opens(StoryArea.scenes);
+  bool isOpen(StoryAccess access) => this != story || access.hasStory;
 }
 
 /// What the parts around the manuscript share.
@@ -94,6 +87,9 @@ abstract interface class Workbench {
   WritingDesk get desk;
   ManuscriptListController get list;
   ScriptInsight get insight;
+
+  /// How long the script is on paper.
+  PageCount get pages;
 
   /// The story behind the script and the ways to its pages.
   StoryDesk get story;
@@ -139,6 +135,11 @@ class ScriptInsight extends ChangeNotifier {
 
   /// Before the first word there is nothing to find fault with.
   bool get begun => _source.blocks.any((b) => b.text.trim().isNotEmpty);
+
+  /// Nothing is there yet, not even a plan: the editor shows less then. What
+  /// has come with the first word stays, also when all is deleted again.
+  bool get bare => _bare;
+  bool _bare = true;
   List<ScriptIssue> get issues =>
       _issues ??= begun ? checkScript(_source) : const [];
 
@@ -169,6 +170,7 @@ class ScriptInsight extends ChangeNotifier {
 
   void _count() {
     _source = editor.source;
+    _bare = _bare && _source.cards.isEmpty && !begun;
     _statistics = ScriptStatistics.of(_source);
     _scenes = {for (final s in _statistics.scenes) s.sceneId: s};
     _roles = {for (final r in _statistics.roles) r.roleId: r};

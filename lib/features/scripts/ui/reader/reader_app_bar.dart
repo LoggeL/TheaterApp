@@ -96,6 +96,8 @@ extension _ReaderAppBar on _ScriptReaderScreenState {
               _exportPdf();
             case 'refresh':
               _refreshScript();
+            case 'cues':
+              _showCueList();
             case 'focus':
               _showLive();
             case 'edit':
@@ -116,6 +118,8 @@ extension _ReaderAppBar on _ScriptReaderScreenState {
             enabled: _document != null,
             child: const Text('Text lernen'),
           ),
+          if (_document case final document? when hasWrittenCues(document))
+            const PopupMenuItem(value: 'cues', child: Text('Cue-Liste')),
           PopupMenuItem(
             value: 'focus',
             enabled: _document != null,

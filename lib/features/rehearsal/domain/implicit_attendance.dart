@@ -44,8 +44,7 @@ Map<String, String> plannedResponses(
     readJsonMap(controller.memberAttendanceByEvent[event.id]),
     [
       for (final m in controller.members)
-        if (m.active &&
-            m.inAudience(event.roleIds, event.personIds, ensembles))
+        if (m.active && m.inAudience(event.roleIds, event.personIds, ensembles))
           m.id,
     ],
     implicitAttendees(controller, event),

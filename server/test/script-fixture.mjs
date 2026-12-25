@@ -4,8 +4,7 @@ import assert from 'node:assert/strict';
 import { Store } from '../src/store.mjs';
 import { Theater } from '../src/theater.mjs';
 import { createHttpServer } from '../src/http.mjs';
-import { publishScript, restoreScript, saveScriptOps, scriptChanges, scriptSource } from '../src/script-source.mjs';
-import { storyAreas } from '../src/story-access.mjs';
+import { publishScript, restoreScript, saveScriptOps, scriptChanges, scriptEditions, scriptSource } from '../src/script-source.mjs';
 
 export const row = (Szene, Kategorie, Charakter, text, Mikrofon = '') => ({ Szene, Kategorie, Charakter, Mikrofon, 'Text/Anweisung': text });
 
@@ -67,11 +66,14 @@ export function writers(t, { tables = {}, productionId = 'garten', rows = plainT
 
 /** Makes `uid` an author, on top of the rights they have. */
 export const author = ({ store, action }, uid) => { const { permissions = [], version } = store.account(uid); action({ action: 'account.permissions', uid, permissions: [...new Set([...permissions, 'author'])], known: ['events', 'script', 'author'], version }); };
-/** Sam writes the story of the play `id`, Robin writes along everywhere. */
-export function writeTogether(all, id) {
-  author(all, 'sam');
-  all.store.db.prepare('INSERT INTO script_stories VALUES(?,?,?)').run(id, 'sam', '2026-12-01T18:00:00.000Z');
-  all.store.db.prepare('INSERT INTO script_shares VALUES(?,?,?,?,?)').run(id, 'robin', JSON.stringify(storyAreas), 1, '2026-12-01T18:00:00.000Z');
+/**
+ * Makes the story of the play `id` Sam's. As if it had always been so: giving the right would let every
+ * device start again.
+ */
+export function ownStory({ store }, id) {
+  const sam = store.account('sam');
+  store.saveAccount({ ...sam, permissions: [...sam.permissions, 'author'] });
+  store.db.prepare('INSERT INTO script_stories VALUES(?,?,?)').run(id, 'sam', '2026-12-01T18:00:00.000Z');
 }
 
 /** An HTTP client per person: `api('sam')('GET', '/snapshot')` gives `{ status, body }`. */
@@ -94,6 +96,7 @@ export function desk(theater, uid, id) {
     block: text => read().source.blocks.find(b => b.text === text),
     save: (ops, { base = read().source.seq, live, batchId = `batch-${++n}` } = {}) => saveScriptOps(theater, uid, id, { batchId, base, ops: [ops].flat(), ...(live === undefined ? {} : { live }) }),
     publish: (note, seq = read().source.seq) => publishScript(theater, uid, id, { seq, note }),
+    editions: () => scriptEditions(theater, uid, id),
     restore: (which, seq = read().source.seq) => restoreScript(theater, uid, id, { ...which, seq }),
     changes: (since, editing) => scriptChanges(theater, uid, id, { since: String(since), editing }),
   };

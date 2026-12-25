@@ -4,7 +4,7 @@ import '../../../../app/theme/stage_theme.dart';
 import '../../../../app/theme/stage_tokens.dart';
 import '../desk/writing_desk.dart';
 
-/// One colour per person who writes along.
+/// One colour per person who is here, too.
 Color presenceColor(String name) => const [
   StageTheme.green,
   StageTheme.violet,
@@ -40,18 +40,29 @@ class PresenceDot extends StatelessWidget {
   );
 }
 
-/// What stands in the margin of a line: open notes, and who else writes here.
+/// 'Randnotiz' and 'Anmerkungen von Reviewern', as a line has them.
+List<String> marksSpoken({required int notes, required int remarks}) => [
+  if (notes > 0) notes == 1 ? '1 Randnotiz' : '$notes Randnotizen',
+  if (remarks > 0)
+    remarks == 1
+        ? '1 Anmerkung von Reviewern'
+        : '$remarks Anmerkungen von Reviewern',
+];
+
+/// What stands in the margin of a line: open notes, remarks of reviewers, and
+/// who else writes here.
 class RowMarks extends StatelessWidget {
   const RowMarks({
     super.key,
     required this.desk,
     required this.notes,
+    this.remarks = 0,
     required this.presence,
     this.height = 24,
     this.wide = false,
   });
   final WritingDesk desk;
-  final int notes;
+  final int notes, remarks;
 
   /// Names of the others, empty without any.
   final String presence;
@@ -62,9 +73,25 @@ class RowMarks extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (notes == 0 && presence.isEmpty) return const SizedBox.shrink();
+    if (notes == 0 && remarks == 0 && presence.isEmpty) {
+      return const SizedBox.shrink();
+    }
     final theme = Theme.of(context);
     final amber = StageTheme.amberTone.of(theme.brightness);
+    Widget mark(IconData icon, String message) => Tooltip(
+      message: message,
+      excludeFromSemantics: true,
+      child: InkResponse(
+        canRequestFocus: false,
+        excludeFromSemantics: true,
+        radius: 20,
+        onTap: () => desk.onShowNotes?.call(),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Icon(icon, size: 18, color: amber),
+        ),
+      ),
+    );
     return LayoutBuilder(
       builder: (context, constraints) => SizedBox(
         height: wide ? null : height,
@@ -73,23 +100,14 @@ class RowMarks extends StatelessWidget {
           children: [
             if (!wide) const SizedBox(width: 2),
             if (notes > 0)
-              Tooltip(
-                message: notes == 1 ? '1 Randnotiz' : '$notes Randnotizen',
-                excludeFromSemantics: true,
-                child: InkResponse(
-                  canRequestFocus: false,
-                  excludeFromSemantics: true,
-                  radius: 20,
-                  onTap: () => desk.onShowNotes?.call(),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: Icon(
-                      Icons.sticky_note_2_outlined,
-                      size: 18,
-                      color: amber,
-                    ),
-                  ),
-                ),
+              mark(
+                Icons.sticky_note_2_outlined,
+                marksSpoken(notes: notes, remarks: 0).single,
+              ),
+            if (remarks > 0)
+              mark(
+                Icons.rate_review_outlined,
+                marksSpoken(notes: 0, remarks: remarks).single,
               ),
             if (presence.isNotEmpty)
               Flexible(

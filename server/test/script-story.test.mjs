@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { ScriptDraft, readOps, scriptLimits } from '../src/script-ops.mjs';
 import { createScript, saveScriptOps, scriptEditions, scriptVersion } from '../src/script-source.mjs';
-import { desk, device, random, serve, sorted, writers, writeTogether } from './script-fixture.mjs';
+import { desk, device, random, serve, sorted, writers, ownStory } from './script-fixture.mjs';
 
 // The cards of the story behind a script (docs/story-writer.md).
 
@@ -159,20 +159,20 @@ test('cards count for nobody but those who write', () => {
 
 const line = (id, sceneId, after, text) => ({ op: 'block.insert', id, sceneId, after, kind: 'dialogue', roles: ['mia'], text });
 let plays = 0;
-/** A play in the app with two roles and two scenes, published if `edition` says so. */
+/** A play in the app with two roles and two scenes, published if `edition` says so. `there` is another device of its author. */
 function play(t, { edition = true } = {}) {
   const all = writers(t), { theater } = all, { id } = createScript(theater, 'sam', { title: 'Am See', requestId: `story-${++plays}` }), sam = desk(theater, 'sam', id);
-  writeTogether(all, id);
+  ownStory(all, id);
   sam.save([{ op: 'role.insert', id: 'mia', name: 'Mia' }, { op: 'role.insert', id: 'tom', name: 'Tom' }, { op: 'scene.insert', id: 's1', after: null, number: '1' }, { op: 'scene.insert', id: 's2', after: 's1', number: '2' }, line('l1', 's1', null, 'Kalt heute.'), line('l2', 's2', null, 'Immer noch.')]);
   if (edition) sam.publish('Erste');
-  return { ...all, id, sam, robin: desk(theater, 'robin', id), card: cardId => sam.read().source.cards.find(c => c.id === cardId) };
+  return { ...all, id, sam, there: desk(theater, 'sam', id), card: cardId => sam.read().source.cards.find(c => c.id === cardId) };
 }
 /** Everything the database holds about the story of a play, table by table. */
 const tables = store => Object.fromEntries(['script_sources', 'script_batches', 'script_gone', 'script_editions', 'script_backups'].map(table => [table, JSON.stringify(store.db.prepare(`SELECT * FROM ${table}`).all())]));
 const opsOf = (store, productionId) => store.db.prepare('SELECT seq, ops FROM script_batches WHERE production_id=? ORDER BY seq').all(productionId).map(r => [r.seq, JSON.parse(r.ops)]);
 
-test('the story is there for all who write it, and scripts from before it have none', async t => {
-  const { sam, robin, store, id, theater } = play(t);
+test('the story is there on every device of its author, and scripts from before it have none', async t => {
+  const { sam, there, store, id, theater } = play(t);
   const head = JSON.parse(store.db.prepare('SELECT head FROM script_sources WHERE production_id=?').get(id).head);
   delete head.cards;
   store.db.prepare('UPDATE script_sources SET head=? WHERE production_id=?').run(JSON.stringify(head), id);
@@ -181,15 +181,15 @@ test('the story is there for all who write it, and scripts from before it have n
   assert.deepEqual(scriptVersion(theater, 'sam', id, { edition: 1 }).source.cards, []);
   const saved = sam.save(insert('concept', 'concept', { logline: 'Zwei warten.' }));
   assert.deepEqual(saved.batches[0].ops, [{ op: 'card.insert', id: 'concept', kind: 'concept', logline: 'Zwei warten.', rev: 1 }]);
-  assert.deepEqual(robin.read().source.cards, [{ id: 'concept', kind: 'concept', logline: 'Zwei warten.', rev: 1 }]);
+  assert.deepEqual(there.read().source.cards, [{ id: 'concept', kind: 'concept', logline: 'Zwei warten.', rev: 1 }]);
   // Refused: the answer shows the card as it is, also the second time.
-  robin.save(update('concept', 1, { logline: 'Zwei warten am See.' }));
+  there.save(update('concept', 1, { logline: 'Zwei warten am See.' }));
   const again = () => sam.save(update('concept', 1, { logline: 'Drei warten.' }), { batchId: 'zu-spaet', base: saved.seq });
   assert.deepEqual(again().rejected, [{ index: 0, reason: 'conflict', current: { id: 'concept', kind: 'concept', logline: 'Zwei warten am See.', rev: 2 } }]);
   assert.deepEqual(again(), again());
   // Over HTTP, for those with the right.
   const api = await serve(t, { theater }), path = `/productions/${id}/script`;
-  assert.equal((await api('robin')('GET', `${path}/source`)).body.source.cards.length, 1);
+  assert.equal((await api('sam')('GET', `${path}/source`)).body.source.cards.length, 1);
   assert.deepEqual([(await api('kim')('GET', `${path}/source`)).status, (await api('kim')('POST', `${path}/ops`, { batchId: 'kim', base: 0, ops: [remove('concept')] })).status], [403, 403]);
 });
 
@@ -228,7 +228,7 @@ test('back at an edition the story follows a role that has another id there', t 
 });
 
 test('of what somebody types on a card only the last text stays in the history', t => {
-  const { sam, robin, store, id } = play(t);
+  const { sam, there, store, id } = play(t);
   sam.save([insert('p', 'page', { title: 'Seite' }), insert('q', 'page')]);
   const { source } = sam.read(), start = source.seq, typed = ['Es', 'Es war', 'Es war kalt.'], sent = i => ({ base: start + i, batchId: `getippt-${i}` });
   const answers = typed.map((text, i) => sam.save(update('p', 1 + i, { text }), sent(i)));
@@ -238,7 +238,7 @@ test('of what somebody types on a card only the last text stays in the history',
   for (let since = start; since <= start + 3; since++) {
     const follower = device(source);
     if (since > start) for (const op of answers[since - start - 1].batches.at(-1).ops) follower.follow(op);
-    const { seq, batches } = robin.changes(since);
+    const { seq, batches } = there.changes(since);
     assert.deepEqual([seq, batches.map(b => b.seq)], [start + 3, Array.from({ length: start + 3 - since }, (_, k) => since + 1 + k)]);
     for (const { ops } of batches) for (const op of ops) follower.follow(op);
     assert.deepEqual(sorted(follower.source), sorted(sam.read().source), `from ${since}`);
@@ -249,15 +249,14 @@ test('of what somebody types on a card only the last text stays in the history',
   assert.throws(() => sam.save(update('p', 1, { text: 'Etwas anderes' }), sent(0)), { status: 409, code: 'request_reused' });
   assert.equal(sam.read().source.cards[0].text, typed[2]);
   // Whoever wrote against a text that is no longer in the history still meets it.
-  assert.deepEqual(robin.save(update('p', 1, { text: 'Es war warm.' }), { base: start }).rejected.map(x => [x.reason, x.current.text]), [['conflict', typed[2]]]);
+  assert.deepEqual(there.save(update('p', 1, { text: 'Es war warm.' }), { base: start }).rejected.map(x => [x.reason, x.current.text]), [['conflict', typed[2]]]);
 });
 
 test('the history only gives up what the next change says anew', t => {
-  const { sam, robin, store, id } = play(t);
+  const { sam, there, store, id } = play(t);
   sam.save([insert('p', 'page'), insert('q', 'page')]);
   const rev = cardId => sam.read().source.cards.find(c => c.id === cardId).rev, type = (who, cardId, set) => who.save(update(cardId, rev(cardId), set));
   const cases = {
-    'another person': [() => type(sam, 'p', { text: 'a' }), () => type(robin, 'p', { text: 'ab' })],
     'another card': [() => type(sam, 'p', { text: 'b' }), () => type(sam, 'q', { text: 'b' })],
     'another field': [() => type(sam, 'p', { text: 'c' }), () => type(sam, 'p', { title: 'c' })],
     'fewer fields': [() => type(sam, 'p', { text: 'd', title: 'd' }), () => type(sam, 'p', { text: 'de' })],
@@ -290,17 +289,17 @@ test('the history only gives up what the next change says anew', t => {
 });
 
 test('a person who leaves is in no wish any more, and open devices hear of it', t => {
-  const { sam, robin, theater, store, people, action, card } = play(t), nora = action({ action: 'member.save', name: 'Nora' }).id, who = String(nora), other = String(people.robin);
+  const { sam, there, theater, store, people, action, card } = play(t), nora = action({ action: 'member.save', name: 'Nora' }).id, who = String(nora), other = String(people.robin);
   sam.save([insert('figure:mia', 'figure', { role: 'mia', people: [who, other], guest: 'Noras Schwester' }), insert('figure:tom', 'figure', { role: 'tom', people: [who] }), insert('weg', 'figure', { people: [who, other] }), insert('p', 'page', { text: `Nummer ${who}` })]);
   sam.save(update('figure:mia', 1, { people: [other, who] }));
   // A refused change shows the card as it was, a deleted one could come back.
-  const late = { batchId: 'zu-spaet', base: 0 }, refused = () => robin.save([update('figure:mia', 1, { people: [other] }), insert('figure:tom', 'figure', { people: [other] })], late);
+  const late = { batchId: 'zu-spaet', base: 0 }, refused = () => there.save([update('figure:mia', 1, { people: [other] }), insert('figure:tom', 'figure', { people: [other] })], late);
   assert.deepEqual(refused().rejected.map(x => [x.reason, x.current.people]), [['conflict', [other, who]], ['exists', [who]]]);
   sam.save(remove('weg'));
   sam.save(insert('kurz', 'figure', { people: [other] }));
   const short = sam.save(update('kurz', 1, { people: [who] })).seq;
   sam.save(update('kurz', 2, { people: [other] }));
-  const { source } = robin.read(), follower = device(source), early = device({ ...source, cards: [] });
+  const { source } = there.read(), follower = device(source), early = device({ ...source, cards: [] });
   const { id: elsewhere } = createScript(theater, 'sam', { title: 'Ohne Wünsche', requestId: 'ohne' });
 
   action({ action: 'member.delete', id: nora });
@@ -310,15 +309,15 @@ test('a person who leaves is in no wish any more, and open devices hear of it', 
   for (const [table, rows] of Object.entries(tables(store))) assert.doesNotMatch(rows, named, table);
   assert.deepEqual(refused().rejected.map(x => x.current.people), [[other], undefined]);
   // One change more, made by nobody; the script is as published as before.
-  const { seq, batches, published } = robin.changes(source.seq);
+  const { seq, batches, published } = there.changes(source.seq);
   assert.deepEqual([seq, batches.map(b => [b.seq, b.by]), published.seq], [source.seq + 1, [[source.seq + 1, { id: null, name: 'Ehemaliges Mitglied' }]], seq]);
   assert.deepEqual(batches[0].ops, [{ op: 'card.update', id: 'figure:mia', rev: 3, set: { people: [other] } }, { op: 'card.update', id: 'figure:tom', rev: 2, set: { people: [] } }]);
   for (const op of batches[0].ops) follower.follow(op);
-  assert.deepEqual(sorted(follower.source), sorted(robin.read().source));
-  assert.deepEqual(robin.changes(short - 1).batches[0].ops, [{ op: 'card.update', id: 'kurz', rev: 2, set: { people: [] } }], 'the change stays one');
+  assert.deepEqual(sorted(follower.source), sorted(there.read().source));
+  assert.deepEqual(there.changes(short - 1).batches[0].ops, [{ op: 'card.update', id: 'kurz', rev: 2, set: { people: [] } }], 'the change stays one');
   // A device that has slept through all of it: the older changes do not name them either.
-  for (const batch of robin.changes(1).batches) for (const op of batch.ops) early.follow(op);
-  assert.deepEqual(sorted(early.source), sorted(robin.read().source));
+  for (const batch of there.changes(1).batches) for (const op of batch.ops) early.follow(op);
+  assert.deepEqual(sorted(early.source), sorted(there.read().source));
   assert.equal(desk(theater, 'sam', elsewhere).read().source.seq, 0, 'other scripts have nothing to say');
 
   // Whoever was offline or takes something back cannot bring them in again.
@@ -330,13 +329,13 @@ test('a person who leaves is in no wish any more, and open devices hear of it', 
 });
 
 test('a draft that is not published and an edition that is behind stay so when somebody leaves', t => {
-  const { sam, store, theater, people, robin } = play(t), who = String(people.kim);
+  const { sam, store, theater, people, there } = play(t), who = String(people.kim);
   sam.save([insert('f', 'figure', { people: [who] }), line('l3', 's1', null, 'Neu.')]);
   const { published, source } = sam.read();
   store.transaction(() => theater.forgetMember(people.kim));
   assert.deepEqual([sam.read().published.seq, sam.read().source.seq], [published.seq, source.seq + 1]);
   // Somebody has the text of that card open meanwhile.
-  assert.deepEqual(robin.save(update('f', 1, { want: 'Ans Meer' }), { base: source.seq }).rejected, []);
+  assert.deepEqual(there.save(update('f', 1, { want: 'Ans Meer' }), { base: source.seq }).rejected, []);
   const fresh = play(t, { edition: false });
   fresh.sam.save(insert('f', 'figure', { people: [String(fresh.people.kim)] }));
   fresh.store.transaction(() => fresh.theater.forgetMember(fresh.people.kim));
@@ -346,7 +345,7 @@ test('a draft that is not published and an edition that is behind stay so when s
 test('whatever happens to the story in whatever order, every device comes to the same', t => {
   const next = random(27), pick = list => list[next(list.length)];
   for (let round = 0; round < 8; round++) {
-    const { theater, store, sam, robin, people, id } = play(t), known = { role: ['mia', 'tom'], card: ['nie'] }, fixed = ['concept', 'figure:mia', 'figure:tom', 'scene:s1'];
+    const { theater, store, sam, there, people, id } = play(t), known = { role: ['mia', 'tom'], card: ['nie'] }, fixed = ['concept', 'figure:mia', 'figure:tom', 'scene:s1'];
     // Members who may be wished for, and leave one after the other.
     const wished = ['Ada', 'Ben', 'Cem'].map((name, i) => { store.put('members', 900 + i, { id: 900 + i, name, active: true, version: 1 }); return String(900 + i); }), left = [];
     let made = 0;
@@ -364,17 +363,17 @@ test('whatever happens to the story in whatever order, every device comes to the
     // Devices look for changes now and then, some of them seldom; one follows from the beginning.
     const devices = [1, 4, 15, 1000].map(every => ({ every, seq: sam.read().source.seq, script: device(sam.read().source) })), sent = [];
     const follow = d => {
-      const { reset, seq, batches } = robin.changes(d.seq);
-      if (reset) d.script = device(robin.read().source); else for (const { ops } of batches) for (const op of ops) d.script.follow(op);
+      const { reset, seq, batches } = there.changes(d.seq);
+      if (reset) d.script = device(there.read().source); else for (const { ops } of batches) for (const op of ops) d.script.follow(op);
       d.seq = seq;
-      assert.deepEqual(sorted(d.script.source), sorted(robin.read().source), `round ${round}, every ${d.every}`);
+      assert.deepEqual(sorted(d.script.source), sorted(there.read().source), `round ${round}, every ${d.every}`);
     };
     for (let i = 0; i < 120; i++) {
-      const [uid, writer] = pick([['sam', sam], ['robin', robin]]), before = writer.read();
+      const uid = 'sam', before = sam.read();
       const typing = pick(before.source.cards);
       if (typing && !next(3)) {
         // Somebody writes for a while.
-        for (let k = 0, { rev } = typing; k < 1 + next(5); k++) { const batch = { batchId: `t-${round}-${i}-${k}`, base: writer.read().source.seq, ops: [update(typing.id, rev++, { text: `Getippt ${++made}` })] }; assert.deepEqual(saveScriptOps(theater, uid, id, batch).rejected, []); sent.push([uid, batch]); }
+        for (let k = 0, { rev } = typing; k < 1 + next(5); k++) { const batch = { batchId: `t-${round}-${i}-${k}`, base: sam.read().source.seq, ops: [update(typing.id, rev++, { text: `Getippt ${++made}` })] }; assert.deepEqual(saveScriptOps(theater, uid, id, batch).rejected, []); sent.push([uid, batch]); }
       } else {
         const batch = { batchId: `s-${round}-${i}`, base: before.source.seq, ops: Array.from({ length: 1 + next(4) }, () => some[pick(['insert', 'insert', 'update', 'update', 'update', 'delete', 'role', 'merge', 'gone'])]()) };
         saveScriptOps(theater, uid, id, batch); sent.push([uid, batch]);

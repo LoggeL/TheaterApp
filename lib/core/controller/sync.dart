@@ -350,9 +350,7 @@ extension SyncController on AppController {
       await _persistCore(generation);
     } catch (_) {
       if (_current(generation)) {
-        _replaceOutbox(
-          _outbox.map((e) => e.id == replacement.id ? action : e),
-        );
+        _replaceOutbox(_outbox.map((e) => e.id == replacement.id ? action : e));
       }
       rethrow;
     }
@@ -523,7 +521,10 @@ extension SyncController on AppController {
         );
       }
       var tag = answer.tag;
+      // Whether the plays are those of now.
+      var complete = snapshot['productions'] is List;
       if (jsonMap(snapshot['scriptService'])['available'] == false) {
+        complete = false;
         snapshot['productions'] = jsonList(_baseSnapshot['productions']);
         tag = null;
       }
@@ -550,6 +551,10 @@ extension SyncController on AppController {
             /* The stored copy stays valid without it. */
           }
         }
+        // Something may have been left by an earlier start.
+        if (complete && _scriptsLookedAt != generation) {
+          await _forgetClosedScripts(generation);
+        }
         return;
       }
       _rebuild();
@@ -559,6 +564,7 @@ extension SyncController on AppController {
         _rebuild();
         return;
       }
+      if (complete) await _forgetClosedScripts(generation);
       if (_identity != null && hasAccess && _current(generation)) {
         try {
           await _storeFirebaseUser(generation, _user!);
@@ -692,45 +698,51 @@ extension SyncController on AppController {
         Absence.fromJson(readJsonMap(raw)),
     ]..sort((a, b) => a.from.compareTo(b.from));
     _absencesView = List.unmodifiable(_absences);
-    _events = [
-      for (final raw in jsonList(view['events']))
-        () {
-          final json = readJsonMap(raw);
-          final event = TheaterEvent.fromJson(json);
-          final projected = event.copyWith(
-            // Older servers send no `addressedToMe`; admins receive every
-            // event there, so the event's audience decides for them.
-            addressedToMe: json.containsKey('addressedToMe') || me == null
-                ? null
-                : me.inAudience(
-                    event.roleIds,
-                    event.personIds,
-                    ensemblesOf(event.productionIds),
-                  ),
-            response: textValue(attendance[event.id], event.response),
-            declineReason: textValue(reasons[event.id], event.declineReason),
-            expectedArrivalAt: dateValue(arrivals[event.id])?.toLocal(),
-            clearExpectedArrival:
-                arrivals.containsKey(event.id) && arrivals[event.id] == null,
-          );
-          // Mirrors the server's `implicitYes` (theater.mjs): queued answers
-          // and absences change it offline, so the local rule decides.
-          final start = projected.startsAt;
-          return projected.copyWith(
-            implicitYes:
-                projected.autoAccept &&
-                !projected.cancelled &&
-                !projected.fromSlotPool &&
-                projected.addressedToMe &&
-                !const {'yes', 'late', 'no'}.contains(projected.response) &&
-                !(start != null && _absences.any((a) => a.coversDay(start))),
-          );
-        }(),
-    ]..sort(
-        (a, b) => (a.startsAt ?? DateTime(9999)).compareTo(
-          b.startsAt ?? DateTime(9999),
-        ),
-      );
+    _events =
+        [
+          for (final raw in jsonList(view['events']))
+            () {
+              final json = readJsonMap(raw);
+              final event = TheaterEvent.fromJson(json);
+              final projected = event.copyWith(
+                // Older servers send no `addressedToMe`; admins receive every
+                // event there, so the event's audience decides for them.
+                addressedToMe: json.containsKey('addressedToMe') || me == null
+                    ? null
+                    : me.inAudience(
+                        event.roleIds,
+                        event.personIds,
+                        ensemblesOf(event.productionIds),
+                      ),
+                response: textValue(attendance[event.id], event.response),
+                declineReason: textValue(
+                  reasons[event.id],
+                  event.declineReason,
+                ),
+                expectedArrivalAt: dateValue(arrivals[event.id])?.toLocal(),
+                clearExpectedArrival:
+                    arrivals.containsKey(event.id) &&
+                    arrivals[event.id] == null,
+              );
+              // Mirrors the server's `implicitYes` (theater.mjs): queued answers
+              // and absences change it offline, so the local rule decides.
+              final start = projected.startsAt;
+              return projected.copyWith(
+                implicitYes:
+                    projected.autoAccept &&
+                    !projected.cancelled &&
+                    !projected.fromSlotPool &&
+                    projected.addressedToMe &&
+                    !const {'yes', 'late', 'no'}.contains(projected.response) &&
+                    !(start != null &&
+                        _absences.any((a) => a.coversDay(start))),
+              );
+            }(),
+        ]..sort(
+          (a, b) => (a.startsAt ?? DateTime(9999)).compareTo(
+            b.startsAt ?? DateTime(9999),
+          ),
+        );
     _eventById = {for (final e in _events) e.id: e};
     _eventsView = List.unmodifiable(_events);
     _polls = [
@@ -738,7 +750,9 @@ extension SyncController on AppController {
         Poll.fromJson(readJsonMap(raw)),
     ];
     _pollsView = List.unmodifiable(_polls);
-    _slotPools = List.unmodifiable(jsonList(view['slotPools']).map(readJsonMap));
+    _slotPools = List.unmodifiable(
+      jsonList(view['slotPools']).map(readJsonMap),
+    );
     _messagesView = List.unmodifiable(
       jsonList(view['messages']).map(readJsonMap),
     );

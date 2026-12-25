@@ -223,6 +223,12 @@ void main() {
     await type(tester, '/xy');
     expect(desk.menu.value, isNull);
     expect(desk.block(next)!.text, '/xy');
+
+    await press(tester, LogicalKeyboardKey.enter);
+    final last = desk.lineId!;
+    await type(tester, '/requisiten');
+    await press(tester, LogicalKeyboardKey.enter);
+    expect(line(last), 'props: ');
   });
 
   testWidgets('a slash and the arrows', (tester) async {
@@ -367,6 +373,37 @@ void main() {
     expect(desk.roles, isEmpty);
   });
 
+  testWidgets('with one role so far the next name comes first', (tester) async {
+    await open(tester, source: readPlay('# 1 | Anfang | | | \n'));
+    final scene = desk.scenes.single.id;
+    List<String> lines() => [for (final id in desk.linesOf(scene)) line(id)];
+    desk.addLine(scene);
+    await tester.pump();
+    Future<void> enter([String? typed]) async {
+      if (typed != null) await type(tester, typed);
+      await press(tester, LogicalKeyboardKey.enter);
+    }
+
+    // As one types it down: a name, what they say, the next name.
+    await enter('Marta');
+    await enter('Ist da noch jemand?');
+    expect(desk.place!.part, LinePart.role);
+    // Enter alone is the same one again.
+    await enter();
+    await enter('Hallo?');
+    await enter('Wirt');
+    await enter('Nur ich.');
+    // From two on they take turns, and the text is next.
+    expect(desk.place!.part, LinePart.text);
+    await type(tester, 'Und der Kaffee?');
+    expect(lines(), [
+      'MARTA: Ist da noch jemand?',
+      'MARTA: Hallo?',
+      'WIRT: Nur ich.',
+      'MARTA: Und der Kaffee?',
+    ]);
+  });
+
   testWidgets('names stay names, even odd ones', (tester) async {
     await open(tester, source: readPlay('# 1 | Anfang | | | \n'));
     for (final (typed, name) in [
@@ -453,6 +490,35 @@ void main() {
     final fourth = desk.lineId!;
     await type(tester, 'LICHT: Aus');
     expect(line(fourth), 'lighting: Aus');
+  });
+
+  testWidgets('a cue needs no capitals in a new line, and can be taken back', (
+    tester,
+  ) async {
+    await open(tester);
+    desk.write(const WritingPlace('b6'));
+    await tester.pump();
+    await press(tester, LogicalKeyboardKey.enter);
+    final first = desk.lineId!;
+    await type(tester, 'Licht: Aus');
+    expect(line(first), 'lighting: Aus');
+    await press(tester, LogicalKeyboardKey.enter);
+    await type(tester, 'mikro: Ersatz bereit');
+    expect(line(desk.lineId!), 'microphone: Ersatz bereit');
+    await press(tester, LogicalKeyboardKey.enter);
+    final said = desk.lineId!;
+    await type(tester, 'Licht:');
+    expect(line(said), 'lighting: ');
+    // It was the word that was meant.
+    desk.undo();
+    await tester.pump();
+    await type(tester, ': das fehlt uns.');
+    expect(line(said), 'ANNA: Licht: das fehlt uns.');
+    // Nor does a colon put into an old line make it a cue.
+    desk.write(const WritingPlace('b3'), offset: 0);
+    await tester.pump();
+    await type(tester, 'Ton: ');
+    expect(line('b3'), endsWith('Ton: Einer noch.'));
   });
 
   testWidgets('umlauts, accents and input methods arrive whole', (

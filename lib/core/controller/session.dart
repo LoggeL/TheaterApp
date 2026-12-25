@@ -570,10 +570,7 @@ extension SessionController on AppController {
       final email = _user?.email.isNotEmpty == true
           ? _user!.email
           : (_identity.email ?? '');
-      await _rememberSignIn(
-        email: email,
-        provider: signInProvider ?? 'custom',
-      );
+      await _rememberSignIn(email: email, provider: signInProvider ?? 'custom');
     }
     if (botCheckProof != null) _consumeBotProof();
     if (!_botCheckPassed) await _rememberBotCheck();

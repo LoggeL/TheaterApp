@@ -33,11 +33,18 @@ class RoleNames {
       name.trim().replaceAll(_spaces, ' ').toUpperCase();
 
   /// The ids of the roles [text] names, in the order they appear.
-  Set<String> idsIn(String text) => {
-    if (_pattern case final pattern?)
-      for (final match in pattern.allMatches(text))
-        ?_ids[_key(match.group(1)!)],
-  };
+  Set<String> idsIn(String text) => {for (final m in placesIn(text)) m.id};
+
+  /// The same with where the names stand.
+  Iterable<({String id, int start, int end})> placesIn(String text) sync* {
+    final pattern = _pattern;
+    if (pattern == null) return;
+    for (final match in pattern.allMatches(text)) {
+      final id = _ids[_key(match.group(1)!)];
+      if (id == null) continue;
+      yield (id: id, start: match.end - match[1]!.length, end: match.end);
+    }
+  }
 }
 
 /// Who is on stage in which scene: a role that speaks there, or that a
@@ -62,6 +69,24 @@ class StagePresence {
     return StagePresence._(speaking, named, namedIn);
   }
 
+  /// With [namedIn], the role ids by block, for somebody who has read more
+  /// out of the text than the names of the roles.
+  factory StagePresence.reading(
+    ScriptSource source,
+    Map<String, Set<String>> namedIn,
+  ) {
+    final speaking = <String, Set<String>>{}, named = <String, Set<String>>{};
+    for (final block in source.blocks) {
+      if (block.kind == BlockKind.dialogue) {
+        (speaking[block.sceneId] ??= {}).addAll(block.roles);
+      }
+      if (namedIn[block.id] case final ids?) {
+        (named[block.sceneId] ??= {}).addAll(ids);
+      }
+    }
+    return StagePresence._(speaking, named, namedIn);
+  }
+
   /// Role ids by scene id, in the order they appear.
   final Map<String, Set<String>> speaking, named;
   final Map<String, Set<String>> _namedIn;
@@ -69,7 +94,7 @@ class StagePresence {
   /// The roles that speak in [block] or that it names.
   Iterable<String> rolesIn(SourceBlock block) =>
       block.kind == BlockKind.dialogue
-      ? block.roles
+      ? {...block.roles, ...?_namedIn[block.id]}
       : _namedIn[block.id] ?? const {};
 
   bool speaks(String sceneId, String roleId) =>

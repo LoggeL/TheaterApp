@@ -54,7 +54,7 @@ class _FigureListState extends State<FigureList> {
   }
 
   /// A new character is a sheet of the story; the roles come by writing.
-  bool get _adds => widget.story.editor.opens(StoryArea.figures);
+  bool get _adds => widget.story.editor.hasStory;
 
   /// Opens the sheet of [name], begun when nobody is called like that.
   void _add(String name) {

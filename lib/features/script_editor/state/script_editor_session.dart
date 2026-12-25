@@ -17,7 +17,7 @@ import '../domain/script_ops.dart';
 import '../domain/script_parser.dart';
 import '../domain/script_source.dart';
 import '../domain/story/story_access.dart';
-import '../domain/story/story_card.dart';
+import '../domain/story/story_book.dart';
 import 'script_sync.dart';
 import 'script_undo.dart';
 
@@ -28,7 +28,8 @@ class ScriptEditorSession extends ChangeNotifier
         ScriptEditor,
         ScriptEditorTexts,
         ScriptEditorProblems,
-        ScriptEditorHistory {
+        ScriptEditorHistory,
+        ScriptEditorRemarks {
   ScriptEditorSession._(
     this._backend,
     this.productionId,
@@ -137,7 +138,7 @@ class ScriptEditorSession extends ChangeNotifier
     final user = controller.user?.id;
     // Another tab may have sent something meanwhile, or left something.
     await controller.loadUnsentScripts();
-    final waiting = controller.unsentScripts.value.waiting;
+    final waiting = controller.unsettledScripts;
     if (waiting.any((id) => _open.containsKey((controller, user, id)))) {
       return false;
     }
@@ -199,6 +200,8 @@ class ScriptEditorSession extends ChangeNotifier
   StoryCard? card(String id) => _model.card(id);
   @override
   ValueListenable<StoryAccess> get access => _sync.access;
+  @override
+  ValueListenable<int?> get remarksVersion => _sync.remarks;
   @override
   ValueListenable<SourceBlock?> block(String id) =>
       _lines[id] ??= _Line(this, id);
@@ -320,6 +323,10 @@ class ScriptEditorSession extends ChangeNotifier
   static const _maxSteps = 500;
   final _undo = <UndoStep>[], _redo = <UndoStep>[];
 
+  /// The line that was written in, added or moved here last.
+  ValueListenable<String?> get lastLine => _lastLine;
+  final _lastLine = ValueNotifier<String?>(null);
+
   /// What takes back the edits made so far in [together].
   List<ScriptOp>? _step;
   String? _stepBlock;
@@ -369,6 +376,7 @@ class ScriptEditorSession extends ChangeNotifier
       _step = null;
       if (undo.isNotEmpty) done(undo);
       _tell();
+      if (_stepBlock case final line?) _lastLine.value = line;
     }
   }
 
@@ -987,6 +995,10 @@ class ScriptEditorSession extends ChangeNotifier
     });
   }
 
+  /// Nothing of a kind only newer apps know.
+  bool _mayWrite(CardKind? kind) =>
+      hasStory && kind != null && kind != CardKind.other;
+
   @override
   String addCard(
     CardKind kind, {
@@ -1000,7 +1012,7 @@ class ScriptEditorSession extends ChangeNotifier
     );
     if (_model.card(card.id) != null) {
       updateCard(card.id, fields);
-    } else if (access.value.mayWrite(kind)) {
+    } else if (_mayWrite(kind)) {
       _edit(() => _do(CardInsert(card)));
     }
     return card.id;
@@ -1008,14 +1020,13 @@ class ScriptEditorSession extends ChangeNotifier
 
   @override
   void updateCard(String id, Map<String, Object?> fields) {
-    final kind = _model.card(id)?.kind ?? CardKind.other;
-    if (!access.value.mayWrite(kind, fields.keys)) return;
+    if (!_mayWrite(_model.card(id)?.kind)) return;
     _update(EntryType.card, id, _cardFields(fields));
   }
 
   @override
   void deleteCard(String id) {
-    if (!access.value.mayWrite(_model.card(id)?.kind ?? CardKind.other)) return;
+    if (!_mayWrite(_model.card(id)?.kind)) return;
     _edit(() => _do(CardDelete(id)));
   }
 
@@ -1089,11 +1100,13 @@ class ScriptEditorSession extends ChangeNotifier
 
     insert('', sceneId, anchor);
     var here = sceneId;
-    final into = _model.scene(sceneId);
+    final into = _model.scene(sceneId), starts = <String, String>{};
+    final begun = {for (final act in StoryBook.of(source).acts) act.scene};
     for (final (i, scene) in parsed.scenes.indexed) {
       final takesOver =
           i == 0 &&
           into != null &&
+          (into.parked || !scene.parked) &&
           into.title.trim().isEmpty &&
           _model.linesOf(sceneId).isEmpty;
       // A draft counts for itself; only 'Prolog' or '10.5' has to be kept.
@@ -1117,7 +1130,7 @@ class ScriptEditorSession extends ChangeNotifier
         if (set.isNotEmpty) _do(UpdateOp(EntryType.scene, sceneId, set: set));
       } else {
         final id = _newScene();
-        final parked = into?.parked ?? false;
+        final parked = scene.parked || (into?.parked ?? false);
         _do(
           SceneInsert(
             SourceScene(
@@ -1137,7 +1150,19 @@ class ScriptEditorSession extends ChangeNotifier
         );
         here = id;
       }
+      starts[scene.id] = here;
       insert(scene.id, here, null);
+    }
+    // Only in one's own story: a card would begin one.
+    if (access.value.isOwner) {
+      for (final (:title, :sceneId) in parsed.acts) {
+        final scene = starts[sceneId];
+        if (scene != null &&
+            !begun.contains(scene) &&
+            _model.scene(scene)?.parked == false) {
+          addCard(CardKind.act, fields: {'title': title, 'scene': scene});
+        }
+      }
     }
     return ids;
   });
@@ -1221,9 +1246,14 @@ class ScriptEditorSession extends ChangeNotifier
     }
   }
 
-  Future<JsonMap> _post(String what, JsonMap body) async {
+  Future<JsonMap> _post(String what, JsonMap body) => withSeq(
+    (_) => _backend.request('$_path/$what', method: 'POST', body: body),
+  );
+
+  @override
+  Future<T> withSeq<T>(Future<T> Function(int seq) work) async {
     try {
-      return await _backend.request('$_path/$what', method: 'POST', body: body);
+      return await work(_sync.seq);
     } on ApiException catch (error) {
       // Somebody was faster: show the new state before the next attempt.
       if (error.code == 'version_conflict') await _sync.fetch();

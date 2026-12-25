@@ -32,7 +32,7 @@ Future<void> showKeysHelp(
         ('(', 'Regieanweisung; „(leise) Komm!“ bleibt Sprechtext'),
         ('ANNA:', 'Setzt die Rolle, ein neuer Name legt sie an'),
         ('ANNA (leise):', 'Dazu, wie es gesagt wird'),
-        ('LICHT:', 'Macht daraus einen Lichtcue, ebenso TON: und TECHNIK:'),
+        ('LICHT:', 'Lichtcue; ebenso TON:, TECHNIK:, REQUISITE:, MIKRO:'),
         ('Alt+Enter', 'Rolle ändern; mehrere mit Komma'),
       ]),
       _Keys('Bewegen und ordnen', null, [
@@ -98,12 +98,11 @@ Future<void> showKeysHelp(
         (
           '$viewKey+Zahl',
           [
-            for (final view in views)
-              '${view.index + 1} ${view.nameFor(access)}',
+            for (final view in views) '${view.index + 1} ${view.label}',
           ].join(', '),
         ),
       ('#K', 'Zu Szene, Figur, Notiz oder Ansicht springen'),
-      if (access.takesThoughts) ('#J', 'Gedanke festhalten'),
+      if (access.hasStory) ('#J', 'Gedanke festhalten'),
       ('#Z', 'Rückgängig, mit Umschalt wiederholen'),
       ('#F', 'Suchen; beim Schreiben im Text, mit Ersetzen'),
       ('#Umschalt+M', 'Randnotiz'),

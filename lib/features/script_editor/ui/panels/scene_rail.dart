@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../../../app/theme/stage_theme.dart';
 import '../../../../app/theme/stage_tokens.dart';
 import '../../../../shared/format.dart';
+import '../../../scripts/domain/scene_sharing.dart' show SceneReaders;
 import '../../domain/planning/script_timeline.dart' show aboutTime, playingTime;
 import '../../domain/script_source.dart';
 import '../../domain/story/scene_order.dart';
@@ -287,10 +288,15 @@ class _SceneItemState extends State<_SceneItem> {
   late final _changes = Listenable.merge([
     bench.desk.headings,
     bench.insight,
+    bench.pages,
     widget.reading,
   ]);
 
   bool get _here => scene.id == widget.reading.value;
+  SceneReaders get _readers =>
+      bench.desk.sharing?.readersOf(scene.id) ?? SceneReaders.author;
+  bool get _changed => bench.desk.sharing?.isChanged(scene.id) ?? false;
+  int get _remarks => bench.desk.remarksOn(scene.id);
 
   /// How long it plays and who is in it.
   String get _facts {
@@ -304,8 +310,11 @@ class _SceneItemState extends State<_SceneItem> {
         Fmt.count(bench.desk.linesOf(scene.id).length, 'Zeile', 'Zeilen')
       else if (counted == null || counted.lines == 0)
         'Noch kein Text'
-      else
+      else ...[
+        ?bench.pages.lengthOf(scene.id),
         playingTime(counted.duration),
+      ],
+      if (_changed) 'seit Freigabe geändert',
       if (names.isNotEmpty) names.join(', '),
     ].join(' · ');
   }
@@ -313,7 +322,13 @@ class _SceneItemState extends State<_SceneItem> {
   @override
   Widget build(BuildContext context) => Watch(
     on: _changes,
-    what: () => [_here, _facts, bench.desk.notesOn(scene.id)],
+    what: () => [
+      _here,
+      _facts,
+      bench.desk.notesOn(scene.id),
+      _readers,
+      _remarks,
+    ],
     builder: _item,
   );
 
@@ -386,6 +401,27 @@ class _SceneItemState extends State<_SceneItem> {
                       ),
                     ),
                   ),
+                  if (_readers != SceneReaders.author)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 3, left: 4),
+                      child: Icon(
+                        Icons.group_outlined,
+                        key: ValueKey('scene-shared-${scene.id}'),
+                        size: 16,
+                        semanticLabel: 'Freigegeben: ${_readers.label}',
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  if (_remarks > 0)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 3, left: 4),
+                      child: Icon(
+                        Icons.rate_review_outlined,
+                        size: 16,
+                        semanticLabel: 'Mit Anmerkung',
+                        color: StageTheme.amberTone.of(theme.brightness),
+                      ),
+                    ),
                   if (notes > 0)
                     Padding(
                       padding: const EdgeInsets.only(top: 3, left: 4),

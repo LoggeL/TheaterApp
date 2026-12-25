@@ -463,12 +463,12 @@ class _AccountApprovalScreenState extends State<AccountApprovalScreen> {
                       onChanged: (s) => setState(() => _role = s!),
                     ),
                     for (final p in _grantable)
-                      if (isIncluded(p, _granted) case final included)
+                      if (includedNote(p, _granted) case final included)
                         SwitchListTile(
                           key: ValueKey('approval-permission-$p'),
                           contentPadding: EdgeInsets.zero,
-                          value: included || _permissions.contains(p),
-                          onChanged: _busy || included
+                          value: included != null || _permissions.contains(p),
+                          onChanged: _busy || included != null
                               ? null
                               : (v) => setState(
                                   () => v
@@ -477,9 +477,7 @@ class _AccountApprovalScreenState extends State<AccountApprovalScreen> {
                                 ),
                           title: Text(accountPermissionLabels[p]!.$1),
                           subtitle: Text(
-                            included
-                                ? 'In „Autor“ enthalten'
-                                : accountPermissionLabels[p]!.$2,
+                            included ?? accountPermissionLabels[p]!.$2,
                           ),
                         ),
                     const SizedBox(height: StageSpace.xl),
