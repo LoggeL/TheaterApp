@@ -77,6 +77,14 @@ extension ScriptWriting on AppController {
           return last != 0 ? last : a.title.compareTo(b.title);
         }));
 
+  /// Nobody has published the play, and it began with its script: then its
+  /// title is up to the one it belongs to.
+  bool canRename(Production play) =>
+      canEditScripts &&
+      play.isOwnScript &&
+      play.scriptDraft &&
+      play.isUnpublished;
+
   static DateTime _lastEdit(Production p) =>
       p.scriptEditedAt ?? p.createdAt ?? DateTime.utc(0);
 
@@ -104,6 +112,18 @@ extension ScriptWriting on AppController {
   /// one by now.
   Future<void> startScript(String productionId) =>
       remote(_script(productionId, 'start'), method: 'POST', body: const {});
+
+  /// Gives a play another title, see [canRename]. Refused with
+  /// `version_conflict` when the play is not the one of [version] any more.
+  Future<void> renameScript(
+    String productionId, {
+    required String title,
+    required int version,
+  }) => remote(
+    _script(productionId, 'title'),
+    method: 'PUT',
+    body: {'title': title, 'version': version},
+  );
 
   /// What there is to know before a script is deleted.
   Future<ScriptDraft> scriptDraft(String productionId) async {

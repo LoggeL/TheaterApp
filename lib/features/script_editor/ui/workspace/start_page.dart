@@ -47,6 +47,16 @@ class _StartPageState extends State<StartPage> {
   /// The character that is being named.
   String? _figure;
 
+  /// The page is kept while another view is shown. The character named here
+  /// is done with then: the next name is that of another one.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (TickerMode.valuesOf(context).enabled) return;
+    _name.clear();
+    _figure = null;
+  }
+
   @override
   void dispose() {
     _name.dispose();

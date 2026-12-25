@@ -69,6 +69,7 @@ Das Recht `script` gilt für alle Drehbücher, die in der App liegen, nicht nur 
 - `POST /scripts` (neues Stück) und `POST /productions/:id/script/start` (Drehbuch für eine Produktion ohne Drehbuch)
 - `GET …/script/source`, `…/changes`, `…/editions` und `…/backups/:n` (Arbeitsfassung samt Randnotizen, Verlauf, Ausgaben)
 - `POST …/script/ops` (Zeilen, Cues, Szenen, Rollen, Notizen; auch die sofort sichtbaren Änderungen aus dem Leser), `…/publish` und `…/restore`
+- `PUT …/script/title`: nur neue Stücke, die nie veröffentlicht wurden, und nur wem sie gehören, auch Admins sonst nicht
 - `DELETE …/script/draft`: nur Entwürfe, die nie veröffentlicht wurden, und nur wer sie angelegt hat; Admins alle, außer den privaten eines Autors
 - im Snapshot Entwürfe und begonnene Drehbücher, die alle anderen nicht sehen, außer den privaten eines Autors
 

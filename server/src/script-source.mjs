@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { AppError, can, mayDeleteScript } from './theater.mjs';
+import { AppError, can, mayDeleteScript, ownsScript } from './theater.mjs';
 import { ScriptServiceError, toScriptDocument } from './mobile-scripts.mjs';
 import { ScriptDraft, cueKinds, emptySource, isTyped, nameKey, publicEntry, readOps, scriptLimits } from './script-ops.mjs';
 import { linesWithoutRole, playedScenes, publishedDocument, publishedRoles, sourceFromRows } from './script-document.mjs';
@@ -377,29 +377,54 @@ const samePlay = (...versions) => {
 
 // --- the routes ---
 
+/** A title as it is stored: one line. */
+const titleLine = (value, what, needed) => {
+  if (value !== undefined && value !== null && typeof value !== 'string') fail(400, `${what} ist ungültig.`);
+  const line = (value ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim();
+  if (needed && !line) fail(400, `${what} fehlt.`);
+  if (line.length > 200) fail(400, `${what} ist zu lang.`);
+  return line;
+};
+
 /** Creates a play as a draft: `{ id }`. The same `requestId` creates it once. */
 export function createScript(theater, uid, { title, subtitle, requestId }) {
   const s = theater.store;
   return s.transaction(() => {
     const a = theater.permitted(uid, 'script');
-    const text = (value, what, needed) => {
-      if (value !== undefined && value !== null && typeof value !== 'string') fail(400, `${what} ist ungültig.`);
-      const line = (value ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim();
-      if (needed && !line) fail(400, `${what} fehlt.`);
-      if (line.length > 200) fail(400, `${what} ist zu lang.`);
-      return line;
-    };
     if (typeof requestId !== 'string' || !requestId || requestId.length > 150) fail(400, 'Ein gültiger Änderungsschlüssel fehlt.');
     const key = createHash('sha256').update(JSON.stringify([uid, requestId])).digest('hex');
     const known = s.db.prepare('SELECT production_id FROM script_sources WHERE request_key=?').get(key);
     if (known) return { id: known.production_id };
     const id = randomUUID(), at = new Date(+theater.clock()).toISOString();
-    s.put('productions', id, { id, title: text(title, 'Der Titel', true), subtitle: text(subtitle, 'Der Untertitel'), premiereAt: null, createdAt: at, archived: false, roles: [], sceneCount: 0, revision: '', casting: {}, directorMemberIds: [], memberIds: [], scriptSource: 'app', scriptDraft: true, version: 1 });
+    s.put('productions', id, { id, title: titleLine(title, 'Der Titel', true), subtitle: titleLine(subtitle, 'Der Untertitel'), premiereAt: null, createdAt: at, archived: false, roles: [], sceneCount: 0, revision: '', casting: {}, directorMemberIds: [], memberIds: [], scriptSource: 'app', scriptDraft: true, version: 1 });
     start(s, id, { requestKey: key, personId: a.personId, at });
     // What an author begins is theirs from the first word.
     if (can(a, 'author')) beginSecret(s, a, id, at);
     s.audit(uid, 'script.create', id);
     return { id };
+  });
+}
+
+/**
+ * Gives a play another title: `{ version }`; the same title again changes nothing. Only whose play it
+ * is, and only while it is a draft of `createScript`: a production that was there before its script,
+ * or has an edition, belongs to everybody, and its title to the admins (`production.save`). Like
+ * writing, this leaves nothing in `audit`.
+ */
+export function renameScript(theater, uid, productionId, { title, version }) {
+  const s = theater.store;
+  theater.permitted(uid, 'script');
+  if (!isCount(version)) fail(400, 'Ungültige Angabe des Stands (version).');
+  return s.transaction(() => {
+    const a = theater.permitted(uid, 'script'), p = scriptProduction(theater, a, productionId), now = p.version ?? 1;
+    if (!ownsScript(s, a, p.id)) fail(403, 'Den Titel ändern kann nur, wem dieser Entwurf gehört.');
+    if (p.scriptDraft !== true) fail(409, 'Den Titel dieses Stücks können nur Admins ändern.', 'not_a_draft');
+    const line = titleLine(title, 'Der Titel', true);
+    // Also what a second attempt finds after a lost answer.
+    if (line === p.title) return { version: now };
+    if (version !== now) fail(409, 'Das Stück wurde inzwischen geändert.', 'version_conflict');
+    s.put('productions', p.id, { ...p, title: line, version: now + 1 });
+    return { version: now + 1 };
   });
 }
 

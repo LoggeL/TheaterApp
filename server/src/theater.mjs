@@ -244,7 +244,7 @@ export const mayDeleteScript = (store, a, productionId) => isPrivate(store, stor
  * Whether the script is somebody's own: their story, or what they began, also if the cards in it are an
  * author's. One taken over from the table nobody began.
  */
-const ownsScript = (store, a, productionId) => ownsStory(store, a, productionId)
+export const ownsScript = (store, a, productionId) => ownsStory(store, a, productionId)
   || store.db.prepare("SELECT 1 FROM script_sources WHERE production_id=? AND created_by=? AND NOT EXISTS (SELECT 1 FROM script_backups WHERE script_backups.production_id=script_sources.production_id AND kind='takeover')").get(productionId, a.personId) !== undefined;
 /**
  * What the list of plays has to know of the scripts `a` may write, by production: `scriptMine`, and of
