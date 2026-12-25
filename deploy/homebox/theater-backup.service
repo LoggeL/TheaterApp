@@ -1,0 +1,13 @@
+[Unit]
+Description=Copy the newest encrypted Theater-App backup to the second drive
+
+[Service]
+Type=oneshot
+Environment=THEATER_BACKUP_DATA=%h/projects/theater-app/data/backup
+# Installed copy beside the auto-deployer (docs/operations.md, "Backup und Wiederherstellung").
+ExecStart=/usr/bin/python3 %h/projects/theater-autodeploy/bin/fetch-backup.py --drive
+# A dying drive can hang; the server reports the missing copy.
+TimeoutStartSec=10min
+Nice=19
+IOSchedulingClass=idle
+UMask=0077

@@ -10,7 +10,7 @@ import stat
 import tempfile
 import unittest
 import zipfile
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import autodeploy
 
 SHA = 'a' * 40
@@ -327,6 +327,13 @@ class RoundTests(unittest.TestCase):
         self.assertFalse(self.paths.failed.exists())
         self.assertFalse(self.paths.deployed.exists())
 
+    def test_an_old_backup_does_not_make_a_release_unhealthy(self):
+        # healthz also names the state of the server's own backups (docs/operations.md).
+        worker = Mock()
+        worker.healthz.return_value = {'ok': True, 'release': 'a' * 20, 'backup': 'error'}
+        worker.command.return_value = 'Up 2 minutes (healthy)'
+        self.assertIsNone(autodeploy.AutoDeploy.probe(worker, 'app.example', 'a' * 20))
+
     def test_health_timeout_rolls_back_the_previous_compose_file(self):
         deployer = self.deployer(FakeGitHub())
         deployer.healthy = False
@@ -391,9 +398,9 @@ class RoundTests(unittest.TestCase):
         self.assertNotIn('latest', deployer.removed)
         self.assertEqual(len(deployer.removed), len(names) + 1 - autodeploy.KEEP_IMAGES - 1)
 
-    def test_backup_retention_is_opt_in_and_keeps_the_newest(self):
+    def test_backup_retention_by_count_is_opt_in_and_keeps_the_newest(self):
         backups = self.paths.backups
-        stamps = [f'202610{day:02d}T000000Z' for day in range(1, 8)]
+        stamps = [(autodeploy.utc_now() - datetime.timedelta(days=days)).strftime('%Y%m%dT000000Z') for days in range(7, 0, -1)]
         for value in stamps:
             (backups / f'theater-{value}.sqlite').write_text('db')
             (backups / f'theater-{value}-media.tar.gz').write_text('media')
@@ -406,6 +413,26 @@ class RoundTests(unittest.TestCase):
             self.deployer(FakeGitHub()).round(SHA)
         left = sorted(p.name for p in backups.iterdir())
         self.assertEqual(left, sorted(['notes.txt', *(f'theater-{v}{suffix}' for v in stamps[-autodeploy.MIN_BACKUPS:] for suffix in ('.sqlite', '-media.tar.gz'))]))
+
+    def test_backups_older_than_34_days_go_but_never_the_newest(self):
+        backups, now = self.paths.backups, autodeploy.utc_now()
+        def fill(*ages):
+            stamps = [(now - datetime.timedelta(days=days)).strftime('%Y%m%dT%H%M%SZ') for days in ages]
+            for value in stamps:
+                (backups / f'theater-{value}.sqlite').write_text('db')
+                (backups / f'theater-{value}-media.tar.gz').write_text('media')
+            return sorted(f'theater-{v}{suffix}' for v in stamps for suffix in ('.sqlite', '-media.tar.gz'))
+        kept = fill(1, 33.9)
+        fill(34.1, 200)
+        (backups / 'theater-alt.sqlite').write_text('foreign')
+        self.deployer(FakeGitHub()).prune_backups()
+        self.assertEqual(sorted(p.name for p in backups.iterdir()), sorted([*kept, 'theater-alt.sqlite']))
+        for name in kept:
+            (backups / name).unlink()
+        kept = fill(50)
+        fill(60)
+        self.deployer(FakeGitHub()).prune_backups()
+        self.assertEqual(sorted(p.name for p in backups.iterdir()), sorted([*kept, 'theater-alt.sqlite']))
 
     def test_low_disk_space_alerts_before_the_backup(self):
         deployer = self.deployer(FakeGitHub())
@@ -581,6 +608,18 @@ class MainTests(unittest.TestCase):
         self.assertEqual((failed['commit'], failed['stage'], failed['run_id']), (SHA, 'ci', 100))
         self.assertEqual(len(self.instances[0].messages), 1)
         self.assertEqual(self.instances[1].messages, [])
+
+    def test_old_backups_go_in_rounds_without_a_deploy_as_well(self):
+        self.assertEqual(self.main(FakeGitHub()), 0)
+        backups = self.folder / 'home/backups'
+        for name in ('theater-20200101T000000Z.sqlite', 'theater-20260101T000000Z.sqlite', f"theater-{autodeploy.utc_now().strftime('%Y%m%dT%H%M%SZ')}.sqlite"):
+            (backups / name).write_text('db')
+        self.main(FakeGitHub(), '--dry-run')
+        self.assertEqual(len(list(backups.iterdir())), 3)
+        with patch.object(autodeploy.AutoDeploy, 'backup_dir', side_effect=OSError('drive')):
+            self.assertEqual(self.main(FakeGitHub()), 0)
+        self.assertEqual(self.main(FakeGitHub()), 0)
+        self.assertEqual(len(list(backups.iterdir())), 1)
 
     def test_a_new_verify_run_is_evaluated_again(self):
         self.main(FakeGitHub(job_list=jobs('failure', 'skipped')))

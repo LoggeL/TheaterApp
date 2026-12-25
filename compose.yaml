@@ -14,6 +14,8 @@ services:
       SCRIPT_SERVICE_URL: https://skript.logge.top/
       SCRIPT_CACHE_DIR: /data/mobile-script-cache
       MOBILE_PUSH_ENABLED: 'true'
+      # Hourly encrypted backups in /data/backup/sealed (docs/operations.md).
+      # BACKUP_AGE_RECIPIENT: age1…
     volumes:
       - theater-data:/data
       - ${FIREBASE_CREDENTIALS_FILE:?Set FIREBASE_CREDENTIALS_FILE}:/run/secrets/firebase-service-account.json:ro

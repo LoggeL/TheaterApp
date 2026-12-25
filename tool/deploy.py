@@ -2,7 +2,7 @@
 """Build a web release and deploy its immutable Docker image to the existing Dokploy app.
 Secrets stay in macOS Keychain / the server's private bind mount.
 """
-import argparse, hashlib, json, pathlib, shlex, subprocess, tarfile, os, sys, stat
+import argparse, hashlib, json, pathlib, re, shlex, subprocess, tarfile, os, sys, stat
 
 def api_key():
     """Explicit CI/Linux credentials take precedence over the macOS Keychain."""
@@ -45,11 +45,23 @@ def api(path, payload=None):
         raise RuntimeError(f'Dokploy {path}: HTTP {status}')
     return json.loads(body)
 
+def backup_env(c):
+    """Switches the server's own backups on (docs/operations.md); empty while there is no key."""
+    b = c.get('backup', {})
+    if not b.get('ageRecipient'):
+        return ''
+    if not re.fullmatch(r'age1[0-9a-z]+', b['ageRecipient']):
+        raise RuntimeError('backup.ageRecipient must be the public key (age1…).')
+    if '@' not in (b.get('alertEmail') or ''):
+        raise RuntimeError('backup.alertEmail is missing: nobody would learn that the backups have stopped.')
+    return f"      BACKUP_AGE_RECIPIENT: {b['ageRecipient']}\n      BOOTSTRAP_ADMIN_EMAIL: {json.dumps(b['alertEmail'])}\n"
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--skip-build', action='store_true', help='Use the existing production build/web after checking config')
     args = parser.parse_args()
     c = json.loads(CFG.read_text())
+    backups = backup_env(c)
     hosts = list(dict.fromkeys([c['host'], *c.get('additionalHosts', [])]))
     # Refuse a rollout if the consistent database + referenced-media backup fails.
     run([sys.executable, 'tool/backup.py'])
@@ -65,7 +77,7 @@ def main():
         raise RuntimeError('build/web contains another Firebase configuration; build the production app first.')
     files = [ROOT/'Dockerfile', ROOT/'server/package.json', ROOT/'server/package-lock.json']
     files += sorted(p for p in (ROOT/'server/src').rglob('*') if p.is_file())
-    files += [ROOT/'server/scripts/bootstrap-admin.mjs', ROOT/'server/scripts/import-website-team.mjs', ROOT/'server/scripts/perf-report.mjs']
+    files += [ROOT/'server/scripts/bootstrap-admin.mjs', ROOT/'server/scripts/import-website-team.mjs', ROOT/'server/scripts/perf-report.mjs', ROOT/'server/scripts/backup-restore.mjs']
     files += sorted(p for p in (ROOT/'build/web').rglob('*') if p.is_file())
     digest = hashlib.sha256()
     for f in files:
@@ -113,7 +125,7 @@ def main():
       PLAY_REVIEW_CONFIG_FILE: /run/secrets/play-review.json
       # Cloudflare sets the real client address; the bot check limits attempts per address.
       CLIENT_IP_HEADER: cf-connecting-ip
-{email_env}{passkey_env}    volumes:
+{email_env}{passkey_env}{backups}    volumes:
       - {remote}/data:/data:Z
       - {remote}/secrets/firebase-service-account.json:/run/secrets/firebase-service-account.json:ro,Z
       - {remote}/secrets/script-director-password:/run/secrets/script-director-password:ro,Z
