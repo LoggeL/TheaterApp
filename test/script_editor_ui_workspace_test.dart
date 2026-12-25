@@ -208,6 +208,11 @@ void main() {
       matching: find.text('1'),
     );
     expect(tab, findsNothing);
+    // An empty play begins without the column.
+    await tester.tap(
+      find.byTooltip('Story, Rollen, Prüfung, Notizen, Verlauf'),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Prüfung'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Sobald etwas geschrieben ist'), findsOneWidget);

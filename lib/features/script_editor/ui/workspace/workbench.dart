@@ -143,6 +143,11 @@ class ScriptInsight extends ChangeNotifier {
 
   /// Before the first word there is nothing to find fault with.
   bool get begun => _source.blocks.any((b) => b.text.trim().isNotEmpty);
+
+  /// Nothing is there yet, not even a plan: the editor shows less then. What
+  /// has come with the first word stays, also when all is deleted again.
+  bool get bare => _bare;
+  bool _bare = true;
   List<ScriptIssue> get issues =>
       _issues ??= begun ? checkScript(_source) : const [];
 
@@ -173,6 +178,7 @@ class ScriptInsight extends ChangeNotifier {
 
   void _count() {
     _source = editor.source;
+    _bare = _bare && _source.cards.isEmpty && !begun;
     _statistics = ScriptStatistics.of(_source);
     _scenes = {for (final s in _statistics.scenes) s.sceneId: s};
     _roles = {for (final r in _statistics.roles) r.roleId: r};

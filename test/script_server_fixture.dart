@@ -2,9 +2,12 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 import 'package:theater_app/core/models.dart';
+import 'package:theater_app/data/api_client.dart' show ApiException;
 import 'package:theater_app/data/demo_data.dart';
+import 'package:theater_app/features/script_editor/domain/script_source.dart';
 
 import 'app_controller_test.dart' show TestServer, jsonResponse;
+import 'script_editor_session_fixture.dart' as written;
 
 const playId = DemoData.mainProductionId;
 
@@ -133,8 +136,40 @@ class ScriptServer extends TestServer {
   final List<JsonMap> packages = [];
   final List<JsonMap> created = [];
 
-  /// The plays begun here: nothing is in them, and what arrives is taken.
-  final Set<String> begun = {};
+  /// The plays begun here, with nothing in them at first; they keep what is
+  /// written into them.
+  final Map<String, written.ScriptServer> plays = {};
+
+  written.ScriptServer begin(String id) => plays[id] = written.ScriptServer(
+    ScriptSource(productionId: id),
+    draft: true,
+  );
+
+  /// What the server says about one of [plays].
+  http.Response _ofPlay(String id, String path, http.Request request) {
+    final body = request.body.isEmpty
+        ? null
+        : jsonMap(jsonDecode(request.body));
+    if (path.endsWith('/ops')) packages.add(body!);
+    if (path.endsWith('/source')) fetches++;
+    try {
+      return jsonResponse({
+        'canDelete': canDelete,
+        ...plays[id]!.handle(
+          '${user['personId'] ?? ''}',
+          request.method,
+          '${request.url.replace(path: path)}',
+          body,
+        ),
+      });
+    } on ApiException catch (error) {
+      return jsonResponse({
+        'error': error.message,
+        'code': error.code,
+      }, error.statusCode);
+    }
+  }
+
   final Set<Object?> _done = {};
 
   /// Lines deleted in the reader, as they were in both versions.
@@ -155,7 +190,7 @@ class ScriptServer extends TestServer {
 
   /// The other people writing right now.
   List<JsonMap> editors = [];
-  final List<JsonMap> deletions = [];
+  final List<JsonMap> deletions = [], renames = [];
   List<JsonMap> takeoverNotes = [];
 
   JsonMap get document => {
@@ -199,7 +234,7 @@ class ScriptServer extends TestServer {
         RegExp(r'/productions/([^/]+)/script').firstMatch(path)?.group(1) ??
         playId;
     if (RegExp(
-      r'/(?:script|scripts|source|ops|takeover|reopen|start|draft)$',
+      r'/(?:script|scripts|source|ops|takeover|reopen|start|draft|title)$',
     ).hasMatch(path)) {
       if (offline) throw http.ClientException('test offline');
       if (path.endsWith('/script')) {
@@ -213,6 +248,11 @@ class ScriptServer extends TestServer {
         return jsonResponse({'error': 'Hierfür fehlt das Recht.'}, 403);
       }
     }
+    if (plays.containsKey(id) &&
+        !offline &&
+        RegExp(r'/script/(?:source|ops|changes)$').hasMatch(path)) {
+      return _ofPlay(id, path, request);
+    }
     if (path.endsWith('/script/changes') && !offline) {
       return jsonResponse({
         'seq': seq,
@@ -223,18 +263,32 @@ class ScriptServer extends TestServer {
     if (path.endsWith('/script/start')) {
       starts++;
       describe(id, {'scriptSource': 'app', 'scriptMine': true});
-      begun.add(id);
+      begin(id);
       return jsonResponse({'id': id});
     }
-    if (path.endsWith('/script/draft')) {
-      final body = jsonMap(jsonDecode(request.body));
-      deletions.add({...body, 'id': id, 'method': request.method});
-      if (body['seq'] != seq) {
+    if (path.endsWith('/script/title')) {
+      final body = jsonMap(jsonDecode(request.body)), play = production(id);
+      renames.add({...body, 'id': id, 'method': request.method});
+      if (body['version'] != play['version']) {
         return jsonResponse({
           'error': 'Inzwischen geändert.',
           'code': 'version_conflict',
         }, 409);
       }
+      final version = intValue(play['version']) + 1;
+      describe(id, {'title': body['title'], 'version': version});
+      return jsonResponse({'version': version});
+    }
+    if (path.endsWith('/script/draft')) {
+      final body = jsonMap(jsonDecode(request.body));
+      deletions.add({...body, 'id': id, 'method': request.method});
+      if (body['seq'] != (plays[id]?.model.seq ?? seq)) {
+        return jsonResponse({
+          'error': 'Inzwischen geändert.',
+          'code': 'version_conflict',
+        }, 409);
+      }
+      plays.remove(id);
       if (production(id)['scriptDraft'] == true) {
         data['productions'] = [
           for (final p in jsonList(data['productions']).map(jsonMap))
@@ -252,20 +306,17 @@ class ScriptServer extends TestServer {
     if (path.endsWith('/script/source')) {
       fetches++;
       final unpublished = production(id)['scriptEdition'] == null;
-      final empty = begun.contains(id);
       return jsonResponse({
         'source': {
           'productionId': id,
           'seq': seq,
           'roles': [
-            if (!empty)
-              for (final r in sourceRoles ?? roles) {...r, 'rev': 1},
+            for (final r in sourceRoles ?? roles) {...r, 'rev': 1},
           ],
           'scenes': [
-            if (!empty)
-              for (final s in scenes) {...s, 'rev': 1},
+            for (final s in scenes) {...s, 'rev': 1},
           ],
-          'blocks': empty ? <Object>[] : blocks,
+          'blocks': blocks,
         },
         'status': unpublished ? 'draft' : 'published',
         'canDelete': unpublished && canDelete,
@@ -286,11 +337,8 @@ class ScriptServer extends TestServer {
         }, 403);
       }
       if (_done.add(body['batchId'])) {
-        final taken = begun.contains(id);
         for (final (i, op) in jsonList(body['ops']).map(jsonMap).indexed) {
-          final refused = taken
-              ? null
-              : cuesOnly
+          final refused = cuesOnly
               ? _applyCue(op)
               : _apply(op, live: body['live'] == true);
           if (refused != null) rejected.add({'index': i, ...refused});
@@ -335,7 +383,7 @@ class ScriptServer extends TestServer {
             'scriptMine': true,
           },
         ];
-        begun.add('neues-stueck');
+        begin('neues-stueck');
       }
       created.add(body);
       if (loseAnswer) {

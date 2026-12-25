@@ -137,7 +137,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
   /// back.
   final _trail = <({StoryArea? area, String? chosen})>[];
 
-  /// Null as long as the width decides.
+  /// Null as long as the width decides. An empty play opens without them.
   bool? _railOpen, _sideOpen;
   late SideTab _tab =
       editor.source.cards.isEmpty || !SideTab.story.isOpen(_access)
@@ -196,6 +196,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
       format: PageFormatStore(),
       marks: PageMarksStore(),
     );
+    if (insight.bare) _railOpen = _sideOpen = false;
     story = StoryDesk(
       editor: editor,
       title: title,
@@ -905,21 +906,22 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
   List<DeskAction> _actions() {
     final wide = MediaQuery.sizeOf(context).width >= EditorWorkspace.wide;
     final writing = _view == EditorView.write;
-    final publishable = editor.publishable;
+    final publishable = editor.publishable, bare = (insight..catchUp()).bare;
     return [
-      if (!wide && _mayPublish)
+      if (!wide && _mayPublish && !bare)
         DeskAction(
           Icons.publish_rounded,
           'Veröffentlichen …',
           publishable && !_empty ? _publish : null,
         ),
-      DeskAction(
-        Icons.redo_rounded,
-        'Wiederholen',
-        editor.canRedo ? desk.redo : null,
-        keys: '$commandKey+Umschalt+Z',
-      ),
-      if (writing)
+      if (!bare)
+        DeskAction(
+          Icons.redo_rounded,
+          'Wiederholen',
+          editor.canRedo ? desk.redo : null,
+          keys: '$commandKey+Umschalt+Z',
+        ),
+      if (writing && !bare)
         DeskAction(
           Icons.search_rounded,
           'Suchen und ersetzen',

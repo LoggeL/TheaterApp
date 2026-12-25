@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,14 +9,23 @@ import 'package:theater_app/core/app_controller.dart';
 import 'package:theater_app/core/models.dart';
 import 'package:theater_app/data/local_store.dart';
 import 'package:theater_app/features/productions/productions.dart';
+import 'package:theater_app/features/script_editor/domain/last_place.dart';
+import 'package:theater_app/features/script_editor/domain/script_ops.dart';
+import 'package:theater_app/features/script_editor/domain/script_source.dart';
 import 'package:theater_app/features/script_editor/ui/desk/writing_desk.dart';
 import 'package:theater_app/features/script_editor/ui/manuscript/manuscript_view.dart';
+import 'package:theater_app/features/script_editor/ui/panels/scene_rail.dart';
+import 'package:theater_app/features/script_editor/ui/panels/side_column.dart';
 import 'package:theater_app/features/script_editor/ui/script_editor_screen.dart';
 import 'package:theater_app/features/script_editor/ui/workspace/start_page.dart';
+import 'package:theater_app/features/script_editor/ui/workspace/view_tabs.dart';
 import 'package:theater_app/features/scripts/scripts.dart';
+import 'package:theater_app/shared/widgets.dart';
 
 import 'app_controller_test.dart' show fixedNow, jsonResponse, signIn;
 import 'page_quality.dart';
+import 'probentag_fixture.dart' show brokenWords;
+import 'script_editor_session_fixture.dart' as written;
 import 'script_editor_ui_keyboard.dart';
 import 'script_server_fixture.dart';
 import 'story_fixture.dart';
@@ -30,13 +41,14 @@ JsonMap _play(
   int? hoursAgo,
   int? edition,
   bool secret = false,
+  bool draft = true,
 }) => {
   'id': id,
   'title': title,
   'version': 1,
   'scriptSource': 'app',
   'scriptEdition': ?edition,
-  if (edition == null) 'scriptDraft': true,
+  if (edition == null && draft) 'scriptDraft': true,
   if (secret) 'scriptSecret': true,
   'scriptMine': ?mine,
   if (hoursAgo != null)
@@ -143,6 +155,45 @@ Future<void> _writeLine(WidgetTester tester) async {
   expect(line.text, 'Fährt hier noch was?');
   expect(desk.speakers(line).toUpperCase(), 'MARTA');
 }
+
+Finder _button(Finder tooltip) =>
+    find.ancestor(of: tooltip, matching: find.byType(IconButton));
+
+/// A line of the manuscript.
+Finder _line(String text) => find.textContaining(text, findRichText: true);
+
+/// Out of the editor or a page, as with the arrow.
+Future<void> _leave(WidgetTester tester) async {
+  tester.state<NavigatorState>(find.byType(Navigator).last).pop();
+  // What is left goes to the server.
+  await tester.pump(const Duration(seconds: 2));
+  await tester.pumpAndSettle();
+}
+
+/// A moment without a key, after which the editor counts.
+Future<void> _pause(WidgetTester tester) async {
+  await tester.pump(const Duration(seconds: 2));
+  await tester.pumpAndSettle();
+}
+
+/// A draft of its author with three scenes of forty lines, `a0` to `c39`.
+written.ScriptServer _long(SharingServer server) =>
+    server.plays['bus'] = written.ScriptServer(
+      ScriptSource(
+        productionId: 'bus',
+        scenes: const [
+          SourceScene(id: 'a', number: '1', title: 'An der Haltestelle'),
+          SourceScene(id: 'b', number: '2', title: 'Im Bus'),
+          SourceScene(id: 'c', number: '3', title: 'Endstation'),
+        ],
+        blocks: [
+          for (final scene in ['a', 'b', 'c'])
+            for (var i = 0; i < 40; i++)
+              written.line('$scene$i', scene, 'Zeile $i der Szene $scene.'),
+        ],
+      ),
+      draft: true,
+    );
 
 double _top(WidgetTester tester, Finder what) => tester.getTopLeft(what).dy;
 
@@ -312,7 +363,7 @@ void main() {
     ) async {
       final server = _with(SharingServer(permissions: const ['script']), [
         _play('bus', 'Der letzte Bus', mine: false),
-      ])..begun.add('bus');
+      ])..begin('bus');
       final controller = await _open(tester, server);
       await _tap(tester, find.byKey(const ValueKey('draft.bus')));
       expect(find.byType(StartPage), findsOneWidget);
@@ -320,7 +371,7 @@ void main() {
       expect(server.packages, isEmpty);
     });
 
-    testWidgets('a play with text opens as before, without a caret', (
+    testWidgets('a play one has not written in here opens without a caret', (
       tester,
     ) async {
       final controller = await _open(tester, _author(own: _shelf()));
@@ -329,6 +380,502 @@ void main() {
       expect(_desk(tester).place, isNull);
       await _close(tester, controller);
     });
+  });
+
+  group('An empty play', () {
+    final publish = find.widgetWithText(FilledButton, 'Veröffentlichen');
+    final search = find.byTooltip('Suchen und ersetzen (Strg+F)');
+    final undo = find.byTooltip('Rückgängig (Strg+Z)');
+    final redo = find.byTooltip('Wiederholen (Strg+Umschalt+Z)');
+
+    /// A new play on its way into the editor.
+    Future<(SharingServer, AppController)> begun(
+      WidgetTester tester, {
+      Size size = _wide,
+    }) async {
+      final server = _author(own: [_play('bus', 'Der letzte Bus')])
+        ..begin('bus');
+      final controller = await _open(tester, server, size: size);
+      await tester.tap(_goOn);
+      await tester.pumpAndSettle();
+      return (server, controller);
+    }
+
+    testWidgets('that is only looked at stays untouched', (tester) async {
+      final (server, controller) = await begun(tester);
+      expect(_desk(tester).place, isNotNull);
+      expect(find.text('Gespeichert · Entwurf'), findsOneWidget);
+      // Also after a while, and with an empty line more.
+      await Typist(tester).press(LogicalKeyboardKey.enter);
+      await _pause(tester);
+      await tester.pump(const Duration(seconds: 10));
+      await _leave(tester);
+      expect(server.packages, isEmpty);
+      expect(server.plays['bus']!.model.seq, 0);
+      expect(controller.unsentScripts.value.waiting, isEmpty);
+      // The next time it is the same again.
+      await tester.tap(_goOn);
+      await tester.pumpAndSettle();
+      expect(_desk(tester).scenes, hasLength(1));
+      await _writeLine(tester);
+      await _pause(tester);
+      final model = server.plays['bus']!.model;
+      expect(model.sceneOrder, hasLength(1));
+      expect(model.blocks.map((b) => b.text), ['Fährt hier noch was?']);
+      expect(
+        jsonList(server.packages.first['ops']).map((op) => op['op']),
+        containsAll(['scene.insert', 'block.insert']),
+      );
+      await _close(tester, controller);
+    });
+
+    testWidgets('begun on another device has no second first scene', (
+      tester,
+    ) async {
+      final (server, controller) = await begun(tester);
+      final mine = _desk(tester).scenes.single.id;
+      server.plays['bus']!.change(const [
+        SceneInsert(SourceScene(id: 's', number: '1', title: 'Abfahrt'), null),
+        BlockInsert(
+          SourceBlock(
+            id: 'l',
+            sceneId: 's',
+            kind: BlockKind.direction,
+            text: 'Es regnet.',
+          ),
+          null,
+        ),
+      ]);
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pumpAndSettle();
+      expect(mine, isNot('s'));
+      expect(_desk(tester).scenes.map((s) => s.id), ['s']);
+      expect(_line('Es regnet.'), findsOneWidget);
+      await _close(tester, controller);
+      expect(server.packages, isEmpty);
+    });
+
+    testWidgets(
+      'shows little more than the page, until there is text',
+      (tester) async {
+        final (_, controller) = await begun(tester);
+        expect(find.byType(SceneRail), findsNothing);
+        expect(find.byType(SideColumn), findsNothing);
+        for (final later in [publish, search, undo, redo]) {
+          expect(later.hitTestable(), findsNothing);
+        }
+        // Some begin with the characters or their notes.
+        for (final view in ['Schreiben', 'Figuren', 'Notizbuch']) {
+          expect(
+            find.descendant(
+              of: find.byType(ViewTabs),
+              matching: find.text(view),
+            ),
+            findsOneWidget,
+          );
+        }
+        await shoot(tester, 'ruhig-leer');
+        final tabs = tester.getRect(find.byType(ViewTabs));
+        await _writeLine(tester);
+        final line = tester.getRect(_line('Fährt hier noch was?'));
+        await _pause(tester);
+        for (final later in [publish, search, undo, redo]) {
+          expect(later.hitTestable(), findsOneWidget);
+        }
+        // Nothing has moved, and nothing opened by itself.
+        expect(find.byType(SceneRail), findsNothing);
+        expect(find.byType(SideColumn), findsNothing);
+        expect(tester.getRect(_line('Fährt hier noch was?')), line);
+        expect(tester.getRect(find.byType(ViewTabs)), tabs);
+        await shoot(tester, 'ruhig-mit-text');
+        // Everything deleted again can still be had back.
+        final desk = _desk(tester), only = desk.place!.id;
+        desk.editor.updateBlock(only, text: '');
+        await _pause(tester);
+        await tester.tap(undo);
+        await _pause(tester);
+        expect(desk.block(only)!.text, 'Fährt hier noch was?');
+        expect(tester.widget<IconButton>(_button(redo)).onPressed, isNotNull);
+        // From the next time on it looks like every play.
+        await _leave(tester);
+        await tester.tap(_goOn);
+        await tester.pumpAndSettle();
+        expect(find.byType(SceneRail), findsOneWidget);
+        expect(find.byType(SideColumn), findsOneWidget);
+        expect(publish.hitTestable(), findsOneWidget);
+        await shoot(tester, 'ruhig-danach');
+        await _close(tester, controller);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.linux),
+    );
+
+    testWidgets('keeps the columns somebody opens', (tester) async {
+      final (_, controller) = await begun(tester);
+      await tester.tap(find.byTooltip('Szenen'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byTooltip('Story, Rollen, Prüfung, Notizen, Verlauf'),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(SceneRail), findsOneWidget);
+      expect(find.byType(SideColumn), findsOneWidget);
+      _desk(tester).editor.updateBlock(
+        _desk(tester).linesOf(_desk(tester).scenes.single.id).single,
+        text: 'Es regnet.',
+      );
+      await _pause(tester);
+      expect(find.byType(SceneRail), findsOneWidget);
+      expect(find.byType(SideColumn), findsOneWidget);
+      await _close(tester, controller);
+    });
+
+    testWidgets('is calm as well after a look at another view', (tester) async {
+      final (_, controller) = await begun(tester);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(ViewTabs),
+          matching: find.text('Figuren'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await _leave(tester);
+      await tester.tap(_goOn);
+      await tester.pumpAndSettle();
+      expect(find.byType(SceneRail), findsNothing);
+      expect(find.byType(SideColumn), findsNothing);
+      expect(publish.hitTestable(), findsNothing);
+      await _close(tester, controller);
+    });
+
+    testWidgets(
+      'has a shorter menu on a phone',
+      (tester) async {
+        final (_, controller) = await begun(tester, size: _phone);
+        Future<List<bool>> offered() async {
+          await tester.tap(find.byTooltip('Mehr'));
+          await tester.pumpAndSettle();
+          final found = [
+            for (final action in [
+              'Veröffentlichen …',
+              'Wiederholen',
+              'Suchen und ersetzen',
+            ])
+              find.text(action).evaluate().isNotEmpty,
+          ];
+          expect(find.text('Text einfügen …'), findsOneWidget);
+          tester.state<NavigatorState>(find.byType(Navigator).last).pop();
+          await tester.pumpAndSettle();
+          return found;
+        }
+
+        expect(await offered(), [false, false, false]);
+        await _writeLine(tester);
+        expect(await offered(), [true, true, true]);
+        await _close(tester, controller);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.android),
+    );
+
+    testWidgets('with a card in it looks like every other', (tester) async {
+      final server = _author(own: [_play('bus', 'Der letzte Bus')]);
+      server.begin('bus').change([
+        CardInsert(
+          StoryCard.of(CardKind.page, id: 'k', fields: {'title': 'Idee'}),
+        ),
+      ]);
+      final controller = await _open(tester, server, size: _wide);
+      await tester.tap(_goOn);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(ViewTabs),
+          matching: find.text('Schreiben'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(SceneRail), findsOneWidget);
+      expect(find.byType(SideColumn), findsOneWidget);
+      expect(publish.hitTestable(), findsOneWidget);
+      await _close(tester, controller);
+    });
+  });
+
+  group('Going on', () {
+    const word = 'Hier ging es weiter.';
+
+    /// Writes in the line [id] of the long play and leaves it again.
+    Future<(SharingServer, AppController)> wrote(
+      WidgetTester tester,
+      String id, {
+      Size size = _wide,
+    }) async {
+      final server = _author(own: [_play('bus', 'Der letzte Bus')]);
+      _long(server);
+      final controller = await _open(tester, server, size: size);
+      await tester.tap(_goOn);
+      await tester.pumpAndSettle();
+      // Nothing is known of a last time.
+      expect(_desk(tester).place, isNull);
+      expect(_line('Zeile 0 der Szene a.'), findsOneWidget);
+      _desk(tester).editor.updateBlock(id, text: word);
+      await _leave(tester);
+      expect(server.plays['bus']!.model.block(id)!.text, word);
+      return (server, controller);
+    }
+
+    Future<void> again(WidgetTester tester) async {
+      await tester.tap(_goOn);
+      await tester.pumpAndSettle();
+    }
+
+    for (final (device, size, platform) in [
+      ('phone', _phone, TargetPlatform.android),
+      ('desk', _wide, TargetPlatform.linux),
+    ]) {
+      testWidgets(
+        'is where one wrote last: on a $device',
+        (tester) async {
+          final (_, controller) = await wrote(tester, 'b20', size: size);
+          await again(tester);
+          expect(_line(word).hitTestable(), findsOneWidget);
+          // At a desk one can type at once; the keyboard of a phone would
+          // cover what one wants to read first.
+          final phone = device == 'phone';
+          expect(_desk(tester).place?.id, phone ? isNull : 'b20');
+          expect(tester.testTextInput.isVisible, !phone);
+          await shoot(tester, 'weiter-$device');
+          await _close(tester, controller);
+        },
+        variant: TargetPlatformVariant.only(platform),
+      );
+    }
+
+    testWidgets('finds the place when the line is gone', (tester) async {
+      final (server, controller) = await wrote(tester, 'b20');
+      final play = server.plays['bus']!
+        ..change([
+          BlockDelete(['b19', 'b20']),
+        ]);
+      await again(tester);
+      // The copy on the device may be older than what the server says.
+      await _pause(tester);
+      await _leave(tester);
+      await again(tester);
+      expect(play.model.block('b20'), isNull);
+      expect(_line('Zeile 22 der Szene b.').hitTestable(), findsOneWidget);
+      await _close(tester, controller);
+    });
+
+    testWidgets('is somewhere else when a line is asked for', (tester) async {
+      final (_, controller) = await wrote(tester, 'b20');
+      unawaited(
+        openScriptEditor(
+          tester.element(find.byType(ProductionsScreen)),
+          controller,
+          'bus',
+          blockId: 'c30',
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(_line('Zeile 30 der Szene c.').hitTestable(), findsOneWidget);
+      await _close(tester, controller);
+    });
+
+    test('knows the nearest line', () {
+      final play = _long(_author()).model;
+      final place = LastPlace.of(play.source, 'b20')!;
+      String? found() => LastPlace.fromJson(place.toJson()).findIn(play.source);
+      void delete(Iterable<String> ids) => play.apply(BlockDelete([...ids]));
+
+      expect(LastPlace.of(play.source, 'nie'), isNull);
+      expect(found(), 'b20');
+      play.apply(BlockMove(const ['b20'], 'a', null));
+      expect(found(), 'b20', reason: 'it went to another scene');
+      delete(['b20']);
+      expect(found(), 'b21');
+      delete([for (var i = 5; i < 40; i++) 'b$i']);
+      expect(found(), 'b4', reason: 'the last one left of the scene');
+      play.apply(SceneDelete('b'));
+      expect(found(), 'c20', reason: 'as far into the play');
+      play.apply(SceneDelete('a'));
+      delete([for (var i = 1; i < 40; i++) 'c$i']);
+      expect(found(), 'c0');
+      play.apply(SceneDelete('c'));
+      expect(found(), isNull);
+    });
+  });
+
+  group('The title', () {
+    Finder menu(String id) => find.byKey(ValueKey('draft-menu.$id'));
+    final field = find.byKey(const ValueKey('script-title'));
+
+    Future<void> ask(WidgetTester tester, String id) async {
+      await _tap(tester, menu(id));
+      await tester.tap(find.text('Titel ändern'));
+      await tester.pumpAndSettle();
+    }
+
+    SharingServer bus() =>
+        _author(own: [_play('bus', 'Der letzte Bus', secret: true)])
+          ..canDelete = true;
+
+    testWidgets('of an own draft is changed in its menu', (tester) async {
+      final server = bus(), controller = await _open(tester, bus());
+      await _close(tester, controller);
+      final app = await _open(tester, server);
+      await ask(tester, 'bus');
+      // The old one is chosen: typing takes its place.
+      final text = tester.widget<TextField>(field).controller!;
+      expect(text.selection.textInside(text.text), 'Der letzte Bus');
+      await tester.enterText(field, ' ');
+      await tester.pumpAndSettle();
+      final save = find.widgetWithText(FilledButton, 'Speichern');
+      expect(tester.widget<FilledButton>(save).onPressed, isNull);
+      await tester.enterText(field, ' Der erste Bus ');
+      await tester.pumpAndSettle();
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(server.renames, [
+        {'title': 'Der erste Bus', 'version': 1, 'id': 'bus', 'method': 'PUT'},
+      ]);
+      expect(field, findsNothing);
+      expect(find.text('Der erste Bus'), findsOneWidget);
+      // The same title again is nothing to ask for.
+      await ask(tester, 'bus');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(field, findsNothing);
+      expect(server.renames, hasLength(1));
+      await _close(tester, app);
+    });
+
+    testWidgets('changed elsewhere is not written over by accident', (
+      tester,
+    ) async {
+      final server = bus(), controller = await _open(tester, server);
+      await ask(tester, 'bus');
+      server.describe('bus', {'title': 'Der Nachtbus', 'version': 2});
+      await tester.enterText(field, 'Der erste Bus');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(server.production('bus')['title'], 'Der Nachtbus');
+      expect(find.textContaining('heißt inzwischen „Der Nachtbus“'), findsOne);
+      expect(tester.widget<TextField>(field).controller!.text, 'Der erste Bus');
+      await tester.tap(find.text('Speichern'));
+      await tester.pumpAndSettle();
+      expect(field, findsNothing);
+      expect(server.production('bus')['title'], 'Der erste Bus');
+      // Another change of the play is no reason to ask.
+      await ask(tester, 'bus');
+      server.describe('bus', {'version': 9});
+      await tester.enterText(field, 'Der Bus');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(field, findsNothing);
+      expect(server.production('bus')['title'], 'Der Bus');
+      await _close(tester, controller);
+    });
+
+    testWidgets('stays in the field when the server cannot be reached', (
+      tester,
+    ) async {
+      final server = bus(), controller = await _open(tester, server);
+      await ask(tester, 'bus');
+      server.offline = true;
+      await tester.enterText(field, 'Der erste Bus');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(find.byType(NoticeBar), findsWidgets);
+      expect(tester.widget<TextField>(field).controller!.text, 'Der erste Bus');
+      server.offline = false;
+      await tester.tap(find.text('Speichern'));
+      await tester.pumpAndSettle();
+      expect(field, findsNothing);
+      expect(server.production('bus')['title'], 'Der erste Bus');
+      await _close(tester, controller);
+    });
+
+    testWidgets('is up to the owner, and only before it is published', (
+      tester,
+    ) async {
+      final server = _with(SharingServer(role: 'admin', permissions: []), [
+        _play('eigen', 'Der letzte Bus', hoursAgo: 1),
+        _play('zum-termin', 'Winterstück', hoursAgo: 2, draft: false),
+        _play('garten', 'Der Garten', hoursAgo: 3, edition: 1),
+        _play('offen', 'Der Umzug', mine: false),
+      ])..canDelete = true;
+      final controller = await _open(
+        tester,
+        server,
+        size: const Size(390, 1800),
+      );
+      for (final (id, renames) in [
+        ('eigen', true),
+        // Everybody knows the production by its name.
+        ('zum-termin', false),
+        ('offen', false),
+      ]) {
+        await _tap(tester, menu(id));
+        expect(find.text('Entwurf löschen'), findsOneWidget, reason: id);
+        expect(
+          find.text('Titel ändern'),
+          renames ? findsOneWidget : findsNothing,
+          reason: id,
+        );
+        await tester.tapAt(const Offset(5, 5));
+        await tester.pumpAndSettle();
+      }
+      expect(menu('garten'), findsNothing);
+      await _close(tester, controller);
+    });
+
+    for (final (name, size, scale, dark) in [
+      ('phone', _phone, 1.0, true),
+      ('small-large', const Size(320, 640), 2.0, false),
+      ('desk', _wide, 1.0, false),
+    ]) {
+      testWidgets(
+        'can be read and pressed: $name',
+        (tester) async {
+          final server = bus();
+          final controller = await _open(
+            tester,
+            server,
+            size: size,
+            textScale: scale,
+            dark: dark,
+          );
+          await ask(tester, 'bus');
+          server.describe('bus', {'title': 'Der Nachtbus', 'version': 2});
+          await tester.enterText(field, 'Der Bus, der nie abfährt');
+          await tester.testTextInput.receiveAction(TextInputAction.done);
+          await tester.pumpAndSettle();
+          await tester.ensureVisible(find.text('Speichern'));
+          await tester.pumpAndSettle();
+          expect(find.text('Speichern').hitTestable(), findsOneWidget);
+          expect(brokenWords(tester), isEmpty);
+          await shoot(tester, 'titel-$name');
+          await _close(tester, controller);
+        },
+        variant: TargetPlatformVariant.only(TargetPlatform.android),
+      );
+    }
+  });
+
+  testWidgets('an admin gets to a script from the admin page on a phone', (
+    tester,
+  ) async {
+    final server = SharingServer(role: 'admin', permissions: []);
+    final controller = await _open(tester, server);
+    await tester.tap(find.byTooltip('Admin'));
+    await tester.pumpAndSettle();
+    final productions = find.text('Produktionen & Besetzung');
+    await tester.scrollUntilVisible(productions, 200);
+    await _tap(tester, productions);
+    await _tap(tester, find.byKey(const ValueKey('production-$playId')));
+    await _tap(tester, find.byKey(const ValueKey('production-editor-script')));
+    expect(_written(tester), playId);
+    await _close(tester, controller);
   });
 
   group('Whose a play is', () {

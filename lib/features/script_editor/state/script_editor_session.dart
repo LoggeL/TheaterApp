@@ -323,6 +323,10 @@ class ScriptEditorSession extends ChangeNotifier
   static const _maxSteps = 500;
   final _undo = <UndoStep>[], _redo = <UndoStep>[];
 
+  /// The line that was written in, added or moved here last.
+  ValueListenable<String?> get lastLine => _lastLine;
+  final _lastLine = ValueNotifier<String?>(null);
+
   /// What takes back the edits made so far in [together].
   List<ScriptOp>? _step;
   String? _stepBlock;
@@ -372,6 +376,7 @@ class ScriptEditorSession extends ChangeNotifier
       _step = null;
       if (undo.isNotEmpty) done(undo);
       _tell();
+      if (_stepBlock case final line?) _lastLine.value = line;
     }
   }
 

@@ -263,7 +263,38 @@ class ScriptSync {
   final _taken = <String, ({String record, void Function() release})>{};
   DateTime? _lastLook;
 
-  bool get hasUnsent => _batches.isNotEmpty || _pending.isNotEmpty;
+  /// An empty play opens with a first scene and a line to write in. As long
+  /// as nothing is in them they are only here: nobody has written anything
+  /// yet, and the server is not to say that somebody did.
+  bool _onlyRoom = false;
+
+  bool get _isOnlyRoom =>
+      _batches.isEmpty &&
+      _confirmed.sceneOrder.isEmpty &&
+      _saysNothing(_confirmed) &&
+      _saysNothing(working);
+
+  static bool _saysNothing(ScriptModel play) =>
+      play.sceneOrder.length <= 1 &&
+      play.roles.isEmpty &&
+      play.cards.isEmpty &&
+      play.noteList.isEmpty &&
+      play.sceneOrder
+          .map((id) => play.scene(id)!)
+          .every(
+            (scene) =>
+                '${scene.title}${scene.summary}${scene.setting}'
+                    .trim()
+                    .isEmpty &&
+                scene.status == SceneStatus.none &&
+                !scene.parked,
+          ) &&
+      play.blocks.every(
+        (block) => '${block.text}${block.microphone}'.trim().isEmpty,
+      );
+
+  bool get _hasPending => _pending.isNotEmpty && !_onlyRoom;
+  bool get hasUnsent => _batches.isNotEmpty || _hasPending;
   SaveState get state => _failed
       ? SaveState.failed
       : _offline
@@ -494,6 +525,7 @@ class ScriptSync {
       );
     }
     _pending = [..._pending, ...ops(json['pending'])];
+    _onlyRoom = false;
     for (final entry in jsonList(json['removed']).map(jsonMap)) {
       final type = EntryType.values.byName(textValue(entry['type']));
       _removed[(type, textValue(entry['id']))] ??= _Removed.fromJson(entry);
@@ -859,6 +891,7 @@ class ScriptSync {
         }
       }
       _enqueue(done);
+      _onlyRoom = _isOnlyRoom;
       _changed();
     }
     return result;
@@ -1285,6 +1318,11 @@ class ScriptSync {
   /// Puts together what is shown.
   void _rebuild() {
     final before = working, model = _confirmed.copy();
+    if (_onlyRoom && model.sceneOrder.isNotEmpty) {
+      // The play was begun elsewhere: there is a place to write in now.
+      _onlyRoom = false;
+      _pending = [];
+    }
     for (final batch in _batches) {
       for (final op in batch.ops) {
         model.apply(mapped(op, model));
@@ -1744,7 +1782,7 @@ class ScriptSync {
     if (_closed) return;
     _planPoll();
     onStatus();
-    if (_due && _pending.isNotEmpty && !_offline && !_failed) unawaited(sync());
+    if (_due && _hasPending && !_offline && !_failed) unawaited(sync());
   });
 
   void _planPoll() {
@@ -1791,9 +1829,10 @@ class ScriptSync {
     return sync();
   }
 
-  /// Sends everything; completes when it is saved, refused or there is no
-  /// connection.
+  /// Sends everything, also the empty line of a play nobody has written in;
+  /// completes when it is saved, refused or there is no connection.
   Future<void> flush() async {
+    _onlyRoom = false;
     _saveTimer?.cancel();
     _storeOpen();
     do {
@@ -1840,7 +1879,7 @@ class ScriptSync {
       _retryAfter = null;
       _offline = _failed = isGone = false;
       // What was written while the connection came back set no timer.
-      if (_pending.isNotEmpty && !_due && !(_saveTimer?.isActive ?? false)) {
+      if (_hasPending && !_due && !(_saveTimer?.isActive ?? false)) {
         _changed();
       }
     } on ApiException catch (error) {
@@ -1863,7 +1902,7 @@ class ScriptSync {
   void _pack() {
     _saveTimer?.cancel();
     _firstUnsent = null;
-    if (_pending.isEmpty) return;
+    if (!_hasPending) return;
     final seen = <String>{}, inserted = <(EntryType, String)>{};
     final ops = <ScriptOp>[];
     var size = 0, merged = false, renumbered = false;
