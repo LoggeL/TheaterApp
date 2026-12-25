@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { Store } from '../src/store.mjs';
 import { Theater } from '../src/theater.mjs';
 import { createHttpServer } from '../src/http.mjs';
-import { publishScript, restoreScript, saveScriptOps, scriptChanges, scriptSource } from '../src/script-source.mjs';
+import { publishScript, restoreScript, saveScriptOps, scriptChanges, scriptEditions, scriptSource } from '../src/script-source.mjs';
 import { storyAreas } from '../src/story-access.mjs';
 
 export const row = (Szene, Kategorie, Charakter, text, Mikrofon = '') => ({ Szene, Kategorie, Charakter, Mikrofon, 'Text/Anweisung': text });
@@ -98,6 +98,7 @@ export function desk(theater, uid, id) {
     block: text => read().source.blocks.find(b => b.text === text),
     save: (ops, { base = read().source.seq, live, batchId = `batch-${++n}` } = {}) => saveScriptOps(theater, uid, id, { batchId, base, ops: [ops].flat(), ...(live === undefined ? {} : { live }) }),
     publish: (note, seq = read().source.seq) => publishScript(theater, uid, id, { seq, note }),
+    editions: () => scriptEditions(theater, uid, id),
     restore: (which, seq = read().source.seq) => restoreScript(theater, uid, id, { ...which, seq }),
     changes: (since, editing) => scriptChanges(theater, uid, id, { since: String(since), editing }),
   };

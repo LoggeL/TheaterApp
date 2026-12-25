@@ -557,6 +557,11 @@ extension SyncController on AppController {
         _rebuild();
         return;
       }
+      try {
+        await _forgetClosedScripts(generation);
+      } catch (_) {
+        /* The next changed sync tries again. */
+      }
       if (_identity != null && hasAccess && _current(generation)) {
         try {
           await _storeFirebaseUser(generation, _user!);

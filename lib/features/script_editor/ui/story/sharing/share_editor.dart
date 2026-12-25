@@ -21,6 +21,7 @@ class ShareEditor extends StatefulWidget {
     this.scenes,
     this.shares,
     required this.isSecret,
+    this.isPrivate = false,
     required this.send,
     required this.onRefused,
     required this.onClose,
@@ -39,6 +40,9 @@ class ShareEditor extends StatefulWidget {
 
   /// Until it is published, only who writes along sees the script, too.
   final bool isSecret;
+
+  /// Published, but only who writes along sees what is written since.
+  final bool isPrivate;
 
   /// Changes the share; an empty one takes it back. The page goes once that
   /// is done.
@@ -160,6 +164,9 @@ class _ShareEditorState extends State<ShareEditor> with SharingPage {
         alsoText
             ? '$_name sieht danach nichts mehr $_whatGoes und auch das Drehbuch '
                   'nicht mehr, solange es nicht veröffentlicht ist.'
+            : widget.isPrivate && widget.saved.writes
+            ? '$_name sieht danach nichts mehr $_whatGoes und schreibt nicht '
+                  'mehr am Drehbuch mit.'
             : '$_name sieht danach nichts mehr $_whatGoes.',
         if (widget.scenes != null && widget.saved.mode == ShareMode.review)
           'Die Anmerkungen bleiben bei dir.',

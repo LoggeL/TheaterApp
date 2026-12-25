@@ -58,6 +58,9 @@ class ScriptServer extends TestServer {
     'sceneCount': 0,
   });
 
+  /// How often a play without its author was opened to others.
+  int reopened = 0;
+
   int seq = 1, edition = 2;
 
   /// Counts up with every published change.
@@ -185,7 +188,7 @@ class ScriptServer extends TestServer {
         RegExp(r'/productions/([^/]+)/script').firstMatch(path)?.group(1) ??
         playId;
     if (RegExp(
-      r'/(?:script|scripts|source|ops|takeover|start|draft)$',
+      r'/(?:script|scripts|source|ops|takeover|reopen|start|draft)$',
     ).hasMatch(path)) {
       if (offline) throw http.ClientException('test offline');
       if (path.endsWith('/script')) {
@@ -265,6 +268,11 @@ class ScriptServer extends TestServer {
         'batches': <Object>[],
         'rejected': rejected,
       });
+    }
+    if (path.endsWith('/script/reopen')) {
+      reopened++;
+      describe(playId, {'scriptClosed': false, 'scriptLeft': false});
+      return jsonResponse({'ok': true});
     }
     if (path.endsWith('/script/takeover')) {
       takeovers++;

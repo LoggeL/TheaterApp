@@ -11,6 +11,7 @@ import '../../../state/scene_sharing.dart';
 import '../../planning/planning_parts.dart' show hasKeyboard;
 import '../wishes/person_label.dart' show PersonFace;
 import 'cast_picker.dart';
+import 'more_page.dart';
 import 'release_page.dart';
 import 'scene_share_page.dart';
 import 'sharable_scenes.dart';
@@ -161,7 +162,7 @@ class _StorySharing extends StatefulWidget {
 }
 
 /// What is in front of the shares.
-enum _Step { person, actors, release }
+enum _Step { person, actors, release, more }
 
 class _StorySharingState extends State<_StorySharing> {
   StoryShares? _shares;
@@ -243,6 +244,11 @@ class _StorySharingState extends State<_StorySharing> {
     );
   }
 
+  Future<void> _openCopy(bool open) async {
+    final shares = await widget.scenes!.openCopy(open);
+    if (mounted) setState(() => _shares = shares);
+  }
+
   /// Back to the overview, which says so.
   void _done(StoryShares shares, String text) {
     if (!mounted) return;
@@ -284,17 +290,20 @@ class _StorySharingState extends State<_StorySharing> {
     final person = shares.people.where((p) => p.id == _personId).firstOrNull;
     if (person != null) {
       final production = widget.controller.productionById(widget.productionId);
+      final isOpen = shares.copyIsOpen;
       return ShareEditor(
         key: ValueKey('share-editor-${person.id}'),
         person: person,
         saved: shares.of(person.id),
         scenes: scenes,
         shares: shares,
-        // A server up to 0.21.0 only keeps plays secret that were created here.
-        isSecret: switch (production) {
-          final p? => p.scriptSecret || p.scriptDraft,
-          null => false,
-        },
+        // A server up to 0.22 does not say, and up to 0.21.0 only keeps plays
+        // secret that were created here.
+        isSecret: isOpen == null
+            ? production != null &&
+                  (production.scriptSecret || production.scriptDraft)
+            : !isOpen && !shares.isPublished,
+        isPrivate: isOpen == false && shares.isPublished,
         send: (share) => _send(person, share),
         onRefused: _refused,
         onClose: () => setState(() => _personId = null),
@@ -323,6 +332,12 @@ class _StorySharingState extends State<_StorySharing> {
         onRefused: _refused,
         onClose: () => _go(null),
       ),
+      _Step.more when scenes != null && shares.isPublished => MorePage(
+        shares: shares,
+        open: _openCopy,
+        onRefused: _refused,
+        onClose: () => _go(null),
+      ),
       _ => _overview(shares, scenes),
     };
   }
@@ -339,6 +354,24 @@ class _StorySharingState extends State<_StorySharing> {
         scene,
   ];
 
+  /// Whose it is, and who sees it.
+  String _about(StoryShares? shares, SharableScenes? scenes) =>
+      switch (shares?.copyIsOpen) {
+        _ when scenes == null =>
+          'Diese Story gehört dir. In der App sieht sie sonst niemand, '
+              'auch kein Admin, außer du gibst hier etwas frei.',
+        true =>
+          'Am Text schreiben alle mit, die Drehbücher bearbeiten dürfen. '
+              'Deine Story sieht nur, wem du sie hier freigibst.',
+        false when shares!.isPublished =>
+          'Veröffentlichtes lesen alle. Was du seitdem schreibst, sieht in '
+              'der App sonst niemand, auch kein Admin, außer du gibst es frei.',
+        _ =>
+          'Was du hier schreibst, gehört dir. In der App sieht es sonst '
+              'niemand, auch kein Admin, außer du gibst Szenen oder '
+              'Teile der Story frei.',
+      };
+
   Widget _overview(StoryShares? shares, SharableScenes? scenes) {
     return SharingFrame(
       title: scenes == null ? 'Story freigeben' : 'Freigeben',
@@ -347,12 +380,7 @@ class _StorySharingState extends State<_StorySharing> {
         padding: SharingFrame.inset.copyWith(bottom: StageSpace.xl),
         children: [
           WholeText(
-            scenes == null
-                ? 'Diese Story gehört dir. In der App sieht sie sonst niemand, '
-                      'auch kein Admin, außer du gibst hier etwas frei.'
-                : 'Was du hier schreibst, gehört dir. In der App sieht es sonst '
-                      'niemand, auch kein Admin, außer du gibst Szenen oder '
-                      'Teile der Story frei.',
+            _about(shares, scenes),
             style: const TextStyle(fontSize: 15, height: 1.4),
           ),
           const SizedBox(height: StageSpace.l),
@@ -413,6 +441,19 @@ class _StorySharingState extends State<_StorySharing> {
             ],
             if (shares.people.isEmpty)
               const PageNote('Außer dir hat noch niemand Zugang zur App.'),
+            if (scenes != null && shares.isPublished) ...[
+              const SizedBox(height: StageSpace.l),
+              RowSheet(
+                children: [
+                  SheetRow(
+                    key: const ValueKey('share-more'),
+                    icon: Icons.more_horiz_rounded,
+                    title: 'Mehr',
+                    onTap: () => _go(_Step.more),
+                  ),
+                ],
+              ),
+            ],
           ] else if (_error case final error?)
             LoadError(message: sharingProblem(error), onRetry: _load)
           else

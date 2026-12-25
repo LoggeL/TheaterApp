@@ -229,6 +229,61 @@ void main() {
     controller.dispose();
   }, variant: desktop);
 
+  for (final (size, owner, may) in [
+    (const Size(1440, 900), true, true),
+    (const Size(1440, 900), false, false),
+    (const Size(390, 844), true, true),
+    (const Size(390, 844), false, false),
+  ]) {
+    testWidgets('a private play is published by '
+        '${owner ? 'its owner' : 'nobody else'} at ${size.width.round()}', (
+      tester,
+    ) async {
+      final lake = lakeSource();
+      final editor =
+          MemoryEditor(
+              ScriptSource(
+                productionId: playId,
+                roles: lake.roles,
+                scenes: lake.scenes,
+                blocks: lake.blocks,
+              ),
+            )
+            ..access.value = StoryAccess(
+              isOwner: owner,
+              writes: true,
+              areas: StoryArea.values.toSet(),
+            );
+      setDevice(tester, size);
+      final server = ScriptServer()..describe(playId, {'scriptPrivate': true});
+      final controller = server.controller();
+      await signIn(controller);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: StageTheme.build(Brightness.light),
+          home: ScriptEditorScreen(
+            controller: controller,
+            productionId: playId,
+            open: () async => editor,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      if (size.width < 600) {
+        await tester.tap(find.byTooltip('Mehr').last);
+        await tester.pumpAndSettle();
+      }
+      expect(
+        find.textContaining('Veröffentlichen'),
+        may ? findsOneWidget : findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 5));
+      controller.dispose();
+    }, variant: desktop);
+  }
+
   for (final secret in [true, false]) {
     testWidgets(
       secret

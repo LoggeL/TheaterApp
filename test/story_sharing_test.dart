@@ -266,6 +266,26 @@ void main() {
     await _close(tester, controller);
   });
 
+  testWidgets('whoever wrote along in a private play no longer does', (
+    tester,
+  ) async {
+    final server = SharingServer()
+      ..copyOpen = false
+      ..shares[3] = {
+        'areas': ['concept'],
+        'writes': true,
+      };
+    final controller = await _open(tester, server);
+    await _tap(tester, _key('share-3'));
+    await _tap(tester, _key('share-take-back'));
+    expect(
+      find.textContaining('schreibt nicht mehr am Drehbuch mit.'),
+      findsOneWidget,
+    );
+    await _tap(tester, find.text('Abbrechen'));
+    await _close(tester, controller);
+  });
+
   testWidgets('takes a share back once that is confirmed', (tester) async {
     final server = SharingServer()
       ..shares[3] = {
