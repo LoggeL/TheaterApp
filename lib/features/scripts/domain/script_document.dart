@@ -105,6 +105,10 @@ class ScriptCue {
     'props',
     'microphone',
   }.contains(kind);
+
+  /// Somebody wrote it into the script; the app works out some microphone
+  /// cues itself.
+  bool get isWrittenCue => isTechnical && !isAutoMic;
   factory ScriptCue.fromJson(JsonMap json) => ScriptCue(
     id: textValue(json['id'] ?? json['cueId']),
     sceneId: textValue(json['sceneId']),

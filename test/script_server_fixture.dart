@@ -15,6 +15,7 @@ class ScriptServer extends TestServer {
     bool feature = true,
     String scriptSource = 'app',
     bool draft = false,
+    bool cueEditing = false,
     this.role = 'member',
     this.permissions = const ['script'],
   }) {
@@ -24,6 +25,7 @@ class ScriptServer extends TestServer {
     capabilities['features'] = [
       ...jsonList(capabilities['features']),
       if (feature) 'scriptEditor',
+      if (cueEditing) 'cueEditing',
     ];
     describe(playId, {
       if (feature) 'scriptSource': scriptSource,
@@ -34,6 +36,12 @@ class ScriptServer extends TestServer {
 
   final String role;
   final List<String> permissions;
+
+  /// Of the script the member gets nothing but the cues of the published
+  /// version, by their rights or because it is private.
+  bool get cuesOnly =>
+      production(playId)['scriptClosed'] == true ||
+      role != 'admin' && !permissions.any(const {'script', 'author'}.contains);
 
   @override
   JsonMap get user => {...super.user, 'role': role, 'permissions': permissions};
@@ -198,6 +206,9 @@ class ScriptServer extends TestServer {
             : jsonResponse(document);
       }
       if (refuse case final answer?) return answer;
+      if (cuesOnly && path.endsWith('/source')) {
+        return jsonResponse({'error': 'Hierfür fehlt das Recht.'}, 403);
+      }
     }
     if (path.endsWith('/script/start')) {
       starts++;
@@ -252,9 +263,19 @@ class ScriptServer extends TestServer {
       final body = jsonMap(jsonDecode(request.body));
       packages.add(body);
       final rejected = <JsonMap>[];
+      if (cuesOnly &&
+          (body['live'] != true ||
+              jsonList(body['ops']).map(jsonMap).any((op) => !_isCueOp(op)))) {
+        return jsonResponse({
+          'error': 'Es lassen sich nur Cues ändern.',
+          'code': 'only_cues',
+        }, 403);
+      }
       if (_done.add(body['batchId'])) {
         for (final (i, op) in jsonList(body['ops']).map(jsonMap).indexed) {
-          final refused = _apply(op, live: body['live'] == true);
+          final refused = cuesOnly
+              ? _applyCue(op)
+              : _apply(op, live: body['live'] == true);
           if (refused != null) rejected.add({'index': i, ...refused});
         }
         seq++;
@@ -264,8 +285,7 @@ class ScriptServer extends TestServer {
         throw http.ClientException('connection lost');
       }
       return jsonResponse({
-        'seq': seq,
-        'batches': <Object>[],
+        if (!cuesOnly) ...{'seq': seq, 'batches': <Object>[]},
         'rejected': rejected,
       });
     }
@@ -306,6 +326,37 @@ class ScriptServer extends TestServer {
       return jsonResponse({'id': 'neues-stueck'});
     }
     return super.handle(request);
+  }
+
+  static const _cueKinds = {
+    'technical',
+    'lighting',
+    'audio',
+    'props',
+    'microphone',
+  };
+  bool _isCueOp(JsonMap op) {
+    final ids = [op['id'], ...jsonList(op['ids'])];
+    return _cueKinds.contains(
+          op['kind'] ?? jsonMap(op['set'])['kind'] ?? 'lighting',
+        ) &&
+        lines.every(
+          (l) => !ids.contains(l['id']) || _cueKinds.contains(l['category']),
+        );
+  }
+
+  /// The same for the crew: only the published version counts.
+  JsonMap? _applyCue(JsonMap op) {
+    final now = lines.where((l) => l['id'] == op['id']).firstOrNull;
+    if (op['op'] == 'block.update') {
+      if (now == null) return {'reason': 'missing', 'current': null};
+      final was = jsonMap(op['was']), current = _block(now);
+      if (jsonMap(op['set']).keys.any((f) => was[f] != current[f])) {
+        return {'reason': 'conflict', 'current': current..remove('rev')};
+      }
+      return _apply({...op, 'rev': 1 << 30}, live: true);
+    }
+    return _apply(op, live: true);
   }
 
   /// Why [op] was refused, or null once it is applied.

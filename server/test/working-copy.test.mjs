@@ -121,8 +121,11 @@ test('a wrong question gets the same answer as a right one', async t => {
   for (const [method, path, body] of [
     ['GET', 'changes?since=0'], ['GET', `changes?since=${seq}`], ['GET', 'changes?since=9999'], ['GET', 'editions'], ['GET', 'editions/1'], ['GET', 'editions/7'], ['GET', 'backups/1'], ['GET', 'backups/77'],
     ['POST', 'publish', { seq }], ['POST', 'publish', { seq: 0 }], ['POST', 'restore', { seq, edition: 1 }], ['POST', 'restore', { seq: 0, backup: 99 }], ['DELETE', 'draft', { seq }], ['POST', 'start', {}],
-    ...['g1', 'l3', 'nie'].flatMap((line, i) => [['POST', 'ops', edit(`u${i}`, { op: 'block.update', id: line, rev: 1, set: { text: 'x' } })], ['POST', 'ops', { ...edit(`v${i}`, { op: 'block.delete', ids: [line] }), live: true }]]),
+    ...['g1', 'l3', 'nie'].flatMap((line, i) => [['POST', 'ops', edit(`u${i}`, { op: 'block.update', id: line, rev: 1, set: { text: 'x' } })], ['POST', 'ops', { ...edit(`v${i}`, { op: 'block.update', id: line, rev: 1, set: { text: 'x' } }), live: true }]]),
+    ['POST', 'ops', { ...edit('w', { op: 'block.delete', ids: ['l3'] }), live: true }],
   ]) assert.deepEqual(await told(method, path, body), same, `${method} ${path}`);
+  // Cues they may change where they read them (script-cues.test.mjs); a line of the draft is none there.
+  for (const line of ['g1', 'nie']) assert.deepEqual((await api('robin')('POST', `/productions/${id}/script/ops`, { ...edit(`x-${line}`, { op: 'block.delete', ids: [line] }), live: true })).body, { rejected: [{ index: 0, reason: 'missing', current: null }] });
 });
 
 test('co-authors write along and correct what everybody reads, but only the author publishes', t => {

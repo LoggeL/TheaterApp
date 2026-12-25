@@ -135,7 +135,7 @@ test('promoting clears the extra rights; demoting keeps only the rights sent alo
   action({ action: 'account.permissions', uid: 'sam', permissions: ['events'], version: store.account('sam').version });
   setRole('sam', 'admin');
   assert.deepEqual(store.account('sam').permissions, []);
-  assert.deepEqual(app.snapshot('sam').user.permissions, ['events', 'script']);
+  assert.deepEqual(app.snapshot('sam').user.permissions, ['events', 'cues', 'script']);
   action({ action: 'account.role', uid: 'sam', role: 'member', permissions: ['events'], version: store.account('sam').version });
   assert.deepEqual(app.snapshot('sam').user.permissions, ['events']);
   assert.throws(() => action({ action: 'account.role', uid: 'sam', role: 'admin', permissions: ['foo'], version: store.account('sam').version }, 'sam'), { status: 403 });

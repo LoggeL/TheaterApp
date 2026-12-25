@@ -35,14 +35,14 @@ test('the server announces account permissions; admins hold every right but that
   const { app } = setup(t);
   assert.ok(apiFeatures.includes('accountPermissions'));
   assert.ok(app.snapshot('leo').capabilities.features.includes('accountPermissions'));
-  assert.deepEqual(accountPermissions, ['events', 'script', 'author']);
+  assert.deepEqual(accountPermissions, ['events', 'cues', 'script', 'author']);
   assert.equal(can({ role: 'admin' }, 'author'), false);
   assert.equal(can({ role: 'member', permissions: ['author'] }, 'script'), true);
   assert.equal(can({ role: 'admin' }, 'events'), true);
   assert.equal(can({ role: 'member', permissions: ['events'] }, 'events'), true);
   assert.equal(can({ role: 'member' }, 'events'), false);
   assert.deepEqual(app.snapshot('leo').user.permissions, ['events']);
-  assert.deepEqual(app.snapshot('admin').user.permissions, ['events', 'script']);
+  assert.deepEqual(app.snapshot('admin').user.permissions, ['events', 'cues', 'script']);
   assert.deepEqual(app.snapshot('sam').user.permissions, []);
 });
 
@@ -109,6 +109,16 @@ test('only admins grant and revoke; pushes tell the person, repeating is a no-op
   assert.deepEqual(pushed(), ['Drehbuch-Recht entzogen', 'Du kannst keine Drehbücher mehr bearbeiten.']);
   grant('sam', ['script']);
   assert.deepEqual(pushed(), ['Deine Rechte wurden geändert', 'Neu: „Drehbuch bearbeiten“. Entzogen: „Termine verwalten“.']);
+  const known = ['events', 'cues', 'script'], cues = permissions => action({ action: 'account.permissions', uid: 'kim', permissions, known, version: store.account('kim').version });
+  cues(['cues']);
+  assert.deepEqual(pushed(), ['Technik freigeschaltet', 'Du kannst jetzt Cues für Licht, Ton, Technik, Requisiten und Mikrofone ins veröffentlichte Drehbuch eintragen und dort ändern.']);
+  cues([]);
+  assert.deepEqual(pushed(), ['Technik-Recht entzogen', 'Du kannst keine Cues mehr eintragen oder ändern.']);
+  // With another right that includes it there is nothing to tell about this one.
+  cues(['cues', 'script']);
+  assert.deepEqual(pushed(), ['Deine Rechte wurden geändert', 'Neu: „Technik“ und „Drehbuch bearbeiten“.']);
+  cues(['script']);
+  assert.deepEqual(store.all('pushJobs'), []);
   grant('leo', ['script', 'events']);
   assert.deepEqual(pushed(), ['Deine Rechte wurden geändert', 'Neu: „Termine verwalten“ und „Drehbuch bearbeiten“.']);
   const audit = store.db.prepare("SELECT actor, subject FROM audit WHERE action = 'account.permissions'").all().map(x => ({ ...x }));
@@ -168,7 +178,7 @@ test('approval, role changes and reconsidering set or reset the rights', t => {
   const setRole = (uid, role, extra = {}) => action({ action: 'account.role', uid, role, version: store.account(uid).version, ...extra });
   setRole('mia', 'admin');
   assert.deepEqual(store.account('mia').permissions, [], 'promoting clears');
-  assert.deepEqual(app.snapshot('mia').user.permissions, ['events', 'script']);
+  assert.deepEqual(app.snapshot('mia').user.permissions, ['events', 'cues', 'script']);
   clear();
   setRole('mia', 'member', { permissions: ['events'] });
   assert.deepEqual(store.account('mia').permissions, ['events']);

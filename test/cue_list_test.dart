@@ -305,15 +305,17 @@ void main() {
       kind = popped = null;
     });
 
-    Widget page({bool selection = false, String? near}) => CueListScreen(
-      title: 'Der letzte Bus',
-      document: () => document,
-      changes: changes,
-      nearCueId: near,
-      kind: kind,
-      onKind: (value) => kind = value,
-      selection: selection,
-    );
+    Widget page({bool selection = false, String? near, CueEditing? editing}) =>
+        CueListScreen(
+          editing: editing,
+          title: 'Der letzte Bus',
+          document: () => document,
+          changes: changes,
+          nearCueId: near,
+          kind: kind,
+          onKind: (value) => kind = value,
+          selection: selection,
+        );
 
     Future<void> open(
       WidgetTester tester,
@@ -444,6 +446,40 @@ void main() {
       await tester.pumpWidget(stageApp(page(), brightness: brightness));
       return () {};
     });
+
+    final writing = (
+      ready: () => true,
+      change: (ScriptCue cue) async => cue.id,
+      add: (ScriptCue beside) async => null,
+      delete: (ScriptCue cue) async {},
+    );
+
+    testPage('the cue list of the crew', (tester, brightness) async {
+      await tester.pumpWidget(
+        stageApp(page(editing: writing), brightness: brightness),
+      );
+      return () {};
+    });
+
+    testWidgets('looks right for the crew', (tester) async {
+      for (final (name, size, brightness, scale) in const [
+        ('technik-liste-handy', Size(390, 844), Brightness.light, 1.0),
+        ('technik-liste-handy-dunkel', Size(390, 844), Brightness.dark, 1.0),
+        ('technik-liste-handy-gross', Size(390, 844), Brightness.light, 2.0),
+        ('technik-liste-rechner', Size(1280, 800), Brightness.light, 1.0),
+      ]) {
+        setDevice(tester, size, textScale: scale);
+        await tester.pumpWidget(const SizedBox());
+        await open(tester, page(editing: writing), brightness: brightness);
+        await tester.tap(find.byKey(const ValueKey('cue-edit-l1')));
+        await tester.pumpAndSettle();
+        expect(find.text('Cue ergänzen'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await shoot(tester, name);
+        await tester.tapAt(const Offset(5, 5));
+        await tester.pumpAndSettle();
+      }
+    });
   });
 
   group('in the reader', () {
@@ -501,6 +537,150 @@ void main() {
       expect(find.byKey(const ValueKey('cues-technical')), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
       controller.dispose();
+    });
+
+    /// The list as the crew sees it, with a cue of its own from [server].
+    Future<AppController> crew(WidgetTester tester, ScriptServer server) async {
+      setDevice(tester, const Size(390, 844));
+      final controller = server.controller();
+      await signIn(controller);
+      await controller.loadScript(id);
+      await show(tester, controller);
+      await menu(tester);
+      await tester.tap(find.text('Cue-Liste'));
+      await tester.pumpAndSettle();
+      return controller;
+    }
+
+    Future<void> choose(WidgetTester tester, String cueId, String what) async {
+      await tester.tap(find.byKey(ValueKey('cue-edit-$cueId')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(what));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> write(WidgetTester tester, String text) async {
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(LiveLineScreen),
+          matching: find.byType(TextField),
+        ),
+        text,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('editor-save')));
+      await tester.pumpAndSettle();
+      expect(find.byType(LiveLineScreen), findsNothing);
+    }
+
+    for (final (who, server) in [
+      ('the crew', ScriptServer(permissions: const ['cues'], cueEditing: true)),
+      ('whoever edits scripts', ScriptServer()),
+    ]) {
+      testWidgets('$who changes, adds and removes cues in the list', (
+        tester,
+      ) async {
+        final controller = await crew(tester, server);
+        // Nothing to change about what the app works out itself.
+        expect(find.text('Auto-Mikro 1'), findsOneWidget);
+        expect(find.byKey(const ValueKey('cue-edit-cue-a-1')), findsNothing);
+        await tester.tap(find.byKey(const ValueKey('cues-lighting')));
+        await tester.pumpAndSettle();
+        await choose(tester, 'light', 'Cue ändern');
+        await write(tester, 'Kaltes Licht.');
+        expect(find.byType(CueListScreen), findsOneWidget);
+        expect(find.text('Kaltes Licht.'), findsOneWidget);
+        expect(find.text('Cue geändert.'), findsOneWidget);
+
+        await choose(tester, 'light', 'Cue ergänzen');
+        await tester.tap(find.text('Davor'));
+        await tester.tap(find.byKey(const ValueKey('live-category-audio')));
+        await write(tester, 'Donner.');
+        // The list showed lights only.
+        expect(find.text('Donner.'), findsOneWidget);
+        expect(find.text('Ton 1'), findsOneWidget);
+        expect(find.text('Cue eingetragen.'), findsOneWidget);
+        expect(server.lines.map((l) => l['text']).skip(2).take(2), [
+          'Donner.',
+          'Kaltes Licht.',
+        ]);
+
+        await choose(tester, 'light', 'Cue löschen');
+        expect(find.text('Kaltes Licht.'), findsNothing);
+        await tester.tap(find.text('Rückgängig'));
+        await tester.pumpAndSettle();
+        expect(find.text('Kaltes Licht.'), findsOneWidget);
+
+        // Without a connection there is nothing to begin.
+        server.offline = true;
+        await controller.refresh();
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<PopupMenuButton<VoidCallback>>(
+                find.byKey(const ValueKey('cue-edit-light')),
+              )
+              .enabled,
+          isFalse,
+        );
+        expect(find.byTooltip('Nur mit Verbindung'), findsWidgets);
+        await tester.pumpWidget(const SizedBox());
+        controller.dispose();
+      });
+    }
+
+    testWidgets('without the right the list is only for reading', (
+      tester,
+    ) async {
+      for (final server in [
+        ScriptServer(permissions: const [], cueEditing: true),
+        ScriptServer(permissions: const ['cues']),
+        ScriptServer(permissions: const ['cues'], cueEditing: true)
+          ..describe(id, {'archived': true}),
+      ]) {
+        final controller = await crew(tester, server);
+        expect(_row('light'), findsOneWidget);
+        expect(find.byKey(const ValueKey('cue-edit-light')), findsNothing);
+        await tester.pumpWidget(const SizedBox());
+        controller.dispose();
+      }
+    });
+
+    testWidgets('changing a cue looks right', (tester) async {
+      final server = ScriptServer(
+        permissions: const ['cues'],
+        cueEditing: true,
+      );
+      for (final (name, size, brightness, scale) in const [
+        ('technik-aendern-handy', Size(390, 844), Brightness.light, 1.0),
+        ('technik-aendern-dunkel', Size(390, 844), Brightness.dark, 1.0),
+        ('technik-aendern-gross', Size(390, 844), Brightness.light, 2.0),
+        ('technik-aendern-rechner', Size(1280, 800), Brightness.light, 1.0),
+      ]) {
+        setDevice(tester, size, textScale: scale);
+        final controller = server.controller();
+        await signIn(controller);
+        await controller.loadScript(id);
+        await tester.pumpWidget(
+          stageApp(
+            ScriptReaderScreen(controller: controller, productionId: id),
+            brightness: brightness,
+          ),
+        );
+        await tester.pumpAndSettle();
+        await controller.setPreference('reader.$id.categories', ['lighting']);
+        await tester.longPress(find.text('Wo ist der Schlüssel?').first);
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Cue eintragen'));
+        await tester.pumpAndSettle();
+        await shoot(tester, '$name-blatt');
+        await tester.tap(find.text('Cue eintragen'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        await shoot(tester, name);
+        await tester.pumpWidget(const SizedBox());
+        controller.dispose();
+      }
     });
 
     testWidgets('is there for every member once the play has cues', (

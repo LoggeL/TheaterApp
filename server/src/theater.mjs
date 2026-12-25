@@ -77,30 +77,34 @@ export const plannedReminderMinLeadMs = 2 * 60 * 60 * 1000;
 // An optional reason when an event is called off (`event.cancel`); shown in the app and in the push.
 export const cancelReasonMaxLength = 300;
 // Additive API features this server supports; clients only offer what is listed here.
-export const apiFeatures = Object.freeze(['addressedToMe', 'absenceOutcome', 'eventDetailsV2', 'pollPush', 'pollRemind', 'pollDelete', 'pollMultiSelect', 'nudges', 'errorCodes', 'slotNotices', 'lateDeclines', 'seriesEdit', 'feedback', 'feedbackTickets', 'productionScopeEvents', 'stageRunner', 'ensembleProfiles', 'pushSettings', 'accountRole', 'calendarFeed', 'autoAccept', 'accountPermissions', 'storyShares', 'sceneShares', 'seriesManage', 'runnerUnlocks', 'perfTelemetry', 'runnerDupes', 'runnerEnsemble', 'runnerDailyBonus', 'runnerMissions', 'runnerEventCrates', 'runnerRoleFigures', 'runnerUniqueFigures', 'runnerCratePoints', 'runnerCrateTargets', 'runnerPackGoals', 'runnerContentReleases', 'forms', 'runnerGiftFigure', 'runnerCollection', 'runnerMonthlyLeaderboard', 'runnerAdminCatalog', 'accountPasswordResetLink', 'runnerMonthlyGala', 'runnerGageCrates', 'eventCancel', 'runnerWeekly', 'runnerWeeklyRewards', 'runnerWeeklyResults', 'runnerReleaseSchedule', 'serverNotices', 'runnerCalendar', 'scriptEditor']);
+export const apiFeatures = Object.freeze(['addressedToMe', 'absenceOutcome', 'eventDetailsV2', 'pollPush', 'pollRemind', 'pollDelete', 'pollMultiSelect', 'nudges', 'errorCodes', 'slotNotices', 'lateDeclines', 'seriesEdit', 'feedback', 'feedbackTickets', 'productionScopeEvents', 'stageRunner', 'ensembleProfiles', 'pushSettings', 'accountRole', 'calendarFeed', 'autoAccept', 'accountPermissions', 'storyShares', 'sceneShares', 'seriesManage', 'runnerUnlocks', 'perfTelemetry', 'runnerDupes', 'runnerEnsemble', 'runnerDailyBonus', 'runnerMissions', 'runnerEventCrates', 'runnerRoleFigures', 'runnerUniqueFigures', 'runnerCratePoints', 'runnerCrateTargets', 'runnerPackGoals', 'runnerContentReleases', 'forms', 'runnerGiftFigure', 'runnerCollection', 'runnerMonthlyLeaderboard', 'runnerAdminCatalog', 'accountPasswordResetLink', 'runnerMonthlyGala', 'runnerGageCrates', 'eventCancel', 'runnerWeekly', 'runnerWeeklyRewards', 'runnerWeeklyResults', 'runnerReleaseSchedule', 'serverNotices', 'runnerCalendar', 'scriptEditor', 'cueEditing']);
 // Rights an admin can give single member accounts on top of their role; admins have all of them.
 // `events` ("Termine verwalten") covers planning and running all events, series and Terminfinder,
-// `script` ("Drehbuch bearbeiten") writing scripts and changing their lines and cues. `author`
-// ("Autor") is the one admins do not have by themselves: it opens a story of one's own, never that of
-// somebody else (story-access.mjs), and includes `script`.
-export const accountPermissions = Object.freeze(['events', 'script', 'author']);
+// `cues` ("Technik") the cues of published scripts and nothing else in them, `script` ("Drehbuch
+// bearbeiten") writing scripts and changing their lines and cues. `author` ("Autor") is the one admins
+// do not have by themselves: it opens a story of one's own, never that of somebody else
+// (story-access.mjs).
+export const accountPermissions = Object.freeze(['events', 'cues', 'script', 'author']);
 const ofAdmins = accountPermissions.filter(p => p !== 'author');
+/** The rights that come with another one. */
+const includedIn = Object.freeze({ cues: ['script', 'author'], script: ['author'] });
 const permissionTexts = Object.freeze({
   events: { label: 'Termine verwalten', gained: ['Termine verwalten freigeschaltet', 'Du kannst jetzt Termine anlegen, ändern und Rückmeldungen einsehen.'], lost: ['Termine-Recht entzogen', 'Du kannst keine Termine mehr verwalten.'] },
+  cues: { label: 'Technik', gained: ['Technik freigeschaltet', 'Du kannst jetzt Cues für Licht, Ton, Technik, Requisiten und Mikrofone ins veröffentlichte Drehbuch eintragen und dort ändern.'], lost: ['Technik-Recht entzogen', 'Du kannst keine Cues mehr eintragen oder ändern.'] },
   script: { label: 'Drehbuch bearbeiten', gained: ['Drehbuch bearbeiten freigeschaltet', 'Du kannst jetzt Drehbücher schreiben und Zeilen und Cues ändern.'], lost: ['Drehbuch-Recht entzogen', 'Du kannst keine Drehbücher mehr bearbeiten.'] },
   author: { label: 'Autor', gained: ['Du bist jetzt Autor', 'Du kannst Stücke schreiben und eigene Storys anlegen. Nur du siehst sie, bis du etwas freigibst.'], lost: ['Autor-Rolle entzogen', 'Du kommst nicht mehr an deine Storys. Sie bleiben gespeichert und für andere verschlossen.'] },
 });
 const permissionLabels = permissions => new Intl.ListFormat('de').format(permissions.map(p => `„${permissionTexts[p].label}“`));
-/** The push after a change of rights: the text of the single right, or one list for several. */
+/** The push after a change of rights: the text of the single right, or one list for several. One that comes with another right anyway is no news. */
 const permissionNotice = (before, after) => {
-  const gained = after.filter(p => !before.includes(p)), lost = before.filter(p => !after.includes(p) && permissionTexts[p]);
+  const has = (permissions, p) => can({ permissions }, p), gained = after.filter(p => !has(before, p)), lost = before.filter(p => !has(after, p) && permissionTexts[p]);
   if (gained.length + lost.length === 0) return null;
   const [title, body] = gained.length + lost.length === 1
     ? gained.length ? permissionTexts[gained[0]].gained : permissionTexts[lost[0]].lost
     : ['Deine Rechte wurden geändert', [gained.length ? `Neu: ${permissionLabels(gained)}.` : '', lost.length ? `Entzogen: ${permissionLabels(lost)}.` : ''].filter(Boolean).join(' ')];
   return { title, body };
 };
-export const can = (a, permission) => (a?.role === 'admin' && permission !== 'author') || list(a?.permissions).includes(permission) || (permission === 'script' && list(a?.permissions).includes('author'));
+export const can = (a, permission) => (a?.role === 'admin' && permission !== 'author') || [permission, ...includedIn[permission] ?? []].some(p => list(a?.permissions).includes(p));
 const rightsOf = a => accountPermissions.filter(p => can(a, p));
 /** Whether somebody is an author, once `sent` is saved: an app that does not know of it decides nothing. */
 const staysAuthor = (before, sent, known) => (Array.isArray(known) && known.includes('author') ? sent : list(before)).includes('author');
