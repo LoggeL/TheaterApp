@@ -108,19 +108,22 @@ void main() {
     },
   );
 
-  test('admins outside a poll audience are not asked to vote in it', () async {
-    final unaddressed = {
-      ..._poll('others'),
-      'personIds': [999],
-    };
-    final server = TestServer()..data['polls'] = [unaddressed];
-    final digest = await _digest(server);
-    expect(digest.pollsToVote, isEmpty);
+  test(
+    'admins outside a poll audience are not asked to vote in it',
+    () async {
+      final unaddressed = {
+        ..._poll('others'),
+        'personIds': [999],
+      };
+      final server = TestServer()..data['polls'] = [unaddressed];
+      final digest = await _digest(server);
+      expect(digest.pollsToVote, isEmpty);
 
-    final mixed = TestServer()
-      ..data['polls'] = [unaddressed, _poll('voted', choice: 'a')];
-    expect((await _digest(mixed)).pollsToVote, isEmpty);
-  });
+      final mixed = TestServer()
+        ..data['polls'] = [unaddressed, _poll('voted', choice: 'a')];
+      expect((await _digest(mixed)).pollsToVote, isEmpty);
+    },
+  );
 
   group('script shortcut', () {
     test('opens the next event production at its first scene', () async {

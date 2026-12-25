@@ -138,13 +138,7 @@ JsonMap _wardrobeJson({
       'crateGage': 50,
     },
     'rarities': [
-      {
-        'id': 'hellblau',
-        'name': 'Hellblau',
-        'color': '#5E98D9',
-        'weight': 55,
-        'gage': 10,
-      },
+      {'id': 'hellblau', 'name': 'Hellblau', 'color': '#5E98D9', 'weight': 55, 'gage': 10},
       {
         'id': 'legacy',
         'name': 'Legacy',
@@ -154,13 +148,7 @@ JsonMap _wardrobeJson({
         'requires': {'rarity': 'hellblau', 'kind': 'character', 'count': 10},
         'hint': 'Sammle 10 hellblaue Figuren',
       },
-      {
-        'id': 'pink',
-        'name': 'Pink',
-        'color': '#D32CE6',
-        'weight': 12,
-        'gage': 40,
-      },
+      {'id': 'pink', 'name': 'Pink', 'color': '#D32CE6', 'weight': 12, 'gage': 40},
       {
         'id': 'gold',
         'name': 'Gold',
@@ -172,34 +160,10 @@ JsonMap _wardrobeJson({
     ],
     'departments': [],
     'items': [
-      {
-        'id': 'c0',
-        'kind': 'character',
-        'name': 'Engel Logge',
-        'rarity': 'hellblau',
-        'default': true,
-      },
-      {
-        'id': 'b0',
-        'kind': 'backdrop',
-        'name': 'Bühne',
-        'rarity': 'hellblau',
-        'default': true,
-      },
-      {
-        'id': 'o0',
-        'kind': 'obstacles',
-        'name': 'Lager',
-        'rarity': 'hellblau',
-        'default': true,
-      },
-      {
-        'id': 'f0',
-        'kind': 'fx',
-        'name': 'Ohne',
-        'rarity': 'hellblau',
-        'default': true,
-      },
+      {'id': 'c0', 'kind': 'character', 'name': 'Engel Logge', 'rarity': 'hellblau', 'default': true},
+      {'id': 'b0', 'kind': 'backdrop', 'name': 'Bühne', 'rarity': 'hellblau', 'default': true},
+      {'id': 'o0', 'kind': 'obstacles', 'name': 'Lager', 'rarity': 'hellblau', 'default': true},
+      {'id': 'f0', 'kind': 'fx', 'name': 'Ohne', 'rarity': 'hellblau', 'default': true},
       {
         'id': 'character.regular',
         'kind': 'character',
@@ -253,12 +217,7 @@ JsonMap _wardrobeJson({
   },
   'lockedRarities': ['legacy'],
   'owned': owned,
-  'selected': {
-    'character': 'c0',
-    'backdrop': 'b0',
-    'obstacles': 'o0',
-    'fx': 'f0',
-  },
+  'selected': {'character': 'c0', 'backdrop': 'b0', 'obstacles': 'o0', 'fx': 'f0'},
   'stats': {'rounds': 3, 'best': 300, 'meters': 200},
 };
 
@@ -267,224 +226,197 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   group('WardrobeItem lock and generalCrateOnly rules', () {
-    test(
-      'locked daily item suppresses buyCost and surfaces server hints until owned',
-      () {
-        final locked = Wardrobe.fromJson(
-          _wardrobeJson(
-            lockHint: 'Heute über Tagesmissionen',
-            lockDetail:
-                'Heute exklusiv über alle drei Tagesmissionen freischaltbar.',
-          ),
-        );
-        final pink = locked.catalog.item('character.special-pink')!;
-        expect(pink.generalCrateOnly, isTrue);
-        expect(locked.lockHint(pink), 'Heute über Tagesmissionen');
-        expect(
-          locked.lockDetail(pink),
-          'Heute exklusiv über alle drei Tagesmissionen freischaltbar.',
-        );
-        expect(locked.buyCost(pink), isNull);
+    test('locked daily item suppresses buyCost and surfaces server hints until owned', () {
+      final locked = Wardrobe.fromJson(
+        _wardrobeJson(
+          lockHint: 'Heute über Tagesmissionen',
+          lockDetail: 'Heute exklusiv über alle drei Tagesmissionen freischaltbar.',
+        ),
+      );
+      final pink = locked.catalog.item('character.special-pink')!;
+      expect(pink.generalCrateOnly, isTrue);
+      expect(locked.lockHint(pink), 'Heute über Tagesmissionen');
+      expect(
+        locked.lockDetail(pink),
+        'Heute exklusiv über alle drei Tagesmissionen freischaltbar.',
+      );
+      expect(locked.buyCost(pink), isNull);
 
-        final owned = Wardrobe.fromJson(
-          _wardrobeJson(
-            owned: const ['c0', 'b0', 'o0', 'f0', 'character.special-pink'],
-            lockHint: 'Heute über Tagesmissionen',
-          ),
-        );
-        final ownedPink = owned.catalog.item('character.special-pink')!;
-        expect(owned.lockHint(ownedPink), isNull);
-        expect(owned.lockDetail(ownedPink), isNull);
+      final owned = Wardrobe.fromJson(
+        _wardrobeJson(
+          owned: const ['c0', 'b0', 'o0', 'f0', 'character.special-pink'],
+          lockHint: 'Heute über Tagesmissionen',
+        ),
+      );
+      final ownedPink = owned.catalog.item('character.special-pink')!;
+      expect(owned.lockHint(ownedPink), isNull);
+      expect(owned.lockDetail(ownedPink), isNull);
 
-        final general = Wardrobe.fromJson(_wardrobeJson());
-        final generalPink = general.catalog.item('character.special-pink')!;
-        final generalGold = general.catalog.item('character.special-gold')!;
-        expect(general.lockHint(generalPink), isNull);
-        expect(general.buyCost(generalPink), 400);
-        expect(general.buyCost(generalGold), isNull);
-      },
-    );
+      final general = Wardrobe.fromJson(_wardrobeJson());
+      final generalPink = general.catalog.item('character.special-pink')!;
+      final generalGold = general.catalog.item('character.special-gold')!;
+      expect(general.lockHint(generalPink), isNull);
+      expect(general.buyCost(generalPink), 400);
+      expect(general.buyCost(generalGold), isNull);
+    });
 
-    testWidgets(
-      'locked item shows lock hint in card & sheet, hides buy button & crate sources',
-      (tester) async {
-        final controller = await _signedIn((request) {
-          if (_path(request).endsWith('/wardrobe')) {
-            return Future.value(
-              jsonResponse(
-                _wardrobeJson(
-                  lockHint: 'Heute über Tagesmissionen',
-                  lockDetail:
-                      'Heute exklusiv über alle drei Tagesmissionen freischaltbar – nicht in Kisten.',
-                ),
+    testWidgets('locked item shows lock hint in card & sheet, hides buy button & crate sources', (
+      tester,
+    ) async {
+      final controller = await _signedIn((request) {
+        if (_path(request).endsWith('/wardrobe')) {
+          return Future.value(
+            jsonResponse(
+              _wardrobeJson(
+                lockHint: 'Heute über Tagesmissionen',
+                lockDetail:
+                    'Heute exklusiv über alle drei Tagesmissionen freischaltbar – nicht in Kisten.',
               ),
-            );
-          }
-          return null;
-        });
-        await _pump(
-          tester,
-          WardrobeScreen(controller: controller, sound: _Sound()),
-        );
-        await tester.pump(const Duration(milliseconds: 200));
-        await groupByRarity(tester);
+            ),
+          );
+        }
+        return null;
+      });
+      await _pump(
+        tester,
+        WardrobeScreen(controller: controller, sound: _Sound()),
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+      await groupByRarity(tester);
 
-        final pinkCard = find.byKey(
-          const ValueKey('wardrobe-character.special-pink'),
-        );
-        expect(pinkCard, findsOneWidget);
-        expect(
-          find.descendant(
-            of: pinkCard,
-            matching: find.text('Heute über Tagesmissionen'),
-          ),
-          findsOneWidget,
-        );
-        expect(
-          find.byKey(const ValueKey('card-price-character.special-pink')),
-          findsNothing,
-        );
-        // Only character.regular (100 G) is buyable; locked character.special-pink (400 G) is excluded.
-        expect(wardrobeChip(tester, 'wardrobe-buyable-only').count, 1);
+      final pinkCard = find.byKey(const ValueKey('wardrobe-character.special-pink'));
+      expect(pinkCard, findsOneWidget);
+      expect(
+        find.descendant(of: pinkCard, matching: find.text('Heute über Tagesmissionen')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('card-price-character.special-pink')),
+        findsNothing,
+      );
+      // Only character.regular (100 G) is buyable; locked character.special-pink (400 G) is excluded.
+      expect(wardrobeChip(tester, 'wardrobe-buyable-only').count, 1);
 
-        await tester.ensureVisible(pinkCard);
-        await tester.tap(pinkCard);
-        await tester.pumpAndSettle();
+      await tester.ensureVisible(pinkCard);
+      await tester.tap(pinkCard);
+      await tester.pumpAndSettle();
 
-        expect(
-          find.text(
-            'Heute exklusiv über alle drei Tagesmissionen freischaltbar – nicht in Kisten.',
-          ),
-          findsOneWidget,
-        );
-        expect(find.byKey(const ValueKey('wardrobe-buy')), findsNothing);
-        expect(find.byKey(const ValueKey('wardrobe-to-crates')), findsNothing);
-        expect(find.byKey(const ValueKey('wardrobe-source')), findsNothing);
-        Navigator.of(tester.element(find.text('Noch nicht gefunden'))).pop();
-        await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Heute exklusiv über alle drei Tagesmissionen freischaltbar – nicht in Kisten.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('wardrobe-buy')), findsNothing);
+      expect(find.byKey(const ValueKey('wardrobe-to-crates')), findsNothing);
+      expect(find.byKey(const ValueKey('wardrobe-source')), findsNothing);
+      Navigator.of(tester.element(find.text('Noch nicht gefunden'))).pop();
+      await tester.pumpAndSettle();
 
-        // Locked Legacy daily item suppresses rarity lockProgress while item lockHint is active.
-        final legacyCard = find.byKey(
-          const ValueKey('wardrobe-character.special-legacy'),
-        );
-        await tester.ensureVisible(legacyCard);
-        await tester.tap(legacyCard);
-        await tester.pumpAndSettle();
-        expect(
-          find.byKey(const ValueKey('wardrobe-lock-progress')),
-          findsNothing,
-        );
-        await tester.pumpWidget(const SizedBox());
-      },
-    );
+      // Locked Legacy daily item suppresses rarity lockProgress while item lockHint is active.
+      final legacyCard = find.byKey(const ValueKey('wardrobe-character.special-legacy'));
+      await tester.ensureVisible(legacyCard);
+      await tester.tap(legacyCard);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('wardrobe-lock-progress')), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
 
-    testWidgets(
-      'unlocked generalCrateOnly item shows Zufallskiste and never play-specific crate',
-      (tester) async {
-        final controller = await _signedIn((request) {
-          if (_path(request).endsWith('/wardrobe')) {
-            return Future.value(jsonResponse(_wardrobeJson()));
-          }
-          return null;
-        });
-        await _pump(
-          tester,
-          WardrobeScreen(controller: controller, sound: _Sound()),
-        );
-        await tester.pump(const Duration(milliseconds: 200));
-        await groupByRarity(tester);
+    testWidgets('unlocked generalCrateOnly item shows Zufallskiste and never play-specific crate', (
+      tester,
+    ) async {
+      final controller = await _signedIn((request) {
+        if (_path(request).endsWith('/wardrobe')) {
+          return Future.value(jsonResponse(_wardrobeJson()));
+        }
+        return null;
+      });
+      await _pump(
+        tester,
+        WardrobeScreen(controller: controller, sound: _Sound()),
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+      await groupByRarity(tester);
 
-        // Both regular (100 G) and unlocked special-pink (400 G) are affordable with 500 G.
-        expect(wardrobeChip(tester, 'wardrobe-buyable-only').count, 2);
+      // Both regular (100 G) and unlocked special-pink (400 G) are affordable with 500 G.
+      expect(wardrobeChip(tester, 'wardrobe-buyable-only').count, 2);
 
-        final pinkCard = find.byKey(
-          const ValueKey('wardrobe-character.special-pink'),
-        );
-        await tester.ensureVisible(pinkCard);
-        await tester.tap(pinkCard);
-        await tester.pumpAndSettle();
+      final pinkCard = find.byKey(const ValueKey('wardrobe-character.special-pink'));
+      await tester.ensureVisible(pinkCard);
+      await tester.tap(pinkCard);
+      await tester.pumpAndSettle();
 
-        final sourceText = tester.widget<Text>(
-          find.byKey(const ValueKey('wardrobe-source')),
-        );
-        expect(sourceText.data, contains('Zufallskiste'));
-        expect(sourceText.data, isNot(contains('Kiste „Creepshow“')));
-        expect(find.byKey(const ValueKey('wardrobe-buy')), findsOneWidget);
-        Navigator.of(
-          tester.element(find.byKey(const ValueKey('wardrobe-buy'))),
-        ).pop();
-        await tester.pumpAndSettle();
+      final sourceText = tester.widget<Text>(
+        find.byKey(const ValueKey('wardrobe-source')),
+      );
+      expect(sourceText.data, contains('Zufallskiste'));
+      expect(sourceText.data, isNot(contains('Kiste „Creepshow“')));
+      expect(find.byKey(const ValueKey('wardrobe-buy')), findsOneWidget);
+      Navigator.of(tester.element(find.byKey(const ValueKey('wardrobe-buy')))).pop();
+      await tester.pumpAndSettle();
 
-        // Gold generalCrateOnly item keeps standard Gold copy and Zufallskiste + Tauschvertrag only.
-        final goldCard = find.byKey(
-          const ValueKey('wardrobe-character.special-gold'),
-        );
-        await tester.ensureVisible(goldCard);
-        await tester.tap(goldCard);
-        await tester.pumpAndSettle();
+      // Gold generalCrateOnly item keeps standard Gold copy and Zufallskiste + Tauschvertrag only.
+      final goldCard = find.byKey(const ValueKey('wardrobe-character.special-gold'));
+      await tester.ensureVisible(goldCard);
+      await tester.tap(goldCard);
+      await tester.pumpAndSettle();
 
-        final goldSource = tester.widget<Text>(
-          find.byKey(const ValueKey('wardrobe-source')),
-        );
-        expect(goldSource.data, contains('Zufallskiste'));
-        expect(goldSource.data, contains('Tauschvertrag'));
-        expect(goldSource.data, isNot(contains('Kiste „Creepshow“')));
-        expect(
-          find.text('Gold gibt es nur aus Kisten und Tauschverträgen.'),
-          findsOneWidget,
-        );
-        await tester.pumpWidget(const SizedBox());
-      },
-    );
+      final goldSource = tester.widget<Text>(
+        find.byKey(const ValueKey('wardrobe-source')),
+      );
+      expect(goldSource.data, contains('Zufallskiste'));
+      expect(goldSource.data, contains('Tauschvertrag'));
+      expect(goldSource.data, isNot(contains('Kiste „Creepshow“')));
+      expect(
+        find.text('Gold gibt es nur aus Kisten und Tauschverträgen.'),
+        findsOneWidget,
+      );
+      await tester.pumpWidget(const SizedBox());
+    });
 
-    test(
-      'crateTargetItems excludes generalCrateOnly from play crates and locked items from random',
-      () {
-        final locked = Wardrobe.fromJson(
-          _wardrobeJson(lockHint: 'Heute über Tagesmissionen'),
-        );
-        final randomLocked = crateTargetItems(
-          locked,
-          locked.crateTarget('random')!,
-        );
-        expect(
-          randomLocked.map((i) => i.id),
-          ['character.regular'],
-          reason:
-              'locked daily items must not count in random pool shiny totals',
-        );
-        final playLocked = crateTargetItems(
-          locked,
-          locked.crateTarget('play:creepshow')!,
-        );
-        expect(playLocked.map((i) => i.id), ['character.regular']);
+    test('crateTargetItems excludes generalCrateOnly from play crates and locked items from random', () {
+      final locked = Wardrobe.fromJson(
+        _wardrobeJson(lockHint: 'Heute über Tagesmissionen'),
+      );
+      final randomLocked = crateTargetItems(
+        locked,
+        locked.crateTarget('random')!,
+      );
+      expect(
+        randomLocked.map((i) => i.id),
+        ['character.regular'],
+        reason: 'locked daily items must not count in random pool shiny totals',
+      );
+      final playLocked = crateTargetItems(
+        locked,
+        locked.crateTarget('play:creepshow')!,
+      );
+      expect(playLocked.map((i) => i.id), ['character.regular']);
 
-        final unlocked = Wardrobe.fromJson(_wardrobeJson());
-        final randomUnlocked = crateTargetItems(
-          unlocked,
-          unlocked.crateTarget('random')!,
-        );
-        expect(
-          randomUnlocked.map((i) => i.id),
-          containsAll([
-            'character.regular',
-            'character.special-pink',
-            'character.special-gold',
-            'character.special-legacy',
-          ]),
-        );
-        final playUnlocked = crateTargetItems(
-          unlocked,
-          unlocked.crateTarget('play:creepshow')!,
-        );
-        expect(
-          playUnlocked.map((i) => i.id),
-          ['character.regular'],
-          reason:
-              'generalCrateOnly items must never inflate play crate shiny totals',
-        );
-      },
-    );
+      final unlocked = Wardrobe.fromJson(_wardrobeJson());
+      final randomUnlocked = crateTargetItems(
+        unlocked,
+        unlocked.crateTarget('random')!,
+      );
+      expect(
+        randomUnlocked.map((i) => i.id),
+        containsAll([
+          'character.regular',
+          'character.special-pink',
+          'character.special-gold',
+          'character.special-legacy',
+        ]),
+      );
+      final playUnlocked = crateTargetItems(
+        unlocked,
+        unlocked.crateTarget('play:creepshow')!,
+      );
+      expect(
+        playUnlocked.map((i) => i.id),
+        ['character.regular'],
+        reason: 'generalCrateOnly items must never inflate play crate shiny totals',
+      );
+    });
 
     testWidgets('Gage trade remaining count ignores locked daily items', (
       tester,
@@ -529,250 +461,245 @@ void main() {
   });
 
   group('DailyMissionReward UI', () {
-    testWidgets(
-      'DailyMissionsCard and MissionRunNote use server-driven daily reward copy',
-      (tester) async {
-        final controller = await _signedIn((_) => null);
-        final openMissions = DailyMissions.fromJson({
-          'day': '2026-12-01',
-          'rerollAvailable': true,
-          'allDone': false,
-          'crate': {'earned': false, 'shinyChance': 0.05},
-          'dailyReward': {
-            'kind': 'item',
-            'earned': false,
-            'itemId': 'character.special-pink',
-            'summary':
-                'Alle drei an einem Tag: heute schaltest du das Tageskostüm statt einer Missionskiste frei.',
-            'earnedSummary':
-                'Alle drei geschafft – „Yunus als Dr. Düsterwald“ ist jetzt in deiner Garderobe.',
-            'runNote':
-                'Alle drei Tagesmissionen geschafft! Freigeschaltet: Yunus als Dr. Düsterwald – jetzt in deiner Garderobe.',
+    testWidgets('DailyMissionsCard and MissionRunNote use server-driven daily reward copy', (
+      tester,
+    ) async {
+      final controller = await _signedIn((_) => null);
+      final openMissions = DailyMissions.fromJson({
+        'day': '2026-12-01',
+        'rerollAvailable': true,
+        'allDone': false,
+        'crate': {'earned': false, 'shinyChance': 0.05},
+        'dailyReward': {
+          'kind': 'item',
+          'earned': false,
+          'itemId': 'character.special-pink',
+          'summary':
+              'Alle drei an einem Tag: heute schaltest du das Tageskostüm statt einer Missionskiste frei.',
+          'earnedSummary':
+              'Alle drei geschafft – „Yunus als Dr. Düsterwald“ ist jetzt in deiner Garderobe.',
+          'runNote':
+              'Alle drei Tagesmissionen geschafft! Freigeschaltet: Yunus als Dr. Düsterwald – jetzt in deiner Garderobe.',
+        },
+        'missions': [
+          {
+            'slot': 'easy',
+            'type': 'distance',
+            'text': 'Lauf 100 m in einem Durchgang',
+            'unit': 'm',
+            'target': 100,
+            'progress': 0,
+            'done': false,
+            'reward': 450,
+            'rewardUnit': 'points',
           },
-          'missions': [
-            {
-              'slot': 'easy',
-              'type': 'distance',
-              'text': 'Lauf 100 m in einem Durchgang',
-              'unit': 'm',
-              'target': 100,
-              'progress': 0,
-              'done': false,
-              'reward': 450,
-              'rewardUnit': 'points',
-            },
-          ],
-        });
+        ],
+      });
 
-        await _pump(
-          tester,
-          Scaffold(
-            body: DailyMissionsCard(
-              controller: controller,
-              missions: openMissions,
-            ),
-          ),
-        );
-        expect(
-          find.textContaining(
-            'heute schaltest du das Tageskostüm statt einer Missionskiste frei.',
-          ),
-          findsOneWidget,
-        );
-        expect(find.textContaining('Missionskiste dazu'), findsNothing);
-
-        final doneMissions = DailyMissions.fromJson({
-          'day': '2026-12-01',
-          'rerollAvailable': false,
-          'allDone': true,
-          'crate': {'earned': false, 'shinyChance': 0.05},
-          'dailyReward': {
-            'kind': 'item',
-            'earned': true,
-            'itemId': 'character.special-pink',
-            'name': 'Yunus',
-            'earnedSummary':
-                'Alle drei geschafft – „Yunus als Dr. Düsterwald“ ist jetzt in deiner Garderobe.',
-            'runNote':
-                'Alle drei Tagesmissionen geschafft! Freigeschaltet: Yunus als Dr. Düsterwald – jetzt in deiner Garderobe.',
-          },
-          'missions': [
-            {
-              'slot': 'easy',
-              'type': 'distance',
-              'text': 'Lauf 100 m in einem Durchgang',
-              'unit': 'm',
-              'target': 100,
-              'progress': 100,
-              'done': true,
-              'justDone': true,
-              'reward': 450,
-              'rewardUnit': 'points',
-            },
-          ],
-        });
-
-        await _pump(
-          tester,
-          Scaffold(
-            body: Column(
-              children: [
-                DailyMissionsCard(
-                  controller: controller,
-                  missions: doneMissions,
-                ),
-                MissionRunNote(doneMissions),
-              ],
-            ),
-          ),
-        );
-        expect(
-          find.text(
-            'Alle drei geschafft – „Yunus als Dr. Düsterwald“ ist jetzt in deiner Garderobe.',
-          ),
-          findsOneWidget,
-        );
-        expect(
-          find.text(
-            'Alle drei Tagesmissionen geschafft! Freigeschaltet: Yunus als Dr. Düsterwald – jetzt in deiner Garderobe.',
-          ),
-          findsOneWidget,
-        );
-        expect(find.textContaining('Missionskiste wartet'), findsNothing);
-        await tester.pumpWidget(const SizedBox());
-      },
-    );
-
-    testWidgets(
-      'StageRunnerScreen result hides Kiste öffnen when all three missions award a daily item',
-      (tester) async {
-        final controller = await _signedIn((request) {
-          final path = _path(request);
-          if (path.endsWith('/leaderboard')) {
-            return Future.value(
-              jsonResponse({'players': 0, 'top': [], 'own': null}),
-            );
-          }
-          if (path.endsWith('/wardrobe')) {
-            return Future.value(jsonResponse(_wardrobeJson()));
-          }
-          if (path.endsWith('/missions')) {
-            return Future.value(
-              jsonResponse({
-                'day': '2026-12-01',
-                'rerollAvailable': false,
-                'allDone': false,
-                'crate': {'earned': false, 'shinyChance': 0.05},
-                'dailyReward': {
-                  'kind': 'item',
-                  'earned': false,
-                  'itemId': 'character.special-pink',
-                  'summary': 'Alle drei an einem Tag: heute das Tageskostüm.',
-                },
-                'missions': [
-                  {
-                    'slot': 'easy',
-                    'type': 'distance',
-                    'text': 'Lauf 1 m in einem Durchgang',
-                    'unit': 'm',
-                    'target': 1,
-                    'progress': 0,
-                    'done': false,
-                    'reward': 450,
-                    'rewardUnit': 'points',
-                  },
-                ],
-              }),
-            );
-          }
-          if (path.endsWith('/rounds')) {
-            return Future.value(jsonResponse({'roundId': 'r-daily'}));
-          }
-          if (path.endsWith('/scores')) {
-            final body = jsonMap(jsonDecode(request.body));
-            return Future.value(
-              jsonResponse({
-                'score': body['score'],
-                'improved': false,
-                'leaderboard': {'players': 0, 'top': [], 'own': null},
-                'progress': {
-                  'meters': 500,
-                  'earned': 0,
-                  'opened': 0,
-                  'crates': 0,
-                  'previousAt': 0,
-                  'nextAt': 3000,
-                  'gained': 10,
-                  'missionBonus': 450,
-                  'missionCrates': 0,
-                  'newCrates': 0,
-                  'unit': 'points',
-                  'missions': {
-                    'day': '2026-12-01',
-                    'rerollAvailable': false,
-                    'allDone': true,
-                    'crate': {'earned': false, 'shinyChance': 0.05},
-                    'dailyReward': {
-                      'kind': 'item',
-                      'earned': true,
-                      'itemId': 'character.special-pink',
-                      'name': 'Yunus',
-                      'runNote':
-                          'Alle drei Tagesmissionen geschafft! Freigeschaltet: Yunus – jetzt in deiner Garderobe.',
-                    },
-                    'missions': [
-                      {
-                        'slot': 'easy',
-                        'type': 'distance',
-                        'text': 'Lauf 1 m in einem Durchgang',
-                        'unit': 'm',
-                        'target': 1,
-                        'progress': 1,
-                        'done': true,
-                        'justDone': true,
-                        'reward': 450,
-                        'rewardUnit': 'points',
-                      },
-                    ],
-                  },
-                },
-              }),
-            );
-          }
-          return null;
-        });
-        final sound = _Sound();
-        await _pump(
-          tester,
-          StageRunnerScreen(
+      await _pump(
+        tester,
+        Scaffold(
+          body: DailyMissionsCard(
             controller: controller,
-            random: Random(3),
-            sound: sound,
+            missions: openMissions,
           ),
-        );
-        await tester.pump(const Duration(milliseconds: 200));
-        await tester.tap(find.text('Vorhang auf'));
-        for (
-          var i = 0;
-          i < 60 * 20 && find.text('Nochmal').evaluate().isEmpty;
-          i++
-        ) {
-          await tester.pump(const Duration(milliseconds: 50));
+        ),
+      );
+      expect(
+        find.textContaining(
+          'heute schaltest du das Tageskostüm statt einer Missionskiste frei.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Missionskiste dazu'), findsNothing);
+
+      final doneMissions = DailyMissions.fromJson({
+        'day': '2026-12-01',
+        'rerollAvailable': false,
+        'allDone': true,
+        'crate': {'earned': false, 'shinyChance': 0.05},
+        'dailyReward': {
+          'kind': 'item',
+          'earned': true,
+          'itemId': 'character.special-pink',
+          'name': 'Yunus',
+          'earnedSummary':
+              'Alle drei geschafft – „Yunus als Dr. Düsterwald“ ist jetzt in deiner Garderobe.',
+          'runNote':
+              'Alle drei Tagesmissionen geschafft! Freigeschaltet: Yunus als Dr. Düsterwald – jetzt in deiner Garderobe.',
+        },
+        'missions': [
+          {
+            'slot': 'easy',
+            'type': 'distance',
+            'text': 'Lauf 100 m in einem Durchgang',
+            'unit': 'm',
+            'target': 100,
+            'progress': 100,
+            'done': true,
+            'justDone': true,
+            'reward': 450,
+            'rewardUnit': 'points',
+          },
+        ],
+      });
+
+      await _pump(
+        tester,
+        Scaffold(
+          body: Column(
+            children: [
+              DailyMissionsCard(controller: controller, missions: doneMissions),
+              MissionRunNote(doneMissions),
+            ],
+          ),
+        ),
+      );
+      expect(
+        find.text(
+          'Alle drei geschafft – „Yunus als Dr. Düsterwald“ ist jetzt in deiner Garderobe.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          'Alle drei Tagesmissionen geschafft! Freigeschaltet: Yunus als Dr. Düsterwald – jetzt in deiner Garderobe.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Missionskiste wartet'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('StageRunnerScreen result hides Kiste öffnen when all three missions award a daily item', (
+      tester,
+    ) async {
+      final controller = await _signedIn((request) {
+        final path = _path(request);
+        if (path.endsWith('/leaderboard')) {
+          return Future.value(
+            jsonResponse({'players': 0, 'top': [], 'own': null}),
+          );
         }
-        await tester.pump(const Duration(milliseconds: 700));
-        expect(
-          find.text(
-            'Alle drei Tagesmissionen geschafft! Freigeschaltet: Yunus – jetzt in deiner Garderobe.',
-          ),
-          findsOneWidget,
-        );
-        expect(
-          find.byKey(const ValueKey('runner-result-open-crate')),
-          findsNothing,
-        );
-        expect(sound.played, contains(RunnerSfx.jackpot));
-        await tester.pumpWidget(const SizedBox());
-      },
-    );
+        if (path.endsWith('/wardrobe')) {
+          return Future.value(jsonResponse(_wardrobeJson()));
+        }
+        if (path.endsWith('/missions')) {
+          return Future.value(
+            jsonResponse({
+              'day': '2026-12-01',
+              'rerollAvailable': false,
+              'allDone': false,
+              'crate': {'earned': false, 'shinyChance': 0.05},
+              'dailyReward': {
+                'kind': 'item',
+                'earned': false,
+                'itemId': 'character.special-pink',
+                'summary': 'Alle drei an einem Tag: heute das Tageskostüm.',
+              },
+              'missions': [
+                {
+                  'slot': 'easy',
+                  'type': 'distance',
+                  'text': 'Lauf 1 m in einem Durchgang',
+                  'unit': 'm',
+                  'target': 1,
+                  'progress': 0,
+                  'done': false,
+                  'reward': 450,
+                  'rewardUnit': 'points',
+                },
+              ],
+            }),
+          );
+        }
+        if (path.endsWith('/rounds')) {
+          return Future.value(jsonResponse({'roundId': 'r-daily'}));
+        }
+        if (path.endsWith('/scores')) {
+          final body = jsonMap(jsonDecode(request.body));
+          return Future.value(
+            jsonResponse({
+              'score': body['score'],
+              'improved': false,
+              'leaderboard': {'players': 0, 'top': [], 'own': null},
+              'progress': {
+                'meters': 500,
+                'earned': 0,
+                'opened': 0,
+                'crates': 0,
+                'previousAt': 0,
+                'nextAt': 3000,
+                'gained': 10,
+                'missionBonus': 450,
+                'missionCrates': 0,
+                'newCrates': 0,
+                'unit': 'points',
+                'missions': {
+                  'day': '2026-12-01',
+                  'rerollAvailable': false,
+                  'allDone': true,
+                  'crate': {'earned': false, 'shinyChance': 0.05},
+                  'dailyReward': {
+                    'kind': 'item',
+                    'earned': true,
+                    'itemId': 'character.special-pink',
+                    'name': 'Yunus',
+                    'runNote':
+                        'Alle drei Tagesmissionen geschafft! Freigeschaltet: Yunus – jetzt in deiner Garderobe.',
+                  },
+                  'missions': [
+                    {
+                      'slot': 'easy',
+                      'type': 'distance',
+                      'text': 'Lauf 1 m in einem Durchgang',
+                      'unit': 'm',
+                      'target': 1,
+                      'progress': 1,
+                      'done': true,
+                      'justDone': true,
+                      'reward': 450,
+                      'rewardUnit': 'points',
+                    },
+                  ],
+                },
+              },
+            }),
+          );
+        }
+        return null;
+      });
+      final sound = _Sound();
+      await _pump(
+        tester,
+        StageRunnerScreen(
+          controller: controller,
+          random: Random(3),
+          sound: sound,
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.tap(find.text('Vorhang auf'));
+      for (
+        var i = 0;
+        i < 60 * 20 && find.text('Nochmal').evaluate().isEmpty;
+        i++
+      ) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tester.pump(const Duration(milliseconds: 700));
+      expect(
+        find.text(
+          'Alle drei Tagesmissionen geschafft! Freigeschaltet: Yunus – jetzt in deiner Garderobe.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('runner-result-open-crate')),
+        findsNothing,
+      );
+      expect(sound.played, contains(RunnerSfx.jackpot));
+      await tester.pumpWidget(const SizedBox());
+    });
   });
 }

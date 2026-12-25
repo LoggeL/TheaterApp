@@ -3,6 +3,8 @@ import 'package:theater_app/features/script_editor/domain/script_editor.dart';
 import 'package:theater_app/features/script_editor/domain/script_mentions.dart';
 import 'package:theater_app/features/script_editor/domain/script_search.dart';
 import 'package:theater_app/features/script_editor/domain/script_source.dart';
+import 'package:theater_app/features/script_editor/domain/story/story_access.dart';
+import 'package:theater_app/features/script_editor/domain/story/story_edits.dart';
 import 'package:theater_app/features/script_editor/state/script_editor_session.dart';
 
 import 'script_editor_session_fixture.dart';
@@ -426,6 +428,78 @@ OTTO: Welcher Keks?
       );
       expect(linesOf(editor, 's1'), ['b1', 'b2', ...ids, 'b3', 'b4']);
       expect(editor.block(empty).value, isNull);
+    });
+
+    // What is copied out of an exported file comes back as it was.
+    const exported = '''
+Der Keks
+Arbeitsfassung vom 25.12.2026 aus der Theater-App
+
+Personen
+IDA
+KARLA (ALT) – Sucht: immer.
+
+Akt 1 – Zu Hause
+
+Szene 10.5 – Der Keks
+Ort und Zeit: Küche, nachts
+
+KARLA (ALT): Ja: genau hier.
+
+Akt 2
+
+Szene 11 – Danach
+
+IDA: Krümel.
+
+Ablage
+
+Szene – Der Traum
+
+IDA: Ein Meer aus Tee.
+''';
+    editing('Aus einer exportierten Datei', (tester, editor, _) async {
+      editor.insertParsed(editor.parse(exported), sceneId: 's3');
+      final source = editor.source;
+      expect(source.roles.last.name, 'KARLA (ALT)');
+      expect(source.roles.last.description, 'Sucht: immer.');
+      final keks = source.scenes.firstWhere((s) => s.title == 'Der Keks');
+      expect((keks.number, keks.setting), ('10.5', 'Küche, nachts'));
+      final dream = source.scenes.firstWhere((s) => s.title == 'Der Traum');
+      expect(dream.parked, isTrue);
+      expect(
+        source.blocks.where((b) => b.sceneId == dream.id).single.text,
+        'Ein Meer aus Tee.',
+      );
+      // The acts belong to the story, which somebody else may have here.
+      expect(source.cards, isEmpty);
+    });
+
+    testWidgets('Die Akte nur in der eigenen Story, und nur einmal', (
+      tester,
+    ) async {
+      final server = ScriptServer(teaPlay())
+        ..share(
+          'Leo',
+          StoryAccess(
+            isOwner: true,
+            writes: true,
+            areas: StoryArea.values.toSet(),
+          ),
+        );
+      final editor = await tester.open(Device(server, 'Leo'));
+      editor.insertParsed(editor.parse(exported), sceneId: 's3');
+      List<(String, String)> acts() => [
+        for (final act in editor.story.acts)
+          (
+            act.title,
+            editor.source.scenes.firstWhere((s) => s.id == act.scene).title,
+          ),
+      ];
+      expect(acts(), [('Zu Hause', 'Der Keks'), ('', 'Danach')]);
+      editor.undo();
+      expect(acts(), isEmpty);
+      await tester.close(editor);
     });
   });
 

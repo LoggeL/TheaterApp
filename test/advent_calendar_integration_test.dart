@@ -248,8 +248,7 @@ JsonMap _sampleCalendarJson({
         'statusLabel': ended ? 'Verpasst' : 'Heute freischaltbar',
         'hint': 'Schaffe heute alle drei Tagesmissionen',
         'detailTitle': 'Türchen 3 · Heute',
-        'detailBody':
-            'Schaffe heute alle drei Tagesmissionen für dieses Kostüm.',
+        'detailBody': 'Schaffe heute alle drei Tagesmissionen für dieses Kostüm.',
         'canOpenMissions': !ended,
         'canOpenFigure': ended,
         'canOpenRules': !ended,
@@ -304,34 +303,10 @@ JsonMap _sampleWardrobeJson({
     ],
     'departments': [],
     'items': [
-      {
-        'id': 'c0',
-        'kind': 'character',
-        'name': 'Engel Logge',
-        'rarity': 'hellblau',
-        'default': true,
-      },
-      {
-        'id': 'b0',
-        'kind': 'backdrop',
-        'name': 'Bühne',
-        'rarity': 'hellblau',
-        'default': true,
-      },
-      {
-        'id': 'o0',
-        'kind': 'obstacles',
-        'name': 'Lager',
-        'rarity': 'hellblau',
-        'default': true,
-      },
-      {
-        'id': 'f0',
-        'kind': 'fx',
-        'name': 'Ohne',
-        'rarity': 'hellblau',
-        'default': true,
-      },
+      {'id': 'c0', 'kind': 'character', 'name': 'Engel Logge', 'rarity': 'hellblau', 'default': true},
+      {'id': 'b0', 'kind': 'backdrop', 'name': 'Bühne', 'rarity': 'hellblau', 'default': true},
+      {'id': 'o0', 'kind': 'obstacles', 'name': 'Lager', 'rarity': 'hellblau', 'default': true},
+      {'id': 'f0', 'kind': 'fx', 'name': 'Ohne', 'rarity': 'hellblau', 'default': true},
       {
         'id': 'character.day1',
         'kind': 'character',
@@ -359,17 +334,15 @@ JsonMap _sampleWardrobeJson({
     ],
   },
   'owned': owned,
-  'selected': {
-    'character': 'c0',
-    'backdrop': 'b0',
-    'obstacles': 'o0',
-    'fx': 'f0',
-  },
+  'selected': {'character': 'c0', 'backdrop': 'b0', 'obstacles': 'o0', 'fx': 'f0'},
   'stats': {'rounds': 3, 'best': 300, 'meters': 200},
   'stageCalendar': ?calendar,
 };
 
-JsonMap _sampleMissionsJson({JsonMap? calendar, bool allDone = false}) => {
+JsonMap _sampleMissionsJson({
+  JsonMap? calendar,
+  bool allDone = false,
+}) => {
   'day': '2026-12-03',
   'rerollAvailable': !allDone,
   'allDone': allDone,
@@ -378,12 +351,9 @@ JsonMap _sampleMissionsJson({JsonMap? calendar, bool allDone = false}) => {
     'kind': 'item',
     'earned': allDone,
     'itemId': 'character.day3',
-    'summary':
-        'Alle drei an einem Tag: heute schaltest du das Tageskostüm frei.',
+    'summary': 'Alle drei an einem Tag: heute schaltest du das Tageskostüm frei.',
     if (allDone) 'name': 'Sophie',
-    if (allDone)
-      'earnedSummary':
-          'Alle drei geschafft – „Sophie als Mia“ ist jetzt in deiner Garderobe.',
+    if (allDone) 'earnedSummary': 'Alle drei geschafft – „Sophie als Mia“ ist jetzt in deiner Garderobe.',
   },
   'missions': [
     {
@@ -431,349 +401,321 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   group('StageCalendar model parsing & backwards compatibility', () {
-    test(
-      'Wardrobe and DailyMissions default to null stageCalendar on older servers',
-      () {
-        final w = Wardrobe.fromJson(_sampleWardrobeJson());
-        final m = DailyMissions.fromJson(_sampleMissionsJson());
-        expect(w.stageCalendar, isNull);
-        expect(m.stageCalendar, isNull);
-        expect(StageCalendar.fromJson(null), isNull);
-        expect(StageCalendar.fromJson({'doors': []}), isNull);
-      },
-    );
+    test('Wardrobe and DailyMissions default to null stageCalendar on older servers', () {
+      final w = Wardrobe.fromJson(_sampleWardrobeJson());
+      final m = DailyMissions.fromJson(_sampleMissionsJson());
+      expect(w.stageCalendar, isNull);
+      expect(m.stageCalendar, isNull);
+      expect(StageCalendar.fromJson(null), isNull);
+      expect(StageCalendar.fromJson({'doors': []}), isNull);
+    });
 
-    test(
-      'parses complete StageCalendar payload with server-driven copy and notice',
-      () {
-        final cal = StageCalendar.fromJson(_sampleCalendarJson())!;
-        expect(cal.year, 2026);
-        expect(cal.month, 12);
-        expect(cal.title, 'Adventskalender');
-        expect(cal.active, isTrue);
-        expect(cal.ended, isFalse);
-        expect(cal.visibleInMenu, isTrue);
-        expect(cal.totalDays, 4);
-        expect(cal.collectedCount, 1);
-        expect(cal.missedCount, 1);
-        expect(cal.todayDay, 3);
-        expect(cal.todayStatus, StageCalendarDoorStatus.todayEarnable);
-        expect(cal.todayMissions?.done, 1);
-        expect(cal.todayMissions?.total, 3);
-        expect(cal.todayMissions?.allDone, isFalse);
-        expect(cal.todayDoor?.day, 3);
-        expect(cal.hasRules, isTrue);
-        expect(cal.notice?.id, 'adventskalender-2026-regeln');
-        expect(cal.notice?.points.length, 2);
-        expect(cal.copy.doorPrefix, 'Türchen');
-        expect(cal.copy.missionsCta, 'Zu den Tagesmissionen');
-        expect(cal.doors.length, 4);
+    test('parses complete StageCalendar payload with server-driven copy and notice', () {
+      final cal = StageCalendar.fromJson(_sampleCalendarJson())!;
+      expect(cal.year, 2026);
+      expect(cal.month, 12);
+      expect(cal.title, 'Adventskalender');
+      expect(cal.active, isTrue);
+      expect(cal.ended, isFalse);
+      expect(cal.visibleInMenu, isTrue);
+      expect(cal.totalDays, 4);
+      expect(cal.collectedCount, 1);
+      expect(cal.missedCount, 1);
+      expect(cal.todayDay, 3);
+      expect(cal.todayStatus, StageCalendarDoorStatus.todayEarnable);
+      expect(cal.todayMissions?.done, 1);
+      expect(cal.todayMissions?.total, 3);
+      expect(cal.todayMissions?.allDone, isFalse);
+      expect(cal.todayDoor?.day, 3);
+      expect(cal.hasRules, isTrue);
+      expect(cal.notice?.id, 'adventskalender-2026-regeln');
+      expect(cal.notice?.points.length, 2);
+      expect(cal.copy.doorPrefix, 'Türchen');
+      expect(cal.copy.missionsCta, 'Zu den Tagesmissionen');
+      expect(cal.doors.length, 4);
 
-        final day1 = cal.doors[0];
-        expect(day1.status, StageCalendarDoorStatus.collected);
-        expect(day1.isCollected, isTrue);
-        expect(day1.itemId, 'character.day1');
-        expect(day1.previewImage, '/games/runner/skins/day1-thumb.webp');
-        expect(day1.canOpenFigure, isTrue);
-        expect(day1.canOpenMissions, isFalse);
+      final day1 = cal.doors[0];
+      expect(day1.status, StageCalendarDoorStatus.collected);
+      expect(day1.isCollected, isTrue);
+      expect(day1.itemId, 'character.day1');
+      expect(day1.previewImage, '/games/runner/skins/day1-thumb.webp');
+      expect(day1.canOpenFigure, isTrue);
+      expect(day1.canOpenMissions, isFalse);
 
-        final day2 = cal.doors[1];
-        expect(day2.status, StageCalendarDoorStatus.missed);
-        expect(day2.itemId, isNull);
-        expect(day2.canOpenFigure, isFalse);
-        expect(day2.canOpenRules, isTrue);
+      final day2 = cal.doors[1];
+      expect(day2.status, StageCalendarDoorStatus.missed);
+      expect(day2.itemId, isNull);
+      expect(day2.canOpenFigure, isFalse);
+      expect(day2.canOpenRules, isTrue);
 
-        final day3 = cal.doors[2];
-        expect(day3.status, StageCalendarDoorStatus.todayEarnable);
-        expect(day3.isToday, isTrue);
-        expect(day3.itemId, isNull);
-        expect(day3.canOpenMissions, isTrue);
-        expect(day3.canOpenFigure, isFalse);
+      final day3 = cal.doors[2];
+      expect(day3.status, StageCalendarDoorStatus.todayEarnable);
+      expect(day3.isToday, isTrue);
+      expect(day3.itemId, isNull);
+      expect(day3.canOpenMissions, isTrue);
+      expect(day3.canOpenFigure, isFalse);
 
-        final day4 = cal.doors[3];
-        expect(day4.status, StageCalendarDoorStatus.futureLocked);
-        expect(day4.isFutureLocked, isTrue);
-        expect(day4.itemId, isNull);
-        expect(day4.canOpenMissions, isFalse);
-        expect(day4.canOpenFigure, isFalse);
-      },
-    );
+      final day4 = cal.doors[3];
+      expect(day4.status, StageCalendarDoorStatus.futureLocked);
+      expect(day4.isFutureLocked, isTrue);
+      expect(day4.itemId, isNull);
+      expect(day4.canOpenMissions, isFalse);
+      expect(day4.canOpenFigure, isFalse);
+    });
 
-    test(
-      'client parser enforces strict spoiler boundaries on locked, earnable, and missed doors',
-      () {
-        final leakyPayload = {
-          'year': 2026,
-          'month': 12,
-          'doors': [
-            {
-              'day': 10,
-              'date': '2026-12-10',
-              'status': 'future_locked',
-              'collected': true,
-              'canOpenFigure': true,
-              'canOpenMissions': true,
-              'itemId': 'character.secret',
-              'itemName': 'Geheim',
-              'roleLine': 'als Spoiler',
-              'playLine': 'Geheimstück',
-              'displayName': 'Geheim als Spoiler',
-              'rarity': 'gold',
-              'portrait': '/games/runner/skins/secret-portrait.webp',
-              'thumb': '/games/runner/skins/secret-thumb.webp',
-            },
-            {
-              'day': 11,
-              'date': '2026-12-11',
-              'status': 'today_earnable',
-              'collected': true,
-              'canOpenFigure': true,
-              'itemId': 'character.today',
-              'itemName': 'Heutespoiler',
-              'portrait': '/games/runner/skins/today.webp',
-            },
-            {
-              'day': 12,
-              'date': '2026-12-12',
-              'status': 'missed',
-              'canOpenFigure': false,
-              'itemId': 'character.missed-active',
-              'itemName': 'Verpasstspoiler',
-              'portrait': '/games/runner/skins/missed.webp',
-            },
-            {
-              'day': 13,
-              'date': '2026-12-13',
-              'status': 'missed',
-              'canOpenFigure': true,
-              'itemId': 'character.missed-ended',
-              'itemName': 'PostEndSpoiler',
-              'portrait': '/games/runner/skins/post-end.webp',
-            },
-            {
-              'day': 14,
-              'date': '2026-12-14',
-              'status': 'unknown_future_status',
-              'itemId': 'character.unknown',
-              'itemName': 'UnknownSpoiler',
-            },
-          ],
-        };
+    test('client parser enforces strict spoiler boundaries on locked, earnable, and missed doors', () {
+      final leakyPayload = {
+        'year': 2026,
+        'month': 12,
+        'doors': [
+          {
+            'day': 10,
+            'date': '2026-12-10',
+            'status': 'future_locked',
+            'collected': true,
+            'canOpenFigure': true,
+            'canOpenMissions': true,
+            'itemId': 'character.secret',
+            'itemName': 'Geheim',
+            'roleLine': 'als Spoiler',
+            'playLine': 'Geheimstück',
+            'displayName': 'Geheim als Spoiler',
+            'rarity': 'gold',
+            'portrait': '/games/runner/skins/secret-portrait.webp',
+            'thumb': '/games/runner/skins/secret-thumb.webp',
+          },
+          {
+            'day': 11,
+            'date': '2026-12-11',
+            'status': 'today_earnable',
+            'collected': true,
+            'canOpenFigure': true,
+            'itemId': 'character.today',
+            'itemName': 'Heutespoiler',
+            'portrait': '/games/runner/skins/today.webp',
+          },
+          {
+            'day': 12,
+            'date': '2026-12-12',
+            'status': 'missed',
+            'canOpenFigure': false,
+            'itemId': 'character.missed-active',
+            'itemName': 'Verpasstspoiler',
+            'portrait': '/games/runner/skins/missed.webp',
+          },
+          {
+            'day': 13,
+            'date': '2026-12-13',
+            'status': 'missed',
+            'canOpenFigure': true,
+            'itemId': 'character.missed-ended',
+            'itemName': 'PostEndSpoiler',
+            'portrait': '/games/runner/skins/post-end.webp',
+          },
+          {
+            'day': 14,
+            'date': '2026-12-14',
+            'status': 'unknown_future_status',
+            'itemId': 'character.unknown',
+            'itemName': 'UnknownSpoiler',
+          },
+        ],
+      };
 
-        final cal = StageCalendar.fromJson(leakyPayload)!;
-        final locked = cal.doors[0];
-        expect(locked.status, StageCalendarDoorStatus.futureLocked);
-        expect(locked.collected, isFalse);
-        expect(locked.canOpenFigure, isFalse);
-        expect(locked.canOpenMissions, isFalse);
-        expect(locked.itemId, isNull);
-        expect(locked.itemName, isNull);
-        expect(locked.roleLine, isNull);
-        expect(locked.playLine, isNull);
-        expect(locked.displayName, isNull);
-        expect(locked.rarity, isNull);
-        expect(locked.portrait, isNull);
-        expect(locked.thumb, isNull);
-        expect(locked.previewImage, isNull);
+      final cal = StageCalendar.fromJson(leakyPayload)!;
+      final locked = cal.doors[0];
+      expect(locked.status, StageCalendarDoorStatus.futureLocked);
+      expect(locked.collected, isFalse);
+      expect(locked.canOpenFigure, isFalse);
+      expect(locked.canOpenMissions, isFalse);
+      expect(locked.itemId, isNull);
+      expect(locked.itemName, isNull);
+      expect(locked.roleLine, isNull);
+      expect(locked.playLine, isNull);
+      expect(locked.displayName, isNull);
+      expect(locked.rarity, isNull);
+      expect(locked.portrait, isNull);
+      expect(locked.thumb, isNull);
+      expect(locked.previewImage, isNull);
 
-        final earnable = cal.doors[1];
-        expect(earnable.status, StageCalendarDoorStatus.todayEarnable);
-        expect(earnable.collected, isFalse);
-        expect(earnable.canOpenFigure, isFalse);
-        expect(earnable.itemId, isNull);
-        expect(earnable.itemName, isNull);
-        expect(earnable.portrait, isNull);
+      final earnable = cal.doors[1];
+      expect(earnable.status, StageCalendarDoorStatus.todayEarnable);
+      expect(earnable.collected, isFalse);
+      expect(earnable.canOpenFigure, isFalse);
+      expect(earnable.itemId, isNull);
+      expect(earnable.itemName, isNull);
+      expect(earnable.portrait, isNull);
 
-        final missedActive = cal.doors[2];
-        expect(missedActive.status, StageCalendarDoorStatus.missed);
-        expect(missedActive.itemId, isNull);
-        expect(missedActive.itemName, isNull);
-        expect(missedActive.portrait, isNull);
-        expect(missedActive.canOpenFigure, isFalse);
+      final missedActive = cal.doors[2];
+      expect(missedActive.status, StageCalendarDoorStatus.missed);
+      expect(missedActive.itemId, isNull);
+      expect(missedActive.itemName, isNull);
+      expect(missedActive.portrait, isNull);
+      expect(missedActive.canOpenFigure, isFalse);
 
-        final missedEnded = cal.doors[3];
-        expect(missedEnded.status, StageCalendarDoorStatus.missed);
-        expect(missedEnded.itemId, 'character.missed-ended');
-        expect(missedEnded.canOpenFigure, isTrue);
-        expect(missedEnded.itemName, isNull);
-        expect(missedEnded.portrait, isNull);
+      final missedEnded = cal.doors[3];
+      expect(missedEnded.status, StageCalendarDoorStatus.missed);
+      expect(missedEnded.itemId, 'character.missed-ended');
+      expect(missedEnded.canOpenFigure, isTrue);
+      expect(missedEnded.itemName, isNull);
+      expect(missedEnded.portrait, isNull);
 
-        final unknown = cal.doors[4];
-        expect(unknown.status, StageCalendarDoorStatus.futureLocked);
-        expect(unknown.itemId, isNull);
-        expect(unknown.itemName, isNull);
-      },
-    );
+      final unknown = cal.doors[4];
+      expect(unknown.status, StageCalendarDoorStatus.futureLocked);
+      expect(unknown.itemId, isNull);
+      expect(unknown.itemName, isNull);
+    });
   });
 
   group('API integration & live notifier refresh', () {
-    test(
-      'loadWardrobe, loadMissions, submitRound, and loadStageCalendar update live state',
-      () async {
-        var unlocked = false;
-        var calendarCalls = 0;
-        final controller = await _signedIn((request) {
-          final path = _path(request);
-          if (path.endsWith('/wardrobe')) {
-            return Future.value(
-              jsonResponse(
-                _sampleWardrobeJson(
-                  calendar: _sampleCalendarJson(todayCollected: unlocked),
-                  owned: unlocked
-                      ? const [
-                          'c0',
-                          'b0',
-                          'o0',
-                          'f0',
-                          'character.day1',
-                          'character.day3',
-                        ]
-                      : const ['c0', 'b0', 'o0', 'f0', 'character.day1'],
-                ),
+    test('loadWardrobe, loadMissions, submitRound, and loadStageCalendar update live state', () async {
+      var unlocked = false;
+      var calendarCalls = 0;
+      final controller = await _signedIn((request) {
+        final path = _path(request);
+        if (path.endsWith('/wardrobe')) {
+          return Future.value(
+            jsonResponse(
+              _sampleWardrobeJson(
+                calendar: _sampleCalendarJson(todayCollected: unlocked),
+                owned: unlocked
+                    ? const ['c0', 'b0', 'o0', 'f0', 'character.day1', 'character.day3']
+                    : const ['c0', 'b0', 'o0', 'f0', 'character.day1'],
               ),
-            );
-          }
-          if (path.endsWith('/missions')) {
-            return Future.value(
-              jsonResponse(
-                _sampleMissionsJson(
-                  calendar: _sampleCalendarJson(todayCollected: unlocked),
-                  allDone: unlocked,
-                ),
+            ),
+          );
+        }
+        if (path.endsWith('/missions')) {
+          return Future.value(
+            jsonResponse(
+              _sampleMissionsJson(
+                calendar: _sampleCalendarJson(todayCollected: unlocked),
+                allDone: unlocked,
               ),
-            );
-          }
-          if (path.endsWith('/scores')) {
-            unlocked = true;
-            final body = jsonMap(jsonDecode(request.body));
-            return Future.value(
-              jsonResponse({
-                'score': body['score'],
-                'improved': false,
-                'leaderboard': {'players': 1, 'top': [], 'own': null},
-                'progress': {
-                  'meters': 650,
-                  'earned': 0,
-                  'opened': 0,
-                  'crates': 0,
-                  'previousAt': 0,
-                  'nextAt': 3000,
-                  'gained': 150,
-                  'unit': 'points',
-                  'missions': _sampleMissionsJson(
-                    calendar: _sampleCalendarJson(todayCollected: true),
-                    allDone: true,
-                  ),
-                },
-              }),
-            );
-          }
-          if (path.endsWith('/calendar')) {
-            calendarCalls++;
-            return Future.value(
-              jsonResponse({
-                'calendar': _sampleCalendarJson(todayCollected: unlocked),
-                'now': '2026-12-03T10:05:00.000Z',
-              }),
-            );
-          }
-          return null;
-        });
+            ),
+          );
+        }
+        if (path.endsWith('/scores')) {
+          unlocked = true;
+          final body = jsonMap(jsonDecode(request.body));
+          return Future.value(
+            jsonResponse({
+              'score': body['score'],
+              'improved': false,
+              'leaderboard': {'players': 1, 'top': [], 'own': null},
+              'progress': {
+                'meters': 650,
+                'earned': 0,
+                'opened': 0,
+                'crates': 0,
+                'previousAt': 0,
+                'nextAt': 3000,
+                'gained': 150,
+                'unit': 'points',
+                'missions': _sampleMissionsJson(
+                  calendar: _sampleCalendarJson(todayCollected: true),
+                  allDone: true,
+                ),
+              },
+            }),
+          );
+        }
+        if (path.endsWith('/calendar')) {
+          calendarCalls++;
+          return Future.value(
+            jsonResponse({
+              'calendar': _sampleCalendarJson(todayCollected: unlocked),
+              'now': '2026-12-03T10:05:00.000Z',
+            }),
+          );
+        }
+        return null;
+      });
 
-        final wBefore = await loadWardrobe(controller);
-        expect(wBefore.stageCalendar?.collectedCount, 1);
-        expect(wardrobeNotifier(controller).value, same(wBefore));
-        expect(
-          stageCalendarNotifier(controller).value?.todayStatus,
-          StageCalendarDoorStatus.todayEarnable,
-        );
+      final wBefore = await loadWardrobe(controller);
+      expect(wBefore.stageCalendar?.collectedCount, 1);
+      expect(wardrobeNotifier(controller).value, same(wBefore));
+      expect(
+        stageCalendarNotifier(controller).value?.todayStatus,
+        StageCalendarDoorStatus.todayEarnable,
+      );
 
-        await loadMissions(controller);
-        expect(stageCalendarNotifier(controller).value?.collectedCount, 1);
+      await loadMissions(controller);
+      expect(stageCalendarNotifier(controller).value?.collectedCount, 1);
 
-        // Completing the unlocking run immediately pushes fresh calendar state.
-        await submitRound(controller, roundId: 'r1', score: 250, meters: 150);
-        expect(stageCalendarNotifier(controller).value?.collectedCount, 2);
-        expect(
-          stageCalendarNotifier(controller).value?.todayStatus,
-          StageCalendarDoorStatus.todayCollected,
-        );
-        expect(
-          stageCalendarNotifier(controller).value?.todayDoor?.itemId,
-          'character.day3',
-        );
+      // Completing the unlocking run immediately pushes fresh calendar state.
+      await submitRound(controller, roundId: 'r1', score: 250, meters: 150);
+      expect(stageCalendarNotifier(controller).value?.collectedCount, 2);
+      expect(
+        stageCalendarNotifier(controller).value?.todayStatus,
+        StageCalendarDoorStatus.todayCollected,
+      );
+      expect(
+        stageCalendarNotifier(controller).value?.todayDoor?.itemId,
+        'character.day3',
+      );
 
-        final direct = await loadStageCalendar(controller);
-        expect(calendarCalls, 1);
-        expect(direct?.collectedCount, 2);
-      },
-    );
+      final direct = await loadStageCalendar(controller);
+      expect(calendarCalls, 1);
+      expect(direct?.collectedCount, 2);
+    });
 
-    test(
-      'loadStageCalendar skips network call on older servers without runnerCalendar',
-      () async {
-        var calendarCalls = 0;
-        final controller = await _signedIn((request) {
+    test('loadStageCalendar skips network call on older servers without runnerCalendar', () async {
+      var calendarCalls = 0;
+      final controller = await _signedIn(
+        (request) {
           if (_path(request).endsWith('/calendar')) {
             calendarCalls++;
             return Future.value(jsonResponse({'error': 'not found'}, 404));
           }
           return null;
-        }, features: const ['stageRunner', 'runnerUnlocks', 'runnerMissions']);
+        },
+        features: const ['stageRunner', 'runnerUnlocks', 'runnerMissions'],
+      );
 
-        expect(stageCalendarAvailable(controller), isFalse);
-        expect(await loadStageCalendar(controller), isNull);
-        expect(calendarCalls, 0);
-      },
-    );
+      expect(stageCalendarAvailable(controller), isFalse);
+      expect(await loadStageCalendar(controller), isNull);
+      expect(calendarCalls, 0);
+    });
   });
 
   group('Read-only rules notice dialog', () {
-    testWidgets(
-      'showServerNoticeReadOnly renders server notice text and closes cleanly',
-      (tester) async {
-        const notice = ServerNotice(
-          id: 'adventskalender-2026-regeln',
-          title: 'Der Adventskalender ist offen!',
-          points: ['Erste Regel.', 'Zweite Regel.'],
-          button: 'Los geht’s',
-        );
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: StageTheme.build(Brightness.light),
-            home: Builder(
-              builder: (context) => Scaffold(
-                body: TextButton(
-                  onPressed: () => showServerNoticeReadOnly(context, notice),
-                  child: const Text('Regeln'),
-                ),
+    testWidgets('showServerNoticeReadOnly renders server notice text and closes cleanly', (
+      tester,
+    ) async {
+      const notice = ServerNotice(
+        id: 'adventskalender-2026-regeln',
+        title: 'Der Adventskalender ist offen!',
+        points: ['Erste Regel.', 'Zweite Regel.'],
+        button: 'Los geht’s',
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: StageTheme.build(Brightness.light),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () => showServerNoticeReadOnly(context, notice),
+                child: const Text('Regeln'),
               ),
             ),
           ),
-        );
+        ),
+      );
 
-        await tester.tap(find.text('Regeln'));
-        await tester.pumpAndSettle();
+      await tester.tap(find.text('Regeln'));
+      await tester.pumpAndSettle();
 
-        expect(
-          find.byKey(const ValueKey('server-notice-readonly')),
-          findsOneWidget,
-        );
-        expect(find.text('Der Adventskalender ist offen!'), findsOneWidget);
-        expect(find.text('Erste Regel.'), findsOneWidget);
-        expect(find.text('Zweite Regel.'), findsOneWidget);
-        expect(find.text('Los geht’s'), findsOneWidget);
+      expect(find.byKey(const ValueKey('server-notice-readonly')), findsOneWidget);
+      expect(find.text('Der Adventskalender ist offen!'), findsOneWidget);
+      expect(find.text('Erste Regel.'), findsOneWidget);
+      expect(find.text('Zweite Regel.'), findsOneWidget);
+      expect(find.text('Los geht’s'), findsOneWidget);
 
-        await tester.tap(
-          find.byKey(const ValueKey('server-notice-readonly-close')),
-        );
-        await tester.pumpAndSettle();
-        expect(
-          find.byKey(const ValueKey('server-notice-readonly')),
-          findsNothing,
-        );
-      },
-    );
+      await tester.tap(find.byKey(const ValueKey('server-notice-readonly-close')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('server-notice-readonly')), findsNothing);
+    });
   });
 
   group('WardrobeScreen calendar entry point, navigation & live refresh', () {
@@ -791,14 +733,7 @@ void main() {
             final json = _sampleWardrobeJson(
               calendar: _sampleCalendarJson(todayCollected: unlocked),
               owned: unlocked
-                  ? const [
-                      'c0',
-                      'b0',
-                      'o0',
-                      'f0',
-                      'character.day1',
-                      'character.day3',
-                    ]
+                  ? const ['c0', 'b0', 'o0', 'f0', 'character.day1', 'character.day3']
                   : const ['c0', 'b0', 'o0', 'f0', 'character.day1'],
             );
             (json['selected'] as Map<String, Object?>)['character'] =
@@ -812,14 +747,7 @@ void main() {
             final json = _sampleWardrobeJson(
               calendar: _sampleCalendarJson(todayCollected: unlocked),
               owned: unlocked
-                  ? const [
-                      'c0',
-                      'b0',
-                      'o0',
-                      'f0',
-                      'character.day1',
-                      'character.day3',
-                    ]
+                  ? const ['c0', 'b0', 'o0', 'f0', 'character.day1', 'character.day3']
                   : const ['c0', 'b0', 'o0', 'f0', 'character.day1'],
             );
             (json['selected'] as Map<String, Object?>)['character'] =
@@ -851,28 +779,18 @@ void main() {
         await tester.pumpAndSettle();
 
         // The way there is the app-bar icon alone.
-        expect(
-          find.byKey(const ValueKey('wardrobe-calendar-entry')),
-          findsNothing,
-        );
+        expect(find.byKey(const ValueKey('wardrobe-calendar-entry')), findsNothing);
 
         // Open visual calendar from the header.
-        await tester.tap(
-          find.byKey(const ValueKey('wardrobe-calendar-action')),
-        );
+        await tester.tap(find.byKey(const ValueKey('wardrobe-calendar-action')));
         await tester.pumpAndSettle();
         expect(find.byType(StageCalendarScreen), findsOneWidget);
 
         // 1. Collected door -> opens real FigureDetailPage and allows wearing.
         await tester.tap(find.byKey(const ValueKey('calendar-door-1')));
         await tester.pumpAndSettle();
-        expect(
-          find.byKey(const ValueKey('calendar-detail-sheet-1')),
-          findsOneWidget,
-        );
-        await tester.tap(
-          find.byKey(const ValueKey('calendar-detail-figure-cta')),
-        );
+        expect(find.byKey(const ValueKey('calendar-detail-sheet-1')), findsOneWidget);
+        await tester.tap(find.byKey(const ValueKey('calendar-detail-figure-cta')));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 400));
         expect(find.byType(FigureDetailPage), findsOneWidget);
@@ -886,40 +804,21 @@ void main() {
         // 2. Missed past door -> opens server-driven rules popup without calling /notices/seen.
         await tester.tap(find.byKey(const ValueKey('calendar-door-2')));
         await tester.pumpAndSettle();
-        expect(
-          find.byKey(const ValueKey('calendar-detail-sheet-2')),
-          findsOneWidget,
-        );
-        await tester.tap(
-          find.byKey(const ValueKey('calendar-detail-rules-cta')),
-        );
+        expect(find.byKey(const ValueKey('calendar-detail-sheet-2')), findsOneWidget);
+        await tester.tap(find.byKey(const ValueKey('calendar-detail-rules-cta')));
         await tester.pumpAndSettle();
-        expect(
-          find.byKey(const ValueKey('server-notice-readonly')),
-          findsOneWidget,
-        );
+        expect(find.byKey(const ValueKey('server-notice-readonly')), findsOneWidget);
         expect(find.text('Der Adventskalender ist offen!'), findsOneWidget);
         expect(noticeSeenPuts, 0);
-        await tester.tap(
-          find.byKey(const ValueKey('server-notice-readonly-close')),
-        );
+        await tester.tap(find.byKey(const ValueKey('server-notice-readonly-close')));
         await tester.pumpAndSettle();
 
         // 3. Future locked door -> zero spoilers, no claim or missions CTA.
         await tester.tap(find.byKey(const ValueKey('calendar-door-4')));
         await tester.pumpAndSettle();
-        expect(
-          find.byKey(const ValueKey('calendar-detail-sheet-4')),
-          findsOneWidget,
-        );
-        expect(
-          find.byKey(const ValueKey('calendar-detail-missions-cta')),
-          findsNothing,
-        );
-        expect(
-          find.byKey(const ValueKey('calendar-detail-figure-cta')),
-          findsNothing,
-        );
+        expect(find.byKey(const ValueKey('calendar-detail-sheet-4')), findsOneWidget);
+        expect(find.byKey(const ValueKey('calendar-detail-missions-cta')), findsNothing);
+        expect(find.byKey(const ValueKey('calendar-detail-figure-cta')), findsNothing);
         await tester.tap(find.byKey(const ValueKey('calendar-detail-close')));
         await tester.pumpAndSettle();
 
@@ -935,23 +834,15 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('calendar-door-3')));
         await tester.pumpAndSettle();
-        expect(
-          find.byKey(const ValueKey('calendar-detail-sheet-3')),
-          findsOneWidget,
-        );
-        await tester.tap(
-          find.byKey(const ValueKey('calendar-detail-missions-cta')),
-        );
+        expect(find.byKey(const ValueKey('calendar-detail-sheet-3')), findsOneWidget);
+        await tester.tap(find.byKey(const ValueKey('calendar-detail-missions-cta')));
         await tester.pumpAndSettle();
 
         // Calendar popped, Wardrobe switched to Tab 1 and expanded Tagesmissionen.
         expect(find.byType(StageCalendarScreen), findsNothing);
         expect(find.byKey(const ValueKey('runner-missions')), findsOneWidget);
         // No duplicate calendar entry inside the expanded missions tile in WardrobeScreen.
-        expect(
-          find.byKey(const ValueKey('runner-calendar-entry')),
-          findsNothing,
-        );
+        expect(find.byKey(const ValueKey('runner-calendar-entry')), findsNothing);
         await tester.pumpWidget(const SizedBox());
       },
     );
@@ -972,14 +863,8 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(
-          find.byKey(const ValueKey('wardrobe-calendar-entry')),
-          findsNothing,
-        );
-        expect(
-          find.byKey(const ValueKey('wardrobe-calendar-action')),
-          findsNothing,
-        );
+        expect(find.byKey(const ValueKey('wardrobe-calendar-entry')), findsNothing);
+        expect(find.byKey(const ValueKey('wardrobe-calendar-action')), findsNothing);
         await tester.pumpWidget(const SizedBox());
       },
     );
@@ -1019,30 +904,17 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(
-          find.byKey(const ValueKey('wardrobe-calendar-entry')),
-          findsNothing,
-        );
-        expect(
-          find.byKey(const ValueKey('wardrobe-calendar-action')),
-          findsOneWidget,
-        );
+        expect(find.byKey(const ValueKey('wardrobe-calendar-entry')), findsNothing);
+        expect(find.byKey(const ValueKey('wardrobe-calendar-action')), findsOneWidget);
 
-        await tester.tap(
-          find.byKey(const ValueKey('wardrobe-calendar-action')),
-        );
+        await tester.tap(find.byKey(const ValueKey('wardrobe-calendar-action')));
         await tester.pumpAndSettle();
         expect(find.byType(StageCalendarScreen), findsOneWidget);
 
         await tester.tap(find.byKey(const ValueKey('calendar-door-2')));
         await tester.pumpAndSettle();
-        expect(
-          find.byKey(const ValueKey('calendar-detail-figure-cta')),
-          findsOneWidget,
-        );
-        await tester.tap(
-          find.byKey(const ValueKey('calendar-detail-figure-cta')),
-        );
+        expect(find.byKey(const ValueKey('calendar-detail-figure-cta')), findsOneWidget);
+        await tester.tap(find.byKey(const ValueKey('calendar-detail-figure-cta')));
         await tester.pumpAndSettle();
 
         // Returned to WardrobeScreen and opened the unowned item detail sheet (no spoiler name, no fake claim).
@@ -1072,14 +944,7 @@ void main() {
                 _sampleWardrobeJson(
                   calendar: _sampleCalendarJson(todayCollected: unlocked),
                   owned: unlocked
-                      ? const [
-                          'c0',
-                          'b0',
-                          'o0',
-                          'f0',
-                          'character.day1',
-                          'character.day3',
-                        ]
+                      ? const ['c0', 'b0', 'o0', 'f0', 'character.day1', 'character.day3']
                       : const ['c0', 'b0', 'o0', 'f0', 'character.day1'],
                 ),
               ),
@@ -1159,9 +1024,7 @@ void main() {
 
         await tester.tap(find.byKey(const ValueKey('calendar-door-3')));
         await tester.pumpAndSettle();
-        await tester.tap(
-          find.byKey(const ValueKey('calendar-detail-missions-cta')),
-        );
+        await tester.tap(find.byKey(const ValueKey('calendar-detail-missions-cta')));
         await tester.pumpAndSettle();
         expect(find.byType(StageCalendarScreen), findsNothing);
         expect(missionsFinder, findsOneWidget);
@@ -1192,14 +1055,8 @@ void main() {
         expect(find.byType(StageCalendarScreen), findsOneWidget);
         await tester.tap(find.byKey(const ValueKey('calendar-door-3')));
         await tester.pumpAndSettle();
-        expect(
-          find.byKey(const ValueKey('calendar-detail-figure-cta')),
-          findsOneWidget,
-        );
-        expect(
-          find.byKey(const ValueKey('calendar-detail-missions-cta')),
-          findsNothing,
-        );
+        expect(find.byKey(const ValueKey('calendar-detail-figure-cta')), findsOneWidget);
+        expect(find.byKey(const ValueKey('calendar-detail-missions-cta')), findsNothing);
         await tester.pumpWidget(const SizedBox());
       },
     );
@@ -1269,9 +1126,7 @@ void main() {
         // Reroll medium mission -> server completes all 3 & awards today's skin.
         await tester.tap(find.byKey(const ValueKey('mission-reroll-medium')));
         await tester.pumpAndSettle();
-        await tester.tap(
-          find.byKey(const ValueKey('mission-reroll-confirm-ok')),
-        );
+        await tester.tap(find.byKey(const ValueKey('mission-reroll-confirm-ok')));
         await tester.pumpAndSettle();
 
         expect(find.text('2 von 4 gesammelt'), findsOneWidget);

@@ -38,6 +38,8 @@ dependencies:
   web: ^1.1.1
   audio_session: ^0.2.4
   passkeys: ^2.24.1
+  # Writes the ZIP of a Word document; pdf brings it along anyway.
+  archive: ^4.0.9
 dev_dependencies:
   integration_test:
     sdk: flutter

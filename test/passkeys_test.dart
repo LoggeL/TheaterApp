@@ -311,37 +311,38 @@ void main() {
     },
   );
 
-  testWidgets('adding a passkey skips re-auth within the recent-login window', (
-    tester,
-  ) async {
-    await tester.runAsync(h.controller.loginWithPasskey);
-    tester.view.physicalSize = const Size(600, 1400);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: StageTheme.build(Brightness.light),
-        home: PasskeysScreen(controller: h.controller),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Passkey hinzufügen'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Weiter'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 20)),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Anmeldung bestätigen'), findsNothing);
-    expect(h.identity.confirmations, isEmpty);
-    expect(h.device.registrations, hasLength(1));
-    expect(find.text('Mein Passkey'), findsOneWidget);
-    expect(find.textContaining('Synchronisiert'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-    await tester.pumpWidget(const SizedBox());
-  });
+  testWidgets(
+    'adding a passkey skips re-auth within the recent-login window',
+    (tester) async {
+      await tester.runAsync(h.controller.loginWithPasskey);
+      tester.view.physicalSize = const Size(600, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: StageTheme.build(Brightness.light),
+          home: PasskeysScreen(controller: h.controller),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Passkey hinzufügen'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Weiter'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Anmeldung bestätigen'), findsNothing);
+      expect(h.identity.confirmations, isEmpty);
+      expect(h.device.registrations, hasLength(1));
+      expect(find.text('Mein Passkey'), findsOneWidget);
+      expect(find.textContaining('Synchronisiert'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 
   testWidgets(
     'adding a passkey requests identity confirmation on 401 recent_login_required and keeps the name',

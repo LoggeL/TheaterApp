@@ -978,7 +978,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
       ),
       DeskAction(
         Icons.print_outlined,
-        'Drucken …',
+        'Drucken & Exportieren …',
         // The plans can be printed before anything is written.
         _empty && editor.source.cards.isEmpty ? null : _print,
       ),

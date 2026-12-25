@@ -769,7 +769,10 @@ void main() {
         final staleClear = loadStageCalendar(controller);
         await Future<void>.delayed(Duration.zero);
         requests[2].complete(
-          jsonResponse({'calendar': null, 'now': '2026-11-30T23:59:59.000Z'}),
+          jsonResponse({
+            'calendar': null,
+            'now': '2026-11-30T23:59:59.000Z',
+          }),
         );
         expect((await staleClear)?.title, 'Neu');
         expect(stageCalendarNotifier(controller).value?.title, 'Neu');
@@ -778,7 +781,10 @@ void main() {
         final freshClear = loadStageCalendar(controller);
         await Future<void>.delayed(Duration.zero);
         requests[3].complete(
-          jsonResponse({'calendar': null, 'now': '2026-12-26T00:00:05.000Z'}),
+          jsonResponse({
+            'calendar': null,
+            'now': '2026-12-26T00:00:05.000Z',
+          }),
         );
         expect(await freshClear, isNull);
         expect(stageCalendarNotifier(controller).value, isNull);
@@ -809,7 +815,9 @@ void main() {
 
         var wardrobeNotifications = 0;
         var calendarNotifications = 0;
-        wardrobeNotifier(controller).addListener(() => wardrobeNotifications++);
+        wardrobeNotifier(
+          controller,
+        ).addListener(() => wardrobeNotifications++);
         stageCalendarNotifier(
           controller,
         ).addListener(() => calendarNotifications++);
@@ -961,14 +969,17 @@ void main() {
             recordWardrobeSnapshot;
         final Future<Wardrobe> Function(AppController) loadWardFn =
             loadWardrobe;
-        expect([
-          calFeedFn,
-          recordCalFn,
-          loadCalFn,
-          wardFeedFn,
-          recordWardFn,
-          loadWardFn,
-        ], hasLength(6));
+        expect(
+          [
+            calFeedFn,
+            recordCalFn,
+            loadCalFn,
+            wardFeedFn,
+            recordWardFn,
+            loadWardFn,
+          ],
+          hasLength(6),
+        );
 
         var wardrobeCall = 0;
         final ctx = await _createSignedIn(
