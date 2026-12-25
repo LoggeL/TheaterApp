@@ -15,6 +15,7 @@ import '../domain/script_roles.dart';
 import 'line_learning_screen.dart';
 import 'open_editor.dart';
 import 'script_reader_screen.dart';
+import 'script_title_dialog.dart';
 import 'writing_actions.dart';
 
 /// Opens the script of [productionId], at [sceneId] or where the person
@@ -259,7 +260,13 @@ class OwnPlayRow extends StatelessWidget {
         if (edited != null) _editedText(edited, controller.now.toLocal()),
       ].join(' · '),
       trailing: production.canDeleteScript
-          ? DraftMenu(production: production, controller: controller)
+          ? DraftMenu(
+              production: production,
+              controller: controller,
+              onRename: controller.canRename(production)
+                  ? () => changeScriptTitle(context, controller, production)
+                  : null,
+            )
           : production.isUnpublished
           ? null
           : IconButton(
@@ -287,9 +294,13 @@ class DraftMenu extends StatelessWidget {
     super.key,
     required this.production,
     required this.controller,
+    this.onRename,
   });
   final Production production;
   final AppController controller;
+
+  /// Null where the title is not up to the member.
+  final VoidCallback? onRename;
 
   @override
   Widget build(BuildContext context) => PopupMenuButton<VoidCallback>(
@@ -297,6 +308,8 @@ class DraftMenu extends StatelessWidget {
     tooltip: 'Entwurf „${production.title}“ verwalten',
     onSelected: (action) => action(),
     itemBuilder: (_) => [
+      if (onRename case final rename?)
+        PopupMenuItem(value: rename, child: const Text('Titel ändern')),
       PopupMenuItem(
         value: () => deleteDraft(context, controller, production.id),
         child: const Text('Entwurf löschen'),

@@ -234,7 +234,7 @@ const productionView = (store, a, p) => {
 /** Who may delete a script nobody has published: admins, and who created it; with a story in it only whose it is. */
 export const mayDeleteScript = (store, a, productionId) => storyOwner(store, productionId) !== null ? ownsStory(store, a, productionId) : a.role === 'admin' || store.db.prepare('SELECT created_by FROM script_sources WHERE production_id=?').get(productionId)?.created_by === a.personId;
 /** Whether the script is somebody's own: their story, or without one what they began here. One taken over from the table nobody began. */
-const ownsScript = (store, a, productionId) => storyOwner(store, productionId) !== null ? ownsStory(store, a, productionId)
+export const ownsScript = (store, a, productionId) => storyOwner(store, productionId) !== null ? ownsStory(store, a, productionId)
   : store.db.prepare("SELECT 1 FROM script_sources WHERE production_id=? AND created_by=? AND NOT EXISTS (SELECT 1 FROM script_backups WHERE script_backups.production_id=script_sources.production_id AND kind='takeover')").get(productionId, a.personId) !== undefined;
 /**
  * What the list of plays has to know of the scripts `a` may write, by production: `scriptMine`, and of

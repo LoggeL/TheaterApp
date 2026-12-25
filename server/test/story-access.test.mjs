@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPasswordResetLink } from '../src/password-reset.mjs';
-import { createScript, createScriptTables, deleteScriptDraft, purgeScriptChanges, startScript, takeOverScript } from '../src/script-source.mjs';
+import { createScript, createScriptTables, deleteScriptDraft, purgeScriptChanges, renameScript, startScript, takeOverScript } from '../src/script-source.mjs';
 import { assignStories, shareStory, sharedStories, sharedStory, storyAreas, storyShares } from '../src/story-access.mjs';
 import { toScriptDocument } from '../src/mobile-scripts.mjs';
 import { author, desk, plainTable, serve, writers } from './script-fixture.mjs';
@@ -446,4 +446,70 @@ test('a script from the old table is nobody\'s own until somebody writes its sto
   assert.deepEqual(['admin', 'sam'].map(uid => listed(theater, uid)), Array(2).fill([['Der Garten', false, null]]));
   desk(theater, 'sam', 'garten').save(card('p', 'page'));
   assert.deepEqual(['admin', 'sam'].map(uid => listed(theater, uid)[0][1]), [false, true]);
+});
+
+test('opening an empty play is no work on it', async t => {
+  const all = writers(t), { theater, store, tick } = all, api = await serve(t, { theater });
+  author(all, 'sam');
+  for (const uid of ['sam', 'robin']) {
+    const { id } = createScript(theater, uid, { title: `Leer ${uid}`, requestId: uid }), stored = () => ['script_sources', 'script_batches', 'script_stories'].map(table => store.db.prepare(`SELECT * FROM ${table} WHERE production_id=?`).all(id));
+    const before = JSON.stringify(stored()), list = JSON.stringify(theater.snapshot(uid).productions);
+    tick(3 * 3600_000);
+    for (const path of ['source', 'changes?since=0&editing=l1', 'editions']) assert.equal((await api(uid)('GET', `/productions/${id}/script/${path}`)).status, 200);
+    assert.deepEqual([JSON.stringify(stored()), JSON.stringify(theater.snapshot(uid).productions)], [before, list], uid);
+    const [[source], batches, stories] = stored();
+    // The author's is theirs from the start, the other one nobody's story.
+    assert.deepEqual([source.seq, batches.length, stories.length], [0, 0, uid === 'sam' ? 1 : 0]);
+  }
+});
+
+test('whose draft it is changes its title, and nobody else hears of it', async t => {
+  const all = writers(t), { theater, store, people, action } = all, api = await serve(t, { theater }), old = 'Der letzte Bus', name = 'Der erste Bus';
+  author(all, 'sam');
+  const { id } = createScript(theater, 'sam', { title: old, requestId: 'bus' }), sam = desk(theater, 'sam', id), of = uid => theater.snapshot(uid).productions.find(p => p.id === id);
+  const put = (uid, body, play = id) => api(uid)('PUT', `/productions/${play}/script/title`, body), code = ({ status, body }) => [status, body.error?.code ?? body.code];
+  sam.save([scene, line]);
+  const elsewhere = async () => { const seen = []; for (const uid of ['robin', 'admin', 'kim']) { const { serverTime, ...body } = (await api(uid)('GET', '/snapshot')).body; seen.push(body); } return seen; };
+  await elsewhere();
+  const rest = ({ title, version, ...p }) => p, before = of('sam'), others = await elsewhere();
+  const written = JSON.stringify([sam.read().source, store.db.prepare('SELECT * FROM script_sources').all(), store.db.prepare('SELECT * FROM script_batches').all()]);
+  const log = () => JSON.stringify(['audit', 'requests'].map(table => store.db.prepare(`SELECT * FROM ${table}`).all())), logged = log();
+  // A secret looks like a play there is not, also when the title is right or everything about the request is wrong.
+  for (const uid of ['robin', 'admin']) for (const body of [{ title: name, version: 1 }, { title: old, version: 1 }, { title: name, version: 7 }, { title: '', version: 1 }]) assert.deepEqual(await put(uid, body), await put(uid, body, 'gibt-es-nicht'), uid);
+  assert.equal((await put('kim', { title: name, version: 1 })).status, 403);
+  assert.deepEqual(of('sam'), before);
+  for (const body of [{ title: ' \n ', version: 1 }, { version: 1 }, { title: 7, version: 1 }, { title: 'x'.repeat(201), version: 1 }, { title: name }, { title: name, version: '1' }]) assert.equal((await put('sam', body)).status, 400, JSON.stringify(body));
+  assert.deepEqual(await put('sam', { title: ` ${name}\n`, version: 1 }), { status: 200, body: { version: 2 } });
+  assert.deepEqual([of('sam').title, of('sam').version, rest(of('sam'))], [name, 2, rest(before)]);
+  // After a lost answer the same again is no conflict, another title out of date is.
+  assert.deepEqual((await put('sam', { title: name, version: 1 })).body, { version: 2 });
+  assert.deepEqual(code(await put('sam', { title: 'Der Nachtbus', version: 1 })), [409, 'version_conflict']);
+  assert.equal(of('sam').title, name);
+  // Neither the others nor the log know of it, and to the script nothing happened.
+  assert.deepEqual(await elsewhere(), others);
+  assert.equal(log(), logged);
+  assert.ok(![old, name].some(title => log().includes(title)));
+  assert.equal(JSON.stringify([sam.read().source, store.db.prepare('SELECT * FROM script_sources').all(), store.db.prepare('SELECT * FROM script_batches').all()]), written);
+  // Whoever writes along sees the title, but it is not their play.
+  shareStory(theater, 'sam', id, { personId: people.robin, areas: ['concept'], writes: true });
+  assert.deepEqual([of('robin').title, (await put('robin', { title: 'Meiner', version: 2 })).status, of('sam').title], [name, 403, name]);
+  // Without the right it is nobody's.
+  rights(all, 'sam', ['script']);
+  assert.equal((await put('sam', { title: 'Meiner', version: 2 })).status, 404);
+  rights(all, 'sam', ['author']);
+  // Published it belongs to everybody, and its title to the admins.
+  sam.publish('Erste');
+  assert.deepEqual(code(await put('sam', { title: 'Der Nachtbus', version: of('sam').version })), [409, 'not_a_draft']);
+  assert.equal((await put('admin', { title: 'Der Nachtbus', version: of('admin').version })).status, 403);
+  action({ action: 'production.save', id, title: 'Der Nachtbus', version: of('admin').version });
+  assert.deepEqual(everybody.map(uid => of(uid).title), Array(4).fill('Der Nachtbus'));
+  // An open draft everybody sees who writes, but only who began it names it; and a production that was
+  // there before its script keeps the name the admins gave it.
+  const open = createScript(theater, 'robin', { title: 'Offen', requestId: 'offen' }).id;
+  assert.deepEqual([(await put('admin', { title: 'Zu', version: 1 }, open)).status, (await put('sam', { title: 'Zu', version: 1 }, open)).status, (await put('robin', { title: 'Weit offen', version: 1 }, open)).status], [403, 403, 200]);
+  assert.equal(theater.snapshot('admin').productions.find(p => p.id === open).title, 'Weit offen');
+  const winter = action({ action: 'production.save', title: 'Winterstück' }).id;
+  startScript(theater, 'sam', winter);
+  assert.deepEqual(code(await put('sam', { title: 'Sommerstück', version: 1 }, winter)), [409, 'not_a_draft']);
+  assert.throws(() => renameScript(theater, 'admin', winter, { title: 'Sommerstück', version: 1 }), { status: 404 });
 });

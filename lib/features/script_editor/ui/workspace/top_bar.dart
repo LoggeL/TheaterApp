@@ -177,25 +177,27 @@ class TopBar extends StatelessWidget {
                             ),
                           ),
                         // On a phone it takes the place of the column.
-                        if (tablet || !writing) undo,
+                        if (tablet || !writing) _withText(undo),
                         if (roomy)
-                          Watch(
-                            on: editor,
-                            what: () => [editor.canRedo],
-                            builder: (context) => button(
-                              'Wiederholen ($commandKey+Umschalt+Z)',
-                              Icons.redo_rounded,
-                              editor.canRedo ? bench.desk.redo : null,
+                          _withText(
+                            Watch(
+                              on: editor,
+                              what: () => [editor.canRedo],
+                              builder: (context) => button(
+                                'Wiederholen ($commandKey+Umschalt+Z)',
+                                Icons.redo_rounded,
+                                editor.canRedo ? bench.desk.redo : null,
+                              ),
                             ),
                           ),
                         if (!wide && tablet || roomy)
-                          _Kept(
-                            shown: writing,
-                            child: button(
+                          _withText(
+                            button(
                               'Suchen und ersetzen ($commandKey+F)',
                               Icons.search_rounded,
                               onFind,
                             ),
+                            shown: writing,
                           ),
                         if (tablet)
                           _Kept(shown: writing, child: side)
@@ -216,24 +218,26 @@ class TopBar extends StatelessWidget {
                           ],
                         ),
                         if (wide)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: StageSpace.s,
-                            ),
-                            child: Watch(
-                              on: editor,
-                              what: () => [editor.publishable],
-                              builder: (context) => FilledButton(
-                                style: FilledButton.styleFrom(
-                                  minimumSize: const Size(0, 44),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: StageSpace.l,
+                          _withText(
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: StageSpace.s,
+                              ),
+                              child: Watch(
+                                on: editor,
+                                what: () => [editor.publishable],
+                                builder: (context) => FilledButton(
+                                  style: FilledButton.styleFrom(
+                                    minimumSize: const Size(0, 44),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: StageSpace.l,
+                                    ),
                                   ),
+                                  onPressed: editor.publishable
+                                      ? onPublish
+                                      : null,
+                                  child: const Text('Veröffentlichen'),
                                 ),
-                                onPressed: editor.publishable
-                                    ? onPublish
-                                    : null,
-                                child: const Text('Veröffentlichen'),
                               ),
                             ),
                           ),
@@ -261,6 +265,15 @@ class TopBar extends StatelessWidget {
       ),
     );
   }
+
+  /// What is of no use in an empty play. It comes with the text, a moment
+  /// after the first word.
+  Widget _withText(Widget child, {bool shown = true}) => Watch(
+    on: bench.insight,
+    what: () => [bench.insight.bare],
+    builder: (context) =>
+        _Kept(shown: shown && !bench.insight.bare, child: child),
+  );
 
   /// The way to the other views while there is no room for their tabs.
   DeskAction _views() => DeskAction(
@@ -298,8 +311,8 @@ class TopBar extends StatelessWidget {
   }
 }
 
-/// A button that keeps its place, so that nothing else moves when the view
-/// changes.
+/// A button that keeps its place, so that nothing else moves when it comes
+/// and goes.
 class _Kept extends StatelessWidget {
   const _Kept({required this.shown, required this.child});
   final bool shown;

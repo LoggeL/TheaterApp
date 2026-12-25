@@ -1,4 +1,4 @@
-import { createScript, deleteScriptDraft, publishScript, restoreScript, saveScriptOps, scriptChanges, scriptEditions, scriptSource, scriptVersion, startScript, takeOverScript } from './script-source.mjs';
+import { createScript, deleteScriptDraft, publishScript, renameScript, restoreScript, saveScriptOps, scriptChanges, scriptEditions, scriptSource, scriptVersion, startScript, takeOverScript } from './script-source.mjs';
 import { releaseScenes, shareStory, sharedStories, sharedStory, storyShares } from './story-access.mjs';
 import { finishRemark, removeRemark, storyRemarks, writeRemark } from './story-remarks.mjs';
 
@@ -38,6 +38,7 @@ export async function scriptRoute({ theater, scriptService, uid, method, route, 
   }
   switch (`${method} ${what}`) {
     case 'POST start': return startScript(theater, uid, id);
+    case 'PUT title': return renameScript(theater, uid, id, body);
     case 'DELETE draft': return deleteScriptDraft(theater, uid, id, body);
     case 'GET source': return scriptSource(theater, uid, id);
     case 'POST ops': return saveScriptOps(theater, uid, id, body);
