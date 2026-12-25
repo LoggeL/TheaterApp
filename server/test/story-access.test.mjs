@@ -511,7 +511,7 @@ test('whose draft it is changes its title, and nobody else hears of it', async t
   // Published it belongs to everybody, and its title to the admins.
   sam.publish('Erste');
   assert.deepEqual(code(await put('sam', { title: 'Der Nachtbus', version: of('sam').version })), [409, 'not_a_draft']);
-  assert.equal((await put('admin', { title: 'Der Nachtbus', version: of('admin').version })).status, 403);
+  assert.deepEqual(code(await put('admin', { title: 'Der Nachtbus', version: of('admin').version })), [404, 'private_script']);
   action({ action: 'production.save', id, title: 'Der Nachtbus', version: of('admin').version });
   assert.deepEqual(everybody.map(uid => of(uid).title), Array(4).fill('Der Nachtbus'));
   // An open draft everybody sees who writes, but only who began it names it; and a production that was
