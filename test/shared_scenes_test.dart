@@ -7,6 +7,7 @@ import 'package:theater_app/data/local_store.dart';
 import 'package:theater_app/features/script_editor/ui/story/sharing/shared_story_screen.dart';
 import 'package:theater_app/features/scripts/scripts.dart';
 import 'package:theater_app/features/scripts/ui/widgets/cue_card.dart';
+import 'package:theater_app/shared/widgets.dart';
 
 import 'app_controller_test.dart' show jsonResponse, signIn;
 import 'page_quality.dart';
@@ -46,10 +47,12 @@ Widget _plays(AppController c) =>
     Scaffold(body: ProductionsScreen(controller: c));
 
 SharingServer _reader(JsonMap story) =>
-    SharingServer(permissions: const [], sceneShares: true)..stories = [story];
+    SharingServer(permissions: const [])..stories = [story];
 
 Finder _key(String key) => find.byKey(ValueKey(key));
 Finder _line(String id) => _key('line-$id');
+final _row = _key('shared-story.sommer-idee');
+final _section = find.text('Für dich freigegeben');
 
 Future<void> _tap(WidgetTester tester, Finder finder) async {
   await tester.ensureVisible(finder);
@@ -91,12 +94,15 @@ const _remarks = <JsonMap>[
 void main() {
   setUpAll(() => initializeDateFormatting('de'));
 
-  testWidgets('an actor reads the chosen scenes, and only reads', (
+  testWidgets('the ensemble reads the released scenes, and only reads', (
     tester,
   ) async {
-    final server = _reader(sharedScenesJson(mode: 'cast'));
+    final server = _reader(sharedScenesJson(reviewer: false));
     final controller = await _pump(tester, server);
-    expect(find.text('Von Hannes Vogel für dich freigegeben'), findsOneWidget);
+    expect(
+      find.text('Von Hannes Vogel für das Ensemble freigegeben'),
+      findsOneWidget,
+    );
     expect(find.text('2 Szenen'), findsOneWidget);
     expect(find.text('An der Haltestelle'), findsOneWidget);
     expect(find.text('Kurz vor Mitternacht'), findsOneWidget);
@@ -116,7 +122,7 @@ void main() {
   });
 
   testWidgets('leads to a scene, with the lines one has there', (tester) async {
-    final server = _reader(sharedScenesJson(mode: 'cast'));
+    final server = _reader(sharedScenesJson(reviewer: false));
     final controller = await _pump(tester, server, size: const Size(420, 420));
     expect(find.text('Jetzt kommt keiner mehr.'), findsNothing);
     await _tap(tester, find.byTooltip('Zu einer Szene'));
@@ -126,55 +132,58 @@ void main() {
     await _close(tester, controller);
   });
 
-  testWidgets('has scenes and story side by side', (tester) async {
-    final server = _reader(sharedScenesJson(areas: ['concept', 'figures']));
-    final controller = await _pump(tester, server);
-    expect(find.text('2 Szenen · Figuren, Stoff'), findsOneWidget);
-    expect(_line('c-1'), findsOneWidget);
-    expect(find.text('Loslassen'), findsNothing);
-    await _tap(tester, _key('shared-areas'));
-    expect(find.text('Loslassen'), findsOneWidget);
-    expect(_line('c-1'), findsNothing);
-    await _tap(tester, _key('shared-scenes'));
-    expect(_line('c-1'), findsOneWidget);
-    await _close(tester, controller);
-  });
-
-  testWidgets('without the feature nothing asks for scenes', (tester) async {
-    final server = SharingServer(permissions: const [])
-      ..stories = [sharedStoryJson()];
-    final controller = await _pump(tester, server);
-    expect(find.text('Loslassen'), findsOneWidget);
-    expect(find.text('Stoffmappe'), findsNothing);
-    await _close(tester, controller);
-  });
-
   group('without a connection', () {
-    testWidgets('scenes read before are still there, the story is not', (
-      tester,
-    ) async {
+    testWidgets('scenes read before are still there', (tester) async {
       final store = MemoryLocalStore();
-      final server = _reader(sharedScenesJson(areas: ['concept']));
+      final server = _reader(sharedScenesJson());
       var controller = await _pump(tester, server, page: _plays, store: store);
-      final row = _key('shared-story.sommer-idee');
-      await _tap(tester, row);
+      await _tap(tester, _row);
       expect(_line('c-2'), findsOneWidget);
       await _close(tester, controller);
 
       controller = await _pump(tester, server, page: _plays, store: store);
       server.offline = true;
-      await _tap(tester, row);
+      await _tap(tester, _row);
       expect(_line('c-2'), findsOneWidget);
       expect(_key('shared-kept'), findsOneWidget);
-      await _tap(tester, _key('shared-areas'));
-      expect(find.textContaining('nur online'), findsOneWidget);
-      expect(find.text('Loslassen'), findsNothing);
       // As soon as there is an answer again.
       server.offline = false;
-      await _tap(tester, find.text('Erneut versuchen'));
-      expect(find.text('Loslassen'), findsOneWidget);
-      await _tap(tester, _key('shared-scenes'));
+      await _tap(tester, find.byTooltip('Aktualisieren'));
       expect(_key('shared-kept'), findsNothing);
+      expect(_line('c-2'), findsOneWidget);
+      await _close(tester, controller);
+    });
+
+    testWidgets('those never read can be asked for again', (tester) async {
+      final server = _reader(sharedScenesJson());
+      final controller = await _pump(
+        tester,
+        server,
+        page: (c) {
+          server.offline = true;
+          return _story(c);
+        },
+      );
+      expect(find.byType(LoadError), findsOneWidget);
+      expect(find.textContaining('Keine Verbindung'), findsOneWidget);
+      server.offline = false;
+      await _tap(tester, find.text('Erneut versuchen'));
+      expect(_line('c-2'), findsOneWidget);
+      await _close(tester, controller);
+    });
+
+    testWidgets('asking again says so and leaves what is there', (
+      tester,
+    ) async {
+      final server = _reader(sharedScenesJson());
+      final controller = await _pump(tester, server);
+      server.offline = true;
+      await tester.tap(find.byTooltip('Aktualisieren'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.textContaining('Keine Verbindung'), findsWidgets);
+      expect(_line('c-2'), findsOneWidget);
+      await tester.pumpAndSettle(const Duration(seconds: 5));
       await _close(tester, controller);
     });
 
@@ -336,22 +345,103 @@ void main() {
     });
   });
 
+  group('the list of plays', () {
+    testWidgets('leads a member without any right to read', (tester) async {
+      final server = _reader(sharedScenesJson());
+      final controller = await _pump(tester, server, page: _plays);
+      expect(_section, findsOneWidget);
+      expect(find.text('Von Hannes Vogel · 2 Szenen'), findsOneWidget);
+      await tester.tap(_row);
+      await tester.pumpAndSettle();
+      expect(find.byType(SharedStoryScreen), findsOneWidget);
+      // Taken back while it was open.
+      server.stories = [];
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(_section, findsNothing);
+      await _close(tester, controller);
+    });
+
+    testWidgets('shows it without any play, too', (tester) async {
+      final server = _reader(sharedScenesJson())
+        ..data['productions'] = <Object>[];
+      final controller = await _pump(tester, server, page: _plays);
+      expect(_section, findsOneWidget);
+      await _close(tester, controller);
+    });
+
+    testWidgets('has no such section with nothing shared', (tester) async {
+      final server = _reader(sharedScenesJson())..stories = [];
+      final controller = await _pump(tester, server, page: _plays);
+      expect(server.listed, 1);
+      expect(_section, findsNothing);
+      await _close(tester, controller);
+    });
+
+    testWidgets('does not ask a server that knows no sharing', (tester) async {
+      final server = SharingServer(permissions: const [], sharing: false)
+        ..stories = [sharedScenesJson()];
+      final controller = await _pump(tester, server, page: _plays);
+      expect(server.listed, 0);
+      expect(_section, findsNothing);
+      await _close(tester, controller);
+    });
+
+    testWidgets('is not disturbed when that cannot be loaded', (tester) async {
+      final server = _reader(sharedScenesJson())
+        ..refuseStories = jsonResponse({'error': 'Gerade nicht.'}, 500);
+      final controller = await _pump(
+        tester,
+        server,
+        page: _plays,
+        size: const Size(420, 800),
+      );
+      expect(server.listed, 1);
+      expect(find.byType(ProductionCard), findsOneWidget);
+      expect(find.byType(LoadError), findsNothing);
+      expect(find.textContaining('Gerade nicht'), findsNothing);
+      // Asked again by pulling, not by every change of the app.
+      await controller.refresh(silent: true);
+      await tester.pumpAndSettle();
+      expect(server.listed, 1);
+      server.refuseStories = null;
+      await tester.fling(
+        find.byType(ProductionCard),
+        const Offset(0, 500),
+        1000,
+      );
+      await tester.pumpAndSettle();
+      expect(_section, findsOneWidget);
+      await _close(tester, controller);
+    });
+
+    testWidgets('forgets it with the account', (tester) async {
+      final server = _reader(sharedScenesJson());
+      final controller = await _pump(tester, server, page: _plays);
+      expect(_section, findsOneWidget);
+      await controller.logout();
+      await tester.pumpAndSettle();
+      expect(_section, findsNothing);
+      await _close(tester, controller);
+    });
+  });
+
   group('pages', () {
     setUpAll(loadRoboto);
     for (final (name, server, taps) in [
       (
         'scenes to remark on',
-        () => _reader(sharedScenesJson(areas: ['concept'], remarks: _remarks)),
+        () => _reader(sharedScenesJson(remarks: _remarks)),
         <Finder>[],
       ),
       (
         'scenes to read',
-        () => _reader(sharedScenesJson(mode: 'cast')),
+        () => _reader(sharedScenesJson(reviewer: false)),
         <Finder>[],
       ),
       (
         'the scenes to jump to',
-        () => _reader(sharedScenesJson(mode: 'cast')),
+        () => _reader(sharedScenesJson(reviewer: false)),
         [find.byTooltip('Zu einer Szene')],
       ),
       (
@@ -373,5 +463,15 @@ void main() {
         return controller.dispose;
       });
     }
+    testPage('the plays with scenes of others', (tester, brightness) async {
+      final controller = await _pump(
+        tester,
+        _reader(sharedScenesJson()),
+        page: _plays,
+        size: tester.view.physicalSize,
+        brightness: brightness,
+      );
+      return controller.dispose;
+    });
   });
 }

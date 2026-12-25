@@ -3,38 +3,18 @@ import 'package:flutter/foundation.dart' show debugPrint, kDebugMode;
 import '../../../core/app_controller.dart';
 import '../../../core/json.dart';
 import '../../../data/api_client.dart';
-import '../../../shared/format.dart';
-import '../../script_editor/domain/script_source.dart';
-import '../../script_editor/domain/story/story_access.dart';
 import '../domain/scene_sharing.dart';
 
 export '../domain/scene_sharing.dart';
 
-/// [areas] in words, in the order of the pages.
-String storyAreasText(Set<StoryArea> areas) =>
-    areas.length == StoryArea.values.length
-    ? 'Ganze Story'
-    : [
-        for (final area in StoryArea.values)
-          if (areas.contains(area)) area.label,
-      ].join(', ');
-
-/// How many scenes, and which [areas]: '3 Szenen · Figuren, Stränge'.
-String sharedPartsText({required int scenes, required Set<StoryArea> areas}) =>
-    [
-      if (scenes > 0) Fmt.count(scenes, 'Szene', 'Szenen'),
-      if (areas.isNotEmpty) storyAreasText(areas),
-    ].join(' · ');
-
-/// A story somebody else shares with the member.
+/// A play somebody else shares scenes of with the member.
 class SharedStory {
   const SharedStory({
     required this.productionId,
     required this.title,
     this.subtitle = '',
     this.by = '',
-    this.access = StoryAccess.none,
-    this.mode = ShareMode.review,
+    this.reviewer = false,
     this.scenes = 0,
   });
   factory SharedStory.fromJson(JsonMap json) => SharedStory(
@@ -42,175 +22,112 @@ class SharedStory {
     title: textValue(json['title']),
     subtitle: textValue(json['subtitle']),
     by: textValue(jsonMap(json['by'])['name']),
-    access: StoryAccess.fromJson(json),
-    mode: ShareMode.of(json),
-    // The list only counts them, the story itself brings them along.
-    scenes: json['script'] is Map
-        ? jsonList(jsonMap(json['script'])['scenes']).length
-        : json['scenes'] is num
-        ? intValue(json['scenes'])
-        : 0,
+    reviewer: json['reviewer'] == true,
+    scenes: intValue(json['scenes']),
   );
 
-  /// The play it belongs to.
   final String productionId, title, subtitle;
 
-  /// Whose story it is.
+  /// Whose play it is.
   final String by;
-  final StoryAccess access;
 
-  /// As whom the member sees it.
-  final ShareMode mode;
+  /// Whether the member may remark on the scenes.
+  final bool reviewer;
 
-  /// How many scenes there are for them to read.
+  /// How many there are for them to read.
   final int scenes;
 }
 
-/// The shared parts of a story, to be read.
+/// The shared scenes, to be read.
 class SharedStoryText {
   SharedStoryText.fromJson(JsonMap json, {this.isKept = false})
     : story = SharedStory.fromJson(json),
-      scenes = jsonList(jsonMap(json['script'])['scenes']).isEmpty
-          ? null
-          : SharedScenes.fromJson({
-              ...jsonMap(json['script']),
-              'productionId': json['productionId'],
-            }),
+      scenes = SharedScenes.fromJson({
+        ...jsonMap(json['script']),
+        'productionId': json['productionId'],
+      }),
       myRoleIds = {for (final id in jsonList(json['myRoleIds'])) '$id'},
       remarks = [
         for (final remark in jsonList(json['remarks']).map(jsonMap))
           StoryRemark.fromJson(remark),
-      ],
-      source = ScriptSource.fromJson({
-        for (final field in ['productionId', 'roles', 'scenes', 'cards'])
-          field: json[field],
-      }),
-      _people = {
-        for (final p in jsonList(json['people']).map(jsonMap))
-          textValue(p['id']): textValue(p['name']),
-      };
+      ];
   final SharedStory story;
 
-  /// The copy on this device: it has the scenes, not what the story says.
+  /// The copy on this device.
   final bool isKept;
-
-  /// Null without a scene to read.
-  final SharedScenes? scenes;
+  final SharedScenes scenes;
 
   /// The roles the member is cast in.
   final Set<String> myRoleIds;
 
   /// What the member remarked on the scenes.
   final List<StoryRemark> remarks;
-
-  /// Only the cards, and the roles and scenes they speak of by name.
-  final ScriptSource source;
-  final Map<String, String> _people;
-
-  /// Whom the author imagines in a part.
-  String? personName(String id) => _people[id];
 }
 
-/// Somebody a story can be shared with.
-typedef StoryReader = ({
-  int id,
-  String name,
+typedef StoryPerson = ({int id, String name});
 
-  /// They may edit scripts, so they can write along.
-  bool editor,
-
-  /// The ids of the roles they are cast in.
-  List<String> plays,
-});
-
-/// What the owner of a story shares with whom.
+/// Who reads which scenes of the member's own play.
 class StoryShares {
   StoryShares.fromJson(JsonMap json)
-    : people = [
-        for (final p in jsonList(json['people']).map(jsonMap))
-          (
-            id: intValue(p['id']),
-            name: textValue(p['name']),
-            editor: p['editor'] == true,
-            plays: [for (final role in jsonList(p['plays'])) '$role'],
-          ),
-      ],
-      _shares = {
-        for (final s in jsonList(json['shares']).map(jsonMap))
-          intValue(s['id']): StoryShare.fromJson(s),
-      },
-      stands = {
+    : people = _people(json['people']),
+      reviewers = _people(json['reviewers']),
+      scenes = {
         for (final s in jsonList(json['scenes']).map(jsonMap))
           textValue(s['id']): (
+            readers: s['readers'] == SceneReaders.all.name
+                ? SceneReaders.all
+                : SceneReaders.review,
             at: dateValue(s['at']),
             changed: s['changed'] == true,
           ),
-      },
-      copyIsOpen = json['workingCopy'] == null
-          ? null
-          : jsonMap(json['workingCopy'])['open'] == true,
-      isPublished = jsonMap(json['workingCopy'])['published'] == true;
+      };
 
-  /// Everybody there is to share with, by name.
-  final List<StoryReader> people;
-  final Map<int, StoryShare> _shares;
-
-  /// The states of shared scenes, by the id of the scene. One without reads
-  /// as it was published.
-  final Map<String, SceneStand> stands;
-
-  /// Whether all who edit scripts write along in the play; null with servers up
-  /// to 0.22. The owner can change that once it [isPublished].
-  final bool? copyIsOpen;
-  final bool isPublished;
-
-  /// What the person sees; nothing without a share.
-  StoryShare of(int personId) => _shares[personId] ?? StoryShare.none;
-
-  Iterable<StoryReader> get readers => people.where((p) => !of(p.id).isEmpty);
-  Iterable<StoryReader> get others => people.where((p) => of(p.id).isEmpty);
-
-  /// Whoever gets to see it as [mode].
-  List<StoryReader> readersAs(ShareMode mode) => [
-    for (final person in readers)
-      if (of(person.id).mode == mode) person,
+  static List<StoryPerson> _people(Object? json) => [
+    for (final p in jsonList(json).map(jsonMap))
+      (id: intValue(p['id']), name: textValue(p['name'])),
   ];
 
-  /// The scenes somebody reads.
-  late final Set<String> scenes = {
-    for (final share in _shares.values) ...share.scenes,
-  };
+  /// Everybody with access to the app but the member, by name.
+  final List<StoryPerson> people;
+  final List<StoryPerson> reviewers;
+
+  /// The scenes others read, by their id.
+  final Map<String, SharedScene> scenes;
+
+  SceneReaders readersOf(String sceneId) =>
+      scenes[sceneId]?.readers ?? SceneReaders.author;
+
+  late final Set<int> _reviewerIds = {for (final p in reviewers) p.id};
+
+  /// Everybody who could become a reviewer.
+  late final List<StoryPerson> others = [
+    for (final person in people)
+      if (!_reviewerIds.contains(person.id)) person,
+  ];
 }
 
-/// Sharing a story (docs/story-writer.md). Always asks the server and keeps
-/// nothing of the story on the device: what somebody no longer shares must
-/// not stay here. Only the scenes can be read without a connection; they go
-/// as soon as the server says that they are no longer shared.
+/// Sharing scenes (docs/story-writer.md). Changes always ask the server.
+/// What is shared with the member can be read without a connection; it goes
+/// as soon as the server says that it is no longer shared.
 extension StorySharing on AppController {
-  bool get sharesStories => supports('storyShares');
-
-  /// Single scenes can be shared, with readers and with actors.
-  bool get sharesScenes => sharesStories && supports('sceneShares');
+  bool get sharesScenes => supports('sceneShares');
 
   String _story(String productionId, [String what = '']) =>
       '/productions/${Uri.encodeComponent(productionId)}/story$what';
 
   /// What others share with the member.
   Future<List<SharedStory>> sharedStories() async {
-    final withScenes = sharesScenes;
     final stories = [
       for (final story in jsonList(
-        (await remote(
-          withScenes ? '/stories?scenes=1' : '/stories',
-        ))['stories'],
+        (await remote('/stories?scenes=1'))['stories'],
       ))
         jsonMap(story),
     ];
-    if (withScenes) await _copying(() => _keepOnly(stories));
+    await _copying(() => _keepOnly(stories));
     return [for (final story in stories) SharedStory.fromJson(story)];
   }
 
-  /// Those of them with scenes, as this device knew them last.
+  /// The same as this device knew it last.
   Future<List<SharedStory>> keptStories() async => [
     if (sharesScenes)
       for (final story in await _keptList()) SharedStory.fromJson(story),
@@ -218,9 +135,6 @@ extension StorySharing on AppController {
 
   /// Fails with the code `not_shared` once it is no longer shared.
   Future<SharedStoryText> sharedStory(String productionId) async {
-    if (!sharesScenes) {
-      return SharedStoryText.fromJson(await remote(_story(productionId)));
-    }
     try {
       final story = await remote(_story(productionId, '?scenes=1'));
       await _copying(() => _keep(productionId, story));
@@ -264,32 +178,19 @@ extension StorySharing on AppController {
   Future<void> _keepOnly(List<JsonMap> stories) async {
     final backend = scriptBackend;
     if (backend == null) return;
-    final now = [
-      for (final story in stories)
-        if (intValue(story['scenes']) > 0) story,
-    ];
-    final ids = {for (final story in now) story['productionId']};
+    final ids = {for (final story in stories) story['productionId']};
     final before = await _keptList();
-    if (now.isEmpty && before.isEmpty) return;
+    if (stories.isEmpty && before.isEmpty) return;
     for (final story in before) {
       final id = textValue(story['productionId']);
       if (!ids.contains(id)) await backend.remove(_textKey(id));
     }
-    await backend.write(_listKey, {'stories': now});
+    await backend.write(_listKey, {'stories': stories});
   }
 
   Future<void> _keep(String productionId, JsonMap story) async {
     final backend = scriptBackend;
     if (backend == null) return;
-    if (jsonList(jsonMap(story['script'])['scenes']).isEmpty) {
-      return _forget(productionId);
-    }
-    final copy = {
-      for (final e in story.entries)
-        // What the story says stays at the server.
-        if (!const {'cards', 'roles', 'scenes', 'people'}.contains(e.key))
-          e.key: e.value,
-    };
     // First the list: only what is on it is found again to be removed.
     final list = await _keptList();
     if (!list.any((s) => s['productionId'] == productionId)) {
@@ -297,15 +198,14 @@ extension StorySharing on AppController {
         'stories': [
           ...list,
           {
-            for (final e in copy.entries)
+            for (final e in story.entries)
               if (!const {'script', 'remarks', 'myRoleIds'}.contains(e.key))
                 e.key: e.value,
-            'scenes': SharedStory.fromJson(story).scenes,
           },
         ],
       });
     }
-    await backend.write(_textKey(productionId), copy);
+    await backend.write(_textKey(productionId), story);
   }
 
   Future<void> _forget(String productionId) async {
@@ -354,7 +254,7 @@ extension StorySharing on AppController {
     await _copying(() => _keepRemark(productionId, id, null));
   }
 
-  /// Everything reviewers remarked; for the owner and co-authors.
+  /// Everything the reviewers remarked; only for the owner.
   Future<List<StoryRemark>> storyRemarks(String productionId) async => [
     for (final remark in jsonList(
       (await remote(_story(productionId, '/remarks')))['remarks'],
@@ -401,70 +301,37 @@ extension StorySharing on AppController {
   Future<StoryShares> storyShares(String productionId) async =>
       StoryShares.fromJson(await remote(_story(productionId, '/shares')));
 
-  /// Shares [areas] with a person, or nothing any more without any. Never
-  /// waits in the outbox: whoever takes something back has to know that it
-  /// is gone.
-  Future<StoryShares> shareStory(
+  /// Changes who reads [scenes], by their id, and who is a reviewer; what is
+  /// not named stays. A scene that was the author's alone is held on to as it
+  /// is now, and so are those in [release], for everybody who reads them. With
+  /// [seq], the state of the script here, that fails as `version_conflict` if
+  /// there is a newer one. Never waits in the outbox: whoever takes something
+  /// back has to know that it is gone.
+  Future<StoryShares> changeShares(
     String productionId, {
-    required int personId,
-    required Set<StoryArea> areas,
-    bool writes = false,
+    Map<String, SceneReaders> scenes = const {},
+    Map<int, bool> reviewers = const {},
+    Set<String> release = const {},
+    int? seq,
   }) async => StoryShares.fromJson(
     await remote(
       _story(productionId, '/shares'),
       method: 'PUT',
       body: {
-        'personId': personId,
-        'areas': [
-          for (final area in StoryArea.values)
-            if (areas.contains(area)) area.name,
+        'scenes': [
+          for (final MapEntry(key: id, value: readers) in scenes.entries)
+            {
+              'id': id,
+              'readers': readers == SceneReaders.author ? null : readers.name,
+            },
         ],
-        'writes': writes && areas.isNotEmpty,
-      },
-    ),
-  );
-
-  /// The same for several people at once, all or none of them. Scenes that
-  /// nobody read so far are held on to as they are now.
-  Future<StoryShares> shareWith(
-    String productionId,
-    Map<int, StoryShare> shares,
-  ) async => StoryShares.fromJson(
-    await remote(
-      _story(productionId, '/shares'),
-      method: 'PUT',
-      body: {
-        'people': [
-          for (final MapEntry(key: id, value: share) in shares.entries)
-            {'personId': id, ...share.fitting.toJson()},
+        'reviewers': [
+          for (final MapEntry(key: id, value: reviews) in reviewers.entries)
+            {'id': id, 'reviews': reviews},
         ],
+        if (release.isNotEmpty) 'release': release.toList(),
+        'seq': ?seq,
       },
-    ),
-  );
-
-  /// Lets everybody who reads these [scenes] see them as they are now.
-  Future<StoryShares> releaseScenes(
-    String productionId,
-    Iterable<String> scenes,
-  ) async => StoryShares.fromJson(
-    await remote(
-      _story(productionId, '/scenes/release'),
-      method: 'POST',
-      body: {'scenes': scenes.toList()},
-    ),
-  );
-
-  /// Lets all who edit scripts write along in a published play, or closes it
-  /// again. Fails with the code `copy_in_use` once somebody else has written
-  /// in it who would no longer get at it.
-  Future<StoryShares> openWorkingCopy(
-    String productionId, {
-    required bool open,
-  }) async => StoryShares.fromJson(
-    await remote(
-      '/productions/${Uri.encodeComponent(productionId)}/script/access',
-      method: 'PUT',
-      body: {'open': open},
     ),
   );
 }

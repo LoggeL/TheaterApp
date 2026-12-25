@@ -479,14 +479,7 @@ IDA: Ein Meer aus Tee.
       tester,
     ) async {
       final server = ScriptServer(teaPlay())
-        ..share(
-          'Leo',
-          StoryAccess(
-            isOwner: true,
-            writes: true,
-            areas: StoryArea.values.toSet(),
-          ),
-        );
+        ..share('Leo', const StoryAccess(isOwner: true, hasStory: true));
       final editor = await tester.open(Device(server, 'Leo'));
       editor.insertParsed(editor.parse(exported), sceneId: 's3');
       List<(String, String)> acts() => [

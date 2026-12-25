@@ -89,13 +89,15 @@ Future<AppController> _open(
   Size size = _phone,
   double textScale = 1,
   bool dark = false,
+  MemoryLocalStore? store,
 }) async {
   setDevice(tester, size, textScale: textScale);
   if (dark) {
     tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
     addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
   }
-  final store = MemoryLocalStore(), credentials = MemoryCredentialStore();
+  store ??= MemoryLocalStore();
+  final credentials = MemoryCredentialStore();
   final before = server.controller(store: store, credentials: credentials);
   await signIn(before);
   before.dispose();
@@ -900,9 +902,7 @@ void main() {
     for (final (who, server, expected) in [
       (
         'an author sees the own, then what others share',
-        () =>
-            _author(own: _shelf())
-              ..stories = [sharedStoryJson(id: 'sommer-idee')],
+        () => _author(own: _shelf())..stories = [sharedScenesJson()],
         ['Meine Stücke', 'Für dich freigegeben', 'Weitere Stücke'],
       ),
       (
@@ -926,9 +926,7 @@ void main() {
       ),
       (
         'a reviewer',
-        () =>
-            SharingServer(permissions: [], sceneShares: true)
-              ..stories = [sharedScenesJson()],
+        () => SharingServer(permissions: [])..stories = [sharedScenesJson()],
         ['Für dich freigegeben', 'Weitere Stücke'],
       ),
       ('an actor', () => SharingServer(permissions: []), ['Weitere Stücke']),
@@ -966,24 +964,21 @@ void main() {
       }
     });
 
-    testWidgets('one written along in stands once, also without a connection', (
+    testWidgets('scenes of others stand there without a connection, too', (
       tester,
     ) async {
-      final server = _with(SharingServer(permissions: const ['script']), [
-        _play('bus', 'Der letzte Bus', mine: false, secret: true),
-      ])..stories = [sharedStoryJson(id: 'bus', writes: true)];
-      final controller = await _open(tester, server);
-      expect(find.text('Der letzte Bus'), findsOneWidget);
-      expect(find.text('Von Hannes Vogel · du schreibst mit'), findsOneWidget);
-      expect(find.text('Gemeinsame Entwürfe'), findsNothing);
-      await _close(tester, controller);
-
-      server.refuseStories = jsonResponse({'error': 'Gerade nicht.'}, 503);
-      final again = await _open(tester, server);
-      expect(find.text('Für dich freigegeben'), findsOneWidget);
-      expect(find.text('Der letzte Bus'), findsOneWidget);
-      expect(find.text('Du schreibst mit'), findsOneWidget);
-      await _close(tester, again);
+      final server = SharingServer(permissions: const ['script'])
+        ..stories = [sharedScenesJson()];
+      final store = MemoryLocalStore();
+      for (final offline in [false, true]) {
+        if (offline) {
+          server.refuseStories = jsonResponse({'error': 'Gerade nicht.'}, 503);
+        }
+        final controller = await _open(tester, server, store: store);
+        expect(find.text('Für dich freigegeben'), findsOneWidget);
+        expect(find.text('Von Hannes Vogel · 2 Szenen'), findsOneWidget);
+        await _close(tester, controller);
+      }
     });
 
     testWidgets('without a play to rehearse nothing is said to be missing', (
@@ -992,11 +987,7 @@ void main() {
       const missing = 'Noch kein Drehbuch freigegeben.';
       for (final (server, says) in [
         (SharingServer(permissions: []), true),
-        (
-          SharingServer(permissions: [], sceneShares: true)
-            ..stories = [sharedScenesJson()],
-          false,
-        ),
+        (SharingServer(permissions: [])..stories = [sharedScenesJson()], false),
         (_author(), false),
       ]) {
         server.data['productions'] = <Object>[];

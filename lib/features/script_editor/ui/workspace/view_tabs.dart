@@ -26,12 +26,7 @@ class ViewTabs extends StatelessWidget {
 
   static List<LineTab<EditorView>> tabsFor(StoryAccess access) => [
     for (final view in EditorView.openFor(access))
-      LineTab(
-        view,
-        view.nameFor(access),
-        icon: view.icon,
-        keys: viewKeys(view),
-      ),
+      LineTab(view, view.label, icon: view.icon, keys: viewKeys(view)),
   ];
 
   @override

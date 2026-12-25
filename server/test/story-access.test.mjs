@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPasswordResetLink } from '../src/password-reset.mjs';
 import { createScript, createScriptTables, deleteScriptDraft, purgeScriptChanges, renameScript, startScript, takeOverScript } from '../src/script-source.mjs';
-import { assignStories, openWorkingCopy, shareStory, sharedStories, sharedStory, storyAreas, storyShares } from '../src/story-access.mjs';
+import { assignStories, openCopy, shareStory, sharedStory, storyShares } from '../src/story-access.mjs';
 import { toScriptDocument } from '../src/mobile-scripts.mjs';
 import { author, desk, plainTable, serve, writers } from './script-fixture.mjs';
 
@@ -10,6 +10,8 @@ import { author, desk, plainTable, serve, writers } from './script-fixture.mjs';
 // edit scripts, Kim is a member like any other, and `admin` is an admin.
 
 const secret = 'Der Gärtner ist der Vater';
+/** All pages of a story, as the app calls them. */
+const storyAreas = ['concept', 'notebook', 'figures', 'relations', 'wishes', 'scenes', 'strands', 'structure', 'timeline'];
 const card = (id, kind, fields = {}) => ({ op: 'card.insert', id, kind, title: secret, ...fields });
 const change = (id, rev, set) => ({ op: 'card.update', id, rev, set });
 const cards = people => [
@@ -26,13 +28,16 @@ function story(t, { published = true, push = false } = {}) {
   sam.save([{ op: 'role.insert', id: 'mia', name: 'Mia' }, { op: 'role.insert', id: 'tom', name: 'Tom' }, { op: 'scene.insert', id: 's1', after: null, number: '1', title: 'Am Ufer' }, { op: 'scene.insert', id: 's2', after: 's1', number: '2' }, { op: 'block.insert', id: 'l1', sceneId: 's1', after: null, kind: 'dialogue', roles: ['mia'], text: 'Kalt heute.' }]);
   if (published) { sam.publish('Erste'); author(all, 'sam'); }
   sam.save(cards(people));
-  const share = (who, areas, writes = false) => shareStory(theater, 'sam', id, { personId: people[who], areas, writes });
+  /** Lets everybody and `reviewers` read the first scene. */
+  const share = (...reviewers) => shareStory(theater, 'sam', id, { scenes: [{ id: 's1', readers: 'all' }], reviewers: reviewers.map(who => ({ id: people[who], reviews: true })) });
   return { ...all, id, sam, robin: desk(theater, 'robin', id), admin: desk(theater, 'admin', id), share, kinds: d => d.read().source.cards.map(c => c.kind) };
 }
 const secretIn = value => JSON.stringify(value).includes(secret);
 
 test('nobody but the author sees anything of a story, and an admin is nobody', async t => {
-  const { sam, robin, admin, theater, store, id, kinds } = story(t), api = await serve(t, { theater });
+  const { sam, robin, admin, theater, store, id, kinds, share } = story(t), api = await serve(t, { theater });
+  // Not by reading its scenes, as a reviewer or with the ensemble, either.
+  share('robin');
   assert.equal(kinds(sam).length, 9);
   assert.deepEqual(sam.read().story, { owner: true, writes: true, areas: [...storyAreas] });
   for (const [uid, other] of [['robin', robin], ['admin', admin]]) {
@@ -42,8 +47,10 @@ test('nobody but the author sees anything of a story, and an admin is nobody', a
     const all = other.changes(0).batches;
     assert.deepEqual([all.length, all.at(-1).ops], [sam.read().source.seq, []]);
     // Whatever they ask for.
-    for (const path of ['script/source', 'script/changes?since=0', 'script/editions', 'script/editions/1', 'story', 'story/shares']) assert.ok(!secretIn((await api(uid)('GET', `/productions/${id}/${path}`)).body), `${uid} ${path}`);
-    for (const path of ['/snapshot', '/stories']) assert.ok(!secretIn((await api(uid)('GET', path)).body), path);
+    for (const path of ['script/source', 'script/changes?since=0', 'script/editions', 'script/editions/1', 'story', 'story?scenes=1', 'story/shares', 'story/remarks']) assert.ok(!secretIn((await api(uid)('GET', `/productions/${id}/${path}`)).body), `${uid} ${path}`);
+    for (const path of ['/snapshot', '/stories', '/stories?scenes=1']) assert.ok(!secretIn((await api(uid)('GET', path)).body), path);
+    const { body } = await api(uid)('GET', `/productions/${id}/story?scenes=1`);
+    assert.deepEqual([body.reviewer, body.script.scenes.map(x => x.id), 'cards' in body, 'people' in body], [uid === 'robin', ['s1'], false, false]);
     assert.deepEqual([(await api(uid)('GET', `/productions/${id}/story`)).status, (await api(uid)('GET', `/productions/${id}/story/shares`)).status], [404, 404]);
   }
   for (const path of ['accounts', 'push', 'email', 'feedback']) assert.ok(!secretIn((await api('admin')('GET', `/admin/${path}`)).body), path);
@@ -72,7 +79,7 @@ test('an admin who becomes an author has stories of their own, not those of othe
   assert.ok(theater.snapshot('admin').user.permissions.includes('author'));
   assert.deepEqual([kinds(admin), admin.read().story.areas], [[], []]);
   assert.deepEqual(admin.save(card('meins', 'page')).rejected.map(x => x.reason), ['missing']);
-  assert.throws(() => shareStory(theater, 'admin', id, { personId: all.people.admin, areas: ['concept'], writes: false }), { status: 404 });
+  assert.throws(() => shareStory(theater, 'admin', id, { scenes: [{ id: 's1', readers: 'all' }] }), { status: 404 });
   const own = desk(theater, 'admin', createScript(theater, 'admin', { title: 'Meins', requestId: 'admin-eigenes' }).id);
   own.save(card('meins', 'page'));
   assert.deepEqual([kinds(own).length, own.read().story.owner], [1, true]);
@@ -86,68 +93,15 @@ test('an admin who becomes an author has stories of their own, not those of othe
   assert.deepEqual([kinds(sam).length, sam.changes(seq).reset], [9, true]);
 });
 
-test('the author shares single areas to read', t => {
-  const { sam, robin, theater, people, id, share, store } = story(t, { push: true }), read = uid => sharedStory(theater, uid, id), ids = uid => read(uid).cards.map(c => c.id);
-  assert.deepEqual(share('kim', ['figures', 'notebook']).shares, [{ id: people.kim, name: 'Kim', mode: 'review', areas: ['notebook', 'figures'], writes: false, scenes: [] }]);
-  assert.deepEqual(sharedStories(theater, 'kim').stories, [{ productionId: id, title: 'Am See', subtitle: '', by: { id: people.sam, name: 'Sam' }, owner: false, writes: false, areas: ['notebook', 'figures'] }]);
-  assert.deepEqual(ids('kim'), ['p', 'f']);
-  // Who is wished for is an area of its own, and only names somebody needs come along.
-  assert.deepEqual([read('kim').cards[1], read('kim').roles, read('kim').scenes, read('kim').people], [{ id: 'f', kind: 'figure', title: secret, role: 'mia', want: 'Weg hier', rev: 1 }, [{ id: 'mia', name: 'Mia' }], [], []]);
-  share('kim', ['figures', 'wishes', 'scenes']);
-  assert.deepEqual([read('kim').cards[0].people, read('kim').people, read('kim').scenes, ids('kim')], [[String(people.kim)], [{ id: people.kim, name: 'Kim' }], [{ id: 's1', number: '1', title: 'Am Ufer' }], ['f', 'scene:s1']]);
-  // Reading does not open the editor to it.
-  share('robin', [...storyAreas]);
-  assert.deepEqual([robin.read().source.cards, robin.read().story.areas, ids('robin').length], [[], [], 9]);
-  assert.deepEqual(robin.save(change('p', 1, { text: 'x' })).rejected.map(x => x.reason), ['missing']);
-  // Taken back, it is gone with the next question.
-  share('kim', []);
-  assert.throws(() => read('kim'), { status: 404 });
-  assert.deepEqual([sharedStories(theater, 'kim').stories, sam.read().source.cards.length], [[], 9]);
-  assert.deepEqual(store.all('pushJobs').filter(j => j.title === 'Story freigegeben').map(j => j.body), ['Sam hat dir etwas aus einem Stück freigegeben.', 'Sam hat dir etwas aus einem Stück freigegeben.'], 'once per person, without the name of the play');
+test('sharing scenes leaves nothing to publish, and nobody loads the script again for it', t => {
+  const { share, theater, id, people, sam, robin } = story(t), { seq } = sam.read().source;
+  assert.throws(() => shareStory(theater, 'robin', id, { reviewers: [{ id: people.kim, reviews: true }] }), { status: 404, code: 'not_your_story' });
+  share('robin', 'kim');
+  assert.deepEqual([sam.read().source.seq, robin.changes(seq).reset], [seq, undefined]);
+  assert.deepEqual(storyShares(theater, 'sam', id).reviewers.map(x => x.name), ['Kim', 'Robin']);
 });
 
-test('a co-author writes along where the author wants it, and does not see the rest', t => {
-  const { sam, robin, share, kinds } = story(t), { seq } = sam.read().source;
-  share('robin', ['figures', 'strands'], true);
-  assert.equal(robin.changes(seq).reset, true, 'open devices load what they see now');
-  assert.deepEqual([kinds(robin), robin.read().story], [['figure', 'strand', 'beat'], { owner: false, writes: true, areas: ['figures', 'strands'] }]);
-  assert.ok(!('people' in robin.read().source.cards[0]) && !('guest' in robin.read().source.cards[0]));
-  const at = robin.read().source.seq;
-  assert.deepEqual(robin.save([change('f', 1, { want: 'Ans Meer' }), card('neu', 'beat'), change('p', 1, { text: 'x' }), change('f', 1, { people: [] }), card('n', 'page'), { op: 'card.delete', id: 'e' }]).rejected.map(x => [x.index, x.reason, x.current]), [[2, 'missing', null], [3, 'missing', null], [4, 'missing', null], [5, 'missing', null]]);
-  const figure = () => sam.read().source.cards.find(c => c.id === 'f');
-  assert.deepEqual([figure().want, figure().guest], ['Ans Meer', 'Noras Schwester']);
-  // The changes of the author, as far as they are any of Robin's business.
-  sam.save([change('f', 2, { guest: 'Uli', want: 'Heim' }), change('f', 3, { guest: '' }), change('p', 1, { text: secret }), { op: 'card.delete', id: 'e' }, { op: 'card.delete', id: 'b' }]);
-  assert.deepEqual(robin.changes(at + 1).batches.map(b => b.ops), [[{ op: 'card.update', id: 'f', rev: 3, set: { want: 'Heim' } }, { op: 'card.delete', id: 'b' }]]);
-  assert.deepEqual(robin.save(change('f', 2, { want: 'Bleiben' })).rejected.map(x => [x.reason, x.current.want, 'people' in x.current]), [['conflict', 'Heim', false]]);
-  // Deleted and brought back, the character still knows who was wished for.
-  const { people } = figure();
-  robin.save({ op: 'card.delete', id: 'f' }); robin.save(card('f', 'figure', { role: 'mia', want: 'Heim' }));
-  assert.deepEqual([figure().people, robin.read().source.cards.some(c => 'people' in c)], [people, false]);
-  // A deleted page does not come back under a name one knows.
-  sam.save({ op: 'card.delete', id: 'p' });
-  assert.deepEqual(robin.save(card('p', 'strand')).rejected.map(x => [x.reason, x.current]), [['missing', null]]);
-  const before = robin.read().source.seq;
-  share('robin', []);
-  assert.deepEqual([robin.changes(before).reset, kinds(robin)], [true, []]);
-});
-
-test('only what makes sense can be shared', t => {
-  const { share, theater, id, people, store, sam, action } = story(t), { seq } = sam.read().published;
-  assert.deepEqual(storyShares(theater, 'sam', id).people.map(x => [x.name, x.editor]), [['Alex', true], ['Kim', false], ['Robin', true]]);
-  for (const [who, areas, writes, status] of [['kim', ['figures'], true, 409], ['kim', ['wishes'], false, 400], ['kim', ['relations', 'concept'], false, 400], ['kim', ['alles'], false, 400], ['sam', ['concept'], false, 400]]) assert.throws(() => share(who, areas, writes), { status }, `${who} ${areas}`);
-  assert.throws(() => shareStory(theater, 'sam', id, { personId: 999, areas: ['concept'], writes: false }), { status: 400 });
-  assert.throws(() => shareStory(theater, 'sam', id, { personId: people.kim, areas: 'concept', writes: false }), { status: 400 });
-  assert.throws(() => shareStory(theater, 'robin', id, { personId: people.kim, areas: ['concept'], writes: false }), { status: 404 });
-  share('robin', ['concept'], true);
-  assert.equal(sam.read().published.seq, sam.read().source.seq, 'there is nothing to publish because of it');
-  assert.ok(sam.read().published.seq > seq);
-  // Somebody without access to the app has none to the story, and is not in the list.
-  action({ action: 'account.status', uid: 'robin', status: 'suspended', version: store.account('robin').version });
-  assert.deepEqual(storyShares(theater, 'sam', id).shares, []);
-});
-
-test('a draft with a story is a secret of those who write it', async t => {
+test('a draft with a story is a secret of its author', async t => {
   const { sam, robin, admin, theater, action, id, share, people, store } = story(t, { published: false }), api = await serve(t, { theater });
   const listed = async uid => JSON.stringify([(await api(uid)('GET', '/snapshot')).body.productions, uid === 'admin' && (await api(uid)('GET', '/admin/accounts')).body.productions]).includes('Am See');
   assert.deepEqual([await listed('sam'), await listed('robin'), await listed('admin')], [true, false, false]);
@@ -155,14 +109,13 @@ test('a draft with a story is a secret of those who write it', async t => {
   assert.throws(() => startScript(theater, 'admin', id), { status: 404 });
   for (const body of [{ action: 'production.save', id, title: 'x', version: 1 }, { action: 'production.archive', id, archived: true, version: 1 }, { action: 'production.cast', id, changes: [{ roleId: 'mia', personId: people.kim }] }, { action: 'production.scopeEvents', productionId: id }]) assert.throws(() => action(body), { status: 404 }, body.action);
   for (const uid of ['robin', 'admin']) assert.equal((await api(uid)('DELETE', `/productions/${id}/script/draft`, { seq: sam.read().source.seq })).status, 404);
-  // Reading a part does not open the text; writing along does, but not the curtain.
-  share('admin', ['concept']);
-  assert.equal(await listed('admin'), false);
-  assert.equal(sharedStory(theater, 'admin', id).cards.length, 1);
-  share('robin', ['concept'], true);
-  assert.deepEqual([await listed('robin'), robin.read().source.blocks.length, robin.read().canDelete], [true, 1, false]);
-  assert.throws(() => robin.publish('Meine'), { status: 403, code: 'not_your_story' });
-  assert.equal((await api('robin')('DELETE', `/productions/${id}/script/draft`, { seq: robin.read().source.seq })).status, 403);
+  // Reading a scene does not open the script, neither to a reviewer nor to the ensemble.
+  share('robin');
+  for (const uid of ['robin', 'admin']) {
+    assert.deepEqual([await listed(uid), sharedStory(theater, uid, id).script.scenes.length], [false, 1], uid);
+    assert.throws(() => desk(theater, uid, id).read(), { status: 404 });
+    assert.equal((await api(uid)('DELETE', `/productions/${id}/script/draft`, { seq: sam.read().source.seq })).status, 404);
+  }
   sam.publish('Erste');
   assert.equal(await listed('admin'), true);
   assert.throws(() => admin.read(), { status: 404, code: 'private_script' }, 'everybody reads the edition, not what comes next (working-copy.test.mjs)');
@@ -176,7 +129,7 @@ test('there is no way in through the login of the author', async t => {
   const auth = { getUser: async () => assert.fail('not asked'), generatePasswordResetLink: async () => assert.fail('no link') };
   const link = uid => createPasswordResetLink(theater, 'admin', uid, version(uid), auth);
   await assert.rejects(link('sam'), { status: 409, code: 'story_protected' });
-  shareStory(theater, 'sam', id, { personId: people.robin, areas: ['concept'], writes: false });
+  shareStory(theater, 'sam', id, { scenes: [{ id: 's1', readers: 'review' }], reviewers: [{ id: people.robin, reviews: true }] });
   await assert.rejects(link('robin'), { status: 409, code: 'story_protected' });
   // Taking the role away first does not help.
   action({ action: 'account.permissions', uid: 'sam', permissions: [], known: ['events', 'script', 'author'], version: version('sam') });
@@ -188,7 +141,7 @@ test('there is no way in through the login of the author', async t => {
   action({ action: 'account.approve', uid: 'falsch', personId: people.sam, version: 1, role: 'member', permissions: ['author'] });
   assert.deepEqual([desk(theater, 'falsch', id).read().source.cards, desk(theater, 'falsch', id).read().story.areas], [[], []]);
   assert.throws(() => storyShares(theater, 'falsch', id), { status: 404 });
-  assert.equal(sharedStory(theater, 'robin', id).cards.length, 1, 'what was shared stays shared');
+  assert.equal(sharedStory(theater, 'robin', id).script.scenes.length, 1, 'what was shared stays shared');
   assert.throws(() => sam.read(), { status: 403 });
 });
 
@@ -299,16 +252,11 @@ test('a script an author begins for a production that is there is theirs, the pr
   action({ action: 'production.scopeEvents', productionId: id });
   for (const archived of [true, false]) action({ action: 'production.archive', id, archived, version: version++ });
   assert.deepEqual([sam.read().source, shown(theater, 'sam', id), shown(theater, 'admin', id)], [source, 'app', 'keins']);
-  // Reading a part of the story does not open the script; writing along does, but not the curtain.
-  shareStory(theater, 'sam', id, { personId: people.admin, areas: ['concept'], writes: false });
-  assert.equal(shown(theater, 'admin', id), 'keins');
-  shareStory(theater, 'sam', id, { personId: people.robin, areas: ['concept'], writes: true });
+  // Reading a scene of it does not open the script.
+  shareStory(theater, 'sam', id, { scenes: [{ id: 's1', readers: 'all' }], reviewers: [{ id: people.robin, reviews: true }] });
+  for (const uid of ['robin', 'admin', 'kim']) assert.deepEqual([shown(theater, uid, id), marked(theater, uid), sharedStory(theater, uid, id).script.scenes.length], ['keins', [], 1], uid);
   const robin = desk(theater, 'robin', id);
-  assert.deepEqual([shown(theater, 'robin', id), robin.read().source.blocks.length, robin.read().canDelete, startScript(theater, 'robin', id), marked(theater, 'robin')], ['app', 1, false, { id }, [id]]);
-  assert.throws(() => robin.publish('Meine'), { status: 403, code: 'not_your_story' });
-  assert.throws(() => deleteScriptDraft(theater, 'robin', id, { seq: robin.read().source.seq }), { status: 403 });
-  shareStory(theater, 'sam', id, { personId: people.robin, areas: [], writes: false });
-  assert.equal(shown(theater, 'robin', id), 'keins');
+  for (const ask of [() => robin.read(), () => robin.publish('Meine', 2), () => deleteScriptDraft(theater, 'robin', id, { seq: 2 })]) assert.throws(ask, { status: 404, code: 'no_script' });
   // Without the right the owner is like everybody else, and with it all is back.
   rights(all, 'sam', ['script']);
   assert.deepEqual([shown(theater, 'sam', id), shown(theater, 'robin', id)], ['keins', 'keins']);
@@ -321,8 +269,8 @@ test('a script an author begins for a production that is there is theirs, the pr
   assert.deepEqual(everybody.map(uid => shown(theater, uid, id)), Array(4).fill('app'));
   assert.deepEqual(marked(theater, 'sam'), []);
   assert.throws(() => robin.read(), { status: 404, code: 'private_script' });
-  // Opened, it is a script like all others.
-  openWorkingCopy(theater, 'sam', id, { open: true });
+  // Opened (when its author is gone, working-copy.test.mjs), it is a script like all others.
+  openCopy(store, id);
   assert.deepEqual([robin.read().source.blocks.length, robin.save({ op: 'scene.update', id: 's1', rev: 1, set: { title: 'Am Ufer' } }).rejected, robin.publish('Zweite').edition], [1, [], 2]);
 });
 
@@ -431,16 +379,14 @@ test('everybody hears which scripts are their own and which they wrote in last, 
   const snow = theater.snapshot('sam').productions.find(p => p.title === 'Schnee').id;
   tick(60_000); desk(theater, 'sam', snow).save(scene);
   assert.deepEqual(listed(theater, 'sam').map(x => x[0]), ['Schnee', 'Bus', 'Offen']);
-  // Whoever writes along works on it, but it is not theirs; readers hear nothing here.
-  shareStory(theater, 'sam', bus.id, { personId: people.robin, areas: ['concept'], writes: true });
-  shareStory(theater, 'sam', bus.id, { personId: people.admin, areas: ['concept'], writes: false });
-  assert.deepEqual([listed(theater, 'robin').map(x => x.slice(0, 2)), listed(theater, 'admin').map(x => x[0]), listed(theater, 'kim')], [[['Bus', false], ['Offen', true]], ['Offen'], []]);
+  // Whoever reads scenes of it hears nothing here.
+  shareStory(theater, 'sam', bus.id, { scenes: [{ id: 's1', readers: 'all' }], reviewers: [{ id: people.robin, reviews: true }] });
+  assert.deepEqual(['robin', 'admin', 'kim'].map(uid => listed(theater, uid).map(x => x[0])), [['Offen'], ['Offen'], []]);
   // Published it stays the author's. That somebody works on it is still nobody else's business.
-  shareStory(theater, 'sam', bus.id, { personId: people.robin, areas: [], writes: false });
   bus.save([{ op: 'role.insert', id: 'mia', name: 'Mia' }]); bus.publish();
   const others = () => ['robin', 'admin'].map(uid => listed(theater, uid).find(x => x[0] === 'Bus'));
   assert.deepEqual(others(), [undefined, undefined]);
-  openWorkingCopy(theater, 'sam', bus.id, { open: true });
+  openCopy(theater.store, bus.id);
   assert.deepEqual(others(), Array(2).fill(['Bus', false, null]));
   assert.deepEqual([listed(theater, 'sam').find(x => x[0] === 'Bus')[1], listed(theater, 'kim')], [true, []]);
   // The cards of an author in it take nobody's play off their list.
@@ -501,9 +447,11 @@ test('whose draft it is changes its title, and nobody else hears of it', async t
   assert.equal(log(), logged);
   assert.ok(![old, name].some(title => log().includes(title)));
   assert.equal(JSON.stringify([sam.read().source, store.db.prepare('SELECT * FROM script_sources').all(), store.db.prepare('SELECT * FROM script_batches').all()]), written);
-  // Whoever writes along sees the title, but it is not their play.
-  shareStory(theater, 'sam', id, { personId: people.robin, areas: ['concept'], writes: true });
-  assert.deepEqual([of('robin').title, (await put('robin', { title: 'Meiner', version: 2 })).status, of('sam').title], [name, 403, name]);
+  // A reviewer reads the title above the scenes, and still finds no play to rename.
+  shareStory(theater, 'sam', id, { scenes: [{ id: scene.id, readers: 'review' }], reviewers: [{ id: people.robin, reviews: true }] });
+  assert.equal(sharedStory(theater, 'robin', id).title, name);
+  for (const uid of ['robin', 'admin']) assert.deepEqual(await put(uid, { title: 'Meiner', version: 2 }), await put(uid, { title: 'Meiner', version: 2 }, 'gibt-es-nicht'), uid);
+  assert.deepEqual([of('robin'), of('sam').title], [undefined, name]);
   // Without the right it is nobody's.
   rights(all, 'sam', ['script']);
   assert.equal((await put('sam', { title: 'Meiner', version: 2 })).status, 404);

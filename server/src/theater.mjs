@@ -2,7 +2,8 @@ import { berlinDateTime, customReminderMinutes, defaultReminders, eventNotificat
 import { berlinDay, berlinParts, fromBerlin, seriesExtension, seriesOccurrences, seriesRetime, seriesRhythm, seriesSummary, seriesUntil } from './event-series.mjs';
 import { compareProductionsNewestFirst } from './production-order.mjs';
 import { forgetScriptAuthor } from './script-source.mjs';
-import { authorChanged, claimDrafts, forgetShares, isLeft, isPrivate, ownsStory, seesScript, storiesOwned, writesStory } from './story-access.mjs';
+import { authorChanged, claimDrafts, isLeft, isPrivate, ownsStory, seesScript, storiesOwned } from './story-access.mjs';
+import { forgetReviewer } from './scene-shares.mjs';
 import { leadPushKinds, memberPushKinds } from './push-kinds.mjs';
 import { migrateSharedSpeakers, sharedSpeakersMigrationId, splitSharedSpeakers } from './shared-speakers.mjs';
 import { feedbackList, feedbackTicketsMigrationId, forgetFeedbackAccount, forgetFeedbackPerson, migrateFeedbackTickets, setFeedbackStatus, submitFeedback } from './feedback-tickets.mjs';
@@ -252,7 +253,7 @@ export const ownsScript = (store, a, productionId) => ownsStory(store, a, produc
  */
 function writersView(store, a, productions) {
   const plays = productions.filter(p => p.scriptSource === 'app' && seesScript(store, a, p)).map(p => ({ id: p.id, mine: ownsScript(store, a, p.id) }));
-  const worked = plays.filter(p => p.mine || writesStory(store, a, p.id));
+  const worked = plays.filter(p => p.mine);
   for (const p of worked) p.at = store.db.prepare('SELECT updated_at FROM script_sources WHERE production_id=?').get(p.id)?.updated_at;
   const [latest, next] = worked.filter(p => p.at).sort((x, y) => y.at.localeCompare(x.at));
   if (latest) { const hour = `${latest.at.slice(0, 13)}:00:00.000Z`; latest.at = next && next.at >= hour ? new Date(Date.parse(next.at) + 1).toISOString() : hour; }
@@ -734,7 +735,7 @@ export class Theater {
     // Feedback stays with the person; only the deleted login is removed from it.
     forgetFeedbackAccount(this.store, targetUid);
     forgetFormSubmissions(this.store, submission => submission.accountUid === targetUid);
-    forgetShares(this.store, targetUid);
+    forgetReviewer(this.store, targetUid);
     this.store.deleteAccount(targetUid);
     this.store.audit(actor, 'account.delete', targetUid);
   }

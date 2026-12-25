@@ -181,7 +181,7 @@ class _FigureHeadState extends State<FigureHead> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           ?_hint(context),
-          if (_editor.opens(StoryArea.figures))
+          if (_editor.hasStory)
             Wrap(
               spacing: StageSpace.s,
               crossAxisAlignment: WrapCrossAlignment.center,
@@ -198,7 +198,7 @@ class _FigureHeadState extends State<FigureHead> {
                   label: 'Farbe der Figur',
                   onChanged: (value) => write('color', value),
                 ),
-                if (_editor.opens(StoryArea.wishes))
+                if (_editor.hasStory)
                   WishCastBuilder(
                     story: story,
                     book: widget.book,

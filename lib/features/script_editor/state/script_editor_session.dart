@@ -138,7 +138,7 @@ class ScriptEditorSession extends ChangeNotifier
     final user = controller.user?.id;
     // Another tab may have sent something meanwhile, or left something.
     await controller.loadUnsentScripts();
-    final waiting = controller.unsentScripts.value.waiting;
+    final waiting = controller.unsettledScripts;
     if (waiting.any((id) => _open.containsKey((controller, user, id)))) {
       return false;
     }
@@ -995,6 +995,10 @@ class ScriptEditorSession extends ChangeNotifier
     });
   }
 
+  /// Nothing of a kind only newer apps know.
+  bool _mayWrite(CardKind? kind) =>
+      hasStory && kind != null && kind != CardKind.other;
+
   @override
   String addCard(
     CardKind kind, {
@@ -1008,7 +1012,7 @@ class ScriptEditorSession extends ChangeNotifier
     );
     if (_model.card(card.id) != null) {
       updateCard(card.id, fields);
-    } else if (access.value.mayWrite(kind)) {
+    } else if (_mayWrite(kind)) {
       _edit(() => _do(CardInsert(card)));
     }
     return card.id;
@@ -1016,14 +1020,13 @@ class ScriptEditorSession extends ChangeNotifier
 
   @override
   void updateCard(String id, Map<String, Object?> fields) {
-    final kind = _model.card(id)?.kind ?? CardKind.other;
-    if (!access.value.mayWrite(kind, fields.keys)) return;
+    if (!_mayWrite(_model.card(id)?.kind)) return;
     _update(EntryType.card, id, _cardFields(fields));
   }
 
   @override
   void deleteCard(String id) {
-    if (!access.value.mayWrite(_model.card(id)?.kind ?? CardKind.other)) return;
+    if (!_mayWrite(_model.card(id)?.kind)) return;
     _edit(() => _do(CardDelete(id)));
   }
 
@@ -1243,9 +1246,14 @@ class ScriptEditorSession extends ChangeNotifier
     }
   }
 
-  Future<JsonMap> _post(String what, JsonMap body) async {
+  Future<JsonMap> _post(String what, JsonMap body) => withSeq(
+    (_) => _backend.request('$_path/$what', method: 'POST', body: body),
+  );
+
+  @override
+  Future<T> withSeq<T>(Future<T> Function(int seq) work) async {
     try {
-      return await _backend.request('$_path/$what', method: 'POST', body: body);
+      return await work(_sync.seq);
     } on ApiException catch (error) {
       // Somebody was faster: show the new state before the next attempt.
       if (error.code == 'version_conflict') await _sync.fetch();

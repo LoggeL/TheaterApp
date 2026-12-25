@@ -4,55 +4,46 @@ import 'package:theater_app/core/models.dart';
 import 'package:theater_app/data/api_client.dart';
 import 'package:theater_app/data/local_store.dart';
 import 'package:theater_app/features/script_editor/domain/script_editor.dart';
-import 'package:theater_app/features/script_editor/domain/script_source.dart';
-import 'package:theater_app/features/script_editor/domain/story/story_access.dart';
 import 'package:theater_app/features/script_editor/state/scene_sharing.dart';
-import 'package:theater_app/features/script_editor/ui/story/sharing/sharable_scenes.dart';
 import 'package:theater_app/features/scripts/domain/script_roles.dart';
 
 import 'app_controller_test.dart' show signIn;
-import 'script_editor_ui_memory.dart' show lakeSource;
 import 'story_sharing_fixture.dart';
 
 void main() {
-  group('a share', () {
-    test('of an older server only reads or writes', () {
-      expect(ShareMode.of({'writes': true}), ShareMode.write);
-      expect(ShareMode.of({'writes': false}), ShareMode.review);
-      expect(ShareMode.of({'writes': false, 'mode': 'cast'}), ShareMode.cast);
-      // Of a server that knows more than this app.
-      expect(ShareMode.of({'mode': 'director'}), ShareMode.review);
+  test('a scene nobody else reads is the author\'s', () {
+    final shares = StoryShares.fromJson({
+      'people': [
+        {'id': 5, 'name': 'Clara Obermaier'},
+        {'id': 3, 'name': 'Jörg Köhler'},
+      ],
+      'reviewers': [
+        {'id': 3, 'name': 'Jörg Köhler'},
+      ],
+      'scenes': [
+        {'id': 's1', 'readers': 'review', 'at': null, 'changed': false},
+        {
+          'id': 's2',
+          'readers': 'all',
+          'at': SharingServer.now,
+          'changed': true,
+        },
+      ],
     });
-
-    test('only has what belongs to its kind', () {
-      const all = StoryShare(areas: {StoryArea.concept}, scenes: {'1'});
-      expect(all.copyWith(mode: ShareMode.cast).fitting.areas, isEmpty);
-      expect(all.copyWith(mode: ShareMode.write).fitting.scenes, isEmpty);
-      expect(all.fitting, all);
-      expect(
-        const StoryShare(
-          mode: ShareMode.cast,
-          areas: {StoryArea.concept},
-        ).fitting.isEmpty,
-        isTrue,
-      );
-    });
-
-    test('says in words what there is to see', () {
-      expect(sharedPartsText(scenes: 1, areas: {}), '1 Szene');
-      expect(
-        sharedPartsText(
-          scenes: 3,
-          areas: {StoryArea.strands, StoryArea.figures},
-        ),
-        '3 Szenen · Figuren, Stränge',
-      );
-    });
+    expect(
+      [
+        for (final id in ['s1', 's2', 's3']) shares.readersOf(id),
+      ],
+      [SceneReaders.review, SceneReaders.all, SceneReaders.author],
+    );
+    expect(shares.scenes['s1']!.at, isNull);
+    expect(shares.scenes['s2']!.changed, isTrue);
+    expect([for (final p in shares.others) p.name], ['Clara Obermaier']);
   });
 
   test('shared scenes keep who speaks and since when they read like that', () {
     final text = SharedStoryText.fromJson(sharedScenesJson());
-    final scenes = text.scenes!;
+    final scenes = text.scenes;
     expect([for (final s in scenes.document.scenes) s.id], ['s-3', 's-5']);
     final cast = ReaderCast(scenes.document, {'r-2'});
     expect(
@@ -63,8 +54,8 @@ void main() {
       ['c-3', 'c-4'],
     );
     expect(scenes.releasedAt('s-5'), DateTime.utc(2026, 12, 20, 9));
-    expect(scenes.newest, DateTime.utc(2026, 12, 24, 17, 30));
     expect(text.story.scenes, 2);
+    expect(text.story.reviewer, isTrue);
     expect(text.myRoleIds, {'r-1'});
   });
 
@@ -83,69 +74,21 @@ void main() {
     expect(again.blockId, isNull);
   });
 
-  group('what there is to share', () {
-    final source = lakeSource();
-    String role(String name) =>
-        source.roles.firstWhere((r) => r.name == name).id;
-
-    test('are the scenes in the play, by who is in them', () {
-      final scenes = SharableScenes.of(source);
-      expect(scenes.ids, {'s1', 's2', 's3'});
-      expect(scenes.scenesWith(role('BENNO')), {'s1', 's2'});
-      expect(scenes.scenesWithAny([role('CLARA'), role('ANNA')]), {
-        's1',
-        's2',
-        's3',
-      });
-      expect(scenes.namesOf([role('ANNA'), 'gone']), 'ANNA');
-    });
-
-    test('is nothing of what lies aside', () {
-      final aside = ScriptSource(
-        productionId: source.productionId,
-        roles: source.roles,
-        scenes: [
-          for (final s in source.scenes)
-            s.id == 's2' ? s.copyWith(parked: true) : s,
-        ],
-        blocks: source.blocks,
-      );
-      final scenes = SharableScenes.of(aside);
-      expect(scenes.ids, {'s1', 's3'});
-      expect(scenes.aside, {'s2'});
-      expect(scenes.scenesWith(role('CLARA')), isEmpty);
-      expect([for (final r in scenes.roles) r.name], ['ANNA', 'BENNO']);
-    });
-  });
-
   group('the copy on the device', () {
     late MemoryLocalStore store;
     late SharingServer server;
     late AppController controller;
 
-    Future<void> begin({bool sceneShares = true}) async {
+    setUp(() async {
       store = MemoryLocalStore();
-      server = SharingServer(permissions: const [], sceneShares: sceneShares)
-        ..stories = [
-          sharedScenesJson(areas: ['concept', 'figures']),
-        ];
+      server = SharingServer(permissions: const [])
+        ..stories = [sharedScenesJson()];
       controller = server.controller(store: store);
       await signIn(controller);
       addTearDown(controller.dispose);
-    }
+    });
 
-    Future<String> kept() async {
-      final found = StringBuffer();
-      for (final account in ['1', '${controller.user?.id}']) {
-        for (final key in await store.keys(account)) {
-          found.write('$key ${await store.read(account, key)}');
-        }
-      }
-      return '$found';
-    }
-
-    test('has the scenes and nothing of the story', () async {
-      await begin();
+    test('has the scenes', () async {
       await controller.sharedStories();
       await controller.sharedStory('sommer-idee');
       server.offline = true;
@@ -157,13 +100,10 @@ void main() {
       expect((story.title, story.scenes), ('Der letzte Bus', 2));
       final text = (await controller.keptStory('sommer-idee'))!;
       expect(text.isKept, isTrue);
-      expect(text.scenes!.document.cues, hasLength(7));
-      expect(text.source.cards, isEmpty);
-      expect(await kept(), isNot(contains('Loslassen')));
+      expect(text.scenes.document.cues, hasLength(7));
     });
 
     test('goes once the list no longer has it', () async {
-      await begin();
       await controller.sharedStory('sommer-idee');
       expect(await controller.keptStory('sommer-idee'), isNotNull);
       server.stories = [];
@@ -172,14 +112,7 @@ void main() {
       expect(await controller.keptStories(), isEmpty);
     });
 
-    test('goes once the story is refused, or has no scene left', () async {
-      await begin();
-      await controller.sharedStory('sommer-idee');
-      final story = server.stories.single;
-      server.stories = [sharedStoryJson()];
-      await controller.sharedStory('sommer-idee');
-      expect(await controller.keptStory('sommer-idee'), isNull);
-      server.stories = [story];
+    test('goes once the play is refused', () async {
       await controller.sharedStory('sommer-idee');
       server.stories = [];
       await expectLater(
@@ -187,18 +120,10 @@ void main() {
         throwsA(isA<ApiException>()),
       );
       expect(await controller.keptStory('sommer-idee'), isNull);
-    });
-
-    test('does not exist without the feature', () async {
-      await begin(sceneShares: false);
-      expect((await controller.sharedStories()).single.scenes, 0);
-      await controller.sharedStory('sommer-idee');
-      expect(await controller.keptStory('sommer-idee'), isNull);
-      expect(await kept(), isNot(contains('Der letzte Bus')));
+      expect(await controller.keptStories(), isEmpty);
     });
 
     test('has the own remarks, also changed and deleted', () async {
-      await begin();
       await controller.sharedStory('sommer-idee');
       const remark = StoryRemark(
         id: 'a',
@@ -233,14 +158,10 @@ void main() {
     Future<void> wait([int pauses = 3]) => Future<void>.delayed(pause * pauses);
 
     Future<void> begin({bool owner = true}) async {
-      server = SharingServer(sceneShares: true)
-        ..shares[5] = {
-          'areas': <String>[],
-          'writes': false,
-          'mode': 'cast',
-          'scenes': ['s1', 's2'],
-        }
-        ..stands['s1'] = {'at': '2026-12-20T18:00:00.000Z', 'changed': false}
+      server = SharingServer()
+        ..reviewers.add(5)
+        ..show('s1', 'review', at: '2026-12-20T18:00:00.000Z')
+        ..show('s2', 'all')
         ..remarks = [
           remarkJson('a', 's1', line: 'b3', by: 'Clara Obermaier'),
           remarkJson('b', 's1', by: 'Clara Obermaier'),
@@ -259,13 +180,14 @@ void main() {
       await wait();
     }
 
-    test('knows which scenes are shared, and which have changed', () async {
+    test('knows who reads a scene, and which have changed', () async {
       await begin();
-      expect(sharing.isShared('s1'), isTrue);
-      expect(sharing.isShared('s3'), isFalse);
+      expect(sharing.readersOf('s1'), SceneReaders.review);
+      expect(sharing.readersOf('s2'), SceneReaders.all);
+      expect(sharing.readersOf('s3'), SceneReaders.author);
       expect(sharing.isChanged('s1'), isFalse);
       // Something was written and saved: a little later it looks again.
-      server.stands['s1'] = {...server.stands['s1']!, 'changed': true};
+      server.show('s1', 'review', at: SharingServer.now, changed: true);
       editor
         ..savedAt = DateTime(2026, 12, 25, 12)
         ..saveState = SaveState.saved;
@@ -276,10 +198,7 @@ void main() {
     test('is asked by nobody but the owner', () async {
       await begin(owner: false);
       expect(sharing.shares, isNull);
-      expect(sharing.isShared('s1'), isFalse);
-      editor.remarksVersion.value = 1;
-      await wait();
-      expect(sharing.open, 3);
+      expect(sharing.readersOf('s1'), SceneReaders.author);
     });
 
     test('fetches remarks only when there is something new', () async {
@@ -296,7 +215,7 @@ void main() {
       editor.deleteBlocks(['b3']);
       expect(sharing.remarksOn('b3'), 0);
       expect(sharing.remarksOn('s1'), 2);
-      // Taken away from a co-author.
+      // The right to be an author was taken away.
       editor.remarksVersion.value = null;
       await wait();
       expect(sharing.remarks, isEmpty);
@@ -331,29 +250,35 @@ void main() {
     test('shares no scene while the text is not saved', () async {
       await begin();
       editor.saveState = SaveState.offline;
-      await expectLater(
-        sharing.release(['s1']),
-        throwsA(
-          isA<ApiException>().having((e) => e.code, 'code', 'text_not_saved'),
-        ),
-      );
-      await expectLater(
-        sharing.share({
-          3: const StoryShare(mode: ShareMode.cast, scenes: {'s3'}),
-        }),
-        throwsA(isA<ApiException>()),
-      );
-      expect(server.releases, isEmpty);
+      for (final share in [
+        () => sharing.share({'s3': SceneReaders.all}),
+        () => sharing.share({'s1': SceneReaders.review}, release: {'s1'}),
+      ]) {
+        await expectLater(
+          share(),
+          throwsA(
+            isA<ApiException>().having((e) => e.code, 'code', 'text_not_saved'),
+          ),
+        );
+      }
       expect(server.changes, isEmpty);
       // Taking something back does not depend on the text.
-      await sharing.share({5: StoryShare.none});
-      expect(sharing.isShared('s1'), isFalse);
+      await sharing.share({'s1': SceneReaders.author});
+      expect(sharing.readersOf('s1'), SceneReaders.author);
+      expect(server.changes.single, isNot(contains('seq')));
       editor.saveState = SaveState.saved;
-      await sharing.share({
-        3: const StoryShare(mode: ShareMode.cast, scenes: {'s3'}),
-      });
-      expect(sharing.isShared('s3'), isTrue);
+      await sharing.share({'s3': SceneReaders.all});
+      expect(sharing.readersOf('s3'), SceneReaders.all);
+      expect(server.changes.last['seq'], editor.seq);
       expect(editor.flushed, greaterThan(1));
+    });
+
+    test('names reviewers without touching the scenes', () async {
+      await begin();
+      final before = {...server.shown};
+      final shares = await sharing.review({9: true, 5: false});
+      expect([for (final p in shares.reviewers) p.id], [9]);
+      expect(server.shown, before);
     });
   });
 }

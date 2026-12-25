@@ -221,10 +221,7 @@ void main() {
       casting: null,
       before: (editor) {
         wish(editor);
-        editor.access.value = const StoryAccess(
-          writes: true,
-          areas: {StoryArea.figures},
-        );
+        editor.access.value = StoryAccess.none;
       },
     );
     expect(text('Wunsch'), findsNothing);

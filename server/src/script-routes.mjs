@@ -1,5 +1,5 @@
 import { createScript, deleteScriptDraft, publishScript, renameScript, reopenScript, restoreScript, saveScriptOps, scriptChanges, scriptEditions, scriptSource, scriptVersion, startScript, takeOverScript } from './script-source.mjs';
-import { openWorkingCopy, releaseScenes, shareStory, sharedStories, sharedStory, storyShares } from './story-access.mjs';
+import { notShared, shareStory, sharedStories, sharedStory, storyShares } from './story-access.mjs';
 import { finishRemark, removeRemark, storyRemarks, writeRemark } from './story-remarks.mjs';
 
 /** The largest batch of changes: a whole play pasted at once (2,000 lines are about 1 MB). */
@@ -12,18 +12,17 @@ const plain = text => { try { return decodeURIComponent(text); } catch { return 
 /** Answers the routes of the script editor (docs/script-editor.md); undefined for any other. */
 export async function scriptRoute({ theater, scriptService, uid, method, route, query, body }) {
   if (route === '/scripts' && method === 'POST') return createScript(theater, uid, body);
-  // Apps from before the scenes do not know what to do with them.
-  const withScenes = query?.get('scenes') === '1';
-  if (route === '/stories' && method === 'GET') return sharedStories(theater, uid, { withScenes });
+  // Apps up to 0.21.1 ask for areas of a story and do not know what to do with scenes.
+  const forScenes = query?.get('scenes') === '1';
+  if (route === '/stories' && method === 'GET') { theater.account(uid); return forScenes ? sharedStories(theater, uid) : { stories: [] }; }
   const [, storyOf, of = ''] = route.match(/^\/productions\/([^/]+)\/story(?:\/(.+))?$/) ?? [];
   if (storyOf) {
     const [, remark, done] = of.match(/^remarks\/([^/]+)(\/done)?$/) ?? [];
     if (remark) return method === 'DELETE' && !done ? removeRemark(theater, uid, storyOf, plain(remark)) : method === 'PUT' && done ? finishRemark(theater, uid, storyOf, plain(remark), body) : undefined;
     switch (`${method} ${of}`) {
-      case 'GET ': return sharedStory(theater, uid, storyOf, { withScenes });
+      case 'GET ': theater.account(uid); return forScenes ? sharedStory(theater, uid, storyOf) : notShared();
       case 'GET shares': return storyShares(theater, uid, storyOf);
       case 'PUT shares': return shareStory(theater, uid, storyOf, body);
-      case 'POST scenes/release': return releaseScenes(theater, uid, storyOf, body);
       case 'GET remarks': return storyRemarks(theater, uid, storyOf);
       case 'POST remarks': return writeRemark(theater, uid, storyOf, body);
       default: return undefined;
@@ -46,7 +45,6 @@ export async function scriptRoute({ theater, scriptService, uid, method, route, 
     case 'POST publish': return publishScript(theater, uid, id, body);
     case 'GET editions': return scriptEditions(theater, uid, id);
     case 'POST restore': return restoreScript(theater, uid, id, body);
-    case 'PUT access': return openWorkingCopy(theater, uid, id, body);
     case 'POST reopen': return reopenScript(theater, uid, id);
     case 'POST takeover': return takeOverScript(theater, uid, id, scriptService);
   }

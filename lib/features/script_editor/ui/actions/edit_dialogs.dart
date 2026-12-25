@@ -159,7 +159,7 @@ Future<void> addNote(
       (
         text: text,
         label: 'Randnotiz',
-        hint: 'Sehen nur alle, die mitschreiben',
+        hint: 'Sieht nur, wer am Text schreibt',
         wide: true,
       ),
     ],

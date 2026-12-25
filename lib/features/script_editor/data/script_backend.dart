@@ -47,6 +47,20 @@ enum UnsentKind {
   }
 }
 
+/// Where the script of a play is kept on this device, and what others wrote in
+/// it since.
+String scriptCopyKey(String productionId) => 'script_source:$productionId';
+String scriptLogKey(String productionId) => 'script_log:$productionId';
+
+/// The play the copy [key] is of; null when it is something else.
+String? scriptCopyOf(String key) => switch (key.split(':')) {
+  ['script_source' || 'script_log', final id, ...final rest] => [
+    id,
+    ...rest,
+  ].join(':'),
+  _ => null,
+};
+
 /// Text from a script that was deleted before the text got to the server.
 typedef LostScript = ({String productionId, String title, String text});
 

@@ -105,16 +105,13 @@ class _StandColumnState extends State<StandColumn> {
           (Icons.timeline_rounded, 'Mit einem Strang', StoryArea.strands),
           (Icons.sticky_note_2_outlined, 'Mit einer Notiz', StoryArea.notebook),
         ])
-          if (area == StoryArea.scenes || _story.editor.opens(area))
-            _Way(mark: Icon(icon), text: text, onTap: () => _story.show(area)),
+          _Way(mark: Icon(icon), text: text, onTap: () => _story.show(area)),
       ],
     ),
   ];
 
   List<Widget> _next() {
-    final next = widget.stand.progress.next, area = _areaOf(next);
-    // Whether there are strands or characters nobody may say here.
-    if (area != StoryArea.scenes && !_story.editor.opens(area)) return const [];
+    final next = widget.stand.progress.next;
     return [
       StorySection(
         'Als Nächstes',

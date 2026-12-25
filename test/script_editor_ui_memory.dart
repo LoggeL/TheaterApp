@@ -465,7 +465,7 @@ class MemoryEditor extends ChangeNotifier
     String? id,
     Map<String, Object?> fields = const {},
   }) {
-    _mayWrite(kind, fields.keys);
+    _mayWrite(kind);
     final card = StoryCard.of(
       kind,
       id: id ?? 'card${++_ids}',
@@ -479,7 +479,7 @@ class MemoryEditor extends ChangeNotifier
 
   @override
   void updateCard(String id, Map<String, Object?> fields) {
-    _mayWrite(_model.card(id)?.kind, fields.keys);
+    _mayWrite(_model.card(id)?.kind);
     _update(EntryType.card, id, plainCardFields(fields));
   }
 
@@ -490,9 +490,9 @@ class MemoryEditor extends ChangeNotifier
   }
 
   /// The session drops such a change without a word, so no page may offer it.
-  void _mayWrite(CardKind? kind, [Iterable<String>? fields]) {
-    if (kind != null && !access.value.mayWrite(kind, fields)) {
-      throw StateError('Nicht freigegeben: $kind $fields');
+  void _mayWrite(CardKind? kind) {
+    if (kind != null && !access.value.hasStory) {
+      throw StateError('Gehört jemand anderem: $kind');
     }
   }
 

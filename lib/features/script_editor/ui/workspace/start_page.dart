@@ -174,14 +174,14 @@ class _StartPageState extends State<StartPage> {
                 ),
               ],
       ),
-      if (_editor.opens(StoryArea.notebook))
+      if (_editor.hasStory)
         _WayRow(
           icon: Icons.lightbulb_outline_rounded,
           title: 'Eine Idee festhalten',
           note: 'Ein Bild, ein Satz, eine Frage. Kommt ins Notizbuch',
           onTap: widget.onCapture,
         ),
-      if (_editor.opens(StoryArea.figures))
+      if (_editor.hasStory)
         _WayRow(
           icon: Icons.person_outline_rounded,
           title: 'Eine Figur',
@@ -201,7 +201,7 @@ class _StartPageState extends State<StartPage> {
                   ),
                 ],
         ),
-      if (_editor.opens(StoryArea.concept))
+      if (_editor.hasStory)
         _WayRow(
           icon: Icons.auto_stories_outlined,
           title: 'Der Stoff in einem Satz',

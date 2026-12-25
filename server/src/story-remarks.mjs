@@ -1,20 +1,22 @@
 import { AppError } from './theater.mjs';
 import { headingId } from './script-document.mjs';
 import { remarksChanged, standOf } from './scene-shares.mjs';
-import { notShared, person, present, publicRemark, writesStory } from './story-access.mjs';
+import { notShared, ownsStory, person, present, publicRemark } from './story-access.mjs';
 
-// What reviewers write about the scenes an author shares with them (docs/story-writer.md). A
-// reviewer has only their own remarks; all of them, with names, are for the owner of the story and
-// who writes along. Nobody else sees any, admins included.
+// What reviewers write about the scenes an author lets them read (docs/story-writer.md). A reviewer has
+// only their own remarks; all of them, with names, are for the author. Nobody else sees any, neither
+// the ensemble that reads the scene nor admins.
 
-export const remarkLimits = Object.freeze({ text: 2000, perPerson: 500 });
+export const remarkLimits = Object.freeze({ text: 2000, quote: 300, perPerson: 500 });
 const fail = (status, message, code) => { throw new AppError(status, message, code); };
+/** The beginning of a line is enough to know it by. */
+const quoted = text => text.length > remarkLimits.quote ? `${text.slice(0, remarkLimits.quote).replace(/[\ud800-\udbff]$/, '').trimEnd()}…` : text;
 const remarkOf = (s, productionId, id) => s.db.prepare('SELECT * FROM script_remarks WHERE production_id=? AND id=?').get(productionId, id);
 
-/** The scenes a reviewer can remark on now. The answer is the same for all others, and for a play that does not exist. */
+/** The scenes a reviewer can remark on now. The answer is the same for a play that does not exist. */
 function reviewed(theater, uid, productionId) {
-  const a = theater.account(uid), shared = present(theater.store, a, productionId, true);
-  if (shared?.mode !== 'review') notShared();
+  const a = theater.account(uid), shared = present(theater.store, a, productionId) ?? notShared();
+  if (!shared.reviewer) fail(403, 'Anmerkungen schreiben können hier nur Reviewer.', 'not_a_reviewer');
   return { a, scenes: shared.scenes };
 }
 
@@ -38,7 +40,7 @@ export function writeRemark(theater, uid, productionId, { id, sceneId, blockId =
       if (s.db.prepare('SELECT count(*) AS n FROM script_remarks WHERE production_id=? AND uid=?').get(productionId, a.uid).n >= remarkLimits.perPerson) fail(413, `Zu einem Stück gehen höchstens ${remarkLimits.perPerson} Anmerkungen.`);
       const stand = standOf(s, productionId, scene), whole = blockId === null || blockId === headingId(scene, stand), line = whole ? null : stand.blocks.find(b => b.id === blockId);
       if (!whole && !line) fail(409, 'Diese Zeile gibt es im freigegebenen Stand nicht mehr. Schreib deine Anmerkung zur ganzen Szene.', 'line_gone');
-      s.db.prepare('INSERT INTO script_remarks VALUES(?,?,?,?,?,?,?,?,?,0)').run(productionId, id, a.uid, a.personId, scene, line?.id ?? null, line?.text ?? '', words, at);
+      s.db.prepare('INSERT INTO script_remarks VALUES(?,?,?,?,?,?,?,?,?,0)').run(productionId, id, a.uid, a.personId, scene, line?.id ?? null, quoted(line?.text ?? ''), words, at);
     }
     remarksChanged(s, productionId);
     return { remark: publicRemark(remarkOf(s, productionId, id)) };
@@ -59,21 +61,21 @@ export function removeRemark(theater, uid, productionId, id) {
   });
 }
 
-function writer(theater, uid, productionId) {
-  if (!writesStory(theater.store, theater.account(uid), productionId)) fail(404, 'Anmerkungen sehen nur, wem die Story gehört, und wer daran mitschreibt.', 'not_your_story');
+function author(theater, uid, productionId) {
+  if (!ownsStory(theater.store, theater.account(uid), productionId)) fail(404, 'Anmerkungen sieht nur, wem das Stück gehört.', 'not_your_story');
 }
 const withName = (s, r) => ({ ...publicRemark(r), by: person(s, r.person_id) });
 
 /** All remarks on a play, the oldest first. */
 export function storyRemarks(theater, uid, productionId) {
-  writer(theater, uid, productionId);
+  author(theater, uid, productionId);
   return { remarks: theater.store.db.prepare('SELECT * FROM script_remarks WHERE production_id=? ORDER BY at, id').all(productionId).map(r => withName(theater.store, r)) };
 }
 /** Ticks a remark off, or opens it again: `{ remark }`. */
 export function finishRemark(theater, uid, productionId, id, { done }) {
   const s = theater.store;
   return s.transaction(() => {
-    writer(theater, uid, productionId);
+    author(theater, uid, productionId);
     if (typeof done !== 'boolean') fail(400, 'Ungültige Angabe, ob die Anmerkung erledigt ist.');
     const old = remarkOf(s, productionId, id) ?? fail(404, 'Diese Anmerkung wurde inzwischen gelöscht.', 'remark_gone');
     if ((old.done === 1) !== done) { s.db.prepare('UPDATE script_remarks SET done=? WHERE production_id=? AND id=?').run(done ? 1 : 0, productionId, id); remarksChanged(s, productionId); }

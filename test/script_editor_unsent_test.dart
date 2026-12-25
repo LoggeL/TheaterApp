@@ -241,6 +241,39 @@ void main() {
     await quit(tester);
   });
 
+  testWidgets('Was zu entscheiden war, bleibt zum Kopieren, wenn das Stück '
+      'weg ist', (tester) async {
+    await signIn(device());
+    final editor = await tester.during(
+      ScriptEditorSession.open(controller, playId),
+    );
+    await tester.pass(1);
+    server.cut = true;
+    editor.updateScene('s2', summary: 'Kuchen');
+    await tester.pass(2);
+    await tester.close(editor);
+    server.cut = false;
+    server.script.change([
+      const UpdateOp(EntryType.scene, 's2', rev: 1, set: {'summary': 'Torte'}),
+    ]);
+    await start(tester);
+    expect(controller.unsentScripts.value.undecided, {playId});
+    server.delete();
+    await start(tester);
+    expect(controller.unsentScripts.value.undecided, isEmpty);
+    expect(
+      controller.unsentScripts.value.lost[playId]!.text,
+      contains('Kuchen'),
+    );
+    // And nothing of the script is left beside it.
+    final account = _space.replaceFirst('#unsent', '');
+    expect(
+      (await store.keys(account)).where((key) => key.startsWith('script_')),
+      isEmpty,
+    );
+    await quit(tester);
+  });
+
   group('Der Versand', () {
     late ScriptDelivery delivery;
     late List<bool Function()> answers;

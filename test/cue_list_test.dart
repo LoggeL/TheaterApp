@@ -709,7 +709,7 @@ void main() {
       WidgetTester tester, {
       required bool cues,
     }) async {
-      final story = sharedScenesJson(mode: 'cast');
+      final story = sharedScenesJson(reviewer: false);
       final script = jsonMap(story['script']);
       if (cues) {
         story['script'] = {
@@ -727,8 +727,7 @@ void main() {
         };
       }
       setDevice(tester, const Size(390, 500));
-      final server = SharingServer(permissions: const [], sceneShares: true)
-        ..stories = [story];
+      final server = SharingServer(permissions: const [])..stories = [story];
       final controller = server.controller();
       await signIn(controller);
       await tester.pumpWidget(

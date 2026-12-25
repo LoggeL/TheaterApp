@@ -22,6 +22,8 @@ class _Reviewed extends Device {
   };
 }
 
+const _owner = StoryAccess(isOwner: true, hasStory: true);
+
 void main() {
   late ScriptServer server;
   late _Reviewed device;
@@ -33,7 +35,7 @@ void main() {
   testWidgets('the editor hears of new remarks with what it asks for anyway', (
     tester,
   ) async {
-    server.share('Leo', StoryAccess.all);
+    server.share('Leo', _owner);
     device.remarks = 2;
     final editor = await tester.open(device);
     expect(editor.remarksVersion.value, 2);
@@ -53,10 +55,8 @@ void main() {
     await tester.close(editor);
   });
 
-  testWidgets('who no longer writes along hears nothing of them', (
-    tester,
-  ) async {
-    server.share('Leo', StoryAccess.all);
+  testWidgets('nobody but the author hears anything of them', (tester) async {
+    server.share('Leo', _owner);
     device.remarks = 2;
     final editor = await tester.open(device);
     server.share('Leo', StoryAccess.none);

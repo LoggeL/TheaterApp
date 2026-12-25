@@ -8,8 +8,8 @@ import '../../../../../shared/layout/breakpoints.dart';
 import '../../../../../shared/widgets.dart';
 
 /// Opens [page] as a sheet on phones and as a dialog on wider windows. It
-/// closes only through its buttons and the way back, which its pages guard:
-/// dragging it down would lose what is chosen.
+/// closes only through its buttons and the way back: dragging it down would
+/// lose what is chosen.
 Future<void> openSharing(BuildContext context, Widget page) {
   final size = MediaQuery.sizeOf(context);
   if (size.width < Breakpoints.compact) {
@@ -183,12 +183,6 @@ mixin SharingPage<T extends StatefulWidget> on State<T> {
     } finally {
       if (mounted) setState(() => busy = false);
     }
-  }
-
-  /// The way back to the page before: asks before anything [written] is lost.
-  Future<void> leave(VoidCallback go, {required bool written}) async {
-    if (busy || written && !await confirmDiscardChanges(context)) return;
-    if (mounted) go();
   }
 
   /// The [error], as the first of the page.

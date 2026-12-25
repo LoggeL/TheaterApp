@@ -212,12 +212,12 @@ void main() {
     await signedIn();
     final backend = controller.scriptBackend!;
     const copies = ['script_source:$playId', 'script_log:$playId'];
-    for (final key in [...copies, 'script_source:anderes']) {
+    for (final key in copies) {
       await backend.write(key, {'source': 'Unveröffentlicht'});
     }
-    await keep(_waiting);
     await controller.refresh();
     expect(await backend.read(copies.first), isNotNull);
+    await keep(_waiting);
 
     server.data['productions'] = [
       for (final p in jsonList(server.data['productions']).map(jsonMap))
@@ -225,11 +225,14 @@ void main() {
     ];
     await controller.refresh();
     expect(controller.canEditScript(playId), isFalse);
+    // First it has to be known what becomes of the text that waits.
+    expect(await backend.read(copies.first), isNotNull);
+    expect(controller.unsettledScripts, {playId});
+    await backend.remove(UnsentKind.open.key(playId, '1'), unsent: true);
+    await controller.refresh();
     for (final key in copies) {
       expect(await backend.read(key), isNull);
     }
-    expect(await backend.read('script_source:anderes'), isNotNull);
-    expect(controller.unsentScripts.value.waiting, {playId});
     controller.dispose();
   });
 

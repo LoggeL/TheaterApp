@@ -73,8 +73,6 @@ Future<bool> deleteDraft(
         draft.published
             ? '„${production.title}“ ist inzwischen veröffentlicht und lässt '
                   'sich nicht mehr löschen.'
-            : production.scriptSecret
-            ? 'Löschen kann diesen Entwurf nur, wem er gehört.'
             : 'Löschen können diesen Entwurf nur Admins und wer ihn angelegt '
                   'hat.',
       );

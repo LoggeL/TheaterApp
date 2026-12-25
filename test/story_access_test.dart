@@ -7,87 +7,45 @@ import 'package:theater_app/features/script_editor/ui/dialogs/keys_help.dart';
 import 'package:theater_app/features/script_editor/ui/manuscript/manuscript_view.dart';
 import 'package:theater_app/features/script_editor/ui/planning/scene_plan_view.dart';
 import 'package:theater_app/features/script_editor/ui/planning/scene_sheet.dart';
-import 'package:theater_app/features/script_editor/ui/story/capture/thought.dart';
-import 'package:theater_app/features/script_editor/ui/story/concept/concept_view.dart';
 import 'package:theater_app/features/script_editor/ui/story/figures/figures_view.dart';
 import 'package:theater_app/features/script_editor/ui/story/notebook/notebook_view.dart';
 import 'package:theater_app/features/script_editor/ui/story/panel/story_panel.dart';
 import 'package:theater_app/features/script_editor/ui/story/story_desk.dart';
-import 'package:theater_app/features/script_editor/ui/story/strands/strands_view.dart';
 import 'package:theater_app/features/script_editor/ui/story/timeline/timeline_view.dart';
 import 'package:theater_app/features/script_editor/ui/workspace/editor_workspace.dart';
 import 'package:theater_app/features/script_editor/ui/workspace/start_page.dart';
-import 'package:theater_app/features/script_editor/ui/workspace/tab_line.dart';
 import 'package:theater_app/features/script_editor/ui/workspace/view_tabs.dart';
 import 'package:theater_app/features/script_editor/ui/workspace/workbench.dart';
 
 import 'script_editor_ui_memory.dart' show emptySource;
 import 'story_fixture.dart';
 
-StoryAccess writes(Set<StoryArea> areas) =>
-    StoryAccess(writes: true, areas: areas);
-
-/// The play as the server hands it to somebody with this [access].
-ScriptSource seen(ScriptSource source, StoryAccess access) => ScriptSource(
+/// The play as the server hands it to somebody without its story.
+ScriptSource withoutStory(ScriptSource source) => ScriptSource(
   productionId: source.productionId,
   seq: source.seq,
   roles: source.roles,
   scenes: source.scenes,
   blocks: source.blocks,
   notes: source.notes,
-  cards: [
-    for (final card in source.cards)
-      if (access.sees(StoryArea.of(card.kind)!))
-        access.sees(StoryArea.wishes)
-            ? card
-            : StoryCard.fromJson(
-                card.toJson()
-                  ..remove('people')
-                  ..remove('guest'),
-              ),
-  ],
 );
 
 void main() {
-  group('Was freigegeben ist', () {
+  group('Wem die Story gehört', () {
     test('steht so da, wie es der Server sagt', () {
-      final access = StoryAccess.fromJson({
-        'owner': false,
-        'writes': true,
-        'areas': ['figures', 'relations', 'von morgen'],
-      });
-      expect(access, writes({StoryArea.figures, StoryArea.relations}));
-      expect(StoryAccess.fromJson(access.toJson()), access);
+      const owner = StoryAccess(isOwner: true, hasStory: true);
+      for (final access in [owner, StoryAccess.all, StoryAccess.none]) {
+        expect(StoryAccess.fromJson(access.toJson()), access);
+      }
       expect(StoryAccess.fromJson(const {}), StoryAccess.none);
-      expect(StoryAccess.all.isWhole, isTrue);
-    });
-
-    test('Eine Karte gehört zu einem Bereich', () {
-      final access = writes({StoryArea.figures});
-      expect(access.mayWrite(CardKind.figure, ['want']), isTrue);
-      expect(access.mayWrite(CardKind.figure, ['want', 'people']), isFalse);
-      expect(access.mayWrite(CardKind.figure, ['guest']), isFalse);
-      expect(access.mayWrite(CardKind.page, ['text']), isFalse);
-      expect(access.mayWrite(CardKind.other), isFalse);
+      // An older server may share single areas: there is no page for those.
       expect(
-        writes({
-          StoryArea.figures,
-          StoryArea.wishes,
-        }).mayWrite(CardKind.figure, ['people']),
-        isTrue,
-      );
-    });
-
-    test('Der Aufbau schreibt auch in Stoff, Szenen und Stränge', () {
-      expect(writes({StoryArea.structure}).opens(StoryArea.structure), isFalse);
-      expect(
-        writes({
-          StoryArea.structure,
-          StoryArea.concept,
-          StoryArea.scenes,
-          StoryArea.strands,
-        }).opens(StoryArea.structure),
-        isTrue,
+        StoryAccess.fromJson({
+          'owner': false,
+          'writes': true,
+          'areas': ['figures', 'relations'],
+        }),
+        StoryAccess.none,
       );
     });
 
@@ -98,12 +56,13 @@ void main() {
         EditorView.characters,
       ]);
       expect(EditorView.openFor(StoryAccess.all), EditorView.values);
-      final time = writes({StoryArea.timeline});
-      expect(EditorView.openFor(time), contains(EditorView.strands));
-      expect(EditorView.strands.nameFor(time), 'Zeitleiste');
-      expect(EditorView.strands.nameFor(StoryAccess.all), 'Stränge');
-      expect(ThoughtKind.of(time), [ThoughtKind.scene]);
-      expect(time.takesThoughts, isFalse);
+      expect(
+        [
+          for (final area in StoryArea.values)
+            if (StoryAccess.none.hasPage(area)) area,
+        ],
+        [StoryArea.scenes, StoryArea.figures],
+      );
     });
   });
 
@@ -125,7 +84,8 @@ void main() {
       StoryArea? area,
     }) async {
       setDevice(tester, size, textScale: scale);
-      editor = MemoryEditor(seen(script ?? storyEditor().source, access))
+      final source = script ?? storyEditor().source;
+      editor = MemoryEditor(access.hasStory ? source : withoutStory(source))
         ..access.value = access;
       areas = [];
       addTearDown(editor.dispose);
@@ -157,7 +117,7 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('Ohne Freigabe ist er wie vor der Story', (tester) async {
+    testWidgets('Ohne Story ist er wie vorher', (tester) async {
       await open(tester, StoryAccess.none);
       expect(tabs(tester), ['Schreiben', 'Szenen', 'Figuren']);
       expect(find.byType(StoryPanel), findsNothing);
@@ -188,7 +148,7 @@ void main() {
       expect(find.text('Gedanke festhalten'), findsNothing);
     }, variant: desktop);
 
-    testWidgets('Ohne Freigabe zeigt der Szenenplan nur die Szenen', (
+    testWidgets('Ohne Story zeigt der Szenenplan nur die Szenen', (
       tester,
     ) async {
       await open(tester, StoryAccess.none);
@@ -203,7 +163,7 @@ void main() {
       expect(find.byType(SceneSheet), findsNothing);
     }, variant: desktop);
 
-    testWidgets('Ohne Freigabe zeigt eine Rolle, was im Stück steht', (
+    testWidgets('Ohne Story zeigt eine Rolle, was im Stück steht', (
       tester,
     ) async {
       await open(tester, StoryAccess.none);
@@ -221,45 +181,22 @@ void main() {
       await shoot(tester, 'zugriff-ohne-figuren');
     }, variant: desktop);
 
-    testWidgets('Von den Figuren führt nichts in die Beziehungen', (
+    testWidgets('Text, Szenen und Rollen passen auf jedes Gerät', (
       tester,
     ) async {
-      await open(tester, writes({StoryArea.figures}));
-      expect(tabs(tester), ['Schreiben', 'Szenen', 'Figuren']);
-      await go(tester, StoryArea.relations);
-      expect(find.byType(ManuscriptView), findsOneWidget);
-      await go(tester, StoryArea.figures);
-      expect(find.text('Antrieb'), findsOneWidget);
-      expect(find.byKey(const ValueKey('figure-new')), findsOneWidget);
-      expect(find.byKey(const ValueKey('figure-relate')), findsNothing);
-      expect(find.text('Wer spielt das?'), findsNothing);
-      await shoot(tester, 'zugriff-figuren');
-    }, variant: desktop);
-
-    testWidgets('Eine einzelne Seite hat ihren eigenen Namen', (tester) async {
-      await open(tester, writes({StoryArea.timeline}));
-      expect(tabs(tester).last, 'Zeitleiste');
-      await tester.tap(
-        find.descendant(
-          of: find.byType(ViewTabs),
-          matching: find.text('Zeitleiste'),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.byType(TimelineView), findsOneWidget);
-      expect(find.byType(StrandsView), findsNothing);
-      expect(areas.last, StoryArea.timeline);
-    }, variant: desktop);
-
-    testWidgets('Jeder Bereich für sich lässt sich öffnen', (tester) async {
-      for (final area in StoryArea.values) {
-        final access = writes({area, ...area.needs(writes: true)});
+      for (final area in [StoryArea.scenes, StoryArea.figures]) {
         for (final (size, scale) in [
           (const Size(1440, 900), 1.0),
           (const Size(390, 844), 1.0),
           (const Size(320, 640), 2.0),
         ]) {
-          await open(tester, access, size: size, scale: scale, area: area);
+          await open(
+            tester,
+            StoryAccess.none,
+            size: size,
+            scale: scale,
+            area: area,
+          );
           await go(tester, area);
           expect(tester.takeException(), isNull, reason: '$area $size $scale');
           expect(areas.last, area, reason: '$area');
@@ -268,20 +205,13 @@ void main() {
       }
     }, variant: desktop);
 
-    testWidgets('Wird eine Freigabe zurückgenommen, geht die Seite zu', (
+    testWidgets('Gehört die Story jemand anderem, gehen ihre Seiten zu', (
       tester,
     ) async {
       await open(tester, StoryAccess.all);
       await go(tester, StoryArea.notebook);
       await go(tester, StoryArea.timeline);
       expect(find.byType(TimelineView), findsOneWidget);
-
-      editor.access.value = writes({StoryArea.strands});
-      await tester.pumpAndSettle();
-      expect(tabs(tester), ['Schreiben', 'Szenen', 'Figuren', 'Stränge']);
-      expect(find.byType(StrandsView), findsOneWidget);
-      expect(find.byType(NotebookView, skipOffstage: false), findsNothing);
-      expect(areas.last, StoryArea.strands);
 
       editor.access.value = StoryAccess.none;
       await tester.pumpAndSettle();
@@ -313,18 +243,6 @@ void main() {
       }
     }, variant: desktop);
 
-    testWidgets('Der Stoff verweist nur auf Seiten, die es gibt', (
-      tester,
-    ) async {
-      await open(tester, writes({StoryArea.concept}), script: emptySource());
-      await go(tester, StoryArea.concept);
-      expect(find.byType(ConceptView), findsOneWidget);
-      expect(find.text('Mit einer Szene'), findsOneWidget);
-      for (final way in ['Mit einer Figur', 'Mit einem Strang']) {
-        expect(find.text(way), findsNothing, reason: way);
-      }
-    }, variant: desktop);
-
     testWidgets('Die Tasten nennen nur, was es gibt', (tester) async {
       setDevice(tester, const Size(1200, 900));
       await tester.pumpWidget(
@@ -343,18 +261,6 @@ void main() {
       for (final word in ['Notizbuch', 'Stränge', 'Gedanke festhalten']) {
         expect(find.text(word), findsNothing, reason: word);
       }
-    }, variant: desktop);
-
-    testWidgets('Die Leiste zeigt zur Szene nur die freigegebenen Teile', (
-      tester,
-    ) async {
-      await open(tester, writes({StoryArea.notebook}));
-      expect(find.byType(StoryPanel), findsOneWidget);
-      expect(find.text('Schritt'), findsNothing);
-      expect(find.text('Wer dabei ist'), findsNothing);
-      expect(find.text('Gedanke'), findsOneWidget);
-      await shoot(tester, 'zugriff-leiste-notizbuch');
-      expect(find.byType(LineTab), findsNothing);
     }, variant: desktop);
   });
 }

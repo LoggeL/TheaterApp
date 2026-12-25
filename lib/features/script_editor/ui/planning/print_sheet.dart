@@ -7,12 +7,12 @@ import '../../../../shared/widgets.dart';
 import '../../../../shared/widgets/one_line_segmented_button.dart';
 import '../../../scripts/data/cue_table.dart';
 import '../../../scripts/ui/widgets/reader_sheet_frame.dart';
+import '../../domain/export/script_export.dart';
 import '../../domain/planning/printouts.dart';
 import '../../domain/script_editor.dart';
 import '../../domain/script_source.dart';
 import '../../domain/story/story_book.dart';
 import '../../domain/story/story_dossier.dart';
-import '../../domain/story/story_edits.dart';
 import '../../state/page_format_store.dart';
 import '../line_look.dart';
 import 'ensemble_print_options.dart';
@@ -55,7 +55,8 @@ Future<void> showPrintSheet(
       subtitle: subtitle,
       played: editor.source.played,
       file: FileExport(editor, title: title, subtitle: subtitle),
-      story: editor.story,
+      // Paper cannot be called back either: asked again like for a file.
+      story: StoryBook.of(visibleSource(editor.source, editor.access.value)),
       memberName: memberName,
       ensemble: ensemble ?? ensembleReader(editor, null),
       kind: kind,

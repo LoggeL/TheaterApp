@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { apiFeatures } from '../src/theater.mjs';
 import { toScriptDocument } from '../src/mobile-scripts.mjs';
 import { createScript, takeOverScript } from '../src/script-source.mjs';
-import { openWorkingCopy, shareStory, sharedStories } from '../src/story-access.mjs';
+import { openCopy, shareStory, sharedStories } from '../src/story-access.mjs';
 import { author, desk, oddTable, plainTable, serve, writers } from './script-fixture.mjs';
 
 // The right `cues` ("Technik"): cues of the published version and nothing else (docs/script-editor.md).
@@ -154,9 +154,10 @@ test('every other way into the script stays closed for the crew and answers like
   const op = cueOf('x', 'l1', 'Blitz');
   for (const [method, path, body] of [
     ['GET', 'source'], ['GET', 'changes?since=0'], ['GET', 'editions'], ['GET', 'editions/1'], ['GET', 'backups/1'], ['POST', 'ops', { batchId: 'a', base: 0, ops: [op] }], ['POST', 'ops', { batchId: 'b', base: seq, ops: [op], live: false }], ['POST', 'ops', {}],
-    ['POST', 'publish', { seq }], ['POST', 'restore', { edition: 1, seq }], ['POST', 'start', {}], ['PUT', 'title', { title: 'Meiner', version: 1 }], ['POST', 'takeover', {}], ['POST', 'reopen', {}], ['PUT', 'access', { open: true }], ['DELETE', 'draft', { seq }],
+    ['POST', 'publish', { seq }], ['POST', 'restore', { edition: 1, seq }], ['POST', 'start', {}], ['PUT', 'title', { title: 'Meiner', version: 1 }], ['POST', 'takeover', {}], ['POST', 'reopen', {}], ['DELETE', 'draft', { seq }],
+    ['GET', 'story?scenes=1'], ['GET', 'story/shares'], ['PUT', 'story/shares', { scenes: [{ id: 's1', readers: 'all' }] }], ['GET', 'story/remarks'], ['POST', 'story/remarks', { id: 'r', sceneId: 's1', blockId: 'l1', text: 'Von der Technik' }], ['PUT', 'story/remarks/r/done', { done: true }],
   ]) {
-    const [kim, tessa] = [await api('kim')(method, `/productions/${id}/script/${path}`, body), await api('tessa')(method, `/productions/${id}/script/${path}`, body)];
+    const at = `/productions/${id}/${path.startsWith('story') ? '' : 'script/'}${path}`, [kim, tessa] = [await api('kim')(method, at, body), await api('tessa')(method, at, body)];
     assert.ok([403, 404].includes(tessa.status), `${method} ${path}: ${tessa.status}`);
     assert.deepEqual(tessa, kim, `${method} ${path}`);
   }
@@ -175,8 +176,8 @@ test('what is not published does not exist for the crew, and in the archive ever
   assert.deepEqual(told(draft), told('gibt-es-nicht'));
   // Nor to be changed, if it was given to them to read.
   desk(theater, 'sam', draft).save([{ op: 'scene.insert', id: '1', after: null, title: 'Garten' }, cueOf('l1', null, 'Licht an')]);
-  shareStory(theater, 'sam', draft, { people: [{ personId: people.tessa, mode: 'cast', areas: [], scenes: ['1'] }] });
-  assert.ok(JSON.stringify(sharedStories(theater, 'tessa', { withScenes: true })).includes(draft));
+  shareStory(theater, 'sam', draft, { scenes: [{ id: '1', readers: 'review' }], reviewers: [{ id: people.tessa, reviews: true }] });
+  assert.ok(JSON.stringify(sharedStories(theater, 'tessa')).includes(draft));
   assert.deepEqual(told(draft), told('gibt-es-nicht'));
   const none = told(begun);
   assert.equal(none[0], 404);
@@ -249,8 +250,8 @@ test('a cue finds its place in a draft that has struck, moved or put aside what 
 });
 
 test('an open working copy: whoever edits scripts goes the way they always went', async t => {
-  const { theater, id, sam, send, tessa, change, line } = await stage(t, { secret: true });
-  openWorkingCopy(theater, 'sam', id, { open: true });
+  const { store, id, sam, send, tessa, change, line } = await stage(t, { secret: true });
+  openCopy(store, id);
   sam.save({ op: 'block.update', id: 'l2', rev: 1, set: { text: 'Wer da?' } });
   const answer = send('admin', { op: 'block.update', id: 'l6', rev: 1, set: { text: 'Black' } });
   assert.deepEqual([answer.rejected, typeof answer.seq], [[], 'number']);

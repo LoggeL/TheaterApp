@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../../../app/theme/stage_theme.dart';
 import '../../../../app/theme/stage_tokens.dart';
 import '../../../../shared/format.dart';
+import '../../../scripts/domain/scene_sharing.dart' show SceneReaders;
 import '../../domain/planning/script_timeline.dart' show aboutTime, playingTime;
 import '../../domain/script_source.dart';
 import '../../domain/story/scene_order.dart';
@@ -292,7 +293,8 @@ class _SceneItemState extends State<_SceneItem> {
   ]);
 
   bool get _here => scene.id == widget.reading.value;
-  bool get _shared => bench.desk.sharing?.isShared(scene.id) ?? false;
+  SceneReaders get _readers =>
+      bench.desk.sharing?.readersOf(scene.id) ?? SceneReaders.author;
   bool get _changed => bench.desk.sharing?.isChanged(scene.id) ?? false;
   int get _remarks => bench.desk.remarksOn(scene.id);
 
@@ -324,7 +326,7 @@ class _SceneItemState extends State<_SceneItem> {
       _here,
       _facts,
       bench.desk.notesOn(scene.id),
-      _shared,
+      _readers,
       _remarks,
     ],
     builder: _item,
@@ -399,14 +401,14 @@ class _SceneItemState extends State<_SceneItem> {
                       ),
                     ),
                   ),
-                  if (_shared)
+                  if (_readers != SceneReaders.author)
                     Padding(
                       padding: const EdgeInsets.only(top: 3, left: 4),
                       child: Icon(
                         Icons.group_outlined,
                         key: ValueKey('scene-shared-${scene.id}'),
                         size: 16,
-                        semanticLabel: 'Freigegeben',
+                        semanticLabel: 'Freigegeben: ${_readers.label}',
                         color: scheme.onSurfaceVariant,
                       ),
                     ),

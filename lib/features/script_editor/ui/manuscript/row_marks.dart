@@ -4,7 +4,7 @@ import '../../../../app/theme/stage_theme.dart';
 import '../../../../app/theme/stage_tokens.dart';
 import '../desk/writing_desk.dart';
 
-/// One colour per person who writes along.
+/// One colour per person who is here, too.
 Color presenceColor(String name) => const [
   StageTheme.green,
   StageTheme.violet,

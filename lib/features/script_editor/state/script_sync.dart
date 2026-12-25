@@ -248,8 +248,8 @@ class ScriptSync {
 
   String get _path =>
       '/productions/${Uri.encodeComponent(productionId)}/script';
-  String get _sourceKey => 'script_source:$productionId';
-  String get _logKey => 'script_log:$productionId';
+  String get _sourceKey => scriptCopyKey(productionId);
+  String get _logKey => scriptLogKey(productionId);
 
   final _session = newScriptId();
   late final _openKey = UnsentKind.open.key(productionId, _session);
@@ -630,10 +630,10 @@ class ScriptSync {
     access.value = answer['story'] is Map
         ? StoryAccess.fromJson(jsonMap(answer['story']))
         : StoryAccess.all;
-    // Not every answer says it, only whether nobody may see them any more.
+    // Not every answer says it to the owner, and nobody else is told.
     if (answer['remarks'] case final num version) {
       remarks.value = version.toInt();
-    } else if (!access.value.isOwner && !access.value.writes) {
+    } else if (!access.value.isOwner) {
       remarks.value = null;
     }
     final value = answer['editors'];

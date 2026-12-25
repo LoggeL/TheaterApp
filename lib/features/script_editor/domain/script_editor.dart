@@ -317,8 +317,8 @@ abstract interface class ScriptEditorHistory {
 }
 
 extension ScriptEditorAccess on ScriptEditor {
-  /// Whether the member has all of an [area] of the story.
-  bool opens(StoryArea area) => access.value.opens(area);
+  /// Whether the member has the story behind the script.
+  bool get hasStory => access.value.hasStory;
 }
 
 extension ScriptEditorBackups on ScriptEditor {
@@ -329,11 +329,15 @@ extension ScriptEditorBackups on ScriptEditor {
   };
 }
 
-/// An editor whose script reviewers can remark on.
+/// An editor whose script others read scene by scene, and remark on.
 abstract interface class ScriptEditorRemarks {
   /// Another number after every change of their remarks; null as long as the
   /// member has none to see.
   ValueListenable<int?> get remarksVersion;
+
+  /// Does [work] with the state of the script as it is here. If the server has
+  /// a newer one and refuses, that is here before the failure is passed on.
+  Future<T> withSeq<T>(Future<T> Function(int seq) work);
 }
 
 extension ScriptEditorReview on ScriptEditor {
@@ -341,6 +345,12 @@ extension ScriptEditorReview on ScriptEditor {
   ValueListenable<int?>? get remarksVersion => switch (this) {
     ScriptEditorRemarks(:final remarksVersion) => remarksVersion,
     _ => null,
+  };
+
+  /// See [ScriptEditorRemarks.withSeq]; other editors know no state.
+  Future<T> withSeq<T>(Future<T> Function(int? seq) work) => switch (this) {
+    final ScriptEditorRemarks editor => editor.withSeq(work),
+    _ => work(null),
   };
 }
 

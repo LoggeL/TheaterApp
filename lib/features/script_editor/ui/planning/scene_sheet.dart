@@ -242,22 +242,18 @@ class SceneSheetState extends State<SceneSheet> {
   Widget _told(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      if (widget.desk.has(StoryArea.strands)) ...[
-        _Group('Schritte', [
-          SceneSteps(
-            desk: widget.desk,
-            book: widget.book,
-            sceneId: _id,
-            strand: widget.strand,
-          ),
-        ]),
-        const SizedBox(height: StageSpace.m),
-      ],
+      _Group('Schritte', [
+        SceneSteps(
+          desk: widget.desk,
+          book: widget.book,
+          sceneId: _id,
+          strand: widget.strand,
+        ),
+      ]),
+      const SizedBox(height: StageSpace.m),
       ..._figures(context),
-      if (widget.desk.has(StoryArea.notebook)) ...[
-        const SizedBox(height: StageSpace.m),
-        _notes(context),
-      ],
+      const SizedBox(height: StageSpace.m),
+      _notes(context),
     ],
   );
 

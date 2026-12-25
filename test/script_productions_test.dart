@@ -99,19 +99,6 @@ void main() {
       await _close(tester, controller);
     });
 
-    testWidgets('a story shared for writing along opens in the editor', (
-      tester,
-    ) async {
-      final server = SharingServer()
-        ..stories = [sharedStoryJson(id: playId, writes: true)];
-      final controller = await _pump(tester, server, _scripts);
-      expect(find.text('Von Hannes Vogel · du schreibst mit'), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('shared-story.$playId')));
-      await tester.pumpAndSettle();
-      expect(_written(tester), playId);
-      await _close(tester, controller);
-    });
-
     testWidgets('a new play is created once, also after a lost answer', (
       tester,
     ) async {
