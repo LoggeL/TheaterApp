@@ -230,7 +230,7 @@ Die Tasten der anderen Ansichten stehen in der Tastenhilfe unter „Mehr“, die
 
 **Seiten im Blick.** Oben unter dem Titel steht eine Zahl („38 Seiten“), an jeder Szene in Szenenliste und Szenenplan ihre Länge („1,5 Seiten“). Alles Weitere kommt erst auf Tippen und hat bewusst keinen Menüpunkt:
 
-- Ein Tipp auf die Seitenzahl zeigt „Seite 12 von 38“, Dauer und Wörter, dazu Schrift und Größe. Unter „Mehr“ stehen Zeilenabstand, Rand, „Seitenumbrüche anzeigen“ und „Auf Vorgabe zurücksetzen“ (`ui/workspace/page_sheet.dart`). Jede Wahl gilt sofort, für alle Stücke auf diesem Gerät, und ändert an der Anzeige des Textes nichts.
+- Ein Tipp auf die Seitenzahl zeigt „Seite 12 von 38“, Dauer und Wörter, dazu Schrift und Größe. Unter „Mehr“ stehen Zeilenabstand, Absatzabstand, Rand, „Seitenumbrüche anzeigen“ und „Auf Vorgabe zurücksetzen“ (`ui/workspace/page_sheet.dart`). Jede Wahl gilt sofort, für alle Stücke auf diesem Gerät, und ändert an der Anzeige des Textes nichts.
 - „Seite 12“ meint die Zeile, in der die Schreibmarke steht, sonst die, die man gerade liest.
 - Im Manuskript steht eine sehr leise Linie mit „Seite 12“, wo eine Seite beginnt. Beginnt sie mitten in einem Absatz, steht nur die Zahl am Rand neben der Zeile; der Text wird nicht zerschnitten. Die Marken sind gemalt (`ui/manuscript/page_marks.dart`): Sie brauchen keinen Platz, und Schreibmarke, Auswahl, Suche und Vorleseprogramme begegnen ihnen nicht.
 - Zahlen und Marken folgen in der Schreibpause, nicht bei jeder Taste (`ui/workspace/page_count.dart`). Neu gebaut werden dann nur Zeilen mit einer Marke.
@@ -245,10 +245,10 @@ Die Tasten der anderen Ansichten stehen in der Tastenhilfe unter „Mehr“, die
 
 **Leseprobe.** Das Stück oder eine Szene Zeile für Zeile durchgehen, im Browser auch vorgelesen mit verschiedenen Stimmen je Rolle. Nur Stimmen, die auf dem Gerät selbst laufen, damit kein Text an fremde Server geht. Misst die Dauer.
 
-**Seiten.** Wie lang ein Stück ist, misst man an A4-Seiten in normaler Schrift. Schrift (Arial, Times New Roman, Courier New), Größe, Zeilenabstand und Rand merkt sich das Gerät für alle Stücke (`PageFormatStore`); vorgegeben sind Arial 11, Zeilenabstand 1,15 und 2,54 cm Rand wie in Google Docs. `ScriptPages` rechnet daraus die Seiten, und Bildschirm wie Ausdruck nehmen sie von dort:
+**Seiten.** Wie lang ein Stück ist, misst man an A4-Seiten in normaler Schrift. Schrift (Arial, Times New Roman, Courier New), Größe, Zeilenabstand, Absatzabstand und Rand merkt sich das Gerät für alle Stücke (`PageFormatStore`); vorgegeben sind Arial 11, Zeilenabstand 1,15 und 2,54 cm Rand wie in Google Docs, dazu ein kleiner Absatzabstand. `ScriptPages` rechnet daraus die Seiten, und Bildschirm wie Ausdruck nehmen sie von dort:
 
 - Gerechnet wird mit den echten Zeichenbreiten und Zeilenhöhen dieser Schriften (`page_type.dart`). Eine Zeile endet an einem Leerzeichen oder nach einem Bindestrich im Wort.
-- Szenenkopf fett mit einer Leerzeile davor, Ort und Zeit kursiv direkt darunter; `NAME:` fett vor dem Text in derselben Zeile; Regie kursiv, Cues als `LICHT: …`. Zwischen allem 6 pt, am Seitenanfang nichts davon.
+- Szenenkopf fett mit einer Leerzeile davor, Ort und Zeit kursiv direkt darunter; `NAME:` fett vor dem Text in derselben Zeile; Regie kursiv, Cues als `LICHT: …`. Zwischen allem liegt der Absatzabstand: keiner, klein (6 pt) oder eine Leerzeile in der gewählten Schrift. Vor dem Szenenkopf kommt er zur Leerzeile dazu, am Seitenanfang fällt beides weg.
 - Kein Szenenkopf allein am Seitenende, keine einzelne Zeile eines Absatzes auf einer Seite. Eine Szene beginnt keine neue Seite.
 - Ablage, leere Zeilen, Randnotizen und Inhaltsangaben zählen nicht. Ohne Text sind es 0 Seiten.
 - Jede Zeile merkt sich ihren Umbruch. Nach einer Eingabe wird nur sie neu umbrochen, danach nur noch addiert.

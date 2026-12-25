@@ -20,8 +20,8 @@ export 'page_type.dart' show PageFace;
 ///   italics.
 /// - A direction is in italics, a cue begins with 'LICHT:'; each is a
 ///   paragraph of its own.
-/// - [gap] points between all of these. Neither they nor the empty line above
-///   a heading stand at the top of a page.
+/// - The gap the author chose lies between all of these, and above a heading
+///   as well as its empty line. Neither stands at the top of a page.
 /// - A page never ends with the heading of a scene, nor with the first line of
 ///   a paragraph, and never begins with the last one.
 /// - What lies in the store, notes and empty lines are not there.
@@ -49,9 +49,6 @@ class ScriptPages {
 
   final ScriptSource _source;
   final PageFormat format;
-
-  /// Between two paragraphs, in points.
-  static const double gap = 6;
 
   /// 0 as long as nothing is written.
   late final int count;
@@ -98,6 +95,13 @@ class ScriptPages {
   late final List<PageSheet> sheets = count == 0
       ? const []
       : (_Setter(_source, format, sheets: [])..run()).sheets!;
+
+  /// Between two paragraphs, in points.
+  static double gapOf(PageFormat format) => switch (format.gap) {
+    ParagraphGap.none => 0,
+    ParagraphGap.small => 6,
+    ParagraphGap.line => lineOf(format),
+  };
 
   /// The height of a line in points.
   static double lineOf(PageFormat format) =>
@@ -406,6 +410,7 @@ bool _isDash(int rune) =>
 class _Setter {
   _Setter(this._source, this._format, {this.sheets})
     : _line = ScriptPages.lineOf(_format),
+      _gap = ScriptPages.gapOf(_format),
       _height = _points(PageFormat.height - 2 * _format.margin),
       _limit =
           (_points(PageFormat.width - 2 * _format.margin) /
@@ -420,7 +425,7 @@ class _Setter {
 
   final ScriptSource _source;
   final PageFormat _format;
-  final double _line, _height;
+  final double _line, _gap, _height;
   final int _limit;
   final List<PageSheet>? sheets;
 
@@ -473,8 +478,8 @@ class _Setter {
       }
       _scene = scene;
       final head = _Lines.of(scene, '', _format.font, _limit);
-      final above = _line + ScriptPages.gap;
-      final below = first == null ? 0 : ScriptPages.gap + first.least * _line;
+      final above = _line + _gap;
+      final below = first == null ? 0 : _gap + first.least * _line;
       if (!_fresh &&
           _y + above + head.count * _line + below > _height + _hair) {
         _turn(firstId, 0, scene.id);
@@ -490,13 +495,7 @@ class _Setter {
           continue;
         }
         empty = false;
-        starts[order[i]] = _put(
-          block,
-          lines,
-          ScriptPages.gap,
-          block.kind,
-          block.id,
-        );
+        starts[order[i]] = _put(block, lines, _gap, block.kind, block.id);
       }
     }
     if (before case (final id, final from)) scenes[id] = (from, place);

@@ -24,6 +24,8 @@ const _formats = [
   PageFormat(font: PageFont.mono, size: 12, lineHeight: 1, margin: 20),
   PageFormat(size: 16, lineHeight: 2, margin: 40),
   PageFormat(size: 8, lineHeight: 1, margin: 10),
+  PageFormat(gap: ParagraphGap.none),
+  PageFormat(font: PageFont.serif, size: 12, gap: ParagraphGap.line),
 ];
 
 const _words =
@@ -274,6 +276,44 @@ void main() {
         format,
       );
       expect(many.sheets[1].lines, hasLength(34));
+    });
+
+    test('grow with the gap between the paragraphs', () {
+      final source = inventedPlay(600, seed: 6);
+      for (final format in _formats) {
+        final [none, small, line] = [
+          for (final gap in ParagraphGap.values)
+            ScriptPages.of(source, format.copyWith(gap: gap)),
+        ];
+        final reason = '${format.toJson()}';
+        expect(none.length, lessThan(small.length), reason: reason);
+        expect(small.length, lessThan(line.length), reason: reason);
+        expect(none.count, lessThan(small.count), reason: reason);
+        expect(small.count, lessThan(line.count), reason: reason);
+      }
+    });
+
+    test('have the chosen gap between two paragraphs', () {
+      final source = _scene(['MARTA: Ja.', 'PAUL: Nein.']);
+      List<double> tops(PageFormat format) => [
+        for (final line in ScriptPages.of(source, format).sheets.single.lines)
+          line.top / ScriptPages.lineOf(format),
+      ];
+      expect(tops(const PageFormat(gap: ParagraphGap.none)), [
+        0,
+        closeTo(1, 1e-9),
+        closeTo(2, 1e-9),
+      ]);
+      // An empty line is as high as any other, whatever the type.
+      for (final format in _formats) {
+        expect(
+          tops(format.copyWith(gap: ParagraphGap.line)),
+          [0, closeTo(2, 1e-9), closeTo(4, 1e-9)],
+          reason: '${format.toJson()}',
+        );
+      }
+      final small = ScriptPages.of(source, format).sheets.single.lines[1].top;
+      expect(small, closeTo(ScriptPages.lineOf(format) + 6, 1e-9));
     });
 
     test('cross a long line and say where', () {
@@ -528,6 +568,28 @@ void main() {
       }
     });
 
+    test('has them with every gap between the paragraphs', () async {
+      final source = inventedPlay(400, seed: 9);
+      final counts = <int>[];
+      for (final gap in ParagraphGap.values) {
+        final chosen = format.copyWith(gap: gap);
+        final pages = ScriptPages.of(source, chosen);
+        final file = textOf(await print(source, chosen));
+        final text = [
+          for (final page in file)
+            if (page.isNotEmpty) tight(page),
+        ];
+        expect(text, hasLength(pages.count), reason: gap.name);
+        expect(text, [
+          for (final sheet in pages.sheets)
+            tight(sheet.lines.map((l) => l.text).join()),
+        ], reason: gap.name);
+        counts.add(text.length);
+      }
+      expect(counts, [...counts]..sort());
+      expect(counts.toSet(), hasLength(3));
+    });
+
     test('of a long play has them as well, and soon', () async {
       final source = inventedPlay(3000);
       final pages = ScriptPages.of(source, format);
@@ -614,7 +676,12 @@ void main() {
   });
 
   group('the format of this person', () {
-    const chosen = PageFormat(font: PageFont.serif, size: 12, lineHeight: 1.5);
+    const chosen = PageFormat(
+      font: PageFont.serif,
+      size: 12,
+      lineHeight: 1.5,
+      gap: ParagraphGap.line,
+    );
     Future<PageFormat> stored() async {
       final store = PageFormatStore();
       await store.loaded;
@@ -643,6 +710,39 @@ void main() {
       store.value = const PageFormat();
       await pumpEventQueue();
       expect(await stored(), chosen);
+    });
+
+    test('has the small gap where it was kept before there was one', () async {
+      SharedPreferences.setMockInitialValues({
+        PageFormatStore.key:
+            '{"font":"serif","size":12,"lineHeight":1.5,"margin":20}',
+      });
+      final old = await stored();
+      expect(old.gap, ParagraphGap.small);
+      expect(
+        old,
+        const PageFormat(
+          font: PageFont.serif,
+          size: 12,
+          lineHeight: 1.5,
+          margin: 20,
+        ),
+      );
+      SharedPreferences.setMockInitialValues({
+        PageFormatStore.key: '{"gap":"riesig"}',
+      });
+      expect(await stored(), const PageFormat());
+    });
+
+    test('tells its gaps apart', () {
+      for (final gap in ParagraphGap.values) {
+        final one = PageFormat(gap: gap);
+        expect(PageFormat.fromJson(one.toJson()), one);
+        expect(one.copyWith(size: 12).gap, gap);
+        for (final other in ParagraphGap.values) {
+          expect(one == PageFormat(gap: other), gap == other);
+        }
+      }
     });
 
     test('is not undone by what is still being read', () async {
