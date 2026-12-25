@@ -50,6 +50,8 @@ class Production {
     this.scriptDraft = false,
     this.scriptSecret = false,
     this.canDeleteScript = false,
+    this.scriptMine,
+    this.scriptEditedAt,
     this.sceneNumbers = const {},
   });
   final String id, title, subtitle, revision;
@@ -79,6 +81,14 @@ class Production {
   /// The signed-in member may delete the script, which nobody has published.
   final bool canDeleteScript;
 
+  /// Whether the signed-in member began the script or its story is theirs;
+  /// only sent to those who may write it. See [isOwnScript].
+  final bool? scriptMine;
+
+  /// When somebody last wrote in a script the member works on. The latest one
+  /// comes with its hour only.
+  final DateTime? scriptEditedAt;
+
   /// The numbers of the published scenes whose id is not their number, by id.
   final Map<String, String> sceneNumbers;
 
@@ -89,6 +99,10 @@ class Production {
   /// begun for a play that was there before. Everybody sees such a play, but
   /// only those who write scripts are told about the script.
   bool get isUnpublished => scriptDraft || isAppScript && scriptEdition == null;
+
+  /// A play of one's own, published or not. Servers before 0.23 only say
+  /// which drafts may be deleted, mostly by who began them.
+  bool get isOwnScript => isAppScript && (scriptMine ?? canDeleteScript);
 
   /// With servers that keep the scripts themselves, see [scriptSource].
   bool get hasNoScript => scriptSource.isEmpty && revision.isEmpty;
@@ -150,6 +164,8 @@ class Production {
     scriptDraft: json['scriptDraft'] == true,
     scriptSecret: json['scriptSecret'] == true,
     canDeleteScript: json['canDelete'] == true,
+    scriptMine: json['scriptMine'] is bool ? json['scriptMine'] as bool : null,
+    scriptEditedAt: dateValue(json['scriptEditedAt']),
     sceneNumbers: {
       for (final e in jsonMap(json['sceneNumbers']).entries)
         e.key: textValue(e.value),
@@ -175,6 +191,8 @@ class Production {
     scriptDraft: scriptDraft,
     scriptSecret: scriptSecret,
     canDeleteScript: canDeleteScript,
+    scriptMine: scriptMine,
+    scriptEditedAt: scriptEditedAt,
     sceneNumbers: sceneNumbers,
   );
   JsonMap toJson() => {
@@ -194,6 +212,8 @@ class Production {
     if (scriptDraft) 'scriptDraft': true,
     if (scriptSecret) 'scriptSecret': true,
     if (canDeleteScript) 'canDelete': true,
+    'scriptMine': ?scriptMine,
+    'scriptEditedAt': ?scriptEditedAt?.toUtc().toIso8601String(),
     if (sceneNumbers.isNotEmpty) 'sceneNumbers': sceneNumbers,
   };
 }

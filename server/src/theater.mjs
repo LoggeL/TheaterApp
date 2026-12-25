@@ -2,7 +2,7 @@ import { berlinDateTime, customReminderMinutes, defaultReminders, eventNotificat
 import { berlinDay, berlinParts, fromBerlin, seriesExtension, seriesOccurrences, seriesRetime, seriesRhythm, seriesSummary, seriesUntil } from './event-series.mjs';
 import { compareProductionsNewestFirst } from './production-order.mjs';
 import { forgetScriptAuthor } from './script-source.mjs';
-import { authorChanged, claimDrafts, forgetShares, isSecret, ownsStory, seesScript, storiesOwned, storyOwner } from './story-access.mjs';
+import { authorChanged, claimDrafts, forgetShares, isSecret, ownsStory, seesScript, storiesOwned, storyOwner, writesStory } from './story-access.mjs';
 import { leadPushKinds, memberPushKinds } from './push-kinds.mjs';
 import { migrateSharedSpeakers, sharedSpeakersMigrationId, splitSharedSpeakers } from './shared-speakers.mjs';
 import { feedbackList, feedbackTicketsMigrationId, forgetFeedbackAccount, forgetFeedbackPerson, migrateFeedbackTickets, setFeedbackStatus, submitFeedback } from './feedback-tickets.mjs';
@@ -233,6 +233,22 @@ const productionView = (store, a, p) => {
 };
 /** Who may delete a script nobody has published: admins, and who created it; with a story in it only whose it is. */
 export const mayDeleteScript = (store, a, productionId) => storyOwner(store, productionId) !== null ? ownsStory(store, a, productionId) : a.role === 'admin' || store.db.prepare('SELECT created_by FROM script_sources WHERE production_id=?').get(productionId)?.created_by === a.personId;
+/** Whether the script is somebody's own: their story, or without one what they began here. One taken over from the table nobody began. */
+const ownsScript = (store, a, productionId) => storyOwner(store, productionId) !== null ? ownsStory(store, a, productionId)
+  : store.db.prepare("SELECT 1 FROM script_sources WHERE production_id=? AND created_by=? AND NOT EXISTS (SELECT 1 FROM script_backups WHERE script_backups.production_id=script_sources.production_id AND kind='takeover')").get(productionId, a.personId) !== undefined;
+/**
+ * What the list of plays has to know of the scripts `a` may write, by production: `scriptMine`, and of
+ * those they work on `scriptEditedAt`. The latest of these is the one being written, and an exact time
+ * would make every snapshot a new one meanwhile: it only gets its hour, but stays the latest.
+ */
+function writersView(store, a, productions) {
+  const plays = productions.filter(p => p.scriptSource === 'app' && seesScript(store, a, p)).map(p => ({ id: p.id, mine: ownsScript(store, a, p.id) }));
+  const worked = plays.filter(p => p.mine || writesStory(store, a, p.id));
+  for (const p of worked) p.at = store.db.prepare('SELECT updated_at FROM script_sources WHERE production_id=?').get(p.id)?.updated_at;
+  const [latest, next] = worked.filter(p => p.at).sort((x, y) => y.at.localeCompare(x.at));
+  if (latest) { const hour = `${latest.at.slice(0, 13)}:00:00.000Z`; latest.at = next && next.at >= hour ? new Date(Date.parse(next.at) + 1).toISOString() : hour; }
+  return new Map(plays.map(p => [p.id, { scriptMine: p.mine, ...(p.at ? { scriptEditedAt: p.at } : {}) }]));
+}
 const cancelledEvent = e => ({ id: e.id, title: e.title, startsAt: e.startsAt, endsAt: e.endsAt, place: e.place, roleIds: e.roleIds, personIds: e.personIds, productionIds: e.productionIds });
 const initials = name => name.split(/\s+/).filter(Boolean).slice(0, 2).map(n => n[0]).join('').toUpperCase();
 // Keep stored finished-round results compact: strip `stageCalendar` before saving and re-attach live on replay.
@@ -390,8 +406,9 @@ export class Theater {
     }
     const inactive = new Set(members.filter(m => m.active === false).map(m => m.id));
     const writes = can(a, 'script'), deletable = p => writes && p.scriptSource === 'app' && !p.scriptEdition && mayDeleteScript(this.store, a, p.id);
+    const productions = this.store.all('productions'), written = writersView(this.store, a, productions);
     const receipts = this.store.all('receipts').filter(r => r.personId === a.personId), formSubmissions = this.store.all('formSubmissions');
-    return { apiVersion: 1, user: this.profile(a), events: visibleEvents, attendanceByEvent: Object.fromEntries(own.map(r => [r.eventId, r.status])), declineReasons: Object.fromEntries(own.map(r => [r.eventId, r.reason])), expectedArrivals: Object.fromEntries(own.map(r => [r.eventId, r.expectedArrivalAt])), absences: this.store.all('absences').filter(x => x.personId === a.personId), polls: this.polls(a, admin ? nudges : null), slotPools: this.slotPools(a, nudges), personRoles: this.store.all('personRoles'), members: members.filter(m => !inactive.has(m.id)), productions: this.store.all('productions').filter(p => this.seesProduction(a, p)).sort(compareProductionsNewestFirst).map(p => ({ ...ensembleProduction(productionView(this.store, a, p), inactive, admin), ...(deletable(p) ? { canDelete: true } : {}) })), checkinsByEvent, autoCheckinsByEvent, memberAttendanceByEvent, implicitAttendanceByEvent, arrivalsByEvent, checkinVersions: events ? Object.fromEntries(this.store.all('checkins').map(c => [`${c.eventId}:${c.personId}`, c.version])) : {}, reminders: { ...defaultReminders, ...this.store.get('reminders', a.personId) }, messages: this.store.all('messages').filter(m => this.canReadMessage(a, m)).map(m => ({ ...m, ...(inactive.has(m.authorId) ? { authorName: 'Ehemaliges Mitglied', authorId: null } : {}), read: receipts.some(r => r.messageId === m.id) || m.authorId === a.personId, addressedToMe: this.messageAddresses(member, m), ...formStatus(a, m, formSubmissions, this.clock()), ...(admin ? { ...this.messageReach(m), ...this.reminded(nudges, 'message', m.id) } : {}) })).sort((x, y) => y.createdAt.localeCompare(x.createdAt)), pendingAccounts: admin ? this.store.accounts().filter(x => x.status === 'pending') : [], capabilities: { pushConfigured: this.pushEnabled, emailConfigured: this.emailEnabled, firebaseAuth: true, checkins: true, admin: true, sampleData: this.store.get('settings', 'sampleData')?.enabled === true, features: [...apiFeatures] }, serverTime: now() };
+    return { apiVersion: 1, user: this.profile(a), events: visibleEvents, attendanceByEvent: Object.fromEntries(own.map(r => [r.eventId, r.status])), declineReasons: Object.fromEntries(own.map(r => [r.eventId, r.reason])), expectedArrivals: Object.fromEntries(own.map(r => [r.eventId, r.expectedArrivalAt])), absences: this.store.all('absences').filter(x => x.personId === a.personId), polls: this.polls(a, admin ? nudges : null), slotPools: this.slotPools(a, nudges), personRoles: this.store.all('personRoles'), members: members.filter(m => !inactive.has(m.id)), productions: productions.filter(p => this.seesProduction(a, p)).sort(compareProductionsNewestFirst).map(p => ({ ...ensembleProduction(productionView(this.store, a, p), inactive, admin), ...written.get(p.id), ...(deletable(p) ? { canDelete: true } : {}) })), checkinsByEvent, autoCheckinsByEvent, memberAttendanceByEvent, implicitAttendanceByEvent, arrivalsByEvent, checkinVersions: events ? Object.fromEntries(this.store.all('checkins').map(c => [`${c.eventId}:${c.personId}`, c.version])) : {}, reminders: { ...defaultReminders, ...this.store.get('reminders', a.personId) }, messages: this.store.all('messages').filter(m => this.canReadMessage(a, m)).map(m => ({ ...m, ...(inactive.has(m.authorId) ? { authorName: 'Ehemaliges Mitglied', authorId: null } : {}), read: receipts.some(r => r.messageId === m.id) || m.authorId === a.personId, addressedToMe: this.messageAddresses(member, m), ...formStatus(a, m, formSubmissions, this.clock()), ...(admin ? { ...this.messageReach(m), ...this.reminded(nudges, 'message', m.id) } : {}) })).sort((x, y) => y.createdAt.localeCompare(x.createdAt)), pendingAccounts: admin ? this.store.accounts().filter(x => x.status === 'pending') : [], capabilities: { pushConfigured: this.pushEnabled, emailConfigured: this.emailEnabled, firebaseAuth: true, checkins: true, admin: true, sampleData: this.store.get('settings', 'sampleData')?.enabled === true, features: [...apiFeatures] }, serverTime: now() };
   }
   /** A play nobody published yet is a draft of those who write it. */
   seesProduction(a, p) { return p.scriptDraft !== true || seesScript(this.store, a, p); }

@@ -121,6 +121,9 @@ class ScriptServer extends TestServer {
   /// The packages that arrived, repeated ones as well.
   final List<JsonMap> packages = [];
   final List<JsonMap> created = [];
+
+  /// The plays begun here: nothing is in them, and what arrives is taken.
+  final Set<String> begun = {};
   final Set<Object?> _done = {};
 
   /// Lines deleted in the reader, as they were in both versions.
@@ -196,9 +199,17 @@ class ScriptServer extends TestServer {
       }
       if (refuse case final answer?) return answer;
     }
+    if (path.endsWith('/script/changes') && !offline) {
+      return jsonResponse({
+        'seq': seq,
+        'batches': <Object>[],
+        'editors': editors,
+      });
+    }
     if (path.endsWith('/script/start')) {
       starts++;
-      describe(id, {'scriptSource': 'app'});
+      describe(id, {'scriptSource': 'app', 'scriptMine': true});
+      begun.add(id);
       return jsonResponse({'id': id});
     }
     if (path.endsWith('/script/draft')) {
@@ -227,17 +238,20 @@ class ScriptServer extends TestServer {
     if (path.endsWith('/script/source')) {
       fetches++;
       final unpublished = production(id)['scriptEdition'] == null;
+      final empty = begun.contains(id);
       return jsonResponse({
         'source': {
-          'productionId': playId,
+          'productionId': id,
           'seq': seq,
           'roles': [
-            for (final r in sourceRoles ?? roles) {...r, 'rev': 1},
+            if (!empty)
+              for (final r in sourceRoles ?? roles) {...r, 'rev': 1},
           ],
           'scenes': [
-            for (final s in scenes) {...s, 'rev': 1},
+            if (!empty)
+              for (final s in scenes) {...s, 'rev': 1},
           ],
-          'blocks': blocks,
+          'blocks': empty ? <Object>[] : blocks,
         },
         'status': unpublished ? 'draft' : 'published',
         'canDelete': unpublished && canDelete,
@@ -250,8 +264,9 @@ class ScriptServer extends TestServer {
       packages.add(body);
       final rejected = <JsonMap>[];
       if (_done.add(body['batchId'])) {
+        final taken = begun.contains(id);
         for (final (i, op) in jsonList(body['ops']).map(jsonMap).indexed) {
-          final refused = _apply(op, live: body['live'] == true);
+          final refused = taken ? null : _apply(op, live: body['live'] == true);
           if (refused != null) rejected.add({'index': i, ...refused});
         }
         seq++;
@@ -287,8 +302,10 @@ class ScriptServer extends TestServer {
             'version': 1,
             'scriptSource': 'app',
             'scriptDraft': true,
+            'scriptMine': true,
           },
         ];
+        begun.add('neues-stueck');
       }
       created.add(body);
       if (loseAnswer) {
