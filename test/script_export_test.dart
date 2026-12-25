@@ -8,6 +8,7 @@ import 'package:theater_app/features/script_editor/domain/export/export_docx.dar
 import 'package:theater_app/features/script_editor/domain/export/export_text.dart';
 import 'package:theater_app/features/script_editor/domain/export/script_export.dart';
 import 'package:theater_app/features/script_editor/domain/planning/page_format.dart';
+import 'package:theater_app/features/script_editor/domain/planning/page_layout.dart';
 import 'package:theater_app/features/script_editor/domain/script_editor.dart';
 import 'package:theater_app/features/script_editor/domain/script_parser.dart';
 import 'package:theater_app/features/script_editor/domain/script_source.dart';
@@ -689,6 +690,86 @@ void main() {
       expect('<w:sectPr>'.allMatches(body), hasLength(2));
       expect('<w:pgNumType w:start="1"/>'.allMatches(body), hasLength(1));
     });
+
+    for (final gap in ParagraphGap.values) {
+      test('has the gaps of the pages, each on one side only: $gap', () {
+        final format = PageFormat(gap: gap, size: 12);
+        int twips(double points) => (points * 20).round();
+        final between = twips(ScriptPages.gapOf(format));
+        final above = twips(
+          ScriptPages.gapOf(format) + ScriptPages.lineOf(format),
+        );
+        final source = storyEditor().source;
+        final parts = partsOf(
+          wordDocumentOf(
+            exportScript(
+              source,
+              format: ExportFormat.word,
+              title: 'x',
+              day: _day,
+              aside: true,
+              dossier: buildDossier(
+                StoryBook.of(source),
+                title: 'x',
+                parts: DossierPart.values.toSet(),
+              ),
+            ),
+            format,
+          ),
+        );
+        // Before and after, as far as [xml] says something about it.
+        (int?, int?) spacing(String? xml) {
+          final tag = RegExp('<w:spacing[^>]*>').stringMatch(xml ?? '') ?? '';
+          int? of(String side) => int.tryParse(
+            RegExp('w:$side="(\\d+)"').firstMatch(tag)?[1] ?? '',
+          );
+          return (of('before'), of('after'));
+        }
+
+        final styles = parts['word/styles.xml']!;
+        final usual = spacing(
+          RegExp('<w:pPrDefault>.*?</w:pPrDefault>').stringMatch(styles),
+        );
+        expect(usual, (0, between));
+        final paragraphs = [
+          for (final m in RegExp(
+            '<w:p><w:pPr><w:pStyle w:val="([^"]+)"/>(.*?)</w:pPr>',
+          ).allMatches(parts['word/document.xml']!))
+            () {
+              final own = spacing(m[2]!.replaceAll(RegExp('<w:sectPr.*'), ''));
+              final style = spacing(
+                RegExp(
+                  '<w:style [^>]*w:styleId="${m[1]}">.*?</w:style>',
+                ).stringMatch(styles),
+              );
+              return (
+                style: m[1]!,
+                turns: m[2]!.contains('pageBreakBefore'),
+                before: own.$1 ?? style.$1 ?? usual.$1!,
+                after: own.$2 ?? style.$2 ?? usual.$2!,
+              );
+            }(),
+        ];
+        expect(paragraphs, hasLength(greaterThan(100)));
+        for (var i = 1; i < paragraphs.length; i++) {
+          final last = paragraphs[i - 1], next = paragraphs[i];
+          final reason = '${last.style} > ${next.style}';
+          if (next.turns || last.style == 'Abschnitt') {
+            expect(next.before, 0, reason: reason);
+            continue;
+          }
+          if (next.style == 'Abschnitt') continue;
+          expect(min(last.after, next.before), 0, reason: reason);
+          expect(last.after + next.before, switch (next.style) {
+            'Heading1' || 'Heading2' || 'Heading3' || 'Stoffmappe' => above,
+            'Personenliste' => 2 * twips(ScriptPages.lineOf(format)),
+            'OrtundZeit' => 0,
+            'Vermerk' when last.style == 'Heading3' => 0,
+            _ => between,
+          }, reason: reason);
+        }
+      });
+    }
 
     test('uses only styles there are, and refers to parts there are', () {
       final parts = word(storyEditor().source);
