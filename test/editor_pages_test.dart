@@ -403,11 +403,15 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('page-more')));
     await tester.pumpAndSettle();
     await choose(tester, '1,5');
+    final close = bench.pages.count;
+    await choose(tester, 'Leerzeile');
+    expect(bench.pages.count, greaterThan(close));
     await choose(tester, '3 cm');
     const all = PageFormat(
       font: PageFont.mono,
       size: 12,
       lineHeight: 1.5,
+      gap: ParagraphGap.line,
       margin: 30,
     );
     expect(bench.pages.format.value, all);
@@ -517,6 +521,21 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('page-more')));
       await tester.pumpAndSettle();
       await look('more');
+      // In large type the gap lies further down.
+      if (scale > 1) {
+        await tester.scrollUntilVisible(
+          find.text('Leerzeile'),
+          120,
+          scrollable: find
+              .ancestor(
+                of: find.byKey(const ValueKey('page-more')),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
+        await tester.pumpAndSettle();
+        await look('gap');
+      }
       await tester.tapAt(const Offset(10, 10));
       await tester.pumpAndSettle();
       bench.story.show(StoryArea.scenes);
