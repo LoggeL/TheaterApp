@@ -49,6 +49,9 @@ class Production {
     this.scriptEdition,
     this.scriptDraft = false,
     this.scriptSecret = false,
+    this.scriptPrivate = false,
+    this.scriptClosed = false,
+    this.scriptLeft = false,
     this.canDeleteScript = false,
     this.scriptMine,
     this.scriptEditedAt,
@@ -77,6 +80,15 @@ class Production {
   /// Until it is published, only the author of the script knows of it, and who
   /// writes along; only sent to these.
   final bool scriptSecret;
+
+  /// Published, but what is written since belongs to the author and who writes
+  /// along. [scriptPrivate] is sent to these, [scriptClosed] to all others who
+  /// edit scripts: for them there is only the edition.
+  final bool scriptPrivate, scriptClosed;
+
+  /// The author of a closed script is gone; only sent to admins, who can let
+  /// others go on from the edition.
+  final bool scriptLeft;
 
   /// The signed-in member may delete the script, which nobody has published.
   final bool canDeleteScript;
@@ -163,6 +175,9 @@ class Production {
         : intValue(json['scriptEdition']),
     scriptDraft: json['scriptDraft'] == true,
     scriptSecret: json['scriptSecret'] == true,
+    scriptPrivate: json['scriptPrivate'] == true,
+    scriptClosed: json['scriptClosed'] == true,
+    scriptLeft: json['scriptLeft'] == true,
     canDeleteScript: json['canDelete'] == true,
     scriptMine: json['scriptMine'] is bool ? json['scriptMine'] as bool : null,
     scriptEditedAt: dateValue(json['scriptEditedAt']),
@@ -190,6 +205,9 @@ class Production {
     scriptEdition: scriptEdition,
     scriptDraft: scriptDraft,
     scriptSecret: scriptSecret,
+    scriptPrivate: scriptPrivate,
+    scriptClosed: scriptClosed,
+    scriptLeft: scriptLeft,
     canDeleteScript: canDeleteScript,
     scriptMine: scriptMine,
     scriptEditedAt: scriptEditedAt,
@@ -211,6 +229,9 @@ class Production {
     'scriptEdition': ?scriptEdition,
     if (scriptDraft) 'scriptDraft': true,
     if (scriptSecret) 'scriptSecret': true,
+    if (scriptPrivate) 'scriptPrivate': true,
+    if (scriptClosed) 'scriptClosed': true,
+    if (scriptLeft) 'scriptLeft': true,
     if (canDeleteScript) 'canDelete': true,
     'scriptMine': ?scriptMine,
     'scriptEditedAt': ?scriptEditedAt?.toUtc().toIso8601String(),

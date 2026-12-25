@@ -62,12 +62,12 @@ Das Recht `events` gilt für alle Termine, nicht nur für eingeladene:
 - im Snapshot alle Termine und Terminfinder (nicht eingeladene mit „nicht eingeladen“), `memberAttendanceByEvent`, `arrivalsByEvent`, `checkinsByEvent`, `checkinVersions`, `implicitAttendanceByEvent` und die Erinnerungszeitpunkte an Terminen und Terminfindern
 - Push „Kurzfristige Absage“ (abschaltbar)
 
-Das Recht `script` gilt für alle Drehbücher, die in der App liegen, nicht nur für das eigene Stück (Vertrag: [script-editor.md](script-editor.md)):
+Das Recht `script` gilt für alle Drehbücher, die in der App liegen, nicht nur für das eigene Stück (Vertrag: [script-editor.md](script-editor.md)). Ausgenommen ist die private Arbeitsfassung eines Autors, auch für Admins und auch nach der Veröffentlichung ([story-writer.md](story-writer.md), „Wer was sieht“):
 
 - `POST /scripts` (neues Stück) und `POST /productions/:id/script/start` (Drehbuch für eine Produktion ohne Drehbuch)
 - `GET …/script/source`, `…/changes`, `…/editions` und `…/backups/:n` (Arbeitsfassung samt Randnotizen, Verlauf, Ausgaben)
 - `POST …/script/ops` (Zeilen, Cues, Szenen, Rollen, Notizen; auch die sofort sichtbaren Änderungen aus dem Leser), `…/publish` und `…/restore`
-- `DELETE …/script/draft`: nur Entwürfe, die nie veröffentlicht wurden, und nur wer sie angelegt hat; Admins alle, außer solche mit der Story eines anderen
+- `DELETE …/script/draft`: nur Entwürfe, die nie veröffentlicht wurden, und nur wer sie angelegt hat; Admins alle, außer den privaten eines Autors
 - im Snapshot Entwürfe und begonnene Drehbücher, die alle anderen nicht sehen, außer den privaten eines Autors
 
 Es gibt keine Regierechte: Eine Regiesitzung führen weiter nur Admins und die Regie des Stücks. Ebenso wenig erlaubt es Besetzung, Archiv, Übernahme aus dem alten Skriptdienst (`…/script/takeover`) und Import; das bleibt Admins vorbehalten. Lesen dürfen veröffentlichte Drehbücher weiterhin alle freigegebenen Mitglieder.

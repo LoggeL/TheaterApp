@@ -300,6 +300,25 @@ class _ProductionEditorScreenState extends State<ProductionEditorScreen> {
   Widget? _scriptRow() {
     if (!widget.controller.canEditScripts) return null;
     final script = _script;
+    if (script.scriptLeft) {
+      return SheetRow(
+        key: const ValueKey('production-editor-reopen'),
+        icon: Icons.edit_document,
+        title: 'Drehbuch weiterführen',
+        subtitle:
+            'Ausgabe ${script.scriptEdition} · der Autor kann es gerade nicht '
+            'bearbeiten',
+        onTap: _busy ? null : _reopen,
+      );
+    }
+    if (script.scriptClosed) {
+      return SheetRow(
+        key: const ValueKey('production-editor-closed'),
+        icon: Icons.edit_document,
+        title: 'Drehbuch',
+        subtitle: 'Ausgabe ${script.scriptEdition} · daran schreibt der Autor',
+      );
+    }
     if (script.isAppScript) {
       return _writingRow(
         key: const ValueKey('production-editor-script'),
@@ -372,6 +391,33 @@ class _ProductionEditorScreenState extends State<ProductionEditorScreen> {
       final gone = await deleteDraft(context, widget.controller, _script.id);
       // The play went with it.
       if (gone && whole && mounted) Navigator.pop(context);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _reopen() async {
+    final controller = widget.controller, script = _script;
+    final confirmed = await confirmAction(
+      context,
+      title: 'Drehbuch weiterführen?',
+      message:
+          'Danach schreiben alle an „${script.title}“ weiter, die Drehbücher '
+          'bearbeiten dürfen. Es beginnt beim Text der Ausgabe '
+          '${script.scriptEdition}.\n\n'
+          'Was noch nicht veröffentlicht ist, bleibt verschlossen und dem '
+          'Autor erhalten.',
+      confirmLabel: 'Weiterführen',
+      scrollable: true,
+    );
+    if (!confirmed || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await controller.reopenScript(script.id);
+      await controller.refresh(silent: true);
+      if (mounted) showDone(context, 'Das Drehbuch lässt sich weiterführen.');
+    } catch (e) {
+      if (mounted) showProblem(context, e);
     } finally {
       if (mounted) setState(() => _busy = false);
     }

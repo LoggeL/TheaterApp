@@ -854,6 +854,7 @@ void main() {
       await tester.pumpAndSettle();
       await ask('2');
       expect(find.textContaining(text), findsOneWidget);
+      expect(find.textContaining('ab der letzten Ausgabe'), findsOneWidget);
       await tester.tap(find.text('Abbrechen'));
       await tester.pumpAndSettle();
     }

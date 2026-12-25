@@ -703,6 +703,43 @@ void main() {
       await _close(tester, controller);
     });
 
+    testWidgets('a closed script is not opened, and goes on without its '
+        'author', (tester) async {
+      final server = admin(source: 'app')
+        ..describe(playId, {'scriptClosed': true});
+      var controller = await _pump(tester, server, _admin);
+      await _editor(tester);
+      expect(
+        find.byKey(const ValueKey('production-editor-script')),
+        findsNothing,
+      );
+      expect(find.text('Ausgabe 2 · daran schreibt der Autor'), findsOneWidget);
+      final reopen = find.byKey(const ValueKey('production-editor-reopen'));
+      expect(reopen, findsNothing);
+      await _close(tester, controller);
+
+      server.describe(playId, {'scriptLeft': true});
+      controller = await _pump(tester, server, _admin);
+      await _editor(tester);
+      await tester.tap(reopen);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('bleibt verschlossen'), findsOneWidget);
+      await tester.tap(find.text('Abbrechen'));
+      await tester.pumpAndSettle();
+      expect(server.reopened, 0);
+      await tester.tap(reopen);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Weiterführen'));
+      await tester.pumpAndSettle();
+      expect(server.reopened, 1);
+      expect(reopen, findsNothing);
+      expect(
+        find.byKey(const ValueKey('production-editor-script')),
+        findsOneWidget,
+      );
+      await _close(tester, controller);
+    });
+
     testWidgets('a script is begun for a play and deleted again', (
       tester,
     ) async {

@@ -820,6 +820,14 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     }
   }
 
+  /// What others see of a private play is up to its owner.
+  bool get _mayPublish =>
+      _access.isOwner ||
+      switch (controller?.productionById(editor.productionId)) {
+        final play? => !play.scriptSecret && !play.scriptPrivate,
+        null => true,
+      };
+
   Future<void> _publish() async {
     final edition = await showPublishDialog(context, this);
     if (edition != null && mounted) {
@@ -862,7 +870,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     final writing = _view == EditorView.write;
     final publishable = editor.publishable;
     return [
-      if (!wide)
+      if (!wide && _mayPublish)
         DeskAction(
           Icons.publish_rounded,
           'Veröffentlichen …',
@@ -1089,6 +1097,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
                 onFind: _find,
                 onCapture: _access.takesThoughts ? _capture : null,
                 onPublish: _empty ? null : _publish,
+                mayPublish: _mayPublish,
                 actions: _actions,
                 showViews: !keyboard && size.height > 480,
               ),

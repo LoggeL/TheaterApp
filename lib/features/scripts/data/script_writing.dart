@@ -40,9 +40,14 @@ extension ScriptWriting on AppController {
       supports('storyShares') &&
       user?.can(authorPermission) == true;
 
-  /// Scripts of the old service have to be taken over first.
+  /// Scripts of the old service have to be taken over first, and what others
+  /// keep to themselves is not for the member to edit.
   bool canEditScript(String productionId) =>
-      canEditScripts && productionById(productionId)?.isAppScript == true;
+      canEditScripts &&
+      switch (productionById(productionId)) {
+        final play? => play.isAppScript && !play.scriptClosed,
+        null => false,
+      };
 
   /// The play has no script at all, neither here nor in the old service.
   bool canStartScript(String productionId) =>
@@ -113,6 +118,11 @@ extension ScriptWriting on AppController {
         method: 'DELETE',
         body: {'seq': seq},
       );
+
+  /// Lets all who edit scripts go on with a published play whose author is
+  /// gone, from its last edition.
+  Future<void> reopenScript(String productionId) =>
+      remote(_script(productionId, 'reopen'), method: 'POST', body: const {});
 
   /// Moves a script of the old service into the app, for good. Returns what
   /// the server has to say about it.

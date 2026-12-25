@@ -11,6 +11,7 @@ import 'package:theater_app/features/script_editor/data/script_backend.dart'
     show UnsentKind;
 import 'package:theater_app/features/script_editor/domain/script_source.dart';
 import 'package:theater_app/features/script_editor/state/script_editor_session.dart';
+import 'package:theater_app/features/scripts/data/script_writing.dart';
 import 'package:theater_app/features/settings/settings.dart';
 import 'package:theater_app/features/sync/sync.dart';
 
@@ -202,6 +203,33 @@ void main() {
       controller.unsentScripts.value.lost[playId]!.text,
       contains('Endstation.'),
     );
+    controller.dispose();
+  });
+
+  testWidgets('a script that is closed by now leaves no copy here', (
+    tester,
+  ) async {
+    await signedIn();
+    final backend = controller.scriptBackend!;
+    const copies = ['script_source:$playId', 'script_log:$playId'];
+    for (final key in [...copies, 'script_source:anderes']) {
+      await backend.write(key, {'source': 'Unveröffentlicht'});
+    }
+    await keep(_waiting);
+    await controller.refresh();
+    expect(await backend.read(copies.first), isNotNull);
+
+    server.data['productions'] = [
+      for (final p in jsonList(server.data['productions']).map(jsonMap))
+        p['id'] == playId ? {...p, 'scriptClosed': true} : p,
+    ];
+    await controller.refresh();
+    expect(controller.canEditScript(playId), isFalse);
+    for (final key in copies) {
+      expect(await backend.read(key), isNull);
+    }
+    expect(await backend.read('script_source:anderes'), isNotNull);
+    expect(controller.unsentScripts.value.waiting, {playId});
     controller.dispose();
   });
 

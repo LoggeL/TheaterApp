@@ -635,6 +635,77 @@ void main() {
     });
   });
 
+  group('the working copy', () {
+    bool isOpen(WidgetTester tester) =>
+        tester.widget<SwitchListTile>(_key('share-copy-open')).value;
+
+    testWidgets('is not worth a word before the play is published', (
+      tester,
+    ) async {
+      for (final (open, about) in [
+        (null, 'Was du hier schreibst'),
+        (false, 'Was du hier schreibst'),
+        // An open draft somebody else began, in which only the story is theirs.
+        (true, 'Am Text schreiben alle mit'),
+      ]) {
+        final server = _shared()
+          ..copyOpen = open
+          ..copyPublished = false;
+        final desk = await _open(tester, server);
+        expect(find.text('Mehr'), findsNothing);
+        expect(find.textContaining('Arbeitsfassung'), findsNothing);
+        expect(find.textContaining(about), findsOneWidget);
+        await _tap(tester, _key('share-3'));
+        expect(
+          find.textContaining('noch nicht veröffentlicht'),
+          open == false ? findsOneWidget : findsNothing,
+        );
+        await _close(tester, desk);
+      }
+    });
+
+    testWidgets('is opened to all below everything else, and closed again', (
+      tester,
+    ) async {
+      final server = _shared()..copyOpen = false;
+      final desk = await _open(tester, server);
+      expect(find.textContaining('Was du seitdem schreibst'), findsOneWidget);
+      expect(find.textContaining('Arbeitsfassung'), findsNothing);
+      expect(
+        tester.getTopLeft(_key('share-more')).dy,
+        greaterThan(tester.getTopLeft(find.text('Schauspieler')).dy),
+      );
+      await _tap(tester, _key('share-more'));
+      expect(isOpen(tester), isFalse);
+      await _tap(tester, _key('share-copy-open'));
+      expect([server.copyOpen, isOpen(tester)], [true, true]);
+      await _tap(tester, find.byTooltip('Zurück'));
+      expect(find.textContaining('Am Text schreiben alle mit'), findsOneWidget);
+      await _tap(tester, _key('share-more'));
+      await _tap(tester, _key('share-copy-open'));
+      expect([server.copyOpen, isOpen(tester)], [false, false]);
+      await _close(tester, desk);
+    });
+
+    testWidgets('stays open to whoever has written in it, by name', (
+      tester,
+    ) async {
+      final server = _shared()
+        ..copyOpen = true
+        ..writer = 'Jörg Köhler';
+      final desk = await _open(tester, server);
+      await _tap(tester, _key('share-more'));
+      await _tap(tester, _key('share-copy-open'));
+      expect(isOpen(tester), isTrue);
+      expect(find.textContaining('Jörg Köhler hat auch'), findsOneWidget);
+      server.offline = true;
+      await _tap(tester, _key('share-copy-open'));
+      expect(isOpen(tester), isTrue);
+      expect(find.textContaining('Keine Antwort'), findsOneWidget);
+      await _close(tester, desk);
+    });
+  });
+
   group('pages', () {
     setUpAll(loadRoboto);
     for (final (name, scene, steps) in <(String, String?, List<String>)>[
@@ -650,9 +721,15 @@ void main() {
       ('a new state', null, ['share-release']),
       ('actors to choose', null, ['share-add-actors']),
       ('one scene', 's1', []),
+      ('the shares of a published play', null, []),
+      ('what is rarely needed', null, ['share-more', 'share-copy-open']),
     ]) {
       testPage(name, (tester, brightness) async {
         final server = _shared();
+        if (name.contains('published') || steps.contains('share-more')) {
+          server.copyOpen = true;
+          server.writer = 'Wilhelmine Brandstetter';
+        }
         if (steps.contains('share-add-actors')) server.shares.clear();
         final desk = await _open(
           tester,

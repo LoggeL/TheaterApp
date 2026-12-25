@@ -2,7 +2,7 @@ import { berlinDateTime, customReminderMinutes, defaultReminders, eventNotificat
 import { berlinDay, berlinParts, fromBerlin, seriesExtension, seriesOccurrences, seriesRetime, seriesRhythm, seriesSummary, seriesUntil } from './event-series.mjs';
 import { compareProductionsNewestFirst } from './production-order.mjs';
 import { forgetScriptAuthor } from './script-source.mjs';
-import { authorChanged, claimDrafts, forgetShares, isSecret, ownsStory, seesScript, storiesOwned, storyOwner, writesStory } from './story-access.mjs';
+import { authorChanged, claimDrafts, forgetShares, isLeft, isPrivate, ownsStory, seesScript, storiesOwned, writesStory } from './story-access.mjs';
 import { leadPushKinds, memberPushKinds } from './push-kinds.mjs';
 import { migrateSharedSpeakers, sharedSpeakersMigrationId, splitSharedSpeakers } from './shared-speakers.mjs';
 import { feedbackList, feedbackTicketsMigrationId, forgetFeedbackAccount, forgetFeedbackPerson, migrateFeedbackTickets, setFeedbackStatus, submitFeedback } from './feedback-tickets.mjs';
@@ -223,19 +223,24 @@ export const migrateGroupsToRoles = store => {
 };
 // Where the script of a production comes from; those of the old service carry no mark of their own.
 // As long as the first edition of a script is missing, only those who may write in it know that there
-// is one, and whether it is a secret even among those who edit scripts.
+// is one, and whether it is a secret even among those who edit scripts (`scriptSecret`). Published,
+// these hear whether the working copy is private (`scriptPrivate`) or closed to them (`scriptClosed`),
+// and admins whether its author is gone (`scriptLeft`, see `reopenScript`).
 const productionView = (store, a, p) => {
   if (!p.scriptSource) return p.revision ? { ...p, scriptSource: 'legacy' } : p;
-  if (p.scriptEdition) return p;
-  if (seesScript(store, a, p)) return isSecret(store, p) ? { ...p, scriptSecret: true } : p;
+  if (seesScript(store, a, p)) return isPrivate(store, p) ? { ...p, [p.scriptEdition ? 'scriptPrivate' : 'scriptSecret']: true } : p;
+  if (p.scriptEdition) return can(a, 'script') ? { ...p, scriptClosed: true, ...(a.role === 'admin' && isLeft(store, p) ? { scriptLeft: true } : {}) } : p;
   const { scriptSource, ...rest } = p;
   return rest;
 };
-/** Who may delete a script nobody has published: admins, and who created it; with a story in it only whose it is. */
-export const mayDeleteScript = (store, a, productionId) => storyOwner(store, productionId) !== null ? ownsStory(store, a, productionId) : a.role === 'admin' || store.db.prepare('SELECT created_by FROM script_sources WHERE production_id=?').get(productionId)?.created_by === a.personId;
-/** Whether the script is somebody's own: their story, or without one what they began here. One taken over from the table nobody began. */
-const ownsScript = (store, a, productionId) => storyOwner(store, productionId) !== null ? ownsStory(store, a, productionId)
-  : store.db.prepare("SELECT 1 FROM script_sources WHERE production_id=? AND created_by=? AND NOT EXISTS (SELECT 1 FROM script_backups WHERE script_backups.production_id=script_sources.production_id AND kind='takeover')").get(productionId, a.personId) !== undefined;
+/** Who may delete a script nobody has published: admins, and who created it; a private one only whose it is. */
+export const mayDeleteScript = (store, a, productionId) => isPrivate(store, store.get('productions', productionId)) ? ownsStory(store, a, productionId) : a.role === 'admin' || store.db.prepare('SELECT created_by FROM script_sources WHERE production_id=?').get(productionId)?.created_by === a.personId;
+/**
+ * Whether the script is somebody's own: their story, or what they began, also if the cards in it are an
+ * author's. One taken over from the table nobody began.
+ */
+const ownsScript = (store, a, productionId) => ownsStory(store, a, productionId)
+  || store.db.prepare("SELECT 1 FROM script_sources WHERE production_id=? AND created_by=? AND NOT EXISTS (SELECT 1 FROM script_backups WHERE script_backups.production_id=script_sources.production_id AND kind='takeover')").get(productionId, a.personId) !== undefined;
 /**
  * What the list of plays has to know of the scripts `a` may write, by production: `scriptMine`, and of
  * those they work on `scriptEditedAt`. The latest of these is the one being written, and an exact time
@@ -414,10 +419,10 @@ export class Theater {
   seesProduction(a, p) { return p.scriptDraft !== true || seesScript(this.store, a, p); }
   /** The production as an admin may handle it, or null: the draft of an author is not theirs to see. */
   adminProduction(a, productionId) { const p = this.store.get('productions', productionId); return p && this.seesProduction(a, p) ? p : null; }
-  /** A production others can be pointed to: by an event, a gallery or an audience. Drafts are not. */
+  /** A production others can be pointed to: by an event, a gallery or an audience. Drafts are not, and nobody learns here of a private one. */
   shownProduction(productionId, message = 'Produktion nicht gefunden.') {
     const p = this.store.get('productions', productionId);
-    if (!p) fail(400, message);
+    if (!p || (p.scriptDraft === true && isPrivate(this.store, p))) fail(400, message);
     if (p.scriptDraft === true) fail(400, `„${p.title}“ ist noch ein Entwurf. Erst nach dem Veröffentlichen lässt sich das Stück auswählen.`, 'script_draft');
     return p;
   }

@@ -26,6 +26,7 @@ class TopBar extends StatelessWidget {
     required this.onFind,
     required this.onCapture,
     required this.onPublish,
+    this.mayPublish = true,
     required this.actions,
     this.showViews = true,
   });
@@ -42,6 +43,9 @@ class TopBar extends StatelessWidget {
 
   /// Null as long as there is nothing to publish.
   final VoidCallback? onPublish;
+
+  /// Whether that is up to the member at all.
+  final bool mayPublish;
   final List<DeskAction> Function() actions;
 
   /// Whether the views may have a line of their own where they do not fit
@@ -215,7 +219,7 @@ class TopBar extends StatelessWidget {
                             ...actions(),
                           ],
                         ),
-                        if (wide)
+                        if (wide && mayPublish)
                           Padding(
                             padding: const EdgeInsets.symmetric(
                               horizontal: StageSpace.s,

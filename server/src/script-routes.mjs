@@ -1,5 +1,5 @@
-import { createScript, deleteScriptDraft, publishScript, restoreScript, saveScriptOps, scriptChanges, scriptEditions, scriptSource, scriptVersion, startScript, takeOverScript } from './script-source.mjs';
-import { releaseScenes, shareStory, sharedStories, sharedStory, storyShares } from './story-access.mjs';
+import { createScript, deleteScriptDraft, publishScript, reopenScript, restoreScript, saveScriptOps, scriptChanges, scriptEditions, scriptSource, scriptVersion, startScript, takeOverScript } from './script-source.mjs';
+import { openWorkingCopy, releaseScenes, shareStory, sharedStories, sharedStory, storyShares } from './story-access.mjs';
 import { finishRemark, removeRemark, storyRemarks, writeRemark } from './story-remarks.mjs';
 
 /** The largest batch of changes: a whole play pasted at once (2,000 lines are about 1 MB). */
@@ -45,6 +45,8 @@ export async function scriptRoute({ theater, scriptService, uid, method, route, 
     case 'POST publish': return publishScript(theater, uid, id, body);
     case 'GET editions': return scriptEditions(theater, uid, id);
     case 'POST restore': return restoreScript(theater, uid, id, body);
+    case 'PUT access': return openWorkingCopy(theater, uid, id, body);
+    case 'POST reopen': return reopenScript(theater, uid, id);
     case 'POST takeover': return takeOverScript(theater, uid, id, scriptService);
   }
   return undefined;
