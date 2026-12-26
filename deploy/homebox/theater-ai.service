@@ -7,6 +7,8 @@ StartLimitIntervalSec=0
 Environment=THEATER_AI_DIR=%h/projects/theater-app/data/ai
 # 'current' follows the updates of Codex. Every job starts the version that is there then.
 Environment=THEATER_AI_CODEX=%h/.codex/packages/standalone/current/bin/codex
+# The model whose answers were tested. Without it Codex takes its own default, which changes with its updates.
+Environment=THEATER_AI_MODEL=gpt-6.3-astra
 # Installed copy beside the auto-deployer (docs/operations.md, "KI-Aufträge").
 ExecStart=/usr/bin/python3 %h/projects/theater-autodeploy/bin/ai_worker.py
 Restart=always

@@ -29,6 +29,7 @@ SETTINGS = ('web_search="disabled"', 'approval_policy="never"', 'agents.enabled=
             'include_environment_context=false', 'analytics.enabled=false')
 SWITCHES = [('--disable', name) for name in FEATURES] + [('-c', setting) for setting in SETTINGS]
 LIMIT = re.compile(r'usage limit|quota exceeded|out of credits|credit limit|spend (cap|limit)', re.I)
+NO_SUCH_MODEL = re.compile(r'not supported|does not exist|not found|no longer available|newer version of codex', re.I)
 
 class Refused(Exception):
     """A job that is not what it should be. Says what is wrong, never what it contains."""
@@ -73,21 +74,22 @@ def end(process):
     signal_group(process, signal.SIGKILL)
     process.wait()
 
-def hit_limit(events):
-    """Whether Codex gave up because the account's allowance is used up. Only its own error events count, not what the model wrote."""
+def complaints(events):
+    """What Codex gave up over: only its own error events, not what the model wrote. For comparing, never for the log."""
     events.seek(max(0, events.seek(0, os.SEEK_END) - (256 << 10)))
+    found = []
     for line in events.read().splitlines():
         try:
             event = json.loads(line)
-            if event['type'] in ('error', 'turn.failed') and LIMIT.search(event.get('message') or event['error']['message']):
-                return True
+            if event['type'] in ('error', 'turn.failed'):
+                found.append(str(event.get('message') or event['error']['message']))
         except (ValueError, KeyError, TypeError, AttributeError):
             pass
-    return False
+    return found
 
 class Worker:
-    def __init__(self, folder, codex):
-        self.folder, self.codex = pathlib.Path(folder), codex
+    def __init__(self, folder, codex, model=None):
+        self.folder, self.codex, self.model = pathlib.Path(folder), codex, model
         self.stopping, self.ready, self.unknown = False, None, []
         self.beaten = self.swept = float('-inf')
 
@@ -196,37 +198,50 @@ class Worker:
         self.unknown = unknown
         return flat(pair for pair in SWITCHES if pair not in unknown)
 
+    def watch(self, process, id, deadline):
+        """Waits for Codex. Says why it was ended early, or nothing."""
+        ended = None
+        try:
+            while process.poll() is None and not ended:
+                ended = 'cancel' if os.path.lexists(self.path('cancel', id)) else 'failed' if self.stopping else 'timeout' if time.monotonic() > deadline else None
+                if not ended:
+                    self.beat()
+                    time.sleep(PAUSE)
+        finally:
+            end(process)
+        return ended
+
     def ask(self, id, prompt, schema, effort):
-        """Runs Codex once. Returns the answer, or None if nobody wants it any more."""
-        with tempfile.TemporaryDirectory(prefix='theater-ai-') as temp, tempfile.TemporaryFile() as question, tempfile.TemporaryFile() as events:
+        """Asks Codex. Returns the answer, or None if nobody wants it any more."""
+        with tempfile.TemporaryDirectory(prefix='theater-ai-') as temp, tempfile.TemporaryFile() as question:
             temp = pathlib.Path(temp)
             work, home, form, result = temp / 'leer', temp / 'home', temp / 'schema.json', temp / 'antwort.json'
             work.mkdir()
             home.mkdir()
             form.write_bytes(schema)
             question.write(prompt)
-            question.seek(0)
             env = {name: os.environ[name] for name in PASSED_ON if name in os.environ}
-            switches = self.switches({**env, 'CODEX_HOME': str(home)})
-            process = subprocess.Popen([self.codex, 'exec', '-s', 'read-only', '--ephemeral', '--ignore-user-config', '--ignore-rules', '--skip-git-repo-check', '--json', '--color', 'never',
-                                        '-C', str(work), *switches, '-c', f'model_reasoning_effort="{effort}"', '--output-schema', str(form), '-o', str(result), '-'],
-                                       stdin=question, stdout=events, stderr=subprocess.DEVNULL, cwd=work, env=env, start_new_session=True)
-            deadline, ended = time.monotonic() + TIME_LIMIT, None
-            try:
-                while process.poll() is None and not ended:
-                    ended = 'cancel' if os.path.lexists(self.path('cancel', id)) else 'failed' if self.stopping else 'timeout' if time.monotonic() > deadline else None
-                    if not ended:
-                        self.beat()
-                        time.sleep(PAUSE)
-            finally:
-                end(process)
-            if ended == 'cancel':
-                return None
-            if ended:
-                return {'ok': False, 'reason': ended}
-            if process.returncode:
-                return {'ok': False, 'reason': 'limit' if hit_limit(events) else 'failed'}
-            return {'ok': True, 'result': json.loads(read(result, RESULT_MAX))}
+            command = [self.codex, 'exec', '-s', 'read-only', '--ephemeral', '--ignore-user-config', '--ignore-rules', '--skip-git-repo-check', '--json', '--color', 'never', '-C', str(work),
+                       *self.switches({**env, 'CODEX_HOME': str(home)}), '-c', f'model_reasoning_effort="{effort}"', '--output-schema', str(form), '-o', str(result)]
+            deadline = time.monotonic() + TIME_LIMIT
+            for model in [self.model, None] if self.model else [None]:
+                question.seek(0)
+                with tempfile.TemporaryFile() as events:
+                    process = subprocess.Popen([*command, *(['-m', model] if model else []), '-'], stdin=question, stdout=events, stderr=subprocess.DEVNULL, cwd=work, env=env, start_new_session=True)
+                    ended = self.watch(process, id, deadline)
+                    if ended == 'cancel':
+                        return None
+                    if ended:
+                        return {'ok': False, 'reason': ended}
+                    if not process.returncode:
+                        return {'ok': True, 'result': json.loads(read(result, RESULT_MAX))}
+                    errors = complaints(events)
+                if any(map(LIMIT.search, errors)):
+                    return {'ok': False, 'reason': 'limit'}
+                if not model or not any(model in error and NO_SUCH_MODEL.search(error) for error in errors):
+                    break
+                log(f'Auftrag {id}: Codex lehnt das Modell {model} ab, noch einmal mit seiner Vorgabe')
+            return {'ok': False, 'reason': 'failed'}
 
     def work(self, id):
         run, start = self.path('run', id), time.monotonic()
@@ -270,7 +285,7 @@ def main():
         missing = [name for name in ('THEATER_AI_DIR', 'THEATER_AI_CODEX') if not os.environ.get(name)]
         if missing:
             raise RuntimeError('Einstellungen fehlen: ' + ', '.join(missing))
-        worker = Worker(os.environ['THEATER_AI_DIR'], os.environ['THEATER_AI_CODEX'])
+        worker = Worker(os.environ['THEATER_AI_DIR'], os.environ['THEATER_AI_CODEX'], os.environ.get('THEATER_AI_MODEL'))
         for number in (signal.SIGTERM, signal.SIGINT):
             signal.signal(number, worker.stop)
         worker.serve()

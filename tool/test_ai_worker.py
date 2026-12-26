@@ -35,6 +35,10 @@ seen = dict(args=args, env=dict(os.environ), prompt=prompt, schema=json.loads(op
 with open(here / 'seen', 'a') as f: f.write(json.dumps(seen) + '\\n')
 print(prompt, file=sys.stderr)
 say(type='item.completed', item=dict(type='agent_message', text='usage limit ' + prompt))
+gone = (here / 'gone').read_text() if (here / 'gone').exists() else None
+if gone and '-m' in args and args[args.index('-m') + 1] == gone:
+    message = f"The '{{gone}}' model is not supported when using Codex with a ChatGPT account."
+    say(type='error', message=message); say(type='turn.failed', error=dict(message=message)); sys.exit(1)
 if mode == 'ok': out.write_text(json.dumps(dict(echo=prompt)))
 if mode == 'unsinn': out.write_text('kein JSON ' + prompt)
 if mode == 'riesig': out.write_text(json.dumps('x' * 5000000))
@@ -73,8 +77,8 @@ class Case(unittest.TestCase):
     def set(self, name, value):
         patcher = patch.object(ai_worker, name, value); patcher.start(); self.addCleanup(patcher.stop)
 
-    def worker(self):
-        worker = ai_worker.Worker(self.ai, str(self.codex)); worker.prepare()
+    def worker(self, model=None):
+        worker = ai_worker.Worker(self.ai, str(self.codex), model); worker.prepare()
         self.addCleanup(lambda: os.close(worker.lock) if worker.lock else None)
         return worker
 
@@ -137,6 +141,23 @@ class JobTests(Case):
 
     def test_a_used_up_allowance_is_told_apart(self):
         worker = self.worker(); self.put(mode='kontingent'); self.run_jobs(worker); self.failed(reason='limit')
+
+    def models(self): return [seen['args'][seen['args'].index('-m') + 1] if '-m' in seen['args'] else None for seen in self.seen()]
+
+    def test_a_model_that_is_gone_is_replaced_by_the_default_once(self):
+        worker = self.worker('modell-x'); self.put(); self.run_jobs(worker)
+        self.assertTrue(self.out()['ok']); self.assertEqual(self.models(), ['modell-x']); self.assertNotIn('lehnt', self.log.getvalue())
+        (self.base / 'gone').write_text('modell-x'); self.put(B); self.run_jobs(worker)
+        self.assertEqual(self.out(B)['result'], {'echo': f'ok Die {SECRET} brennt.\nÄÖÜ ß'}); self.assertEqual(self.models()[1:], ['modell-x', None])
+        self.assertEqual(self.log.getvalue().count(f'Auftrag {B}: Codex lehnt das Modell modell-x ab, noch einmal mit seiner Vorgabe\n'), 1)
+        # The second attempt is the last one, whatever comes of it.
+        for i, (mode, reason) in enumerate([('fehler', 'failed'), ('kontingent', 'limit')], 2):
+            self.put(C, mode=mode); self.run_jobs(worker); self.assertEqual(self.out(C)['reason'], reason); self.assertEqual(self.models()[2 * i - 1:], ['modell-x', None])
+
+    def test_other_errors_do_not_change_the_model(self):
+        worker = self.worker('modell-x')
+        for mode, reason in [('fehler', 'failed'), ('kontingent', 'limit'), ('unsinn', 'failed')]: self.put(mode=mode, prompt=f'{mode} {SECRET} not found, not supported'); self.run_jobs(worker); self.failed(reason=reason)
+        self.assertEqual(self.models(), ['modell-x'] * 3)
 
     def test_after_the_time_limit_nothing_of_it_is_left(self):
         self.set('TIME_LIMIT', 1); worker = self.worker()
@@ -241,13 +262,14 @@ class HouseTests(Case):
         self.assertIn(f'Environment=THEATER_AI_DIR=%h/{remote}/data/ai\n', unit); self.assertIn(f'BindPaths=%h/.codex %h/{remote}/data/ai\n', unit)
         script = re.search(r'ExecStart=/usr/bin/python3 (\S+/ai_worker\.py)\n', unit)[1]; self.assertIn(f'BindReadOnlyPaths={script}\n', unit)
         for line in ['ProtectHome=tmpfs', 'ProtectSystem=strict', 'PrivateTmp=yes', 'NoNewPrivileges=yes', 'Restart=always']: self.assertIn(f'\n{line}\n', unit)
+        self.assertRegex(unit, r'\nEnvironment=THEATER_AI_MODEL=[a-z0-9.-]+\n')
         self.assertNotRegex(unit, r'releases|\d+\.\d+\.\d+'); self.assertNotIn('/home/', unit)
         self.assertGreater(int(re.search(r'TimeoutStopSec=(\d+)', unit)[1]), 2 * 5)
 
 class ProcessTests(Case):
     """The program as systemd runs it."""
     def start(self, **env):
-        env = {'PATH': os.environ['PATH'], 'THEATER_AI_DIR': str(self.ai), 'THEATER_AI_CODEX': str(self.codex), 'TMPDIR': str(self.tmp), **env}
+        env = {'PATH': os.environ['PATH'], 'THEATER_AI_DIR': str(self.ai), 'THEATER_AI_CODEX': str(self.codex), 'THEATER_AI_MODEL': 'modell-x', 'TMPDIR': str(self.tmp), **env}
         process = subprocess.Popen([sys.executable, ai_worker.__file__], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         self.addCleanup(process.stdout.close); self.addCleanup(process.wait); self.addCleanup(process.kill)
         return process
@@ -263,7 +285,7 @@ class ProcessTests(Case):
         self.assertFalse((self.ai / 'alive').exists()); self.assertEqual(self.out()['reason'], 'failed')
         # The next one does what is still waiting.
         process = self.start(); until(lambda: self.out(B)); process.terminate()
-        self.assertEqual(self.finish(process)[0], 0); self.assertTrue(self.out(B)['ok'])
+        self.assertEqual(self.finish(process)[0], 0); self.assertTrue(self.out(B)['ok']); self.assertIn('modell-x', self.seen()[-1]['args'])
 
     def test_answers_what_a_crash_left_behind(self):
         process = self.start(); until((self.ai / 'alive').exists); self.put(mode='haengt'); until((self.base / 'pids').exists)
