@@ -285,6 +285,23 @@ void main() {
     await tester.close(editor);
   });
 
+  testWidgets('Gelöscht und zurück, während jemand gliedert', (tester) async {
+    theirs('TOM: Nein.');
+    final device = Device(server, 'Leo'), editor = await tester.open(device);
+    await tester.pass(1);
+    device.trouble = Trouble.offline;
+    editor.deleteScene('s2');
+    editor.undo();
+    await tester.pass(3);
+    theirs('');
+    device.trouble = Trouble.none;
+    await tester.pass(40);
+    expect(there(), 'TOM: Nein.');
+    expect(editor.hasChoices, isFalse);
+    expectSettled(editor, device);
+    await tester.close(editor);
+  });
+
   testWidgets('Die Szene ist weg: der Text bleibt', (tester) async {
     final device = Device(server, 'Leo'), editor = await tester.open(device);
     await tester.pass(1);

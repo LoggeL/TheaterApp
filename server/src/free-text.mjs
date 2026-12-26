@@ -253,3 +253,16 @@ export function followFree(draft, scenes) {
     return next === now ? [] : draft.apply({ op: 'scene.update', id, rev: Number.MAX_SAFE_INTEGER, values: { draft: next } }).applied;
   });
 }
+/**
+ * Somebody has put a free text into lines, and on a device that did not know the scene is deleted and
+ * taken back: its lines go, and there is no free text any more. A scene that has nothing left to say
+ * after `ops` gets the text the device still knew; `then` is that of the `memory` of a `ScriptDraft`.
+ */
+export function keepText(draft, ops, then) {
+  return ops.filter(({ op }) => op === 'scene.insert').flatMap(({ id }) => {
+    const scene = draft.scene(id);
+    if (!scene || isFree(scene.draft) || spokenLines(draft, id).some(l => (l.kind === 'dialogue' || l.kind === 'direction') && isFree(l.text))) return [];
+    const { changed, text } = then('scene', id);
+    return changed && isFree(text) ? draft.apply({ op: 'scene.update', id, rev: Number.MAX_SAFE_INTEGER, values: { draft: text } }).applied : [];
+  });
+}

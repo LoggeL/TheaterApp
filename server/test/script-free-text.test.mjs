@@ -318,6 +318,23 @@ test('a scene that is deleted and comes back keeps the newer text', t => {
   assert.equal(at().draft, 'Alles anders.');
 });
 
+test('a scene somebody has put into lines meanwhile does not come back empty', t => {
+  const { sam, robin, at, write, base } = apart(t), scene = { op: 'scene.insert', id: 's1', after: null, number: '1', title: 'Am Tor' };
+  sam.save({ op: 'block.delete', ids: sam.read().source.blocks.map(b => b.id) });
+  write(written);
+  const { seq } = sam.read().source, again = () => { write('', [say('neu', null, 'Er war es.')], robin); assert.equal(at().draft, ''); };
+  // As the app sends it, as an app of 0.23 does, which knows of no free text, and with an empty one.
+  for (const draft of [{ draft: written }, {}, { draft: '' }]) {
+    again();
+    sam.save([{ op: 'scene.delete', id: 's1' }, { ...scene, ...draft }], { base: seq });
+    assert.ok(at().draft.includes('Er wra es.'), JSON.stringify(draft));
+  }
+  // Whoever knew that the text is gone may leave the scene empty.
+  write('', [], robin);
+  sam.save([{ op: 'scene.delete', id: 's1' }, { ...scene, draft: '' }]);
+  assert.deepEqual([at().draft, sam.read().source.blocks.length, base < seq], ['', 0, true]);
+});
+
 test('and so does a line', t => {
   const { sam, robin, update, base } = apart(t), text = () => sam.read().source.blocks.find(b => b.id === 'l1').text, back = words => [{ op: 'block.delete', ids: ['l1'] }, say('l1', null, words)];
   robin.save(update('l1', 'Er war es.'));
