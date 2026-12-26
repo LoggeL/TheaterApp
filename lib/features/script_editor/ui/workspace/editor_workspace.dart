@@ -19,6 +19,7 @@ import '../../domain/script_source.dart';
 import '../../state/page_format_store.dart';
 import '../../state/page_marks_store.dart';
 import '../../state/scene_sharing.dart';
+import '../../state/scene_structure.dart';
 import '../actions/edit_dialogs.dart' as edit;
 import '../actions/line_actions.dart';
 import '../dialogs/jump_palette.dart';
@@ -29,6 +30,7 @@ import '../dialogs/publish_dialog.dart';
 import '../dialogs/text_conflicts_dialog.dart';
 import '../free/free_paste.dart';
 import '../free/free_sheet.dart';
+import '../free/structure_flow.dart';
 import '../line_look.dart';
 import '../manuscript/manuscript_list.dart';
 import '../manuscript/manuscript_view.dart';
@@ -126,6 +128,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     implements Workbench {
   @override
   late final WritingDesk desk;
+  late final SceneStructuring structuring;
   @override
   final list = ManuscriptListController();
   @override
@@ -214,6 +217,17 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
           ..onLeave = (() => _quiet ? _setQuiet(false) : null)
           ..onTravel = _travelled
           ..onEscape = _escape;
+    structuring = SceneStructuring(
+      context,
+      editor,
+      controller: controller,
+      isHere: () => _view == EditorView.write,
+      onDone: _structured,
+    );
+    desk
+      ..onStructure = ((_, id) => structuring.start(id))
+      ..structureStatus = ((_, id) => structuring.statusOf(id));
+    structuring.runs?.addListener(_makeRoom);
     if (controller case final controller? when controller.sharesScenes) {
       desk.sharing = _sharing = SceneSharing(controller, editor);
       _mayShare();
@@ -290,6 +304,43 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     );
   }
 
+  void _structured() {
+    // The keyboard would cover what one wants to see now.
+    if (desk.touchKeyboard) {
+      desk.rest();
+      // Closing the preview is about to give the focus back.
+      desk.field.unfocus();
+    }
+    _notice('Szene gegliedert', undoable: true);
+  }
+
+  /// The scenes that are being put in order, and how far that is.
+  Map<String, StructureState> _runs = const {};
+
+  /// What the head of a scene says about that takes its room above it: the
+  /// text below stays where it is, or else that one is writing.
+  void _makeRoom() {
+    final before = _runs;
+    _runs = {
+      for (final scene in desk.scenes)
+        if (structuring.runs!.run(scene.id) case final run?)
+          scene.id: run.state,
+    };
+    final id = {
+      ..._runs.keys,
+      ...before.keys,
+    }.where((id) => _runs[id] != before[id]).firstOrNull;
+    if (id == null) return;
+    final sheet = PageRow(RowKind.sheet, id), writing = desk.place?.row;
+    final begins = _runs[id] == StructureState.running;
+    final other = writing != null && writing != sheet && !begins;
+    if (other && list.visible.any((v) => v.row == writing)) {
+      list.pin(writing);
+    } else {
+      list.pin(sheet);
+    }
+  }
+
   void _tellSheet() {
     if (desk.place == null) return;
     widget.onSheet?.call(switch (desk.sheetId) {
@@ -312,6 +363,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
       ..marks.dispose();
     insight.dispose();
     story.dispose();
+    structuring.runs?.removeListener(_makeRoom);
+    structuring.dispose();
     desk.dispose();
     _sharing?.dispose();
     _scope.dispose();
