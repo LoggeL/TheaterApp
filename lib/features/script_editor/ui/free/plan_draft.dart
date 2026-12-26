@@ -1,15 +1,16 @@
 import 'package:flutter/foundation.dart';
 
 import '../../domain/free/free_text.dart';
+import '../../domain/script_parser.dart' show speakersNamed;
 import '../../domain/script_source.dart';
 
 /// A [StructurePlan] while somebody looks through it: who speaks can be put
 /// right, line by line or for a whole role. The words cannot be changed.
 class PlanDraft extends ChangeNotifier {
-  PlanDraft(StructurePlan plan, Iterable<SourceRole> roles)
+  PlanDraft(StructurePlan plan, this._roles)
     : _lines = [...plan.lines],
       _sure = plan.sure,
-      _known = {for (final role in roles) roleName(role.name): role.name} {
+      _known = {for (final role in _roles) roleName(role.name): role.name} {
     _open.addAll([
       for (final (i, line) in _lines.indexed)
         if (line.unclear || _speaksWithoutName(line)) i,
@@ -20,6 +21,7 @@ class PlanDraft extends ChangeNotifier {
 
   final List<StructuredLine> _lines;
   final bool _sure;
+  final List<SourceRole> _roles;
 
   /// The roles of the script by their [roleName].
   final Map<String, String> _known;
@@ -54,19 +56,16 @@ class PlanDraft extends ChangeNotifier {
   }
 
   /// The people who speak in [role], one or several together.
-  List<String> _speakers(String role) => _known.containsKey(roleName(role))
-      ? [role]
-      : [
-          for (final name in role.split(' & '))
-            if (name.trim().isNotEmpty) name.trim(),
-        ];
+  List<String> _speakers(String? role) =>
+      role == null ? const [] : _people[role] ??= speakersNamed(role, _roles);
+  final _people = <String, List<String>>{};
 
   /// How many lines each has, in the order in which they first speak.
   Map<String, int> get speakers {
     final found = <String, int>{};
     for (final line in _lines) {
       if (line.kind != BlockKind.dialogue) continue;
-      for (final name in _speakers(line.role ?? '')) {
+      for (final name in _speakers(line.role)) {
         found[name] = (found[name] ?? 0) + 1;
       }
     }
@@ -147,7 +146,7 @@ class PlanDraft extends ChangeNotifier {
     final first = _lines.indexWhere(
       (line) =>
           line.kind == BlockKind.dialogue &&
-          _speakers(line.role ?? '').contains(name),
+          _speakers(line.role).contains(name),
     );
     if (!_open.remove(first)) return false;
     return _touched = true;
@@ -160,7 +159,7 @@ class PlanDraft extends ChangeNotifier {
     _met(from);
     for (final (i, line) in _lines.indexed) {
       if (line.kind != BlockKind.dialogue) continue;
-      final before = _speakers(line.role ?? '');
+      final before = _speakers(line.role);
       if (!before.contains(from)) continue;
       _lines[i] = line.copyWith(
         role: {for (final s in before) s == from ? name : s}.join(' & '),

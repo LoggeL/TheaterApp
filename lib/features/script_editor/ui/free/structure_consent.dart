@@ -55,8 +55,9 @@ Future<ConsentAnswer?> askStructureConsent(BuildContext context) =>
               ),
               const SizedBox(height: StageSpace.m),
               Text(
-                'Titel, Notizen und Besetzung bleiben hier. Gefragt wirst du '
-                'nur beim ersten Mal.',
+                'Dazu gehen die Namen der Rollen. Titel, Notizen und '
+                'Besetzung bleiben hier. Gefragt wirst du nur beim ersten '
+                'Mal.',
                 style: StageText.note.copyWith(
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
@@ -76,7 +77,7 @@ Future<ConsentAnswer?> askStructureConsent(BuildContext context) =>
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, ConsentAnswer.agreed),
-            child: const Text('Einverstanden'),
+            child: const Text('Zustimmen'),
           ),
         ],
       ),

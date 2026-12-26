@@ -109,7 +109,7 @@ class StructureStatus extends StatelessWidget {
       children: [
         if (running)
           const Padding(
-            padding: EdgeInsetsDirectional.only(end: StageSpace.s),
+            padding: EdgeInsetsDirectional.only(start: StageSpace.s),
             child: SizedBox.square(
               dimension: 14,
               child: CircularProgressIndicator(strokeWidth: 2),
@@ -123,7 +123,8 @@ class StructureStatus extends StatelessWidget {
                 container: true,
                 liveRegion: true,
                 child: Padding(
-                  padding: const EdgeInsetsDirectional.only(end: StageSpace.xs),
+                  // In line with the buttons below it.
+                  padding: const EdgeInsets.symmetric(horizontal: StageSpace.s),
                   child: Text(
                     text,
                     style: StageText.note.copyWith(

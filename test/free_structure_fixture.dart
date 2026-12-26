@@ -35,18 +35,21 @@ Alle sehen zu Anna.
 
 ANNA: Ich bin nur zu Besuch.''';
 
-StructuredLine says(String role, String text, {bool unclear = false}) =>
-    StructuredLine(
-      kind: BlockKind.dialogue,
-      role: role,
-      text: text,
-      unclear: unclear,
-    );
-StructuredLine does(String text, {bool unclear = false}) => StructuredLine(
-  kind: BlockKind.direction,
+/// [written] is the name as it stands in the text.
+StructuredLine says(
+  String role,
+  String text, {
+  String? written,
+  bool unclear = false,
+}) => StructuredLine(
+  kind: BlockKind.dialogue,
+  role: role,
   text: text,
+  speech: (name: role, said: text, written: '${written ?? role}: $text'),
   unclear: unclear,
 );
+StructuredLine does(String text, {bool unclear = false}) =>
+    StructuredLine(kind: BlockKind.direction, text: text, unclear: unclear);
 
 /// What Codex makes of [kitchenText].
 final kitchenPlan = StructurePlan(
@@ -65,11 +68,16 @@ final kitchenPlan = StructurePlan(
       'TANTE LOTTE',
       'Seit gestern schon. Er schläft in der Badewanne und hört auf den Namen '
           'Kapitän, jedenfalls wenn er will.',
+      written: 'Tante Lotte',
     ),
     does('Eine Tür fällt zu.'),
-    says('BENNI', 'Ich habe nichts gesagt.', unclear: true),
-    says('TANTE LOTTE', 'Dann sag es jetzt.'),
-    says('BENNI', 'Er war so nass. Und er hat mich angesehen.'),
+    says('BENNI', 'Ich habe nichts gesagt.', written: 'Benni', unclear: true),
+    says('TANTE LOTTE', 'Dann sag es jetzt.', written: 'Tante Lotte'),
+    says(
+      'BENNI',
+      'Er war so nass. Und er hat mich angesehen.',
+      written: 'Benni',
+    ),
     does('Clara setzt sich. Sie lacht, obwohl sie nicht will.'),
     says('CLARA', 'Und wer geht mit ihm raus?'),
     does('Alle sehen zu Anna.'),
