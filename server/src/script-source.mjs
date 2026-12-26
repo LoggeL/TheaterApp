@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { AppError, can, mayDeleteScript, ownsScript } from './theater.mjs';
+import { followFree, freeScenes } from './free-text.mjs';
 import { ScriptServiceError, toScriptDocument } from './mobile-scripts.mjs';
 import { ScriptDraft, cueKinds, emptySource, isTyped, nameKey, publicEntry, readOps, scriptLimits } from './script-ops.mjs';
 import { linesWithoutRole, playedScenes, publishedDocument, publishedRoles, sourceFromRows } from './script-document.mjs';
@@ -520,7 +521,7 @@ export function saveScriptOps(theater, uid, productionId, { batchId, base, ops, 
       shown = new ScriptDraft(JSON.parse(edition.source), { memory: shownMemory });
     }
     const everShown = id => s.db.prepare('SELECT 1 FROM script_editions WHERE production_id=? AND instr(source, ?) LIMIT 1').get(productionId, `"id":${JSON.stringify(id)}`) !== undefined;
-    const applied = [], rejected = [], access = storyAccess(s, a, productionId);
+    const applied = [], rejected = [], access = storyAccess(s, a, productionId), free = freeScenes(draft, read);
     read.forEach((op, index) => {
       const type = op.op.split('.')[0];
       // Refused alone and like one that is gone: the same device may send lines of the play with it.
@@ -531,6 +532,8 @@ export function saveScriptOps(theater, uid, productionId, { batchId, base, ops, 
       if (result.reason) { rejected.push({ index, reason: result.reason, type, current: structuredClone(result.current) }); return; }
       for (const done of result.applied) applied.push(structuredClone(done));
     });
+    // Said as ops of their own, so every device follows, and somebody typing there meets a conflict.
+    applied.push(...structuredClone(followFree(draft, free)));
     const seq = script.seq + 1, source = draft.source;
     let { formerCasting } = script;
     // A draft can be cast, too, so the production knows its roles. Its version stays: nothing
