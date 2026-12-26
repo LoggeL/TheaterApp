@@ -182,16 +182,22 @@ Eine Szene lässt sich ohne Rollenspalte herunterschreiben wie in einer Textvera
 - **Neuer Wortlaut:** Er ersetzt den alten, wo klar ist, welche Stelle gemeint ist. Ab drei Wörtern findet er sich auch mitten in einem Satz, kürzere nur als ganze Rede oder Regieanweisung. Bei mehreren gleichen („Nein.“) entscheiden die Rolle davor und die Zeilen ringsum, die es nur einmal gibt. Was jemand anders sagt, bleibt unberührt.
 - **Sonst ein eigener Absatz:** „ROLLE: Text“ oder die Regie in Klammern, hinter der nächsten Zeile darüber, die im Text zu finden ist, sonst am Ende. Die erste Zeile einer Szene kommt an den Anfang. Steht dasselbe dort schon, ändert sich nichts. Doppelt sieht der Autor, Fehlendes nicht: Im Zweifel steht etwas zweimal da.
 - **Wie:** als zusätzliches `scene.update` mit `draft` am Ende desselben Pakets, für alle Geräte. Wer gerade in dieser Szene tippt, bekommt `conflict` mit beiden Fassungen. Der Verlauf behält solche Pakete ganz. Auf Ausgabe und `published.seq` hat das keinen Einfluss.
-- **Nicht**, wenn das Paket den `draft` der Szene selbst setzt: Übernehmen, Rückgängig, Umbenennen und Ersetzen der App ab 0.24 haben beides schon in Ordnung gebracht.
+- **Nicht**, wenn das Paket den `draft` der Szene selbst setzt: Übernehmen, Umbenennen und Ersetzen der App ab 0.24 haben beides schon in Ordnung gebracht. Bringt Rückgängig einen freien Text zurück, gilt der nächste Absatz.
 - Was den Text über 60.000 Zeichen brächte, bleibt nur in der Zeile.
 
 **Frei gemacht, ohne die letzten Zeilen zu kennen.** Ein Gerät ohne Netz macht eine Szene frei, während andere ihre Zeilen ändern oder sie selbst frei schreiben und wieder gliedern. Wechselt `draft` von leer auf nicht leer, sucht der Server im Verlauf, wie die Zeilen beim Stand `base` waren, und trägt alles nach, was seither anders ist, nach denselben Regeln.
 
 - Die App nennt als `base` den Stand, von dem aus die Szene frei wurde, auch wenn vorher noch ein anderes Paket hinausging (`_freed` in `script_sync.dart`). Eigene Pakete und solche, die an den Zeilen der Szene nichts ändern, schieben ihn weiter.
+- Bringt Rückgängig oder Wiederholen einen freien Text zurück, ist er so alt wie der Augenblick, in dem er zuletzt geleert wurde (`_pages`). Auch was jemand seither an den Zeilen geändert hat und längst auf dem Bildschirm steht, kommt so hinein.
 - Wie eine Zeile war, die aus einem übernommenen Stück stammt, sagt die Ausgabe. Weiß es niemand mehr, etwa weil der Verlauf gelöscht ist, zählt die Zeile als neu und kommt als Absatz dazu, wenn sie im Text nicht schon steht.
 - Passt das nicht mehr in den Text, wird die Op mit `invalid` abgelehnt, und die App behält den Text bei den ungesendeten.
 
 **Gelöscht und zurückgeholt.** Hatte jemand vor dem Löschen noch etwas geschrieben, von dem das Paket nichts wusste (nach `base`), gewinnt bei `scene.insert` der neuere `draft` und bei `block.insert` der neuere `text`. Hat auch das Paket selbst etwas Neues, steht das dahinter: beim freien Text jeder Absatz, der sonst fehlte, bei einer Zeile in einer weiteren Zeile. Kannte das Paket den neueren Stand, gilt, was es sendet.
+
+- **Ein leerer `draft` ersetzt nie einen vollen.** Hat jemand den Text inzwischen gegliedert, sind dessen Zeilen mit dem Löschen weg gewesen, und die Szene käme leer zurück. Die App lässt den freien Text deshalb stehen, mit den Zeilen darunter; was in ihnen neu ist, trägt der Server nach wie oben. Die Szene ist wieder frei, einmal Gliedern bringt sie in Ordnung. Als zweites Netz gibt der Server einer Szene, die ohne `draft` und ohne Rede und Regie zurückkäme, den Text, den das Paket noch kannte (`keepText`), auch bei einer App bis 0.23.
+- **Zeilen, die beim Löschen niemand sah**, weil sie jemand gerade erst geschrieben oder hierher verschoben hatte, bringt die App an ihrem Platz mit zurück (`_swept`). Was man selbst kannte und gelöscht hat, bleibt weg.
+- **Mehrmals gelöscht und zurückgeholt:** Was andere inzwischen geschrieben haben, merkt sich die App bis zum letzten Mal (`_removed`), auch über einen Neustart.
+- **War dort noch etwas zu entscheiden**, wird danach wieder gefragt.
 
 **Ein Lauf.** Was die App nicht selbst sicher erkennt, gibt sie dem Server mit genau dem Text, der auf dem Gerät steht. Gliedern darf nur, wem die Story gehört (`403`, sonst `404` wie überall). `sceneId` sagt dem Server, wessen Rollen er zuerst nennt; er muss die Szene noch nicht kennen.
 
@@ -426,6 +432,12 @@ Was eine freie Szene ist und was der Server dazu beiträgt, steht unter „Frei 
 **Der Lauf** (`state/scene_structure.dart`). `SceneStructure` hält je Szene einen Lauf und fragt alle zwei Sekunden nach. Ohne Verbindung fragt es rund zwei Minuten weiter. Kennt der Server den Lauf nicht mehr, etwa nach einem Neustart, beginnt es einmal von vorn. Bricht jemand ab oder schließt den Editor, erfährt es der Server. `isOutdated` sagt, dass die Szene inzwischen anders lautet als gesendet; dann darf nichts übernommen werden. Ob es gerade geht, steht als `structure` an `source` und `changes`.
 
 **Abgleich.** Freier Text wird wie jedes Feld gesendet, Rückgängig fasst Tippen zusammen wie bei Karten. Im Protokoll auf dem Gerät steht von mehreren Fassungen in Folge nur die letzte. Bei einem Konflikt bleiben beide Fassungen erreichbar, und was nicht gesendet werden konnte, steht bei den ungesendeten Texten.
+
+Bekannte Grenzen, wenn zwei gleichzeitig arbeiten:
+
+- Löschen ohne Rückgängig gewinnt. Was jemand zur selben Zeit in die Szene oder Zeile geschrieben hat, ist mit ihr weg.
+- Wer das Teilen einer Szene rückgängig macht, während jemand in der zweiten Hälfte schreibt, nimmt dessen Text nicht sicher mit.
+- Ungesehene Zeilen bringt erst die App ab 0.24 mit zurück, und auch sie nicht, wenn sie dabei das ganze Stück neu laden muss, etwa weil jemand gerade eine Ausgabe wiederhergestellt hat.
 
 **Tempo.** Ein Buchstabe im freien Text meldet nur `draft(sceneId)`, nicht `structure`, und rechnet nichts am übrigen Stück neu (`test/script_free_speed_test.dart`, 100 Szenen, 1.000 Zeilen).
 

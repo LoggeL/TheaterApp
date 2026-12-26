@@ -981,11 +981,16 @@ class ScriptSync {
                 for (final batch in _batches) ...batch.ops,
                 ..._pending,
               ], key);
+          final there = _confirmed.entry(type, key.$2);
           _removed[key] = _Removed(
-            base: open ? last.base : _confirmed.entry(type, key.$2) ?? const {},
+            base: open ? last.base : there ?? const {},
             since: open ? last.since : _confirmed.seq,
             known: open ? last.known : _confirmed.seq,
-            theirs: open ? last.theirs : const {},
+            theirs: {
+              if (open) ...last.theirs,
+              // Still to be decided: that is asked again when it comes back.
+              for (final field in _asked(key)) field: ?there?[field],
+            },
             deleted: done is! RoleMerge,
           );
         }
@@ -1014,6 +1019,16 @@ class ScriptSync {
     final key = (inserted.$1, textValue(inserted.$2['id']));
     return _removed.containsKey(key) ? key : null;
   }
+
+  /// The fields of an entry that show the own version while somebody else's
+  /// is there as well.
+  Set<String> _asked((EntryType, String) key) => {
+    if (key.$1 == EntryType.block)
+      for (final field in _held[key.$2]?.set.keys ?? const <String>[])
+        if (_isKept(key.$1, field)) field,
+    for (final text in _texts)
+      if (text.shown && text.isAt(key.$1, key.$2, text.field)) text.field,
+  };
 
   static bool _insertsIn(Iterable<ScriptOp> ops, (EntryType, String) key) =>
       ops.any(
