@@ -562,7 +562,7 @@ class ScriptEditorSession extends ChangeNotifier
     var start = 0;
     while (start < was.length &&
         start < now.length &&
-        was[start] == now[start]) {
+        was.codeUnitAt(start) == now.codeUnitAt(start)) {
       start++;
     }
     return start > 0 && start < now.length && now[start - 1].trim().isEmpty;

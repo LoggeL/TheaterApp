@@ -331,9 +331,7 @@ bool sameForServer(String field, Object? a, Object? b) {
   if (sameField(a, b)) return true;
   if (a is! String || b is! String) return false;
   String clean(String text) {
-    final plain = text
-        .replaceAll(RegExp('\r\n?'), '\n')
-        .replaceAll(RegExp('[\u0000-\u0008\u000b-\u001f\u007f]'), '');
+    final plain = plainText(text);
     return _lineFields.contains(field)
         ? plain.replaceAll(RegExp(r'\s*\n\s*'), ' ').trim()
         : plain;
