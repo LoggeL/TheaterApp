@@ -146,7 +146,7 @@ class Script {
     if (point) return { how: 'point', from: at + point[0].length, capitals };
     // "ANNA Guten Morgen", but not "ANNA geht ab".
     if (capitals && /^[^\S\n]+[^\s\p{Ll}]/u.test(text.slice(at, this.end(q)))) return { how: 'capitals', from: at + /^\s+/.exec(after)[0].length };
-    // "Anna leise: Komm"
+    // "Anna leise: Komm", "Anna, ganz leise: Komm"
     return /^,?[^\S\n]+\p{Ll}[^\n:.!?„“"]{0,40}:/u.test(text.slice(at, at + 60)) ? { how: 'adverb', from: this.start(q) } : null;
   }
 
@@ -345,7 +345,8 @@ function cut(script, path) {
 
 /**
  * The proof, whatever came before: the pieces stand in the text one behind the other, and between them
- * there is nothing but labels and space. It knows nothing of the answer.
+ * there is nothing but labels and space. Of a label only signs may go without a word; the comma in
+ * "Anna, leise: Komm" is one. It knows nothing of the answer.
  */
 function complete({ text, words }, lines) {
   let at = 0, seen = 0;
@@ -359,7 +360,7 @@ function complete({ text, words }, lines) {
         const { p, q } = label;
         if (p !== seen || q <= p || q > words.length || words[p].from < at || words[q - 1].to > from) return false;
         const front = text.slice(at, words[p].from), name = text.slice(words[p].from, words[q - 1].to), back = text.slice(words[q - 1].to, from);
-        if (name.length > 120 || /[\s\u00a0]-|-[\s\u00a0]/.test(name) || !/^[\p{L}\p{M}\p{N}\u00ad\u200b-\u200d\u2060\ufeff \t\u00a0.,'’&+/*_-]*$/u.test(name) || !/^[\s*_#>•–—-]*$/.test(front) || !/^[\s.:=|>*_–—-]*$/.test(back)) return false;
+        if (name.length > 120 || /[\s\u00a0]-|-[\s\u00a0]/.test(name) || !/^[\p{L}\p{M}\p{N}\u00ad\u200b-\u200d\u2060\ufeff \t\u00a0.,'’&+/*_-]*$/u.test(name) || !/^[\s*_#>•–—-]*$/.test(front) || !/^(?:,[^\S\n]+|[\s.:=|>*_–—-]*)$/.test(back)) return false;
         seen = q;
       }
       for (; seen < words.length && words[seen].from < to; seen++) if (words[seen].from < from || words[seen].to > to) return false;

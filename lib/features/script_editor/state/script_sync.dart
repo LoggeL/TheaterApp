@@ -202,6 +202,11 @@ class ScriptSync {
 
   final _removed = <(EntryType, String), _Removed>{};
 
+  /// How far the script was known here when a scene was made free, until the
+  /// server has its text: what others did to the lines since then, only the
+  /// server can put into it.
+  final _freed = <String, int>{};
+
   /// Who else changed or deleted an entry last, as far as this session saw.
   final _by = <(EntryType, String), ({String id, String name})>{};
 
@@ -533,6 +538,9 @@ class ScriptSync {
       );
     }
     _pending = [..._pending, ...ops(json['pending'])];
+    for (final MapEntry(key: id, :value) in jsonMap(json['freed']).entries) {
+      _freed[id] = min(intValue(value), _freed[id] ?? intValue(value));
+    }
     _onlyRoom = false;
     for (final entry in jsonList(json['removed']).map(jsonMap)) {
       final type = EntryType.values.byName(textValue(entry['type']));
@@ -857,6 +865,7 @@ class ScriptSync {
           },
       ],
       'pending': [for (final op in _pending) op.toStored()],
+      if (_freed.isNotEmpty) 'freed': _freed,
       'removed': [
         for (final key in {
           for (final batch in _batches) ...batch.ops.map(_comesBack),
@@ -1081,6 +1090,14 @@ class ScriptSync {
   void _enqueue(ScriptOp change) {
     final op = _held.isEmpty && _texts.isEmpty ? change : _besidesHeld(change);
     if (op == null) return;
+    if (_draftOf(op) case final String draft) {
+      final id = (op as UpdateOp).id;
+      if (draft.trim().isEmpty) {
+        _freed.remove(id);
+      } else if ('${op.was['draft'] ?? ''}'.trim().isEmpty) {
+        _freed.putIfAbsent(id, () => _confirmed.seq);
+      }
+    }
     if (op is CardDelete) {
       // One that never left this device just goes: what others may have begun
       // under the same id is not meant.
@@ -1112,6 +1129,12 @@ class ScriptSync {
     }
     _pending.add(op);
   }
+
+  /// The free text [op] gives a scene.
+  static String? _draftOf(ScriptOp op) => switch (op) {
+    UpdateOp(type: EntryType.scene, :final set) => set['draft'] as String?,
+    _ => null,
+  };
 
   /// The card [op] is about.
   static String? _cardOf(ScriptOp op) => switch (op) {
@@ -1997,7 +2020,12 @@ class ScriptSync {
     }
     _pending = _pending.sublist(ops.length);
     _limitReached = _pending.isNotEmpty;
-    _batches.add((id: newScriptId(), base: _confirmed.seq, ops: ops));
+    var base = _confirmed.seq;
+    for (final op in ops) {
+      final since = _draftOf(op) == null ? null : _freed[(op as UpdateOp).id];
+      if (since != null) base = min(base, since);
+    }
+    _batches.add((id: newScriptId(), base: base, ops: ops));
   }
 
   int _revOf(UpdateOp op) =>
@@ -2058,6 +2086,12 @@ class ScriptSync {
     final foreign = _notBegunHere(sent, batches, rejected);
     if (foreign.isNotEmpty) _pending = [...foreign, ..._pending];
     _limit = min(_maxOps, _limit * 2);
+    final refused = {for (final r in rejected) intValue(r['index'], -1)};
+    for (final (index, op) in sent.ops.indexed) {
+      if (_draftOf(op) != null && !refused.contains(index)) {
+        _freed.remove((op as UpdateOp).id);
+      }
+    }
     if (rejected.isEmpty) {
       _refused.clear();
     } else {

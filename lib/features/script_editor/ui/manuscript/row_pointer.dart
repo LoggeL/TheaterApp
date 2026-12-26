@@ -40,15 +40,17 @@ class RowPointer {
     edge.stop();
   }
 
-  static WritingPlace? _placeIn(PageRow row) => switch (row.kind) {
+  /// Beside the number of a scene without a title its page begins.
+  WritingPlace? _placeIn(PageRow row) => switch (row.kind) {
     RowKind.line => WritingPlace(row.id),
+    RowKind.scene when !desk.canReach(row) && desk.place?.row != row =>
+      WritingPlace(row.id, LinePart.sheet),
     RowKind.scene => WritingPlace(row.id, LinePart.title),
+    RowKind.sheet => WritingPlace(row.id, LinePart.sheet),
     _ => null,
   };
 
-  String _text(WritingPlace place) => place.part == LinePart.title
-      ? desk.scene(place.id)?.title ?? ''
-      : desk.block(place.id)?.text ?? '';
+  String _text(WritingPlace place) => desk.textOf(place) ?? '';
 
   /// The character at [global] in the text of [place].
   int _offset(WritingPlace place, GlobalKey textKey, Offset global) {
@@ -56,13 +58,13 @@ class RowPointer {
     final box = textKey.currentContext?.findRenderObject();
     final view = desk.view;
     if (box is! RenderBox || !box.hasSize || view == null) return text.length;
-    final painter = view.lay(
+    final laid = view.laid(
+      place,
       text,
-      place.part,
       place.part == LinePart.text ? desk.block(place.id)?.kind : null,
     );
-    final at = painter.getPositionForOffset(box.globalToLocal(global)).offset;
-    painter.dispose();
+    final at = laid.at(box.globalToLocal(global)).offset;
+    laid.dispose();
     return at;
   }
 
@@ -90,13 +92,29 @@ class RowPointer {
     _presses = again ? _presses + 1 : 1;
     _lastPress = now;
     _lastPlace = event.position;
-    final at = _offset(place, textKey, event.position);
+    final beside = place.row != row;
+    final at = beside ? 0 : _offset(place, textKey, event.position);
     if (!own) {
-      _selecting = true;
+      _selecting = !beside;
       _base = at;
       desk.write(place, offset: at, show: false);
     }
     if (_presses > 1) _selectWord(place, at, all: _presses > 2);
+  }
+
+  /// Puts the caret where [global] is in what the press began in, and scrolls
+  /// on while that is beyond the edge of the page.
+  void _selectIn(WritingPlace place, GlobalKey textKey, Offset global) {
+    void select() {
+      if (desk.place != place) return edge.stop();
+      desk.select(_base, _offset(place, textKey, global));
+    }
+
+    select();
+    if (place.part != LinePart.sheet) return;
+    edge
+      ..onScroll = select
+      ..follow(list.toView(global).dy);
   }
 
   static bool _inside(GlobalKey key, Offset global) {
@@ -113,7 +131,12 @@ class RowPointer {
       final text = _text(place), view = desk.view;
       if (view == null || text.isEmpty) return;
       var (from, to) = (0, text.length);
-      if (!all) {
+      if (all && place.part == LinePart.sheet) {
+        // A paragraph, as everywhere where there are many.
+        from = at == 0 ? 0 : text.lastIndexOf('\n', at - 1) + 1;
+        to = text.indexOf('\n', at);
+        if (to < 0) to = text.length;
+      } else if (!all) {
         final painter = view.lay(text, place.part, null);
         final word = painter.getWordBoundary(TextPosition(offset: at));
         painter.dispose();
@@ -141,13 +164,15 @@ class RowPointer {
     if (!_selecting || _choosing) return;
     final place = _placeIn(from)!;
     if (desk.place != place) return;
-    desk.select(_base, _offset(place, textKey, event.position));
+    _selectIn(place, textKey, event.position);
   }
 
   void up() {
     _from = null;
     _selecting = _choosing = false;
-    edge.stop();
+    edge
+      ..stop()
+      ..onScroll = null;
   }
 
   void tap(PageRow row, GlobalKey textKey, Offset global) {
@@ -157,10 +182,18 @@ class RowPointer {
       HapticFeedback.selectionClick();
       return desk.toggleChoice(row.id);
     }
-    desk.write(place, offset: _offset(place, textKey, global));
+    final beside = place.row != row;
+    desk.write(place, offset: beside ? 0 : _offset(place, textKey, global));
   }
 
-  void hold(PageRow row) {
+  void hold(PageRow row, GlobalKey textKey, Offset global) {
+    if (row.kind == RowKind.sheet) {
+      // As in a field: the word under the finger.
+      final place = _placeIn(row)!, at = _offset(place, textKey, global);
+      HapticFeedback.selectionClick();
+      desk.write(place, offset: at);
+      return _selectWord(place, at, all: false);
+    }
     if (row.kind != RowKind.line) return;
     HapticFeedback.mediumImpact();
     desk.toggleChoice(row.id);
@@ -238,7 +271,8 @@ class RowPointerRegion extends StatelessWidget {
       supportedDevices: _fingers,
       excludeFromSemantics: true,
       onTapUp: (details) => pointer.tap(row, textKey, details.globalPosition),
-      onLongPress: () => pointer.hold(row),
+      onLongPressStart: (details) =>
+          pointer.hold(row, textKey, details.globalPosition),
       child: child,
     ),
   );

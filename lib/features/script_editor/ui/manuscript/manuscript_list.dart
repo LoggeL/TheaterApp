@@ -19,14 +19,41 @@ class ManuscriptListController {
 
   Offset toView(Offset global) => _view?.globalToLocal(global) ?? global;
 
-  void scrollBy(double pixels) {
-    if (!scroll.hasClients) return;
+  /// Whether it could.
+  bool scrollBy(double pixels) {
+    if (!scroll.hasClients) return false;
     final position = scroll.position;
     final to = (position.pixels + pixels).clamp(
       position.minScrollExtent,
       position.maxScrollExtent,
     );
-    if (to != position.pixels) scroll.jumpTo(to);
+    if (to == position.pixels) return false;
+    scroll.jumpTo(to);
+    return true;
+  }
+
+  /// Scrolls by [pixels] together with a change of the rows that is about to
+  /// make up for it; how far one can scroll is known only after that.
+  void shift(double pixels) {
+    if (scroll.hasClients) scroll.jumpTo(scroll.position.pixels + pixels);
+  }
+
+  /// Whether [row] stands above the row the two lists meet at.
+  bool growsUp(PageRow row) => _state?._isAbove(row) ?? false;
+
+  /// Lets [row] grow downwards from now on, without moving it.
+  void hold(PageRow row) {
+    if (!growsUp(row)) return;
+    if (span(row) case (:final top, :final bottom)?
+        when bottom > 0 && top < height) {
+      _state!._show(row, top);
+    }
+  }
+
+  /// From now on what is above [row] takes its room upwards, and [row] stays
+  /// where it is.
+  void pin(PageRow row) {
+    if (span(row) case (:final top, bottom: _)?) _state!._show(row, top);
   }
 
   /// Whether [row] is built, also just outside the view.
@@ -85,8 +112,17 @@ class ManuscriptListController {
 
   /// Puts the top of [row] at [alignment] of the view, at once and from
   /// anywhere in the script.
-  void jumpTo(PageRow row, {double alignment = 0}) =>
-      _state?._show(row, alignment * height);
+  void jumpTo(PageRow row, {double alignment = 0}) {
+    if (_state == null) return;
+    _state!._show(row, alignment * height);
+    if (_jumping) return;
+    _jumping = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _jumping = false);
+  }
+
+  /// After a jump, until it is laid out: rows still say where they were.
+  bool get jumping => _jumping;
+  bool _jumping = false;
 
   void dispose() => scroll.dispose();
 }
@@ -175,6 +211,11 @@ class _ManuscriptListState extends State<ManuscriptList> {
     }
     _anchor = first.row;
     _place(-first.top);
+  }
+
+  bool _isAbove(PageRow row) {
+    final index = _desk.indexOf(row), anchor = _desk.indexOf(_anchor);
+    return index != null && anchor != null && index < anchor;
   }
 
   void _place(double pixels) {

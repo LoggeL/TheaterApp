@@ -225,6 +225,46 @@ void main() {
     await tester.close(next);
   });
 
+  testWidgets('Ohne Netz frei gemacht: der Server erfährt, seit wann', (
+    tester,
+  ) async {
+    final device = Device(server, 'Leo'), editor = await tester.open(device);
+    await tester.pass(1);
+    final known = server.model.seq;
+    List<int> bases(Device of) => [
+      for (final batch in of.sent)
+        if (jsonEncode(batch['ops']).contains('"draft":"'))
+          intValue(batch['base']),
+    ];
+    device.trouble = Trouble.offline;
+    // This goes out first, and with its answer the device hears of the rest.
+    editor.updateScene('s1', title: 'Im Regen');
+    await tester.pass(2);
+    editor.updateScene('s2', draft: 'Es regnet.');
+    await tester.pass(2);
+    await tester.close(editor);
+    server.changeText('b5', 'Das war vorher anders.');
+    final again = device.restarted()..trouble = Trouble.offline;
+    final next = await tester.open(again);
+    await type(tester, next, ' Und wie.');
+    again.trouble = Trouble.none;
+    await tester.pass(40);
+    expect(there(), 'Es regnet. Und wie.');
+    expect(bases(again), [known]);
+    expectSettled(next, again);
+    // Once the server has it, typing on is nothing special.
+    await type(tester, next, ' Sehr.');
+    await tester.pass(2);
+    expect(bases(again).last, greaterThan(known));
+    // Neither is a scene somebody makes free with everything in view.
+    final now = server.model.seq;
+    next.updateScene('s1', draft: 'Auch hier.');
+    await tester.pass(2);
+    expect(bases(again).last, now);
+    expectSettled(next, again);
+    await tester.close(next);
+  });
+
   testWidgets('Die Szene ist weg: der Text bleibt', (tester) async {
     final device = Device(server, 'Leo'), editor = await tester.open(device);
     await tester.pass(1);

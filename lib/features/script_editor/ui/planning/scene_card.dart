@@ -238,7 +238,8 @@ class _SceneCardState extends State<_SceneCard> {
                       key: ValueKey('plan-title-${scene.id}'),
                       value: scene.title,
                       label: 'Titel von $label',
-                      hint: 'Titel',
+                      // Without a title it is known by how it begins.
+                      hint: scene.isFree ? firstWords(scene.draft) : 'Titel',
                       focusNode: widget.title,
                       style: StageText.section.copyWith(
                         color: scheme.onSurface,

@@ -21,6 +21,7 @@ class StartPage extends StatefulWidget {
     required this.onCapture,
     required this.onPaste,
     this.autofocus = true,
+    this.freely = false,
   });
   final String title;
   final StoryDesk story;
@@ -32,6 +33,10 @@ class StartPage extends StatefulWidget {
   final VoidCallback onStart;
   final VoidCallback onCapture, onPaste;
   final bool autofocus;
+
+  /// The first scene is a blank page: nothing has to be asked for it, and the
+  /// first letter in [first] opens it.
+  final bool freely;
 
   @override
   State<StartPage> createState() => _StartPageState();
@@ -121,6 +126,7 @@ class _StartPageState extends State<StartPage> {
       ValueChanged<String>? onChanged,
       String? hint,
       bool autofocus = false,
+      bool long = false,
       int? length,
       TextCapitalization capitals = TextCapitalization.sentences,
     }) => TextField(
@@ -129,6 +135,9 @@ class _StartPageState extends State<StartPage> {
       focusNode: _focus,
       autofocus: autofocus,
       textCapitalization: capitals,
+      // Pasted text keeps its paragraphs.
+      minLines: 1,
+      maxLines: long ? 3 : 1,
       inputFormatters: [
         if (length != null) LengthLimitingTextInputFormatter(length),
       ],
@@ -147,33 +156,54 @@ class _StartPageState extends State<StartPage> {
     );
 
     final ways = [
-      _WayRow(
-        icon: Icons.edit_note_rounded,
-        title: 'Losschreiben',
-        note: 'Mit der ersten Szene, ihr Titel darf fehlen',
-        // With the field open there is nothing left to ask.
-        onTap: () => _way == _Way.write ? widget.onStart() : _open(_Way.write),
-        below: _way != _Way.write
-            ? null
-            : [
-                field(
-                  text: widget.first,
-                  label: 'Titel der ersten Szene',
-                  hint: 'Darf auch leer bleiben',
-                  done: 'Erste Szene beginnen',
-                  onDone: widget.onStart,
-                  autofocus: widget.autofocus,
-                ),
-                const SizedBox(height: StageSpace.s),
-                Text(
-                  'Auch der erste Satz geht hier: „ANNA: Ist da jemand?“ Der '
-                  'Doppelpunkt sagt, wer spricht. In der Szene bringt jedes '
-                  'Enter die nächste Zeile, ein Schrägstrich am Anfang '
-                  'öffnet Regie, Licht und Ton.',
-                  style: quiet,
-                ),
-              ],
-      ),
+      if (widget.freely)
+        _WayRow(
+          icon: Icons.edit_note_rounded,
+          title: 'Losschreiben',
+          note: 'Auf einem leeren Blatt',
+          onTap: widget.onStart,
+          below: _way != _Way.write || !widget.autofocus
+              ? null
+              : [
+                  field(
+                    text: widget.first,
+                    label: 'Der erste Satz',
+                    done: 'Leeres Blatt öffnen',
+                    onDone: widget.onStart,
+                    autofocus: true,
+                    long: true,
+                  ),
+                ],
+        )
+      else
+        _WayRow(
+          icon: Icons.edit_note_rounded,
+          title: 'Losschreiben',
+          note: 'Mit der ersten Szene, ihr Titel darf fehlen',
+          // With the field open there is nothing left to ask.
+          onTap: () =>
+              _way == _Way.write ? widget.onStart() : _open(_Way.write),
+          below: _way != _Way.write
+              ? null
+              : [
+                  field(
+                    text: widget.first,
+                    label: 'Titel der ersten Szene',
+                    hint: 'Darf auch leer bleiben',
+                    done: 'Erste Szene beginnen',
+                    onDone: widget.onStart,
+                    autofocus: widget.autofocus,
+                  ),
+                  const SizedBox(height: StageSpace.s),
+                  Text(
+                    'Auch der erste Satz geht hier: „ANNA: Ist da jemand?“ Der '
+                    'Doppelpunkt sagt, wer spricht. In der Szene bringt jedes '
+                    'Enter die nächste Zeile, ein Schrägstrich am Anfang '
+                    'öffnet Regie, Licht und Ton.',
+                    style: quiet,
+                  ),
+                ],
+        ),
       if (_editor.hasStory)
         _WayRow(
           icon: Icons.lightbulb_outline_rounded,
