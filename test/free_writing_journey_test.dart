@@ -663,6 +663,40 @@ void main() {
     skip: 'Putting in order knows nothing of lines changed beneath the text.',
   );
 
+  test(
+    'freed without a connection while a line changes over there',
+    () async {
+      final sam = await device('sam'), phone = await device('sam');
+      final play = await newPlay(sam), desk = await sam.write(play);
+      const page = 'EMMI: Komm her.\n\nTOM: Ich habe keine Zeit.';
+      final scene = desk.insertScene(draft: page);
+      applyStructure(desk, scene, planLocally(page, desk.source));
+      await desk.flush();
+      final other = await phone.write(play);
+      phone.offline = true;
+      other.updateScene(scene, draft: '$page\n\nEMMI: Schade.');
+      desk.updateBlock(desk.source.blocks.last.id, text: 'Ich habe nie Zeit.');
+      await desk.flush();
+      phone.offline = false;
+      await eventually(
+        'the page of the phone is there, or it asks',
+        () =>
+            desk.draft(scene).value.contains('Schade') ||
+            other.hasChoices ||
+            desk.hasChoices,
+      );
+      // Asked about it or found in the text: only not gone without a word.
+      if (other.hasChoices || desk.hasChoices) return;
+      applyStructure(
+        desk,
+        scene,
+        planLocally(desk.draft(scene).value, desk.source),
+      );
+      expect(linesOf(desk, scene).join('\n'), contains('nie Zeit'));
+    },
+    skip: 'A page that was freed from older lines replaces the newer ones.',
+  );
+
   /// In the free text of the present play and nowhere else.
   String secret() => 'Glühwürmchen$plays';
 
