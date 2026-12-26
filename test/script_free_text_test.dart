@@ -331,6 +331,27 @@ void main() {
       );
     });
 
+    test('zwei zugleich, und ein Name, hinter dem noch nichts steht', () {
+      const text = 'IDA und Otto: Ja!\nSie lachen.\nIDA:';
+      final plan = planFrom(text, [
+        says('IDA & OTTO', 'Ja!'),
+        says(null, 'Sie lachen.'),
+        says('IDA', ''),
+      ], teaPlay())!;
+      expect(plan.lines.map((l) => (l.role, l.text)), [
+        ('IDA & OTTO', 'Ja!'),
+        (null, 'Sie lachen.'),
+        ('IDA', ''),
+      ]);
+      expect(plan.newRoles, isEmpty);
+      final neu = planFrom(text, [
+        says('IDA & Otto', 'Ja!'),
+        says(null, 'Sie lachen.'),
+        says('IDA', ''),
+      ], nobody)!;
+      expect(neu.newRoles, ['IDA', 'OTTO']);
+    });
+
     test('fehlt ein Wort, gibt es keinen Vorschlag', () {
       expect(
         planFrom('IDA: Komm rein.', [says('IDA', 'Komm.')], teaPlay()),

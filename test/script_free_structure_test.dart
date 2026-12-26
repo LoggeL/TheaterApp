@@ -446,4 +446,57 @@ void main() {
       },
     );
   });
+
+  testWidgets('was für eine Zeile zu lang ist, wird auf mehrere verteilt', (
+    tester,
+  ) async {
+    final server = ScriptServer(litPlay());
+    final editor = await tester.open(Device(server, 'Leo'));
+    // Paragraphs, then one without any, then one without even a blank.
+    final speech = [
+      for (var i = 0; i < 9; i++) 'Der Tee „wird kalt.“ ' * 200,
+    ].join('\n\n');
+    final story = 'Es regnet „immer noch.“ ' * 1000;
+    final noise = '${'a' * (lineTextLimit - 1)}\u{1F3AD}${'b' * 50}';
+    String plain(String text) => text.replaceAll(RegExp(r'\s'), '');
+    final before = [...editor.source.blocks];
+    applyStructure(
+      editor,
+      's2',
+      StructurePlan(
+        lines: [
+          StructuredLine(
+            kind: BlockKind.dialogue,
+            role: 'IDA & OTTO',
+            text: speech,
+          ),
+          StructuredLine(kind: BlockKind.direction, text: story),
+          StructuredLine(kind: BlockKind.direction, text: noise),
+        ],
+      ),
+    );
+    final now = [
+      for (final block in editor.source.blocks)
+        if (block.sceneId == 's2') block,
+    ];
+    expect(
+      [for (final b in now) b.kind.name],
+      [...List.filled(3, 'dialogue'), ...List.filled(4, 'direction')],
+    );
+    expect(now.every((b) => b.text.length <= lineTextLimit), isTrue);
+    expect(now.map((b) => plain(b.text)).join(), plain(speech + story + noise));
+    for (final block in now.take(3)) {
+      expect(editor.speakersOf(block), 'IDA & OTTO');
+      expect(block.text, startsWith('Der Tee'));
+      expect(block.text, endsWith('kalt.“'));
+    }
+    expect(now[3].text, endsWith('noch.“'));
+    expect(now[6].text, startsWith('\u{1F3AD}'));
+    await tester.pass(3);
+    editor.undo();
+    expect(editor.source.blocks.map((b) => (b.id, b.text)), [
+      for (final b in before) (b.id, b.text),
+    ]);
+    await tester.close(editor);
+  });
 }

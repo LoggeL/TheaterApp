@@ -129,7 +129,9 @@ void main() {
     expect(server.sent.single, {'sceneId': 's2', 'text': text});
     expect(structure.run('s2')!.state, StructureState.running);
     expect(structure.run('s1'), isNull);
-    await until(() => server.asked > 2);
+    // A long scene takes minutes.
+    await until(() => server.asked > SceneStructure.patience + 5);
+    expect(structure.run('s2')!.state, StructureState.running);
     server.runs['job 1'] = {'state': 'running'};
     final before = server.asked;
     await until(() => server.asked > before + 1);
@@ -203,6 +205,9 @@ void main() {
     server.lost = false;
     await structure.start('s2', 'Zu lang. ' * 4000);
     expect(structure.run('s2')!.reason, StructureFailure.tooLong);
+    expect(server.sent, isEmpty);
+    await structure.start('s2', ' \n ');
+    expect(structure.run('s2'), isNull, reason: 'da steht nichts');
     expect(server.sent, isEmpty);
   });
 
