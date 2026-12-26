@@ -584,6 +584,92 @@
     "portrait": "Use case: new character portrait for an existing hand-drawn theatre game.\nAsset type: square character portrait for a game card, 1024x1024, real transparent alpha background.\nInput images:\n- Image 1 = DRAWING STYLE and FRAMING reference ONLY (line work, shading, warm colouring, crop, head size on the canvas, head-and-torso framing, black flying harness). The person in Image 1 is a DIFFERENT person: do not copy their face, hair, eyes, skin tone, body or clothes.\n- Image 2 = stage photo of the person to draw, a young amateur actor in a theatre costume. This is the ONLY model for the person (face, hair, build, apparent age) and for the costume. The photo was taken under purple stage light; draw skin, hair and fabric in their true neutral colours.\nPrimary request: draw the person of Image 2 as a friendly cartoon character in the style of Image 1, role \"Francesca (a young maid)\" in Romeo and Juliet.\nPerson: [Beschreibung aus dem Foto, nicht im Repo abgelegt]\nCostume: plain white linen dress: round scoop neckline; long smooth trumpet sleeves that widen continuously from the elbow into very wide open ends (one piece of fabric: no gathered seam, no ruffle, no cuff); a thin white cord belt tied at the waist with a small bow in front and two long hanging ends; A-line skirt to mid calf with a slightly longer back hem; pale beige ballet slippers with laces over the instep.\nKeep the apparent age of Image 2 exactly; a modest, age-appropriate depiction. Do not beautify, do not make the person older or add make-up.\nExpression and pose: relaxed, facing the viewer in a slight three-quarter turn as in Image 1, a slight friendly closed-mouth smile; hands not needed, empty if visible.\nAdd: the black stage flying harness straps over the shoulders and across the chest, drawn like in Image 1, on top of the costume.\nStyle: exactly the drawing style of Image 1 (coloured hand-drawn 2D theatre illustration, clean dark outline, soft painterly shading, warm light). Not photorealistic, not anime, not chibi, not 3D.\nConstraints: one person only, no props, no text, no frame, no background, transparent background."
    },
    "notes": "Keine frühere Figur; Malweise und Posen nach Julia. Porträt einmal neu erzeugt: Die erste Fassung hatte Raffungen an den Ärmeln, die das Kostüm nicht hat. Jubel- und Hängepose auf etwa 95 % verkleinert."
+  },
+  {
+   "item": "character.maren--romeo-julia",
+   "role": "Lady Montague",
+   "play": "Romeo und Julia",
+   "identityReference": "character.maren--creepshow",
+   "styleReference": "character.vanessa--romeo-julia",
+   "costumePhoto": "Separat bereitgestelltes Bühnenfoto, stehende Darstellerin im braunen Kleid links der Bildmitte.",
+   "costumeAsset": null,
+   "images": [
+    "character-maren--romeo-julia.webp",
+    "character-maren--romeo-julia-portrait.webp",
+    "character-maren--romeo-julia-thumb.webp"
+   ],
+   "harness": {
+    "runA": [
+     79,
+     54
+    ],
+    "passA": [
+     90,
+     53
+    ],
+    "runB": [
+     96,
+     60
+    ],
+    "passB": [
+     89,
+     53
+    ],
+    "cheer": [
+     37,
+     66
+    ],
+    "dangle": [
+     44,
+     48
+    ],
+    "fly": [
+     125,
+     48
+    ]
+   },
+   "imageTool": "Codex, eingebautes image_gen mit transparentem Hintergrund. Zuschnitt, Platzierung und Skalierung für den Spielatlas, WebP-Export und Optimierung mit tool/optimize-sprites.py.",
+   "referencesInOrder": {
+    "portrait": [
+     "character.maren--creepshow",
+     "Bühnenfoto",
+     "character.vanessa--romeo-julia",
+     "character.marcella--romeo-julia"
+    ],
+    "sheet": [
+     "Porträt als Lady Montague",
+     "character.vanessa--romeo-julia",
+     "character.maren--creepshow",
+     "Bühnenfoto"
+    ],
+    "runB": [
+     "character.sophie--romeo-julia, runB",
+     "Lady Montague, erster Entwurf von runB"
+    ]
+   },
+   "prompts": {
+    "sheet": "Use case: identity-preserve. Production transparent 2D game sprite sheet. EXACTLY 8 separated drawings of ONE character in a regular 4-column × 2-row wide landscape grid like Image 2, transparent background. No text, lines or dividers.\nImage 1 = THE FINAL CHARACTER MODEL to draw in every pose, Maren playing Lady Montague. Her exact warm auburn brown hair in a softly swept low bun tucked at the nape, the specific cheekbones, smile with a glimpse of upper teeth, warm eyes and nose of this same adult face, earth-brown wide-sleeved dress, broad pleated matching sash with two little brass studs, black theatre harness. Keep her in all eight cells. No glasses.\nImage 2 = ANIMATION TEMPLATE AND STYLE REFERENCE from the same play Romeo und Julia. Use the same grid, eight poses in that order, drawing style, closed flat ballet shoes, clear warm contours, delicately painted depth and slightly compact game proportions. REPLACE the long-haired Lady Capulet with the person in Image 1. Do not copy cream garments or long hair.\nImage 3 = ORIGINAL game animation of this SAME actress in a previous role: take her precise compact body, face, adult age, bright expressions, distinctive silhouette and action poses as reference, no glasses, maid clothing, gloves or boots. Image 4 = original stage costume reference ONLY, the standing woman in brown on left of photo. The full skirt is plain, flared and mid-calf, fluid with a few broad folds. Keep her low bun tidy. Loose long bell sleeves opening at wrists, no gathered cuffs. Keep brown sash visually separate from the black shoulder and chest harness. A single very small metal flight ring integrated into the black strap at her upper back just BEHIND her shoulder, no cable, no gear. In ALL eight poses each foot wears a clearly defined pale blush-beige, closed rounded-toe, low-cut flat ballet slipper with a very thin darker sole and a pale elastic over the instep. Bare ankles. No bare feet or point shoes.\nRow 1: four distinct connected running cycle drawings facing RIGHT at the same scale on one baseline. (1) extended split stride, near leg reaching straight forward, near arm swings behind her and far fist forward. (2) passing step with weight on the near foot, other heel kicked back. (3) OPPOSITE stride, near arm bent and swinging AHEAD across torso with fist in FRONT, far arm swings BACK, far knee drives forward, near leg extends behind. (4) opposite passing, high bent near knee lifted, standing on far leg. Vary visible arms and legs, a genuine four-phase run.\nRow 2: (1) standing tall on both slippered feet, delighted joyful cheer, both closed fists raised above her head. (2) dangling seated in air facing right, startled open mouth, legs forward and apart, both hands dropped, fingers splayed. (3) flying horizontally straight right, one fist fully outstretched, trailing dress and legs straight left. (4) CRASH completely flat on stomach stretched HORIZONTALLY facing right, hands on ground out front, dazed face, two small golden dizzy stars in a small arc over her bun.\nKeep an even generous clear margin around each entire silhouette, floorless. Full uncropped body in each cell. Transparent alpha with completely empty gaps between all eight isolated poses, no cast shadows, halos, checkerboard, gradient or additional art. Preserve exact outfit, slipper colour and head size between frames.",
+    "portrait": "Use case: identity-preserve. Production game card illustration for the TheaterApp, Lady Montague played by Maren in Romeo und Julia. One square portrait, genuine transparent alpha around a fully painted figure.\nIMAGE 1 is the edit target and identity: the existing drawing of Maren. Reuse this specific adult woman's face, cheekbones, smile with a glimpse of upper teeth, warm light skin and nose, eyebrows, jawline and proportions, at the same three-quarter angle to the right, with a bright confident and kind, composed expression. Retain her real distinct features. Replace her hairstyle, glasses and costume.\nIMAGE 2 is the user's stage photo. Use ONLY the taller foreground woman standing just LEFT OF CENTRE in brown, the role we are drawing, for the hair, bare face without glasses, and precise costume. Ignore the people in white. Her hair is chestnut/auburn with warm copper glints, brushed back loosely with a small side part, gathered in a neat, slightly soft low bun at her nape; wisps by the ear. She wears a matte medium earth-brown / dark warm taupe linen dress. Observe the broad round scoop neckline, long plain, softly widening bell sleeves with wide open hems at wrists, the distinctive very wide gathered overlapping same-fabric sash with diagonal folds and small fastening at the side, and full flat pleats falling below. No maid costume, no headband, apron, gloves, glasses, headset, microphone or jewellery. No long loose hair. No fantasy clothing.\nIMAGE 3 is Lady Capulet from the SAME production, for the exact rendering, natural hand position and framing ONLY. IMAGE 4 is Benvolia, for the brown fabric rendering, palette, and narrow black theatre flight harness ONLY. Keep the two narrow black shoulder straps with small square adjusters and horizontal black buckle across upper chest worn OVER Maren's brown dress like the other characters. Avoid borrowing either other woman's face or clothing.\nCrop and scale as in image 3: high-resolution waist-up to hip cutout centered, top of hair at 5 to 8 percent from top, face in upper third, both hands naturally resting together in front at belt level, cloth continues through bottom edge. Keep entire head including bun, shoulders and elbows in frame. A hand-drawn coloured 2D theatre character with fine dark warm outlines, soft warm highlights, very legible planes and linen folds with subtle brush texture. Match the reference set's human anatomy and stylisation. No dark background, no white halo, no added outline, no lettering or graphics, no scene, no stage light, no photographic likeness pasted in.",
+    "runB": "Use case: identity-preserve. Draw only ONE isolated frame for a run cycle, transparent alpha. Image 1 is the exact body pose to trace. Do not copy the girl, face or white outfit from it. Image 2 is the finished Lady Montague (Maren) sprite to put into THAT POSE instead. She wears a brown dress, a chest harness and nude-beige ballet flats. Preserve the distinctive exact head, body scale and costume from Image 2, especially her soft low auburn bun, adult face with her small smiling teeth showing, sleeve flare, matte medium warm brown, pleated and draped mid-calf skirt, wide matching gathered sash with two little flat studs on side, and black stage harness. The body pose of IMAGE 1 takes precedence. Strong silhouette, running to the RIGHT, high raised forward knee, rear leg extended back. The two arms MUST trade places compared to image 2: clearly show the closer arm leading, bent at the elbow with the full BROWN sleeve IN FRONT of her chest, near fist lifted forward to the right of her face at chest level. Her other, more distant arm stretches backward BEHIND her back to the left, its upper part partly hidden by her torso and its fist protruding behind her. Match each shoulder, elbow, knee and toe to Image 1. Her dress is one continuous skirt over the knees and calves, bell sleeves to wrists, and the same two light warm pale beige ROUND TOED FLAT BALLET SLIPPERS with fine elastic straps across the insteps on both feet. Only ONE small metal loop at the upper back of the shoulder harness, by the nape, nothing sticks out of the belt. The same painterly 2D game style, warm skin and contours as image 2. Only one person with two arms, two full feet, looking right. Leave clear transparent padding on all sides. No text, graphics, scenery or shadow."
+   },
+   "notes": "Maren spielt laut Besetzung Lady Montague. Das Foto zeigt sie ohne Brille, mit tiefem Dutt, weiten Ärmeln und gewickeltem Stoffgürtel. Die hellen Ballerinas orientieren sich an den anderen Figuren des Stücks. Im ersten Entwurf von runB schwang derselbe Arm nach vorne wie bei runA. Für die Gegenbewegung diente Paris als Vorlage.",
+   "integration": [
+    "server/src/wardrobe/catalog.json",
+    "server/src/wardrobe/releases.json",
+    "tool/optimize-sprites.json",
+    "server/test/runner-content-releases.test.mjs",
+    "server/test/runner-roles.test.mjs",
+    "docs/runner-review.html",
+    "docs/wardrobe-photo-reference-audit.md",
+    "docs/content-release-plan.md",
+    "docs/design/romeo-julia-skins-2026-12-03.json"
+   ],
+   "checks": [
+    "Porträt und alle acht Posen im Vergleich mit Marens Creepshow-Figur, Lady Capulet, der Amme und Francesca. Sieben Seilpunkte am Gurt kontrolliert.",
+    "Alle Posen in Spielgröße mit dem Flutter-Bühnenbild Romeo und Julia geprüft. Die Skinansicht, die Szenentests und die lokale Spielvorschau bestehen.",
+    "tool/optimize-sprites.py --check, server/scripts/runner-review.mjs, server/test/runner-*.test.mjs und server/test/wardrobe-images.test.mjs.",
+    "Freischaltung der Figur, ihres Porträts, des Vorschaubilds und des Spielatlas vor und zum Termin des Stückpakets geprüft."
+   ]
   }
  ],
  "newcomers": "Sebastian Sattler, 3.12.2026: „da fehlen noch die neuen. Emilia, Elea und Lucia“. Sie haben keine frühere Figur: Bild 1 ist ein fertiges Romeo-und-Julia-Sheet bzw. -Porträt nur als Malweise- und Posenvorlage, Person und Kostüm kommen aus dem eigenen Foto (Einverständnis laut Nutzer vorhanden, 3.12.2026). Zuerst das Porträt (Vorlage, Foto), dann das Sheet (Vorlage, eigenes Porträt, Foto). Die aus den Fotos abgeleiteten Personenbeschreibungen der Prompts stehen bewusst nicht im Repo."

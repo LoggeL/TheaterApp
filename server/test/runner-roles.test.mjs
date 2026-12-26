@@ -86,11 +86,15 @@ test('every actor figure of the bundled catalog has role, play and year; technic
   // Figures with a picture take part; the others wait for it (earlier plays).
   const count = id => c.collectible.filter(x => x.kind === 'character' && x.rarity === id).length;
   // Includes the 23 drawable calendar skins. The last one is a Unique.
-  assert.deepEqual(['hellblau', 'blau', 'technik', 'pink', 'rot', 'gold'].map(count), [53, 37, 9, 31, 17, 16]);
+  assert.deepEqual(['hellblau', 'blau', 'technik', 'pink', 'rot', 'gold'].map(count), [53, 37, 9, 32, 17, 16]);
   assert.ok(c.collectible.includes(at('character.louis--schlafanzug')));
   assert.equal(at('character.louis--schlafanzug').rarity, 'gold');
   const romeo = raw.filter(x => x.id.endsWith('--romeo-julia'));
-  assert.equal(romeo.length, 12);
+  assert.equal(romeo.length, 13);
+  const ladyMontague = at('character.maren--romeo-julia');
+  assert.equal(ladyMontague.personId, at('character.maren').personId);
+  assert.equal(ladyMontague.role, 'Lady Montague');
+  assert.equal(c.baseOf.get(ladyMontague.id), 'character.maren');
   // Emilia, Elea and Lucia are new: their Romeo und Julia figure is their first one, so it has no
   // `variantOf`, and it is not filed under the retired ids (`character.emilia` …).
   assert.deepEqual(romeo.filter(x => x.variantOf === undefined).map(x => [x.id, x.personId, x.rarity]), [
@@ -108,9 +112,9 @@ test('every actor figure of the bundled catalog has role, play and year; technic
   assert.deepEqual(['louis', 'sebastian', 'theresa', 'vanessa'].map(id => at(`character.${id}--nexus`).rarity), ['gold', 'rot', 'rot', 'hellblau']);
   // The 34 former role variants are figures of their own, still shown as variants to older apps,
   // like Raphael in Anno 1146 on his Hades, and so are the Nexus, ten linked Hölle, thirteen
-  // Sagenhaft, nine Romeo und Julia, 23 linked Advent calendar roles and Theo's villager.
+  // Sagenhaft, ten Romeo und Julia, 23 linked Advent calendar roles and Theo's villager.
   // Hatice's historical role and Captain Kuschel (Weihnachtsedition) have no linked app account.
-  assert.equal(c.baseOf.size, 116);
+  assert.equal(c.baseOf.size, 117);
   assert.equal(c.baseOf.get('character.louis--schlafanzug'), 'character.louis');
   assert.equal(c.baseOf.get('character.raphael--anno'), 'character.raphael--schicksal');
 });
