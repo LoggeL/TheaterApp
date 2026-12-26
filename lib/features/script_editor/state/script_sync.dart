@@ -215,6 +215,9 @@ class ScriptSync {
   /// The confirmed batches since the source was stored.
   List<JsonMap> _log = [];
   int _logged = 0;
+
+  /// Which of [_log] says the free text of a scene.
+  final _drafted = <String, int>{};
   Published? published;
   int _relevantSeq = 0;
   List<EditorPresence> others = const [];
@@ -234,6 +237,9 @@ class ScriptSync {
 
   /// See [ScriptEditorRemarks.remarksVersion].
   final remarks = ValueNotifier<int?>(null);
+
+  /// See [ScriptEditorStructuring.structuring].
+  final structuring = ValueNotifier<bool?>(null);
   bool _due = false, _pollDue = false, _visible = true, _closed = false;
   int _attempts = 0, _limit = _maxOps;
   bool _limitReached = false;
@@ -283,7 +289,7 @@ class ScriptSync {
           .map((id) => play.scene(id)!)
           .every(
             (scene) =>
-                '${scene.title}${scene.summary}${scene.setting}'
+                '${scene.title}${scene.summary}${scene.setting}${scene.draft}'
                     .trim()
                     .isEmpty &&
                 scene.status == SceneStatus.none &&
@@ -358,6 +364,7 @@ class ScriptSync {
         by: _isMe(text.type, text.entry)
             ? ''
             : _by[(text.type, text.entry)]?.name ?? '',
+        entry: text.entry,
         kind: text.kind,
       ),
     // In a script without a scene a line has no place.
@@ -368,6 +375,7 @@ class ScriptSync {
           type: EntryType.block,
           field: 'text',
           mine: held.mine.text,
+          entry: id,
         ),
   ];
 
@@ -636,6 +644,12 @@ class ScriptSync {
     } else if (!access.value.isOwner) {
       remarks.value = null;
     }
+    // Neither does this.
+    if (answer['structure'] case final bool works) {
+      structuring.value = works;
+    } else if (!access.value.isOwner) {
+      structuring.value = null;
+    }
     final value = answer['editors'];
     if (value is! List) return;
     others = List.unmodifiable([
@@ -717,6 +731,7 @@ class ScriptSync {
     };
     _log = [];
     _logged = 0;
+    _drafted.clear();
     _write(() async {
       await backend.write(_sourceKey, {
         'source': source.toJson(),
@@ -737,6 +752,35 @@ class ScriptSync {
       await backend.remove(_logKey);
     });
   }
+
+  /// The free text of a scene comes whole with every pause of its author. Of
+  /// what is stored only the last batch has to say it, or a long page would be
+  /// written there a hundred times over.
+  void _addToLog(JsonMap batch) {
+    for (final op in jsonList(batch['ops']).map(jsonMap)) {
+      final id = textValue(op['id']);
+      if (!_saysDraft(op, id)) continue;
+      if (_drafted[id] case final at?) {
+        final old = _log[at];
+        _log[at] = {
+          ...old,
+          'ops': [
+            for (final op in jsonList(old['ops']).map(jsonMap))
+              _saysDraft(op, id)
+                  ? {...op, 'set': jsonMap(op['set'])..remove('draft')}
+                  : op,
+          ],
+        };
+      }
+      _drafted[id] = _log.length;
+    }
+    _log.add(batch);
+  }
+
+  static bool _saysDraft(JsonMap op, String scene) =>
+      op['op'] == 'scene.update' &&
+      textValue(op['id']) == scene &&
+      jsonMap(op['set']).containsKey('draft');
 
   /// Stores what the server confirmed: the few new batches, and only now
   /// and then the whole script.
@@ -761,6 +805,7 @@ class ScriptSync {
     _forgotten = true;
     _log = [];
     _logged = 0;
+    _drafted.clear();
     _write(() async {
       await backend.remove(_sourceKey);
       await backend.remove(_logKey);
@@ -1426,6 +1471,7 @@ class ScriptSync {
     'number',
     'summary',
     'setting',
+    'draft',
     'name',
     'actor',
     'microphone',
@@ -1943,6 +1989,8 @@ class ScriptSync {
         BlockDelete(:final ids) || BlockMove(:final ids) => ids.length * 40,
         UpdateOp(:final set) => jsonEncode(set).length + 100,
         CardInsert(:final card) => jsonEncode(card.toJson()).length + 100,
+        SceneInsert(:final scene) =>
+          scene.draft.length + scene.summary.length + 300,
         _ => 200,
       };
       ops.add(op is UpdateOp ? op.withRev(_revOf(op)) : op);
@@ -2192,7 +2240,7 @@ class ScriptSync {
         if (_isPublished(op)) _relevantSeq = seq;
       }
       _confirmed.seq = seq;
-      _log.add(batch);
+      _addToLog(batch);
     }
     return true;
   }

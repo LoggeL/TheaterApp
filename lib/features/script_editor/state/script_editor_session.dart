@@ -29,7 +29,8 @@ class ScriptEditorSession extends ChangeNotifier
         ScriptEditorTexts,
         ScriptEditorProblems,
         ScriptEditorHistory,
-        ScriptEditorRemarks {
+        ScriptEditorRemarks,
+        ScriptEditorStructuring {
   ScriptEditorSession._(
     this._backend,
     this.productionId,
@@ -187,7 +188,9 @@ class ScriptEditorSession extends ChangeNotifier
   // ------------------------------------------------------------ Listening
 
   final _structure = _Signal(), _notes = _Signal(), _cards = _Signal();
+  final _drafts = _Signal();
   final _lines = <String, _Line>{};
+  final _pages = <String, _Page>{};
   ScriptSource? _source;
 
   @override
@@ -203,8 +206,15 @@ class ScriptEditorSession extends ChangeNotifier
   @override
   ValueListenable<int?> get remarksVersion => _sync.remarks;
   @override
+  ValueListenable<bool?> get structuring => _sync.structuring;
+  @override
   ValueListenable<SourceBlock?> block(String id) =>
       _lines[id] ??= _Line(this, id);
+  @override
+  ValueListenable<String> draft(String sceneId) =>
+      _pages[sceneId] ??= _Page(this, sceneId);
+  @override
+  Listenable get drafts => _drafts;
   @override
   ScriptSource get source => _source ??= _model.source;
 
@@ -265,6 +275,13 @@ class ScriptEditorSession extends ChangeNotifier
       if (identical(was, is_)) continue;
       if (was == null || is_ == null || !sameContent(was, is_)) line.tell();
     }
+    var written = false;
+    for (final id in {...before.sceneOrder, ...now.sceneOrder}) {
+      if (before.scene(id)?.draft == now.scene(id)?.draft) continue;
+      written = true;
+      _pages[id]?.tell();
+    }
+    if (written) _drafts.tell();
     if (_differs(before, now)) {
       _speakers = null;
       _structure.tell();
@@ -290,10 +307,7 @@ class ScriptEditorSession extends ChangeNotifier
   static bool _differs(ScriptModel a, ScriptModel b) {
     if (!listEquals(a.sceneOrder, b.sceneOrder)) return true;
     for (final id in a.sceneOrder) {
-      if (!_same(
-            SceneInsert(a.scene(id)!, null),
-            SceneInsert(b.scene(id)!, null),
-          ) ||
+      if (!sameScene(a.scene(id)!, b.scene(id)!, ofPage: true) ||
           !listEquals(a.linesOf(id), b.linesOf(id))) {
         return true;
       }
@@ -331,7 +345,7 @@ class ScriptEditorSession extends ChangeNotifier
   List<ScriptOp>? _step;
   String? _stepBlock;
   bool _stepScenes = false;
-  final _toldLines = <String>{};
+  final _toldLines = <String>{}, _toldDrafts = <String>{};
   bool _toldStructure = false, _toldNotes = false, _toldCards = false;
 
   /// Applies [op]; only within [_edit].
@@ -341,6 +355,7 @@ class ScriptEditorSession extends ChangeNotifier
       _source = null;
       _step!.insertAll(0, result.undo);
       _toldLines.addAll(result.blocks);
+      _toldDrafts.addAll(result.drafts);
       _toldStructure |= result.structure;
       _toldNotes |= result.notes;
       _toldCards |= result.cards;
@@ -382,13 +397,18 @@ class ScriptEditorSession extends ChangeNotifier
 
   void _tell() {
     if (_toldStructure) _speakers = null;
-    final lines = [..._toldLines];
+    final lines = [..._toldLines], drafts = [..._toldDrafts];
     final structure = _toldStructure, notes = _toldNotes, cards = _toldCards;
     _toldLines.clear();
+    _toldDrafts.clear();
     _toldStructure = _toldNotes = _toldCards = false;
     for (final id in lines) {
       _lines[id]?.tell();
     }
+    for (final id in drafts) {
+      _pages[id]?.tell();
+    }
+    if (drafts.isNotEmpty) _drafts.tell();
     if (structure) _structure.tell();
     if (notes) _notes.tell();
     if (cards) _cards.tell();
@@ -545,7 +565,7 @@ class ScriptEditorSession extends ChangeNotifier
     var start = 0;
     while (start < was.length &&
         start < now.length &&
-        was[start] == now[start]) {
+        was.codeUnitAt(start) == now.codeUnitAt(start)) {
       start++;
     }
     return start > 0 && start < now.length && now[start - 1].trim().isEmpty;
@@ -748,13 +768,19 @@ class ScriptEditorSession extends ChangeNotifier
   }
 
   @override
-  String insertScene({String? after, String title = '', String summary = ''}) {
+  String insertScene({
+    String? after,
+    String title = '',
+    String summary = '',
+    String draft = '',
+  }) {
     final id = _newScene();
     final scene = SourceScene(
       id: id,
       number: _numberAfter(after),
       title: plainText(title, line: true),
       summary: plainText(summary),
+      draft: plainText(draft),
     );
     _edit(() => _do(SceneInsert(scene, after)));
     return id;
@@ -788,12 +814,14 @@ class ScriptEditorSession extends ChangeNotifier
     String? title,
     String? summary,
     String? setting,
+    String? draft,
     SceneStatus? status,
   }) => _update(EntryType.scene, id, {
     'number': number == null ? null : plainText(number, line: true),
     'title': title == null ? null : plainText(title, line: true),
     'summary': summary == null ? null : plainText(summary),
     'setting': setting == null ? null : plainText(setting),
+    'draft': draft == null ? null : plainText(draft),
     'status': status?.toJson(),
   });
 
@@ -1098,14 +1126,30 @@ class ScriptEditorSession extends ChangeNotifier
       }
     }
 
-    insert('', sceneId, anchor);
-    var here = sceneId;
     final into = _model.scene(sceneId), starts = <String, String>{};
+    var here = sceneId;
+    if (into!.isFree && byScene.containsKey('')) {
+      // Nobody would see lines beneath the free text.
+      here = _newScene();
+      _do(
+        SceneInsert(
+          SourceScene(
+            id: here,
+            number: into.parked ? '' : _numberAfter(sceneId),
+            parked: into.parked,
+          ),
+          sceneId,
+        ),
+      );
+      insert('', here, null);
+    } else {
+      insert('', sceneId, anchor);
+    }
     final begun = {for (final act in StoryBook.of(source).acts) act.scene};
     for (final (i, scene) in parsed.scenes.indexed) {
       final takesOver =
           i == 0 &&
-          into != null &&
+          !into.isFree &&
           (into.parked || !scene.parked) &&
           into.title.trim().isEmpty &&
           _model.linesOf(sceneId).isEmpty;
@@ -1130,7 +1174,7 @@ class ScriptEditorSession extends ChangeNotifier
         if (set.isNotEmpty) _do(UpdateOp(EntryType.scene, sceneId, set: set));
       } else {
         final id = _newScene();
-        final parked = scene.parked || (into?.parked ?? false);
+        final parked = scene.parked || into.parked;
         _do(
           SceneInsert(
             SourceScene(
@@ -1398,4 +1442,13 @@ class _Line extends _Signal implements ValueListenable<SourceBlock?> {
   final String id;
   @override
   SourceBlock? get value => _session._model.block(id);
+}
+
+/// The free text of a scene as its page sees it.
+class _Page extends _Signal implements ValueListenable<String> {
+  _Page(this._session, this.id);
+  final ScriptEditorSession _session;
+  final String id;
+  @override
+  String get value => _session._model.scene(id)?.draft ?? '';
 }

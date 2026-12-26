@@ -1,3 +1,4 @@
+import 'free/free_lines.dart';
 import 'script_source.dart';
 
 /// What one role has to say.
@@ -37,7 +38,8 @@ class SceneStatistics {
 }
 
 /// Lines, words and scenes of every role, and the estimated playing time.
-/// Parked scenes do not count: a role that only speaks there has no lines.
+/// Parked scenes do not count: a role that only speaks there has no lines. A
+/// scene that is written freely counts as it reads there.
 class ScriptStatistics {
   const ScriptStatistics({
     this.roles = const [],
@@ -72,14 +74,14 @@ class ScriptStatistics {
   }
 
   factory ScriptStatistics.of(ScriptSource script) {
-    final source = script.played;
+    final source = asWritten(script.played);
     final roles = {for (final r in source.roles) r.id: _RoleCount()};
     final scenes = {for (final s in source.scenes) s.id: _SceneCount()};
     for (final block in source.blocks) {
       final scene = scenes[block.sceneId] ??= _SceneCount();
       if (block.kind == BlockKind.direction) scene.directions++;
-      if (block.kind != BlockKind.dialogue) continue;
-      final words = spokenWords(block.text);
+      if (block.kind != BlockKind.dialogue || isNameAlone(block)) continue;
+      final words = wordsOf(block);
       scene
         ..lines += 1
         ..words += words;
@@ -144,6 +146,13 @@ class _SceneCount {
 
 final _parenthesis = RegExp(r'\([^()]*\)|\[[^\[\]]*\]');
 final _word = RegExp(r"[\p{L}\p{N}]+(?:['’\-][\p{L}\p{N}]+)*", unicode: true);
+
+final _counted = Expando<int>();
+
+/// The spoken words of [block], counted once.
+int wordsOf(SourceBlock block) => block.kind == BlockKind.dialogue
+    ? _counted[block] ??= spokenWords(saidIn(block))
+    : 0;
 
 /// The words of [text] that are spoken: directions in parentheses are not.
 int spokenWords(String text) =>

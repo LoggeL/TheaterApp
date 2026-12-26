@@ -1,3 +1,4 @@
+import '../free/free_lines.dart';
 import '../planning/note_list.dart';
 import '../planning/scene_plan.dart' show sceneLabel;
 import '../script_parser.dart' show directionText;
@@ -41,7 +42,7 @@ enum ExportStyle {
   direction,
   cue,
 
-  // Only behind the play.
+  // Only behind the play; [prose] also is what stands in a free text.
   note,
   topic,
   heading,
@@ -60,8 +61,12 @@ class ExportLine {
     this.text, {
     this.label = '',
     this.notes = const [],
+    this.close = false,
   });
   final ExportStyle style;
+
+  /// Stands directly below the line before, as the author has written it.
+  final bool close;
   final String label, text;
 
   /// What is written in the margin, where the format has one.
@@ -204,10 +209,17 @@ class _Lines {
     String text, {
     String label = '',
     (NoteTarget, String)? at,
+    bool close = false,
   }) {
     if (text.isEmpty && label.isEmpty) return;
     all.add(
-      ExportLine(style, text, label: label, notes: _notes[at] ?? const []),
+      ExportLine(
+        style,
+        text,
+        label: label,
+        notes: _notes[at] ?? const [],
+        close: close,
+      ),
     );
   }
 
@@ -264,6 +276,22 @@ class _Lines {
       at: (NoteTarget.scene, scene.id),
     );
     add(ExportStyle.setting, _flat(scene.setting));
+    if (scene.isFree) {
+      FreeLine? above;
+      for (final line in freeLinesOf(scene, source.roles)) {
+        final from = above == null ? 0 : above.start + above.text.length;
+        add(
+          ExportStyle.prose,
+          _whole(line.text.replaceAll('\n${ExportWords.goesOn}', '\n')),
+          close:
+              above != null &&
+              '\n'.allMatches(scene.draft.substring(from, line.start)).length <
+                  2,
+        );
+        above = line;
+      }
+      return;
+    }
     for (final block in _blocks[scene.id] ?? const <SourceBlock>[]) {
       final text = _whole(block.text), at = (NoteTarget.block, block.id);
       if (text.isEmpty) continue;
