@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:theater_app/core/json.dart';
 import 'package:theater_app/features/script_editor/domain/script_editor.dart';
 import 'package:theater_app/features/script_editor/domain/script_ops.dart';
+import 'package:theater_app/features/script_editor/domain/script_source.dart';
 import 'package:theater_app/features/script_editor/state/script_editor_session.dart';
 
 import 'script_editor_session_fixture.dart';
@@ -263,4 +264,153 @@ void main() {
       });
     });
   }
+
+  group('Zeilen, die beim Löschen niemand sah, kommen mit zurück', () {
+    SourceBlock copy(String id, String of, JsonMap set) => SourceBlock.fromJson(
+      {...server.model.block(of)!.toJson(), 'id': id, ...set},
+    );
+
+    /// By what somebody else does, the lines of the scene in the end.
+    final others = <String, (List<ScriptOp> Function(), List<String>)>{
+      'eingefügt': (
+        () => [
+          BlockInsert(copy('neu', 'b6', {'text': 'Neu dazu.'}), 'b5'),
+          BlockInsert(copy('neu2', 'b6', {'text': 'Auch.'}), 'neu'),
+        ],
+        ['b5', 'neu', 'neu2', 'b6'],
+      ),
+      'als erste eingefügt': (
+        () => [
+          BlockInsert(copy('neu', 'b5', {'kind': 'lighting'}), null),
+        ],
+        ['neu', 'b5', 'b6'],
+      ),
+      'hineinverschoben': (
+        () => [
+          const BlockMove(['b2'], 's2', 'b6'),
+        ],
+        ['b5', 'b6', 'b2'],
+      ),
+    };
+
+    for (final MapEntry(key: how, value: (change, lines)) in others.entries) {
+      void expectBack(ScriptEditorSession editor, Device device) {
+        final own = [
+          for (final id in server.model.linesOf('s2'))
+            if (lines.contains(id)) id,
+        ];
+        expect(own, lines);
+        expect(server.model.linesOf('s2'), hasLength(lines.length));
+        expect(editor.saveState, SaveState.saved);
+        expect(editor.hasChoices, isFalse);
+        expect(device.hasUnsent, isFalse);
+        expect(fingerprint(editor.source), fingerprint(server.model.source));
+      }
+
+      void theirs() => server.change(change(), by: 'Ida');
+
+      testWidgets('$how, ohne Netz gelöscht und zurück', (tester) async {
+        final (editor, device) = await begin(tester);
+        final count = server.model.linesOf('s2').length;
+        device.trouble = Trouble.offline;
+        editor.deleteScene('s2');
+        editor.undo();
+        await tester.pass(3);
+        theirs();
+        device.trouble = Trouble.none;
+        await tester.pass(40);
+        expect(server.model.linesOf('s2').length, greaterThan(count));
+        expectBack(editor, device);
+        // Seen by now: deleting takes them along like all others.
+        editor.deleteScene('s2');
+        await tester.pass(3);
+        expect(server.model.block(lines[1]), isNull);
+        await tester.close(editor);
+      });
+
+      testWidgets('$how, das Paket war schon unterwegs', (tester) async {
+        final (editor, device) = await begin(tester);
+        await breaksOff(tester, editor, device, (e) => e.deleteScene('s2'));
+        theirs();
+        device.trouble = Trouble.none;
+        await tester.pass(40);
+        expectBack(editor, device);
+        await tester.close(editor);
+      });
+
+      testWidgets('$how, zweimal gelöscht, nach einem Neustart', (
+        tester,
+      ) async {
+        final (editor, device) = await begin(tester);
+        await breaksOff(tester, editor, device, (e) => e.deleteScene('s2'));
+        editor.deleteScene('s2');
+        editor.undo();
+        await tester.pass(3);
+        await tester.close(editor);
+        theirs();
+        final again = device.restarted(), next = await tester.open(again);
+        await tester.pass(40);
+        expectBack(next, again);
+        await tester.close(next);
+      });
+
+      testWidgets('$how, erst nach dem Speichern zurück', (tester) async {
+        final (editor, device) = await begin(tester);
+        theirs();
+        editor.deleteScene('s2');
+        await tester.pass(3);
+        expect(server.model.scene('s2'), isNull);
+        editor.undo();
+        await tester.pass(3);
+        expectBack(editor, device);
+        await tester.close(editor);
+      });
+    }
+
+    testWidgets('Was man selbst gelöscht hat, bleibt weg', (tester) async {
+      final (editor, device) = await begin(tester);
+      device.trouble = Trouble.offline;
+      editor.deleteBlocks(['b6']);
+      editor.deleteScene('s2');
+      editor.undo();
+      await tester.pass(3);
+      server.changeText('b5', 'Neue Zeile.');
+      device.trouble = Trouble.none;
+      await tester.pass(40);
+      expect(server.model.linesOf('s2'), ['b5']);
+      expect(server.model.block('b5')!.text, 'Neue Zeile.');
+      await tester.close(editor);
+    });
+
+    testWidgets('Gegliedert: der freie Text bleibt und sagt, wie alt er ist', (
+      tester,
+    ) async {
+      final (editor, device) = await begin(tester);
+      final known = server.model.seq;
+      device.trouble = Trouble.offline;
+      editor.deleteScene('s2');
+      editor.undo();
+      await tester.pass(3);
+      server.change([
+        BlockInsert(copy('neu', 'b5', {'text': old}), 'b6'),
+        UpdateOp(
+          EntryType.scene,
+          's2',
+          rev: server.model.scene('s2')!.rev,
+          set: {'draft': ''},
+        ),
+      ], by: 'Ida');
+      device.trouble = Trouble.none;
+      await tester.pass(40);
+      expect(server.model.scene('s2')!.draft, old);
+      expect(server.model.linesOf('s2'), ['b5', 'b6', 'neu']);
+      // The server puts into it what is new in the lines.
+      final last = device.sent.last;
+      expect(last['base'], known);
+      expect(jsonMap(jsonList(last['ops']).single)['op'], 'scene.update');
+      expect(editor.hasChoices, isFalse);
+      expect(fingerprint(editor.source), fingerprint(server.model.source));
+      await tester.close(editor);
+    });
+  });
 }
