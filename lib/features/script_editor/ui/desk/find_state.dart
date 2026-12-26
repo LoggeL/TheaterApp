@@ -25,6 +25,10 @@ class FindState extends ChangeNotifier {
   bool get open => _open;
   List<SearchHit> on(String blockId) => _byLine[blockId] ?? const [];
 
+  /// The places in the free text of a scene.
+  List<SearchHit> inDraft(String sceneId) =>
+      _byLine['draft $sceneId'] ?? const [];
+
   /// Starts at the line [from] or the next below it.
   void look(ScriptSearch search, {String? from}) {
     _open = true;
@@ -34,7 +38,7 @@ class FindState extends ChangeNotifier {
     if (from != null && _hits.isNotEmpty) {
       final start = desk.indexOf(PageRow(RowKind.line, from)) ?? 0;
       final next = _hits.indexWhere(
-        (h) => (desk.indexOf(PageRow(RowKind.line, h.blockId)) ?? 0) >= start,
+        (h) => (desk.indexOf(_rowOf(h)) ?? 0) >= start,
       );
       if (next >= 0) _current = next;
     }
@@ -56,10 +60,9 @@ class FindState extends ChangeNotifier {
     _collect();
     // The replacement may contain what is looked for: go on behind it.
     final next = _hits.indexWhere(
-      (h) => h.blockId == hit.blockId
+      (h) => h.blockId == hit.blockId && h.sceneId == hit.sceneId
           ? h.start >= hit.start + replacement.length
-          : (desk.indexOf(PageRow(RowKind.line, h.blockId)) ?? 0) >
-                (desk.indexOf(PageRow(RowKind.line, hit.blockId)) ?? 0),
+          : (desk.indexOf(_rowOf(h)) ?? 0) > (desk.indexOf(_rowOf(hit)) ?? 0),
     );
     _current = _hits.isEmpty ? -1 : (next < 0 ? 0 : next);
     _show();
@@ -98,14 +101,20 @@ class FindState extends ChangeNotifier {
         : findInScript(desk.editor.source, _search);
     final byLine = <String, List<SearchHit>>{};
     for (final hit in _hits) {
-      (byLine[hit.blockId] ??= []).add(hit);
+      (byLine[hit.blockId.isEmpty ? 'draft ${hit.sceneId}' : hit.blockId] ??=
+              [])
+          .add(hit);
     }
     _byLine = byLine;
   }
 
+  static PageRow _rowOf(SearchHit hit) => hit.blockId.isEmpty
+      ? PageRow(RowKind.scene, hit.sceneId)
+      : PageRow(RowKind.line, hit.blockId);
+
   void _show() {
     if (hit case final hit?) {
-      final row = PageRow(RowKind.line, hit.blockId);
+      final row = _rowOf(hit);
       if (desk.indexOf(row) == null) desk.shelfOpen = true;
       desk.view?.show(row);
     }

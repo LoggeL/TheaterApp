@@ -302,6 +302,18 @@ bool sameContent(SourceBlock a, SourceBlock b) =>
         a.microphone == b.microphone &&
         listEquals(a.roles, b.roles);
 
+/// Whether two scenes say the same about themselves, wherever they stand;
+/// with [ofPage] being free is all that counts of their free text.
+bool sameScene(SourceScene a, SourceScene b, {bool ofPage = false}) =>
+    identical(a, b) ||
+    a.number == b.number &&
+        a.title == b.title &&
+        a.summary == b.summary &&
+        a.setting == b.setting &&
+        a.status == b.status &&
+        a.parked == b.parked &&
+        (ofPage ? a.isFree == b.isFree : a.draft == b.draft);
+
 /// Fields that hold one line: the server trims them.
 final _lineFields = {
   'number',
@@ -319,9 +331,7 @@ bool sameForServer(String field, Object? a, Object? b) {
   if (sameField(a, b)) return true;
   if (a is! String || b is! String) return false;
   String clean(String text) {
-    final plain = text
-        .replaceAll(RegExp('\r\n?'), '\n')
-        .replaceAll(RegExp('[\u0000-\u0008\u000b-\u001f\u007f]'), '');
+    final plain = plainText(text);
     return _lineFields.contains(field)
         ? plain.replaceAll(RegExp(r'\s*\n\s*'), ' ').trim()
         : plain;

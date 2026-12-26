@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:theater_app/features/script_editor/domain/free/free_text.dart';
 import 'package:theater_app/features/script_editor/domain/script_editor.dart';
 import 'package:theater_app/features/script_editor/domain/script_source.dart';
 import 'package:theater_app/features/script_editor/state/script_editor_session.dart';
@@ -34,7 +35,7 @@ void scribble(
   final other = pick(source.blocks), otherScene = pick(source.scenes);
   final after = random.nextInt(4) == 0 ? null : other?.id;
   final word = 'w${random.nextInt(1000)}';
-  switch (random.nextInt(34)) {
+  switch (random.nextInt(37)) {
     case < 8 when block != null:
       editor.updateBlock(
         block.id,
@@ -103,6 +104,15 @@ void scribble(
       editor.renumberScenes();
     case 33 when !onlyNew:
       editor.redo();
+    case 34 || 35 when scene != null:
+      editor.updateScene(
+        scene.id,
+        draft: scene.isFree
+            ? '${scene.draft}\n\nIDA: $word'
+            : '${freeTextOf(source, scene.id)} $word',
+      );
+    case 36 when scene != null && scene.isFree:
+      applyStructure(editor, scene.id, planLocally(scene.draft, source));
     default:
       if (!onlyNew) editor.undo();
   }

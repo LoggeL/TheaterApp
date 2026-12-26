@@ -255,13 +255,14 @@ class ScriptModel {
     }
     final against = <String>{
       if (check != OpCheck.accepted)
+        // The texts last: one of them may be a whole scene.
         for (final field in set.keys)
-          if (!sameForServer(field, before[field], set[field]) &&
-              (check == OpCheck.before
+          if ((check == OpCheck.before
                   ? expected.containsKey(field) &&
                         !sameForServer(field, before[field], expected[field])
                   : (_fieldRevs[op.id]?[field] ?? 0) > op.rev &&
-                        !_touched.contains('${op.id}/$field')))
+                        !_touched.contains('${op.id}/$field')) &&
+              !sameForServer(field, before[field], set[field]))
             field,
     };
     // What a line is and who speaks it only make sense together.

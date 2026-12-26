@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'free/free_lines.dart';
 import 'script_checks.dart';
 import 'script_editor.dart';
 import 'script_search.dart';
@@ -15,6 +16,7 @@ class Mention extends SearchHit {
     super.blockId,
     super.start,
     super.end, {
+    super.sceneId,
     super.parked,
     this.ending = 0,
   });
@@ -25,7 +27,8 @@ class Mention extends SearchHit {
 }
 
 /// Where directions and cues name the role [roleId], also in the genitive, in
-/// playing order, those in parked scenes last. 'FRAU KRÖGER' does not name
+/// playing order, those in parked scenes last. In a free text the names of
+/// who speaks count as well: they are all it has of its roles. 'FRAU KRÖGER' does not name
 /// KRÖGER when both are roles, or when that is to be the [newName].
 List<Mention> roleMentions(
   ScriptSource source,
@@ -63,18 +66,24 @@ List<Mention> _find(
       if (s.parked) s.id,
   };
   return [
-    for (final block in source.blocks)
-      if (block.kind != BlockKind.dialogue)
+    for (final block in asWritten(source).blocks)
+      if (block.kind != BlockKind.dialogue || block is FreeLine)
         for (final m in pattern.allMatches(block.text))
-          if (!_afterLetter(block.text, m.start) && wanted(roleName(m[0]!)))
+          if (!_afterLetter(block.text, m.start) &&
+              wanted(roleName(m[0]!)) &&
+              !(block is FreeLine &&
+                  block.kind == BlockKind.dialogue &&
+                  m.end > block.lead))
             if (_ending(block.text, m) case final ending?)
-              Mention(
-                block.id,
-                m.start,
-                m.end,
-                parked: parked.contains(block.sceneId),
-                ending: ending,
-              ),
+              if (hitIn(block, m.start, m.end) case final hit)
+                Mention(
+                  hit.blockId,
+                  hit.start,
+                  hit.end,
+                  sceneId: hit.sceneId,
+                  parked: parked.contains(block.sceneId),
+                  ending: ending,
+                ),
   ];
 }
 
@@ -131,13 +140,13 @@ class StaleMention {
 
 /// The mentions that no longer find their role. Only names in capitals
 /// count, as the plays write them, so that 'der Gast' is not taken for a
-/// role. [formerNames] holds earlier names by role id. Parked scenes are not
-/// looked at.
+/// role. [formerNames] holds earlier names by role id. Parked scenes and those
+/// that are written freely are not looked at.
 List<StaleMention> staleMentions(
   ScriptSource source, {
   Map<String, Set<String>> formerNames = const {},
 }) {
-  final script = source.played;
+  final script = _structured(source.played);
   final names = {for (final r in script.roles) roleName(r.name)};
   final former = <String, String>{};
   for (final role in script.roles) {
@@ -214,6 +223,22 @@ List<StaleMention> staleMentions(
   });
 }
 
+/// Only what is in order: without the free texts and what lies beneath them.
+ScriptSource _structured(ScriptSource source) {
+  final hidden = withoutHidden(source);
+  return identical(hidden, source)
+      ? source
+      : ScriptSource(
+          productionId: source.productionId,
+          roles: source.roles,
+          scenes: [
+            for (final scene in source.scenes)
+              if (!scene.isFree) scene,
+          ],
+          blocks: hidden.blocks,
+        );
+}
+
 final _loudWord = RegExp(r'\p{Lu}{5,}(?![\p{L}\p{N}])', unicode: true);
 
 /// MATRA for MARTA; but WACHEN are several WACHE, and BRÜDER more than one
@@ -235,13 +260,15 @@ int replaceMentions(
   Iterable<SearchHit> hits,
   String name,
 ) => editor.together(() {
-  final byBlock = <String, List<SearchHit>>{};
+  final byText = <(String, String), List<SearchHit>>{};
   for (final hit in hits) {
-    (byBlock[hit.blockId] ??= []).add(hit);
+    (byText[(hit.blockId, hit.sceneId)] ??= []).add(hit);
   }
   var count = 0;
-  for (final MapEntry(key: id, value: places) in byBlock.entries) {
-    var text = editor.block(id).value?.text;
+  for (final MapEntry(key: (id, sceneId), value: places) in byText.entries) {
+    var text = id.isEmpty
+        ? editor.draft(sceneId).value
+        : editor.block(id).value?.text;
     if (text == null) continue;
     places.sort((a, b) => b.start.compareTo(a.start));
     for (final hit in places) {
@@ -266,7 +293,9 @@ int replaceMentions(
       );
       count++;
     }
-    editor.updateBlock(id, text: text);
+    id.isEmpty
+        ? editor.updateScene(sceneId, draft: text)
+        : editor.updateBlock(id, text: text);
   }
   return count;
 });

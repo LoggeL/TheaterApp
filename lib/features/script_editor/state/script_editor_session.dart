@@ -272,6 +272,13 @@ class ScriptEditorSession extends ChangeNotifier
       if (identical(was, is_)) continue;
       if (was == null || is_ == null || !sameContent(was, is_)) line.tell();
     }
+    var written = false;
+    for (final id in {...before.sceneOrder, ...now.sceneOrder}) {
+      if (before.scene(id)?.draft == now.scene(id)?.draft) continue;
+      written = true;
+      _pages[id]?.tell();
+    }
+    if (written) _drafts.tell();
     if (_differs(before, now)) {
       _speakers = null;
       _structure.tell();
@@ -297,10 +304,7 @@ class ScriptEditorSession extends ChangeNotifier
   static bool _differs(ScriptModel a, ScriptModel b) {
     if (!listEquals(a.sceneOrder, b.sceneOrder)) return true;
     for (final id in a.sceneOrder) {
-      if (!_same(
-            SceneInsert(a.scene(id)!, null),
-            SceneInsert(b.scene(id)!, null),
-          ) ||
+      if (!sameScene(a.scene(id)!, b.scene(id)!, ofPage: true) ||
           !listEquals(a.linesOf(id), b.linesOf(id))) {
         return true;
       }
@@ -558,7 +562,7 @@ class ScriptEditorSession extends ChangeNotifier
     var start = 0;
     while (start < was.length &&
         start < now.length &&
-        was[start] == now[start]) {
+        was.codeUnitAt(start) == now.codeUnitAt(start)) {
       start++;
     }
     return start > 0 && start < now.length && now[start - 1].trim().isEmpty;
@@ -1119,14 +1123,30 @@ class ScriptEditorSession extends ChangeNotifier
       }
     }
 
-    insert('', sceneId, anchor);
-    var here = sceneId;
     final into = _model.scene(sceneId), starts = <String, String>{};
+    var here = sceneId;
+    if (into!.isFree && byScene.containsKey('')) {
+      // Nobody would see lines beneath the free text.
+      here = _newScene();
+      _do(
+        SceneInsert(
+          SourceScene(
+            id: here,
+            number: into.parked ? '' : _numberAfter(sceneId),
+            parked: into.parked,
+          ),
+          sceneId,
+        ),
+      );
+      insert('', here, null);
+    } else {
+      insert('', sceneId, anchor);
+    }
     final begun = {for (final act in StoryBook.of(source).acts) act.scene};
     for (final (i, scene) in parsed.scenes.indexed) {
       final takesOver =
           i == 0 &&
-          into != null &&
+          !into.isFree &&
           (into.parked || !scene.parked) &&
           into.title.trim().isEmpty &&
           _model.linesOf(sceneId).isEmpty;
@@ -1151,7 +1171,7 @@ class ScriptEditorSession extends ChangeNotifier
         if (set.isNotEmpty) _do(UpdateOp(EntryType.scene, sceneId, set: set));
       } else {
         final id = _newScene();
-        final parked = scene.parked || (into?.parked ?? false);
+        final parked = scene.parked || into.parked;
         _do(
           SceneInsert(
             SourceScene(
