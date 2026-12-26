@@ -69,6 +69,23 @@ String firstWords(String text, {int most = 40}) {
   );
 }
 
+/// How the scenes of [source] that have no title begin, by their id: with the
+/// first words of their free text, or of their lines. These are words of the
+/// play, so only for whom may read all of it.
+Map<String, String> sceneBeginnings(ScriptSource source) {
+  final begins = {
+    for (final scene in source.scenes)
+      if (scene.title.trim().isEmpty)
+        scene.id: scene.isFree ? firstWords(scene.draft) : '',
+  };
+  for (final block in source.blocks) {
+    if (begins[block.sceneId] == '' && isOnPage(block)) {
+      begins[block.sceneId] = firstWords(block.text);
+    }
+  }
+  return begins..removeWhere((_, words) => words.isEmpty);
+}
+
 /// A passage with a word before it that says what it is, a [kind] of line: what
 /// it is without that, and all of it as it stands in the text. Before a speech
 /// the [name] is that of who speaks, and empty where the app wrote that nobody

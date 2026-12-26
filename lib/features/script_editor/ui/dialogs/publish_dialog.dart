@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../app/theme/stage_tokens.dart';
 import '../../../../shared/feedback.dart';
 import '../../../../shared/widgets/notice_bar.dart';
-import '../../domain/free/free_text.dart' show isOnPage;
+import '../../domain/free/free_text.dart' show isOnPage, sceneBeginnings;
 import '../../domain/planning/scene_plan.dart' show sceneLabel, sceneNumbers;
 import '../../domain/script_checks.dart' show freeScenes;
 import '../../domain/script_editor.dart';
@@ -162,6 +162,10 @@ class _PublishDialogState extends State<_PublishDialog> {
             b.roles.isEmpty)
           b.sceneId,
     };
+    // Somebody who only writes along sees what the ensemble will.
+    final begins = _editor.access.value.isOwner
+        ? sceneBeginnings(source)
+        : const <String, String>{};
     // Without a line of any scene there is nothing to read.
     final nothing =
         free.isNotEmpty &&
@@ -219,7 +223,7 @@ class _PublishDialogState extends State<_PublishDialog> {
                     Padding(
                       padding: const EdgeInsets.only(top: StageSpace.s),
                       child: NoticeBar(
-                        'In ${sceneLabel(free.firstWhere((s) => silentBelow.contains(s.id)))} '
+                        'In ${_named(free.firstWhere((s) => silentBelow.contains(s.id)), begins)} '
                         'fehlt unter dem freien Text noch eine Rolle.',
                         key: const ValueKey('publish-free-silent'),
                         detail: 'Gliedere die Szene zuerst.',
@@ -257,6 +261,7 @@ class _PublishDialogState extends State<_PublishDialog> {
                       child: _FreeScenes(
                         free: free,
                         order: source.scenes,
+                        begins: begins,
                         lines: {
                           for (final b in source.blocks)
                             if (isOnPage(b)) b.sceneId,
@@ -343,6 +348,7 @@ class _PublishDialogState extends State<_PublishDialog> {
                   diff: changes.diff,
                   before: changes.before,
                   after: changes.after,
+                  begins: begins,
                   onOpenBlock: _goTo,
                 ),
             ],
@@ -367,17 +373,28 @@ class _PublishDialogState extends State<_PublishDialog> {
   }
 }
 
+/// 'Szene 3', with its first words if it is one of [begins].
+String _named(SourceScene scene, Map<String, String> begins) =>
+    switch (begins[scene.id]) {
+      null => sceneLabel(scene),
+      final words => '${sceneLabel(scene)} („$words“)',
+    };
+
 /// Which scenes are written freely and so do not come along, or only as they
 /// were when last put in order.
 class _FreeScenes extends StatelessWidget {
   const _FreeScenes({
     required this.free,
     required this.order,
+    required this.begins,
     required this.lines,
     required this.nothing,
     required this.onOpen,
   });
   final List<SourceScene> free, order;
+
+  /// The first words of those without a title.
+  final Map<String, String> begins;
 
   /// The scenes that have lines.
   final Set<String> lines;
@@ -397,8 +414,9 @@ class _FreeScenes extends StatelessWidget {
     String goes(List<SourceScene> scenes, String how) =>
         '${_name(scenes)} ${scenes.length == 1 ? 'erscheint' : 'erscheinen'} '
         '$how.';
+    final name = free.length == 1 ? _named(free.single, begins) : _name(free);
     return NoticeBar(
-      '${_name(free)} ${free.length == 1 ? 'ist' : 'sind'} noch frei '
+      '$name ${free.length == 1 ? 'ist' : 'sind'} noch frei '
       'geschrieben.',
       key: const ValueKey('publish-free'),
       detail: nothing

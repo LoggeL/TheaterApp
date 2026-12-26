@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:theater_app/core/app_controller.dart';
+import 'package:theater_app/features/script_editor/domain/free/free_text.dart'
+    show firstWords, isOnPage;
 import 'package:theater_app/features/script_editor/domain/script_editor.dart';
 import 'package:theater_app/features/script_editor/domain/script_source.dart';
 import 'package:theater_app/features/script_editor/ui/workspace/editor_workspace.dart';
@@ -358,6 +360,111 @@ void main() {
       await close(tester);
     }, variant: desktop);
 
+    testWidgets('are not said to be read already', (tester) async {
+      for (final (drafts, said) in [
+        (
+          ['s2'],
+          'Veröffentlicht. Der freie Text von Szene 2 ist noch nicht dabei.',
+        ),
+        (
+          ['s1', 's3'],
+          'Veröffentlicht. Der freie Text der Szenen 1, 3 ist noch nicht '
+              'dabei.',
+        ),
+      ]) {
+        await open(
+          tester,
+          prepare: (editor) {
+            for (final id in drafts) {
+              editor.updateScene(id, draft: 'Es regnet auf den Steg.');
+            }
+            // Free texts are nothing the server would publish.
+            editor
+              ..isDraft = false
+              ..hasUnpublished = false;
+          },
+        );
+        await ways(tester);
+        expect(find.text(said), findsOneWidget);
+        expect(find.textContaining('lesen es schon so'), findsNothing);
+        await close(tester);
+      }
+    }, variant: desktop);
+
+    testWidgets('without a title go by their first words, for the owner', (
+      tester,
+    ) async {
+      await open(
+        tester,
+        prepare: (editor) {
+          free(editor);
+          editor.updateScene('s3', title: '');
+        },
+      );
+      await ways(tester);
+      await tap(tester, scenes);
+      // By the free text, and in order by the first line.
+      expect(find.text('Szene 4 · Noch ein Morgen am See.'), findsOneWidget);
+      final begins = firstWords(
+        editor.source.blocks
+            .firstWhere((b) => b.sceneId == 's3' && isOnPage(b))
+            .text,
+      );
+      expect(find.text('Szene 3 · $begins'), findsOneWidget);
+      await tap(tester, key('share-scenes-all'));
+      await tap(tester, key('share-to-all'));
+      await tap(tester, key('share-save'));
+      expect(server.shown.keys, unorderedEquals(['s1', 's3']));
+      expect('${server.changes}', isNot(contains(begins)));
+      expect('${server.changes}', isNot(contains('Noch ein Morgen')));
+      await close(tester);
+    }, variant: desktop);
+
+    testWidgets('head their changes before publishing in the same way', (
+      tester,
+    ) async {
+      for (final owner in [true, false]) {
+        await open(
+          tester,
+          owner: owner,
+          prepare: (editor) {
+            editor
+              ..isDraft = false
+              ..updateScene('s1', title: '');
+          },
+        );
+        final first = editor.source.blocks.firstWhere(
+          (b) => b.sceneId == 's1' && isOnPage(b),
+        );
+        if (owner) {
+          await ways(tester);
+          await tap(tester, whole);
+        } else {
+          await tap(tester, publish);
+        }
+        await tap(tester, find.text('Änderungen ansehen'));
+        expect(
+          find.text(owner ? 'Szene 1 · ${firstWords(first.text)}' : 'Szene 1'),
+          findsOneWidget,
+        );
+        await close(tester);
+      }
+    }, variant: desktop);
+
+    testWidgets('go by their number for whoever only writes along', (
+      tester,
+    ) async {
+      await open(
+        tester,
+        owner: false,
+        prepare: (editor) =>
+            editor.insertScene(after: 's3', draft: 'Noch ein Morgen am See.'),
+      );
+      await tap(tester, publish);
+      expect(find.text('Szene 4 ist noch frei geschrieben.'), findsOneWidget);
+      await close(tester);
+    }, variant: desktop);
+
     testWidgets('are named before publishing, the rest goes all the same', (
       tester,
     ) async {
@@ -430,7 +537,12 @@ void main() {
       );
       await ways(tester);
       await tap(tester, whole);
-      expect(find.text('Szene 1 ist noch frei geschrieben.'), findsOneWidget);
+      expect(
+        find.text(
+          'Szene 1 („Es regnet auf den Steg.“) ist noch frei geschrieben.',
+        ),
+        findsOneWidget,
+      );
       final button = find.descendant(
         of: find.byType(AlertDialog),
         matching: publish,
