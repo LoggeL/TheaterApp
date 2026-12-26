@@ -46,10 +46,10 @@ function play(t, { begun = false } = {}) {
 /** Everything somebody can write into a script without publishing it. */
 function secrets({ sam }) {
   const { rejected } = sam.save([
-    { op: 'block.update', id: 'l1', rev: 1, set: { text: `${secret} statt Wetter` } }, { op: 'scene.update', id: 's1', rev: 1, set: { title: `${secret} am Ufer`, summary: `${secret} Plan`, setting: `${secret} Ort` } },
+    { op: 'block.update', id: 'l1', rev: 1, set: { text: `${secret} statt Wetter` } }, { op: 'scene.update', id: 's1', rev: 1, set: { title: `${secret} am Ufer`, summary: `${secret} Plan`, setting: `${secret} Ort`, draft: `mia: ${secret} frei geschrieben` } },
     { op: 'role.insert', id: 'geist', name: `${secret} Geist`, description: `${secret} Vater` }, { op: 'role.update', id: 'tom', rev: 1, set: { name: `${secret} Tom` } },
     { op: 'scene.insert', id: 's3', after: 's2', number: '3', title: `${secret} Szene` }, line('g1', null, `${secret} Satz`, { sceneId: 's3', roles: ['geist'] }),
-    { op: 'scene.insert', id: 's4', after: 's3', number: '', title: `${secret} Ablage`, parked: true }, line('g2', null, `${secret} gestrichen`, { sceneId: 's4', kind: 'direction', roles: [] }),
+    { op: 'scene.insert', id: 's4', after: 's3', number: '', title: `${secret} Ablage`, parked: true, draft: `${secret} abgelegt` }, line('g2', null, `${secret} gestrichen`, { sceneId: 's4', kind: 'direction', roles: [] }),
     { op: 'note.insert', id: 'n1', on: 'block', target: 'l2', text: `${secret} Randnotiz` }, { op: 'card.insert', id: 'c1', kind: 'page', title: `${secret} Karte` },
     { op: 'block.delete', ids: ['l3'] },
   ]);
@@ -65,10 +65,10 @@ const steady = body => JSON.stringify(body, (key, value) => ['serverTime', 'fetc
 /** Whatever there is to ask of a play and around it, `[method, path, body]`. */
 const reads = id => [
   ...['snapshot', 'stories', 'stories?scenes=1', 'galleries', 'notices', 'participation', 'calendar-feed', 'feedback', 'admin/accounts', 'admin/push', 'admin/email', 'admin/feedback', 'admin/script-source'].map(path => ['GET', `/${path}`]),
-  ...['script', 'comments', 'focus', 'story', 'story?scenes=1', 'story/shares', 'story/remarks', 'script/source', 'script/changes?since=0', 'script/changes?since=2&editing=l1', 'script/changes?since=99', 'script/editions', 'script/editions/1', 'script/editions/2', 'script/backups/1', 'script/backups/2'].map(path => ['GET', `/productions/${id}/${path}`]),
+  ...['script', 'comments', 'focus', 'story', 'story?scenes=1', 'story/shares', 'story/remarks', 'script/source', 'script/changes?since=0', 'script/changes?since=2&editing=l1', 'script/changes?since=99', 'script/editions', 'script/editions/1', 'script/editions/2', 'script/backups/1', 'script/backups/2', `script/structure/${'a'.repeat(32)}`].map(path => ['GET', `/productions/${id}/${path}`]),
 ];
 const writes = (id, uid, seq) => [
-  ['POST', 'script/start', {}], ['PUT', 'script/title', { title: 'Meiner', version: 1 }], ['DELETE', 'script/draft', { seq }], ['POST', 'script/publish', { seq, note: 'x' }], ['POST', 'script/restore', { edition: 1, seq }], ['POST', 'script/restore', { backup: 1, seq }], ['POST', 'script/takeover', {}], ['POST', 'script/reopen', {}],
+  ['POST', 'script/start', {}], ['PUT', 'script/title', { title: 'Meiner', version: 1 }], ['DELETE', 'script/draft', { seq }], ['POST', 'script/publish', { seq, note: 'x' }], ['POST', 'script/restore', { edition: 1, seq }], ['POST', 'script/restore', { backup: 1, seq }], ['POST', 'script/takeover', {}], ['POST', 'script/reopen', {}], ['POST', 'script/structure', { sceneId: 's1', text: 'mia: Von außen' }], ['DELETE', `script/structure/${'a'.repeat(32)}`],
   ['POST', 'script/ops', { batchId: `a-${uid}`, base: 0, ops: [line(`x-${uid}`, 'l1', 'Von außen')] }], ['POST', 'script/ops', { batchId: `b-${uid}`, base: seq, ops: [{ op: 'block.update', id: 'l2', rev: 1, set: { text: 'Von außen' } }], live: true }],
   ['POST', 'script/ops', { batchId: `c-${uid}`, base: seq, ops: [{ op: 'note.insert', id: `n-${uid}`, on: 'block', target: 'l1', text: 'Von außen' }, { op: 'block.delete', ids: ['g1'] }] }],
   ['PUT', 'story/shares', { scenes: [{ id: 's1', readers: 'all' }] }], ['PUT', 'story/shares', { personId: 1, areas: ['concept'], writes: true }], ['POST', 'story/remarks', { id: `r-${uid}`, sceneId: 's1', blockId: 'l1', text: 'Von außen' }], ['DELETE', 'story/remarks/r1'], ['PUT', 'story/remarks/r1/done', { done: true }],
@@ -122,6 +122,7 @@ test('a wrong question gets the same answer as a right one', async t => {
     ['GET', 'changes?since=0'], ['GET', `changes?since=${seq}`], ['GET', 'changes?since=9999'], ['GET', 'editions'], ['GET', 'editions/1'], ['GET', 'editions/7'], ['GET', 'backups/1'], ['GET', 'backups/77'],
     ['POST', 'publish', { seq }], ['POST', 'publish', { seq: 0 }], ['POST', 'restore', { seq, edition: 1 }], ['POST', 'restore', { seq: 0, backup: 99 }], ['DELETE', 'draft', { seq }], ['POST', 'start', {}],
     ...['g1', 'l3', 'nie'].flatMap((line, i) => [['POST', 'ops', edit(`u${i}`, { op: 'block.update', id: line, rev: 1, set: { text: 'x' } })], ['POST', 'ops', { ...edit(`v${i}`, { op: 'block.update', id: line, rev: 1, set: { text: 'x' } }), live: true }]]),
+    ['POST', 'structure', { sceneId: 's1', text: 'mia: Kalt.' }], ['POST', 'structure', { sceneId: 'nie', text: '' }], ['GET', `structure/${'a'.repeat(32)}`], ['DELETE', `structure/${'a'.repeat(32)}`],
     ['POST', 'ops', { ...edit('w', { op: 'block.delete', ids: ['l3'] }), live: true }],
   ]) assert.deepEqual(await told(method, path, body), same, `${method} ${path}`);
   // Cues they may change where they read them (script-cues.test.mjs); a line of the draft is none there.

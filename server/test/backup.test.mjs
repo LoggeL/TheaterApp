@@ -16,6 +16,7 @@ import { purgeExpired } from '../src/retention.mjs';
 import { deletedSince, parseKey, restoreBackup } from '../scripts/backup-restore.mjs';
 import { Store } from '../src/store.mjs';
 import { Theater } from '../src/theater.mjs';
+import { AiDesk } from '../src/ai-desk.mjs';
 
 const dayMs = 24 * 3600000, script = fileURLToPath(new URL('../scripts/backup-restore.mjs', import.meta.url)), jobFile = fileURLToPath(new URL('../src/backup-job.mjs', import.meta.url));
 const key = await generateX25519Identity(), recipient = await identityToRecipient(key);
@@ -62,6 +63,23 @@ test('a backup taken while the app writes restores byte for byte', async t => {
   assert.deepEqual(restored.all('lines'), store.all('lines'));
   assert.deepEqual(restored.get('live', 'a'), restored.get('live', 'b'));
   assert.deepEqual(readdirSync(config.work), ['sealed']); // Nothing unencrypted stays behind.
+});
+
+test('orders for a model never get into a backup', async t => {
+  const { root, folder, image, run } = setup(t), text = 'Kalt heute, sagt Mia.', to = join(root, 'restored');
+  image('a-1');
+  // They lie beside the database (ai-desk.mjs), here on their way there and back.
+  const desk = new AiDesk(join(root, 'ai')); desk.open();
+  const id = desk.send({ prompt: text, schema: {}, effort: 'low' });
+  for (const kind of ['run', 'out']) writeFileSync(join(root, 'ai', kind, `${id}.json`), text);
+  const { name } = await run(), { files } = await restoreBackup({ file: join(folder, name), key, to });
+  assert.deepEqual(files.map(x => x.name).sort(), ['media/a-1.webp', 'theater.sqlite']);
+  for (const x of files) assert.ok(!readFileSync(join(to, x.name)).includes(text));
+  assert.deepEqual(readdirSync(to).filter(x => x === 'ai'), []);
+  await assert.rejects(unpack(Readable.from([tar([{ name: `ai/in/${id}.json` }])]), mkdtempSync(join(root, 'x-'))), { code: 'archive_name' });
+  // The copy by hand takes the database and the images, never the whole folder.
+  const byHand = readFileSync(new URL('../../tool/backup.py', import.meta.url), 'utf8').replaceAll(/\/data(\/theater\.sqlite|\/media| media)/g, '');
+  assert.ok(!byHand.includes('/data'));
 });
 
 test('the retention periods catch up after a restore', async t => {
