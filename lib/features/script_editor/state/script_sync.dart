@@ -983,7 +983,11 @@ class ScriptSync {
     final _Removed(:base, :theirs) = _removed[key]!;
     final newer = {
       for (final e in theirs.entries)
-        if (!sameField(e.value, mine[e.key])) e.key: e.value,
+        if (!sameField(e.value, mine[e.key]) &&
+            // Somebody put the page into lines, and those went with the
+            // scene: the own one is all there is left of it.
+            !(e.key == 'draft' && '${e.value}'.trim().isEmpty))
+          e.key: e.value,
     };
     theirs.clear();
     for (final field in newer.keys) {

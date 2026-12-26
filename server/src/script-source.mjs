@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { AppError, can, mayDeleteScript, ownsScript } from './theater.mjs';
-import { followFree, freeScenes } from './free-text.mjs';
+import { followFree, freeScenes, keepText } from './free-text.mjs';
 import { ScriptServiceError, toScriptDocument } from './mobile-scripts.mjs';
 import { ScriptDraft, cueKinds, emptySource, isTyped, nameKey, publicEntry, readOps, scriptLimits } from './script-ops.mjs';
 import { linesWithoutRole, playedScenes, publishedDocument, publishedRoles, sourceFromRows } from './script-document.mjs';
@@ -594,7 +594,7 @@ export function saveScriptOps(theater, uid, productionId, { batchId, base, ops, 
       for (const done of result.applied) applied.push(structuredClone(done));
     });
     // Said as ops of their own, so every device follows, and somebody typing there meets a conflict.
-    applied.push(...structuredClone(followFree(draft, free)));
+    applied.push(...structuredClone([...keepText(draft, read, past.then), ...followFree(draft, free)]));
     const seq = script.seq + 1, source = draft.source;
     let { formerCasting } = script;
     // A draft can be cast, too, so the production knows its roles. Its version stays: nothing
