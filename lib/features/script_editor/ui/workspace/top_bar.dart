@@ -11,6 +11,7 @@ import '../panels/panel_parts.dart';
 import '../planning/planning_parts.dart' show commandKey;
 import '../watch.dart';
 import 'page_count.dart';
+import 'share_button.dart';
 import 'tab_line.dart';
 import 'view_tabs.dart';
 import 'workbench.dart';
@@ -31,6 +32,7 @@ class TopBar extends StatelessWidget {
     required this.onCapture,
     required this.onPublish,
     this.mayPublish = true,
+    this.shareWays,
     required this.onPages,
     required this.actions,
     this.showViews = true,
@@ -52,6 +54,10 @@ class TopBar extends StatelessWidget {
   /// Whether that is up to the member at all.
   final bool mayPublish;
 
+  /// The ways to let others read, publishing among them: they take the place
+  /// of [onPublish]. Null where the play belongs to somebody else.
+  final List<DeskAction> Function()? shareWays;
+
   /// More about how long the play is, and how that is measured.
   final VoidCallback onPages;
   final List<DeskAction> Function() actions;
@@ -61,6 +67,9 @@ class TopBar extends StatelessWidget {
   final bool showViews;
 
   static const _button = 48.0;
+
+  /// Least room for the title of the play beside the buttons of a phone.
+  static const _leastTitle = 68.0;
 
   @override
   Widget build(BuildContext context) {
@@ -78,6 +87,7 @@ class TopBar extends StatelessWidget {
             final width = box.maxWidth;
             final roomy = wide && width >= 1080 && !large;
             final tablet = width >= 600;
+            final shares = shareWays != null;
             final tabs = TabLine.widthOf(
               context,
               ViewTabs.tabsFor(access),
@@ -89,8 +99,18 @@ class TopBar extends StatelessWidget {
                 !large &&
                 (wide
                     ? width - tabs - 9 * _button - 176 >= 2 * 160
-                    : !showViews && width - tabs - 7 * _button >= 112);
+                    : !showViews &&
+                          width - tabs - (shares ? 9 : 7) * _button >= 112);
             final below = !beside && showViews;
+            // The word needs room, but says more than any sign.
+            final worded =
+                tablet ||
+                !large &&
+                    width -
+                            StageSpace.m -
+                            4 * _button -
+                            ShareButton.compactWidth(context) >=
+                        _leastTitle;
             final views = ViewTabs(view: view, onView: onView, access: access);
             Widget button(
               String tooltip,
@@ -112,6 +132,13 @@ class TopBar extends StatelessWidget {
                 editor.canUndo ? bench.desk.undo : null,
               ),
             );
+            final capture = onCapture == null
+                ? const SizedBox.shrink()
+                : button(
+                    'Gedanke festhalten ($commandKey+J)',
+                    Icons.lightbulb_outline_rounded,
+                    onCapture,
+                  );
             final side = button(
               wide && sideOpen
                   ? 'Spalte ausblenden'
@@ -220,12 +247,8 @@ class TopBar extends StatelessWidget {
                           _Kept(shown: writing, child: side)
                         else if (writing)
                           side,
-                        if (onCapture != null)
-                          button(
-                            'Gedanke festhalten ($commandKey+J)',
-                            Icons.lightbulb_outline_rounded,
-                            onCapture,
-                          ),
+                        // A phone has no room for both; the menu knows it.
+                        if (tablet || !shares) capture,
                         MoreButton(
                           title: bench.title,
                           touch: bench.desk.touchKeyboard || !wide,
@@ -234,7 +257,37 @@ class TopBar extends StatelessWidget {
                             ...actions(),
                           ],
                         ),
-                        if (wide && mayPublish)
+                        if (shareWays case final ways?)
+                          Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: tablet ? StageSpace.s : 0,
+                            ),
+                            child: Watch(
+                              on: Listenable.merge([bench.insight, editor]),
+                              what: () => [
+                                bench.insight.bare,
+                                editor.history?.isDeleted,
+                              ],
+                              // It comes with the text, like the others. On a
+                              // phone the thought has its place until then.
+                              builder: (context) => IndexedStack(
+                                alignment: AlignmentDirectional.centerEnd,
+                                index: bench.insight.bare ? 0 : 1,
+                                children: [
+                                  tablet ? const SizedBox.shrink() : capture,
+                                  ShareButton(
+                                    ways: ways,
+                                    enabled:
+                                        !(editor.history?.isDeleted ?? false),
+                                    touch: bench.desk.touchKeyboard || !wide,
+                                    compact: !tablet,
+                                    worded: worded,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          )
+                        else if (wide && mayPublish)
                           _withText(
                             Padding(
                               padding: const EdgeInsets.symmetric(

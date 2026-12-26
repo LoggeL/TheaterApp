@@ -25,7 +25,7 @@ Die Theater-App ist die Quelle der Drehbücher. Geschrieben wird im Editor der A
   "productionId": "winterstueck2027",
   "seq": 128,
   "roles":  [{ "id": "ROMEO", "name": "ROMEO", "actor": "", "microphone": "1", "description": "", "rev": 1 }],
-  "scenes": [{ "id": "1", "number": "1", "title": "Auf dem Marktplatz", "summary": "", "setting": "", "status": "", "parked": false, "rev": 1 }],
+  "scenes": [{ "id": "1", "number": "1", "title": "Auf dem Marktplatz", "summary": "", "setting": "", "status": "", "parked": false, "draft": "", "rev": 1 }],
   "blocks": [{ "id": "…", "sceneId": "1", "kind": "dialogue", "roles": ["ROMEO"], "text": "…", "microphone": "", "rev": 3 }],
   "notes":  [{ "id": "…", "on": "block", "target": "…", "text": "Pointe schärfen", "done": false, "by": { "id": 7, "name": "…" }, "at": "…", "rev": 1 }]
 }
@@ -36,11 +36,11 @@ Die Theater-App ist die Quelle der Drehbücher. Geschrieben wird im Editor der A
 - `number` ist frei („10.5“). In einem Entwurf nummeriert der Editor selbst fortlaufend. Nach der ersten Veröffentlichung bleiben Nummern stehen, eine neue Szene zwischen 10 und 11 heißt 10.5; „Neu nummerieren“ ist eine eigene Aktion.
 - `seq` steigt mit jedem angenommenen Paket, `rev` mit jeder Änderung des einzelnen Eintrags.
 - Der Server darf weitere Felder führen (z. B. die ursprüngliche Sprecherangabe aus der Tabelle). Der Client reicht unbekannte Felder unverändert durch und wertet sie nicht aus.
-- **Nur für Schreibende**, nie im veröffentlichten Dokument: `roles[].description` (Figurennotiz), `scenes[].summary` (Inhalt), `setting` (Ort und Zeit), `status` (leer, `idea`, `draft`, `done`) und alle `notes`. Eine Notiz hängt an einer Zeile, Szene oder Rolle (`on`: `block`, `scene`, `role`). `by` und `at` setzt der Server.
+- **Nur für Schreibende**, nie im veröffentlichten Dokument: `roles[].description` (Figurennotiz), `scenes[].summary` (Inhalt), `setting` (Ort und Zeit), `status` (leer, `idea`, `draft`, `done`), `draft` (freier Text, siehe „Frei schreiben und gliedern“) und alle `notes`. Eine Notiz hängt an einer Zeile, Szene oder Rolle (`on`: `block`, `scene`, `role`). `by` und `at` setzt der Server.
 - `parked: true` legt eine Szene in die **Ablage**: Sie steht am Ende, hat keine Nummer, zählt nicht mit und wird nicht veröffentlicht. So bleiben gestrichene Szenen und lose Zeilen erhalten. Rollen, die nur dort sprechen, fehlen mit der Veröffentlichung auch in der Rollenliste des Ensembles, weil ihr Name etwas verraten könnte; besetzte Rollen und solche ganz ohne Zeilen stehen weiter darin. Darüber entscheidet nur das Veröffentlichen: Was später in der Ablage dazukommt oder wegfällt, eine andere Besetzung und `live`-Änderungen nehmen keine Rolle von der Liste. Auf die Liste kommt zwischendurch nur, wer durch eine `live`-Änderung spricht.
 - Fehlen diese Felder oder `notes`, gelten sie als leer.
 - Automatische Mikrofon-Cues stehen nicht in der Quelle. Sie entstehen beim Veröffentlichen nach demselben Verfahren wie im alten Skriptdienst und behalten ihre ID, solange sie dieselben Rollen in derselben Szene betreffen. Anders als dort zählt gemeinsam gesprochener Text für jede Rolle einzeln („HEDWIG, MIRA“ statt „HEDWIG, MIRA, HEDWIG & MIRA“); eine an so einer Zeile eingetragene Mikrofonnummer gehört niemandem allein und steht nicht im Cue. Ein übernommenes Stück behält die Cues der Tabelle samt IDs, auch über `live`-Änderungen hinweg, und bekommt die neue Zählung mit seiner nächsten Ausgabe. Auch dann behalten die Cues ihre IDs. Entfallen kann nur einer, dessen Personen danach in einem anderen Cue derselben Art und Szene stehen, meist der für „HEDWIG & MIRA“ allein. Das Verfahren sucht den Rollennamen in den Regieanweisungen: Heißt eine Rolle anders, müssen auch Anweisungen wie „Bruno geht ab“ den neuen Namen nennen, sonst rückt ihr AUS ans Szenenende. Die Mikrofonnummer einer Rolle (`roles[].microphone`) wirkt nicht auf diese Cues.
-- **Grenzen:** 10.000 Zeilen, 500 Szenen, 500 Rollen, 5.000 Notizen; 20.000 Zeichen je Zeile, 5.000 je Notiz, Inhalt oder Figurennotiz. Ein Paket fasst 10.000 Ops und 8 MB.
+- **Grenzen:** 10.000 Zeilen, 500 Szenen, 500 Rollen, 5.000 Notizen; 20.000 Zeichen je Zeile, 60.000 im freien Text einer Szene, 5.000 je Notiz, Inhalt oder Figurennotiz. Ein Paket fasst 10.000 Ops und 8 MB.
 - **IDs:** 1 bis 200 Zeichen, nicht mit `__` am Anfang. Zeilen-IDs bestehen aus Buchstaben, Ziffern und `_ . : -`, beginnen mit Buchstabe oder Ziffer und nicht mit `cue-a-` oder `scene-` (die vergibt das veröffentlichte Dokument selbst). Eine Szene darf nicht `0` heißen.
 
 ## Änderungen (Ops)
@@ -51,8 +51,8 @@ Die Theater-App ist die Quelle der Drehbücher. Geschrieben wird im Editor der A
 | `block.update` | `id`, `rev`, `set` mit den geänderten Feldern (`text`, `kind`, `roles`, `microphone`) |
 | `block.move` | `ids`, `sceneId`, `after` |
 | `block.delete` | `ids` |
-| `scene.insert` | `id`, `after` (Szenen-ID oder `null` = Anfang), `number`, `title`, `summary`, `setting`, `status`, `parked` |
-| `scene.update` | `id`, `rev`, `set` (`number`, `title`, `summary`, `setting`, `status`, `parked`) |
+| `scene.insert` | `id`, `after` (Szenen-ID oder `null` = Anfang), `number`, `title`, `summary`, `setting`, `status`, `parked`, `draft` |
+| `scene.update` | `id`, `rev`, `set` (`number`, `title`, `summary`, `setting`, `status`, `parked`, `draft`) |
 | `scene.move` | `id`, `after` (nimmt ihre Blöcke mit) |
 | `scene.delete` | `id` (samt Blöcken) |
 | `scene.renumber` | keine; vergibt 1…n |
@@ -76,7 +76,7 @@ IDs neuer Einträge vergibt der Client, damit offline geschrieben werden kann: U
 - Der Client würfelt neu, solange eine Szene der Arbeitsfassung so heißt. Dass zwei Leute gleichzeitig dieselbe ziehen, ist bei 10 Millionen Möglichkeiten nicht zu erwarten; der Server lehnte die zweite mit `exists` ab.
 - Die Nummer gehört nicht in die ID. Beim Umsortieren ändert sie sich, die ID bleibt.
 
-Der Server nimmt weiter jede gültige ID an. Bei übernommenen Szenen ist die ID die Nummer aus der Tabelle: Nach „Neu nummerieren“ zeigt die alte App dort die frühere Nummer. Ein `*.insert` mit der ID eines gelöschten Eintrags ist erlaubt, auch im selben Paket (Rückgängig nach dem Löschen); der Server stellt dabei dessen zusätzliche Felder wieder her.
+Der Server nimmt weiter jede gültige ID an. Bei übernommenen Szenen ist die ID die Nummer aus der Tabelle: Nach „Neu nummerieren“ zeigt die alte App dort die frühere Nummer. Ein `*.insert` mit der ID eines gelöschten Eintrags ist erlaubt, auch im selben Paket (Rückgängig nach dem Löschen); der Server stellt dabei dessen zusätzliche Felder wieder her. Neuerer Text, den das Paket nicht kannte, geht dabei nicht verloren (siehe „Gelöscht und zurückgeholt“).
 
 **Konflikte:** Der Server wendet ein Paket der Reihe nach an. Ein `*.update` mit alter `rev` gilt trotzdem, wenn seither nur andere Felder geändert wurden; bei demselben Feld wird die Op abgelehnt (`conflict`, mit aktuellem Eintrag). Mehrere Updates eines Eintrags im selben Paket dürfen dieselbe `rev` tragen, solange sie verschiedene Felder ändern. Ops auf Gelöschtes werden abgelehnt (`missing`). Fehlt nur der Anker `after`, landet der Block am nächstliegenden noch vorhandenen Platz seiner Szene. Abgelehnte Ops halten das übrige Paket nicht auf. Ungültige Pakete (falsches Format, zu groß) lehnt der Server ganz ab.
 
@@ -102,17 +102,19 @@ Alle Wege verlangen das Recht `script`, sofern nichts anderes steht. Mit `cues` 
 | `POST /productions/:id/script/start` | Leeres Drehbuch für eine vorhandene Produktion ohne Drehbuch; liefert `{ id }`. Gibt es schon eins in der App, ändert der Aufruf nichts. `409 legacy_script`, wenn das Stück noch aus dem alten Dienst kommt, `409 secret_script`, wenn jemand anderes dort ein privates begonnen hat |
 | `PUT /productions/:id/script/title` `{ title, version }` | Ändert den Titel eines nie veröffentlichten neuen Stücks; liefert `{ version }`, die neue `version` der Produktion. Nur wem es gehört (`scriptMine`), auch Admins sonst nicht (`403`; bei privaten `404` wie bei einem, das es nicht gibt). `409 version_conflict`, wenn die Produktion inzwischen eine andere `version` hat, `409 not_a_draft` nach der ersten Ausgabe und bei einer Produktion, die es vor dem Drehbuch gab: Dort ändern ihn Admins mit `production.save`. Derselbe Titel noch einmal ändert nichts. Wie laufendes Schreiben steht es nicht im Änderungsprotokoll |
 | `DELETE /productions/:id/script/draft` `{ seq }` | Löscht einen nie veröffentlichten Entwurf endgültig, `{ ok: true }`. Nur Admins und wer ihn angelegt hat, einen privaten nur, wem er gehört (sonst `403`), siehe `canDelete` in `source`. `409 version_conflict`, wenn `seq` nicht aktuell ist, `409 already_published` nach der ersten Ausgabe. Eine Wiederholung nach geglücktem Löschen meldet `404` |
-| `GET /productions/:id/script/source` | `{ source, status, canDelete, published, editors }`; `status` ist `draft` oder `published`, `published` ist `null` oder `{ edition, seq, at, by, note }`, `canDelete` sagt, ob das eigene Konto diesen Entwurf löschen darf. Der Besitzer einer Story bekommt dazu `remarks`, siehe [story-writer.md](story-writer.md#schnittstelle) |
-| `POST /productions/:id/script/ops` `{ batchId, base, ops, live }` | Paket anwenden. Antwort `{ seq, batches, rejected: [{ index, reason, current }], published }`; `batches` sind alle Pakete nach `base`, auch das eigene. Reicht der Verlauf nicht bis `base`, steht `reset: true` dabei und `batches` ist leer: Das Paket ist gespeichert, der Client lädt die Quelle neu. Wiederholung mit gleicher `batchId` liefert dasselbe Ergebnis; mit anderem Inhalt `409 request_reused`. `live: true` (aus dem Leser, nur `block.insert`, `block.update` und `block.delete`, sonst `400`) ändert zusätzlich die veröffentlichte Fassung. |
-| `GET /productions/:id/script/changes?since=<seq>&editing=<blockId>` | `{ seq, batches, editors, published }` oder `{ reset: true, … }`, wenn der Verlauf nicht so weit reicht. Meldet nebenbei, wo man gerade schreibt. Mit `remarks` wie `source` |
+| `GET /productions/:id/script/source` | `{ source, status, canDelete, published, editors }`; `status` ist `draft` oder `published`, `published` ist `null` oder `{ edition, seq, at, by, note }`, `canDelete` sagt, ob das eigene Konto diesen Entwurf löschen darf. Der Besitzer einer Story bekommt dazu `remarks`, siehe [story-writer.md](story-writer.md#schnittstelle), und `structure`: ob sich gerade eine Szene gliedern lässt |
+| `POST /productions/:id/script/ops` `{ batchId, base, ops, live }` | Paket anwenden. Antwort `{ seq, batches, rejected: [{ index, reason, current }], published }`; `batches` sind alle Pakete nach `base`, auch das eigene; ein kleineres `base` als der eigene Stand ist erlaubt. Reicht der Verlauf nicht bis `base`, steht `reset: true` dabei und `batches` ist leer: Das Paket ist gespeichert, der Client lädt die Quelle neu. Wiederholung mit gleicher `batchId` liefert dasselbe Ergebnis; mit anderem Inhalt `409 request_reused`. `live: true` (aus dem Leser, nur `block.insert`, `block.update` und `block.delete`, sonst `400`) ändert zusätzlich die veröffentlichte Fassung. |
+| `GET /productions/:id/script/changes?since=<seq>&editing=<blockId>` | `{ seq, batches, editors, published }` oder `{ reset: true, … }`, wenn der Verlauf nicht so weit reicht. Meldet nebenbei, wo man gerade schreibt. Mit `remarks` und `structure` wie `source` |
+| `POST /productions/:id/script/structure` `{ sceneId, text }` | Freien Text gliedern lassen, nur für den Besitzer der Story; liefert `{ job, state: "waiting" }`. Siehe „Frei schreiben und gliedern“ |
+| `GET /productions/:id/script/structure/:job` | Wie weit der Lauf ist und am Ende die Zeilen; `DELETE` bricht ihn ab, `{ ok: true }` |
 | `POST /productions/:id/script/publish` `{ seq, note }` | Neue Ausgabe; `409 version_conflict`, wenn `seq` nicht aktuell ist, `409 missing_role` mit den Zeilen in `blocks`, `400 empty_script` ohne Szene. Liefert `{ edition, revision }`; ohne Änderung seit der letzten Ausgabe deren Werte. Notiz bis 500 Zeichen. |
 | `GET /productions/:id/script/editions` | `{ editions: [{ edition, seq, at, by, note, scenes, blocks }], backups: [{ backup, at, by, scenes, blocks }] }`, neueste zuerst. `backups` sind durch Wiederherstellen ersetzte Arbeitsfassungen. `sealed: true` steht an denen, die beim Weiterführen ohne den Autor beiseitegelegt wurden; nur er bekommt sie |
 | `POST /productions/:id/script/reopen` (Admin) | Führt ein veröffentlichtes Stück weiter, dessen Autor nicht mehr da ist (`scriptLeft`): neue, offene Arbeitsfassung ab der letzten Ausgabe, `{ ok: true }`. Ist sie schon offen, ändert der Aufruf nichts. `404 private_script`, solange der Autor selbst daran arbeiten kann |
 | `GET /productions/:id/script/editions/:n` | `{ source }` dieser Ausgabe, ohne Notizen; `…/script/backups/:n` ebenso für eine Sicherung |
-| `POST /productions/:id/script/restore` `{ edition, seq }` | Ausgabe in die Arbeitsfassung holen; die bisherige Arbeitsfassung bleibt als Sicherung im Verlauf (die letzten 20). `{ backup, seq }` holt eine Sicherung zurück. Antwort wie `GET …/source`, `409 version_conflict` wie beim Veröffentlichen. Notizen und die Ablage der Arbeitsfassung bleiben, eine beiseitegelegte Sicherung bringt ihre Notizen mit; andere Geräte bekommen `reset` |
+| `POST /productions/:id/script/restore` `{ edition, seq }` | Ausgabe in die Arbeitsfassung holen; die bisherige Arbeitsfassung bleibt als Sicherung im Verlauf (die letzten 20). `{ backup, seq }` holt eine Sicherung zurück. Antwort wie `GET …/source`, `409 version_conflict` wie beim Veröffentlichen. Notizen und die Ablage der Arbeitsfassung bleiben, eine beiseitegelegte Sicherung bringt ihre Notizen mit. Zum freien Text siehe „Frei schreiben und gliedern“; andere Geräte bekommen `reset` |
 | `POST /productions/:id/script/takeover` (Admin) | Einmalige Übernahme aus dem alten Skriptdienst, danach ist kein Import mehr möglich. Antwort und Fehler siehe unten |
 
-`published` sagt in jeder Antwort, wie weit die Ausgabe ist: Ist `published.seq` gleich `seq`, gibt es nichts zu veröffentlichen. Änderungen, die niemanden im Ensemble betreffen (Notizen, Ablage, Inhalt, Stand), und `live`-Änderungen lassen beide gleich, wenn sie es vorher waren. Eine `live`-Änderung, nach der die Zeile in der Arbeitsfassung anders oder in der Ablage steht, tut das nicht.
+`published` sagt in jeder Antwort, wie weit die Ausgabe ist: Ist `published.seq` gleich `seq`, gibt es nichts zu veröffentlichen. Änderungen, die niemanden im Ensemble betreffen (Notizen, Ablage, Inhalt, Stand, freier Text), und `live`-Änderungen lassen beide gleich, wenn sie es vorher waren. Eine `live`-Änderung, nach der die Zeile in der Arbeitsfassung anders oder in der Ablage steht, tut das nicht.
 
 Gleich heißt: Dieselbe Arbeitsfassung noch einmal zu veröffentlichen, änderte für das Ensemble nichts, weder Zeilen noch Szenen, Cues oder deren IDs. Zwei Ausnahmen sind gewollt und enden mit der nächsten Ausgabe: die Mikrofon-Cues der ersten Ausgabe eines übernommenen Stücks und die Rollen der Rollenliste, die im gespielten Stück nicht sprechen (siehe oben zur Ablage). Der Test „whatever is changed in whatever order…“ prüft genau das.
 
@@ -160,6 +162,83 @@ Eine Produktion ganz ohne Drehbuch trägt kein `scriptSource`, und ihre `revisio
 
 Das veröffentlichte Dokument (`GET /productions/:id/script`) behält sein bisheriges Format, damit ältere Apps es lesen. Neu sind `edition`, `scenes[].number` und `cues[].changedIn` (Ausgabe, in der sich Text oder Sprecher zuletzt geändert haben; fehlt seit der ersten Ausgabe).
 
+## Frei schreiben und gliedern
+
+Eine Szene lässt sich ohne Rollenspalte herunterschreiben wie in einer Textverarbeitung. Ist sie fertig, teilt „Gliedern“ den Text in Sprechzeilen und Regieanweisungen. Feature-Flag des Servers: `scriptDraft`.
+
+**Das Feld.** `scenes[].draft` ist der freie Text, höchstens 60.000 Zeichen, mit Zeilenumbrüchen und Leerzeichen, wie sie geschrieben wurden.
+
+- **Nicht leer heißt: Die Szene ist gerade frei.** Einen zweiten Schalter gibt es nicht. Ihre Zeilen bleiben darunter stehen, mit Cues, Randnotizen und Anmerkungen, und sind bis zum Gliedern der letzte gegliederte Stand.
+- **Nur für Schreibende**, wie `summary`: nie in einer Ausgabe, einem freigegebenen Stand, der Cue-Liste oder einer Mitteilung, und keine Änderung, die auf das Veröffentlichen wartet. Veröffentlichen und Freigeben nehmen auf dem Server die Zeilen, wie sie sind. Dass freie Szenen erst zu gliedern sind, sagt die App.
+- **Gliedern übernehmen** ist ein Paket aus den geänderten Zeilen und `draft: ""`, **verwerfen** nur `draft: ""`.
+- **Tippen** sendet jedes Mal den ganzen Text. Von solchen Änderungen in Folge, derselben Person an derselben Szene, behält der Verlauf wie bei Karten nur die letzte. Wird der Text geleert, bleibt der Stand davor im Verlauf.
+- **Zwei Geräte:** Hat inzwischen jemand anders oder ein anderes Gerät den freien Text geändert oder gegliedert, wird die Op mit `conflict` abgelehnt, und `current.draft` ist die andere Fassung. War die Szene für das Gerät noch gar nicht frei und ist sie es auch jetzt nicht, steht keine zweite Fassung dagegen: siehe unten, „Frei gemacht, ohne die letzten Zeilen zu kennen“.
+- **Wiederherstellen** lässt freien Text nie verschwinden. Eine Ausgabe hat keinen: Er bleibt an seiner Szene. Eine Szene mit freiem Text, die es in der Ausgabe nicht gibt, kommt samt Zeilen und Rollen in die Ablage. Eine Sicherung hat ihren freien Text und bringt ihn mit; was an seiner Stelle stand, ist in der Sicherung, die dabei entsteht.
+- Apps bis 0.23 kennen das Feld nicht. Nehmen sie das Löschen einer Szene zurück, ist ihr freier Text trotzdem wieder da.
+
+**Was sich darunter ändert, kommt mit** (`server/src/free-text.mjs`). Beim Gliedern gewinnt der freie Text. Ein Tippfehler, den jemand im Leser verbessert, oder eine Zeile aus einer App bis 0.23 wäre damit weg. Der Server schreibt solche Änderungen deshalb auch in `draft`:
+
+- **Was:** Rede und Regie, die im Paket einen neuen Wortlaut bekommen, dazukommen, aus einer anderen Szene hierher wandern oder vorher ein Cue waren. Cues bleiben beim Gliedern ohnehin. Löschen ändert den freien Text nicht, eine neue Reihenfolge auch nicht.
+- **Neuer Wortlaut:** Er ersetzt den alten, wo klar ist, welche Stelle gemeint ist. Ab drei Wörtern findet er sich auch mitten in einem Satz, kürzere nur als ganze Rede oder Regieanweisung. Bei mehreren gleichen („Nein.“) entscheiden die Rolle davor und die Zeilen ringsum, die es nur einmal gibt. Was jemand anders sagt, bleibt unberührt.
+- **Sonst ein eigener Absatz:** „ROLLE: Text“ oder die Regie in Klammern, hinter der nächsten Zeile darüber, die im Text zu finden ist, sonst am Ende. Die erste Zeile einer Szene kommt an den Anfang. Steht dasselbe dort schon, ändert sich nichts. Doppelt sieht der Autor, Fehlendes nicht: Im Zweifel steht etwas zweimal da.
+- **Wie:** als zusätzliches `scene.update` mit `draft` am Ende desselben Pakets, für alle Geräte. Wer gerade in dieser Szene tippt, bekommt `conflict` mit beiden Fassungen. Der Verlauf behält solche Pakete ganz. Auf Ausgabe und `published.seq` hat das keinen Einfluss.
+- **Nicht**, wenn das Paket den `draft` der Szene selbst setzt: Übernehmen, Umbenennen und Ersetzen der App ab 0.24 haben beides schon in Ordnung gebracht. Bringt Rückgängig einen freien Text zurück, gilt der nächste Absatz.
+- Was den Text über 60.000 Zeichen brächte, bleibt nur in der Zeile.
+
+**Frei gemacht, ohne die letzten Zeilen zu kennen.** Ein Gerät ohne Netz macht eine Szene frei, während andere ihre Zeilen ändern oder sie selbst frei schreiben und wieder gliedern. Wechselt `draft` von leer auf nicht leer, sucht der Server im Verlauf, wie die Zeilen beim Stand `base` waren, und trägt alles nach, was seither anders ist, nach denselben Regeln.
+
+- Die App nennt als `base` den Stand, von dem aus die Szene frei wurde, auch wenn vorher noch ein anderes Paket hinausging (`_freed` in `script_sync.dart`). Eigene Pakete und solche, die an den Zeilen der Szene nichts ändern, schieben ihn weiter.
+- Bringt Rückgängig oder Wiederholen einen freien Text zurück, ist er so alt wie der Augenblick, in dem er zuletzt geleert wurde (`_pages`). Auch was jemand seither an den Zeilen geändert hat und längst auf dem Bildschirm steht, kommt so hinein.
+- Wie eine Zeile war, die aus einem übernommenen Stück stammt, sagt die Ausgabe. Weiß es niemand mehr, etwa weil der Verlauf gelöscht ist, zählt die Zeile als neu und kommt als Absatz dazu, wenn sie im Text nicht schon steht.
+- Passt das nicht mehr in den Text, wird die Op mit `invalid` abgelehnt, und die App behält den Text bei den ungesendeten.
+
+**Gelöscht und zurückgeholt.** Hatte jemand vor dem Löschen noch etwas geschrieben, von dem das Paket nichts wusste (nach `base`), gewinnt bei `scene.insert` der neuere `draft` und bei `block.insert` der neuere `text`. Hat auch das Paket selbst etwas Neues, steht das dahinter: beim freien Text jeder Absatz, der sonst fehlte, bei einer Zeile in einer weiteren Zeile. Kannte das Paket den neueren Stand, gilt, was es sendet.
+
+- **Ein leerer `draft` ersetzt nie einen vollen.** Hat jemand den Text inzwischen gegliedert, sind dessen Zeilen mit dem Löschen weg gewesen, und die Szene käme leer zurück. Die App lässt den freien Text deshalb stehen, mit den Zeilen darunter; was in ihnen neu ist, trägt der Server nach wie oben. Die Szene ist wieder frei, einmal Gliedern bringt sie in Ordnung. Als zweites Netz gibt der Server einer Szene, die ohne `draft` und ohne Rede und Regie zurückkäme, den Text, den das Paket noch kannte (`keepText`), auch bei einer App bis 0.23.
+- **Zeilen, die beim Löschen niemand sah**, weil sie jemand gerade erst geschrieben oder hierher verschoben hatte, bringt die App an ihrem Platz mit zurück (`_swept`). Was man selbst kannte und gelöscht hat, bleibt weg.
+- **Mehrmals gelöscht und zurückgeholt:** Was andere inzwischen geschrieben haben, merkt sich die App bis zum letzten Mal (`_removed`), auch über einen Neustart.
+- **War dort noch etwas zu entscheiden**, wird danach wieder gefragt.
+
+**Ein Lauf.** Was die App nicht selbst sicher erkennt, gibt sie dem Server mit genau dem Text, der auf dem Gerät steht. Gliedern darf nur, wem die Story gehört (`403`, sonst `404` wie überall). `sceneId` sagt dem Server, wessen Rollen er zuerst nennt; er muss die Szene noch nicht kennen.
+
+| Fehler | Bedeutung |
+| --- | --- |
+| `400 empty_text` | Da steht nichts |
+| `413 too_long` | Mehr als 30.000 Zeichen |
+| `409 busy` | Dieses Konto hat schon einen Lauf |
+| `429 limit` | 100 Läufe am Tag (Berliner Zeit) und Konto |
+| `503 unavailable` | Codex ist gerade nicht erreichbar, wie `structure: false` |
+
+`GET …/structure/:job` liefert `{ state: "waiting" }`, `{ state: "running" }`, `{ state: "done", lines: [{ kind, role, text }] }` oder `{ state: "failed", reason }`. `reason` ist `words` (die Antwort hielt die Wortgarantie zweimal nicht), `timeout` oder `failed`. `404 not_found` heißt: vergessen, abgebrochen, nach einem Neustart oder von jemand anderem.
+
+- `kind` ist `dialogue` oder `direction`. `role` steht so da, wie die Rolle im Stück heißt, sonst wie im Text, bei Regie `null`. Sprechen mehrere zusammen, steht „ & “ dazwischen. `text` kann Zeilenumbrüche enthalten und bei einem Namen, hinter dem noch nichts steht, leer sein.
+- Läufe stehen nur im Speicher. Sie dauern höchstens 15 Minuten und sind 17 nach ihrem Beginn vergessen. Gemessen (26.12.2026, `low`): 7.000 Zeichen in 73 Sekunden, 14.000 in 142. Hochgerechnet braucht die größte erlaubte Szene (30.000 Zeichen) gut fünf Minuten; der Dienst gibt einem Auftrag sieben, danach endet er mit `timeout`. Vom Text steht dabei nichts in der Datenbank, im Log oder in einer Fehlermeldung. Der Server ändert dabei nichts am Stück: Die App zeigt die Zeilen und sendet, was übernommen wird, als gewöhnliches Paket.
+
+**Was hinausgeht.** Der Text der Szene und die Namen der Rollen, sonst nichts: weder Titel noch Szenentitel, Notizen, Karten, Besetzung oder andere Szenen. Steht im Text jemand aus dem Ensemble, geht ein Platzhalter hinaus („Person1“): bei vollem Namen immer, beim Vornamen, wenn ihn nur eine Person hat und keine Rolle so heißt. Klein geschrieben gilt ein Name als gewöhnliches Wort, außer als Sprecher. In den Zeilen steht wieder der richtige Name.
+
+**Die Wortgarantie** (`server/src/scene-words.mjs`). Das Modell sagt nur, wo eine Zeile beginnt und wer spricht. Der Server legt seine Antwort an den gesendeten Text an und gibt Ausschnitte daraus zurück, nie die Worte des Modells.
+
+- Verglichen werden Buchstaben und Ziffern in ihrer Reihenfolge. Groß- und Kleinschreibung, Leerraum und Satzzeichen dürfen in der Antwort anders sein; es gelten immer die des Autors. Ein anderes, fehlendes, zusätzliches oder verschobenes Wort lehnt die ganze Antwort ab, auch ein verbesserter Tippfehler.
+- Wegfallen darf allein der Sprecher am Anfang einer Rede samt Zeichen dahinter: „Mia: …“, „mi: …“, „Mia - …“, „MIA (leise): …“, „Mia, ganz leise: …“, der Name auf eigener Zeile oder vor einem Tabulator. In diesen Beispielen bleibt „leise“ in der Rede. Er muss zur genannten Rolle passen, als Name oder Kürzel, und im ganzen Text dasselbe bedeuten. „So - das war es“ ist kein Kürzel für Sophie, „Tom geht ab“ keine Rede von Tom.
+- Steht mitten in einer Zeile noch ein „Name:“, hat das Modell einen Wechsel übersehen, und die Antwort gilt nicht. „LICHT: …“ und „TON: …“ bleiben als Regie mit ihrem Wort stehen; Cues macht daraus die App.
+- Eine Rolle, die weder das Stück noch der Text kennt, wird nicht erfunden: Die Zeile wird Regie. Ein vertippter Name bleibt, wie er dasteht, als neue Rolle.
+- Zum Schluss prüft eine zweite Rechnung, die von der Antwort nichts weiß, dass die Ausschnitte lückenlos sind. Im Zweifel ist ein abgelehnter Lauf richtig: Er kostet eine Minute, ein still verlorenes Wort bemerkt niemand.
+- Passt die Antwort nicht, folgt ein zweiter Versuch mit mehr Bedenkzeit, wenn dafür noch sieben Minuten bleiben.
+
+**Der Auftragsordner** (`server/src/ai-desk.mjs`). Der Server hat keinen Zugang zu einem Modell. Er legt Aufträge neben die Datenbank, in `ai/` (im Container `/data/ai`), ein kleines Programm auf dem Rechner führt sie mit der Codex CLI aus. Alles entsteht unter anderem Namen und wird dann umbenannt; Ordner haben die Rechte 0700, Dateien 0600.
+
+| Datei | Inhalt |
+| --- | --- |
+| `in/<id>.json` | Auftrag vom Server: `{ v: 1, id, prompt, schema, effort: "low" \| "medium", at }` |
+| `run/<id>.json` | Derselbe, solange der Dienst daran arbeitet |
+| `out/<id>.json` | Antwort: `{ v: 1, id, ok: true, result }` oder `{ v: 1, id, ok: false, reason: "timeout" \| "failed" \| "limit" }`. Der Server liest und löscht sie |
+| `cancel/<id>` | Leer. Auf die Antwort wartet niemand mehr |
+| `alive` | Berührt der Dienst alle zehn Sekunden. Fehlt sie oder ist sie älter als 45 Sekunden, ist er nicht erreichbar |
+
+- `<id>` sind 16 bis 40 Zeichen aus `a-z0-9`, für jeden Versuch neu und eine andere als `job`. Den Prompt baut der Server; der Dienst weiß nichts von Drehbüchern und macht einen Auftrag nach dem anderen.
+- Ist der Dienst während eines Laufs 45 Sekunden weg, ist der Lauf gescheitert. Nach `limit` fragt der Server zehn Minuten nicht mehr. Beim Start räumt der Server auf, was von früher liegt; beide Seiten werfen weg, was älter als 15 Minuten ist.
+- In eine Sicherung kommt der Ordner nie: Sie enthält nur die Datenbank und die Bilder, und das Archiv nimmt andere Dateinamen nicht an. Ein Test prüft das.
+
 ## Was am Drehbuch hängt
 
 - **Besetzung:** Bei `role.merge` wandert sie zur Zielrolle, sofern die noch frei ist. Fällt eine Rolle weg, merkt sich der Server ihre Besetzung und trägt sie wieder ein, wenn die Rolle zurückkommt. Wer nur über eine weggefallene Rolle dabei war, gehört nicht mehr zum Ensemble, ohne Benachrichtigung und genau wie nach einer Umbesetzung in „Besetzung & Team“ (`production.cast`). Regie und von Hand eingetragene Mitwirkende bleiben. Für die Leser gilt das alles mit der nächsten Ausgabe, bei Entwürfen sofort. Die `version` der Produktion steigt nur, wenn sich die Besetzung ändert.
@@ -204,7 +283,7 @@ Ziel: Sebastian schreibt ein ganzes Stück, ohne die Hände von der Tastatur zu 
 - Ein Verweis schließt, was über dem Editor liegt und sein Ziel verdecken würde.
 - Rückgängig führt dorthin, wo sich etwas geändert hat, außer es ist schon zu sehen (`undo_trail.dart`). In den Feldern der Ansichten gilt Strg/Cmd+Z dem Stück, nicht dem einzelnen Feld (`ui/story/story_undo.dart`).
 
-**Der Anfang.** Ein eigenes Stück ohne Text und Pläne öffnet sich in seiner ersten Zeile, mit Schreibmarke und Tastatur; die erste Szene legt es dafür an, eine leere Zeile vom letzten Mal nimmt es wieder (`begin` in `editor_workspace.dart`). Solange in Szene und Zeile nichts steht, gibt es sie nur auf dem Gerät (`_onlyRoom` in `script_sync.dart`): Bloßes Öffnen ist keine Bearbeitung, steht in keinem Verlauf und ändert `scriptEditedAt` nicht. Beides geht mit dem ersten Zeichen hinaus und weicht, wenn das Stück inzwischen auf einem anderen Gerät begonnen wurde. Die Startseite mit fünf Einstiegen (losschreiben, eine Idee, eine Figur, den Stoff in einem Satz, vorhandener Text) kommt nur noch, wenn ein Stück danach wieder ganz leer ist oder jemand anderem gehört. Solange es nur Geplantes gibt und keinen Text, öffnet es sich dort, wo man zuletzt war; das merkt sich das Gerät (`script_view:<Stück>`, mit dem Abmelden gelöscht). Danach beginnt es immer beim Text, und zwar an der Zeile, die auf diesem Gerät mit diesem Konto zuletzt bearbeitet wurde (`script_place:<Stück>`, ebenso gelöscht; nur IDs und Positionen, kein Text). Gibt es die Zeile nicht mehr, ist es die, die an ihrem Platz steht (`domain/last_place.dart`). Am Rechner steht dort die Schreibmarke, auf Handy und Tablet bleibt die Tastatur zu. Ein Ziel aus dem Leser oder einem Verweis geht vor.
+**Der Anfang.** Ein eigenes Stück ohne Text und Pläne öffnet sich auf einem leeren Blatt, wo noch niemand frei schreiben kann in seiner ersten Zeile, mit Schreibmarke und Tastatur; die erste Szene legt es dafür an, eine leere Zeile vom letzten Mal nimmt es wieder (`begin` in `editor_workspace.dart`). Solange in Szene und Zeile nichts steht, gibt es sie nur auf dem Gerät (`_onlyRoom` in `script_sync.dart`): Bloßes Öffnen ist keine Bearbeitung, steht in keinem Verlauf und ändert `scriptEditedAt` nicht. Beides geht mit dem ersten Zeichen hinaus und weicht, wenn das Stück inzwischen auf einem anderen Gerät begonnen wurde. Die Startseite mit fünf Einstiegen (losschreiben, eine Idee, eine Figur, den Stoff in einem Satz, vorhandener Text) kommt nur noch, wenn ein Stück danach wieder ganz leer ist oder jemand anderem gehört. Solange es nur Geplantes gibt und keinen Text, öffnet es sich dort, wo man zuletzt war; das merkt sich das Gerät (`script_view:<Stück>`, mit dem Abmelden gelöscht). Danach beginnt es immer beim Text, und zwar an der Zeile, die auf diesem Gerät mit diesem Konto zuletzt bearbeitet wurde (`script_place:<Stück>`, ebenso gelöscht; nur IDs und Positionen, kein Text). Gibt es die Zeile nicht mehr, ist es die, die an ihrem Platz steht (`domain/last_place.dart`). Am Rechner steht dort die Schreibmarke, auf Handy und Tablet bleibt die Tastatur zu. Ein Ziel aus dem Leser oder einem Verweis geht vor.
 
 Ein leeres Stück zeigt weniger: Szenenliste und rechte Spalte sind zu, Rückgängig, Wiederholen, Suchen und „Veröffentlichen“ kommen erst mit dem ersten Text oder der ersten Karte, an ihren festen Platz (`bare` in `workbench.dart`). Die Reihe der Ansichten bleibt. Von allein geht beim Schreiben keine Spalte auf; beim nächsten Öffnen sieht das Stück aus wie jedes andere.
 
@@ -308,11 +387,62 @@ Umsortieren und Stand einer Szene fragen nicht nach. Wer etwas löscht und zurü
 
 **Umbenennen.** Ein neuer Rollenname gilt sofort in allen Zeilen, auf Wunsch auch in Regie und Cues. Die Vorschau zeigt die Stellen. „Ottos Hut“ wird „Onkel Ottos Hut“, bei Namen auf s, ß, x und z „Klaus’ Hut“. Wo der neue Name schon steht, ändert sich nichts.
 
-**Veröffentlichen.** Zeigt vorher, was sich ändert (neu, geändert, gestrichen, betroffene Rollen), und nimmt eine kurze Notiz an. Es gibt keine Benachrichtigung an das Ensemble. Im Leser sind Zeilen, die sich in der neuesten Ausgabe geändert haben, dezent markiert.
+**Gliedern.** Macht aus dem freien Text einer Szene Zeilen (`ui/free/structure_flow.dart`).
+
+- Was das Gerät selbst sicher erkennt, bleibt auf dem Gerät. Den Rest ordnet Codex; vor dem ersten Mal fragt die App, je Konto und Gerät. Wer ablehnt, ordnet selbst zu.
+- Solange es läuft, steht das im Kopf der Szene, und man schreibt weiter. Die Vorschau geht nur von selbst auf, wenn seitdem niemand etwas geschrieben hat und die Seite noch vorn ist. Sonst wartet sie im Kopf („Ansehen“).
+- Die Vorschau zeigt jede Zeile, wie sie im Drehbuch steht, unklare bernsteinfarben. Ändern lässt sich nur, wer spricht, nie der Text. Tastatur: Pfeile, Enter für die Auswahl, 0 = Regie, 1 bis 9 = Rolle, Strg+Enter übernimmt.
+- Hat sich der Text inzwischen geändert oder stimmt ein Wort nicht, lässt sich nichts übernehmen. Übernehmen ist ein Schritt für Rückgängig.
+
+**Freigeben.** Der eine Knopf oben rechts nennt beide Wege und wer danach was liest: einzelne Szenen ([story-writer.md](story-writer.md#szenen-freigeben)) oder das ganze Stück.
+
+**Veröffentlichen.** Zeigt vorher, was sich ändert (neu, geändert, gestrichen, betroffene Rollen), und nimmt eine kurze Notiz an. Frei geschriebene Szenen nennt der Dialog; von ihnen geht nur hinaus, was schon gegliedert war. Es gibt keine Benachrichtigung an das Ensemble. Im Leser sind Zeilen, die sich in der neuesten Ausgabe geändert haben, dezent markiert.
 
 **Verlauf.** Ausgaben mit Datum, Person und Notiz, ansehen, vergleichen, in die Arbeitsfassung holen.
 
 **Tempo.** Ein Stück mit 2.000 Zeilen muss sich flüssig schreiben und scrollen lassen: nur die aktive Zeile ist ein Textfeld, eine Eingabe baut nur ihre Zeile neu. Auch eine neue Zeile baut nur sich selbst und was rundherum anders aussieht, unabhängig von der Länge des Stücks (`ui/watch.dart`).
+
+## Frei schreiben in der App
+
+Was eine freie Szene ist und was der Server dazu beiträgt, steht unter „Frei schreiben und gliedern“. Hier steht, wie die App damit rechnet.
+
+**Eine Szene ist frei**, solange in `draft` mehr als Leerraum steht (`isFree`). Dann zählt überall ihr freier Text statt der Zeilen darunter: Seiten, Wörter, Dauer, Suchen und Ersetzen, Sprungsuche, Manuskript, Word, Markdown und Text. Dafür liest `freeLinesOf` ihn mit demselben Parser wie eingefügten Text; Namen am Anfang einer Rede zählen nicht als gesprochen, gedruckt wird, was dasteht. Hinweise gibt es zu einer freien Szene keine, nur `freeScenes` nennt sie. Wird eine Rolle umbenannt, folgt ihr Name auch hier. Rollenheft, Cue-Liste, Leseprobe und Besetzung kennen weiter nur gegliederte Zeilen.
+
+**Das Blatt** (`ui/free`, `ui/desk/desk_sheet.dart`)
+
+- Unter „Schreiben“ ist eine freie Szene ein einziges mehrzeiliges Textfeld (`RowKind.sheet`, `LinePart.sheet`) ohne Rollenspalte, Griffe und Zeilenart. Enter macht einen Absatz, Tab einen Abstand, Strg+Enter eine neue Szene; die Rücktaste am Anfang verbindet mit dem Blatt davor. Pfeiltasten, Rückgängig und Suche gehen über Blätter und Zeilen hinweg.
+- `WritingDesk.isSheet` sagt, welche Szenen Blätter sind: freie, leere bei Vorgabe „frei“, und gegliederte, die man mit „Frei“ geöffnet hat. Diese zeigen `freeTextOf`; gespeichert wird erst mit der ersten Änderung. Vorgabe ist „frei“, wenn das Stück leer ist oder freie Szenen hat, sonst die letzte Wahl auf dem Gerät (`script_free:<Stück>`, mit dem Abmelden gelöscht).
+- Der Umschalter „Frei“ / „Gegliedert“ steht am Szenenkopf und fehlt bei „Nur schreiben“. Hat die Szene eigenen freien Text, heißt die zweite Wahl „Gliedern“ und ruft `onStructure`; neue Szenen beginnen danach trotzdem frei. `EditorWorkspace` verbindet das mit `SceneStructuring`. Was das Gliedern gerade macht, zeigt `structureStatus` unter der Szenennummer; der Platz dafür entsteht nach oben, der Text darunter bleibt stehen (`ManuscriptListController.pin`).
+- Nach dem Übernehmen steht die Schreibmarke am Rechner an derselben Stelle in den Zeilen, am Handy bleibt die Tastatur zu. Rückgängig bringt den freien Text und die Schreibmarke darin zurück (`_carets`).
+- Wird ein Blatt leer, bleibt es ein Blatt. Stehen darunter noch Zeilen, kommen sie zurück, sobald man woanders weiterschreibt; ein Hinweis nennt es und nimmt es zurück.
+- Ohne Titel stehen in Szenenliste, Szenenplan und Sprungsuche die ersten Worte (`firstWords`). In der Szenenliste bleibt das auch nach dem Gliedern so. Auf der Freigabeseite und vor dem Veröffentlichen stehen sie auch (`sceneBeginnings`), aber nur beim Besitzer: Es sind Worte aus dem Stück.
+- Kommt Text von einem anderen Gerät, bleibt die Schreibmarke in ihrem Absatz (`movedCaret`) und die Zeile an ihrer Höhe im Fenster (`DeskPage.hold`).
+- Ohne `scriptDraft` in `features` (`writesFreely`) ist nichts davon zu sehen.
+
+**Gliedern** (`domain/free`)
+
+- `freeTextOf` macht aus Zeilen freien Text, `applyStructure` aus einem Vorschlag wieder Zeilen, beides in einem Rückgängig-Schritt mit dem Leeren von `draft`. Hin und zurück ohne Änderung ändert nichts, auch bei zufälligen Szenen (`test/script_free_structure_test.dart`).
+- `applyStructure` sucht zu jeder Zeile des Vorschlags die alte: erst gleiche, dann ähnliche, dann die am selben Platz. Sie behält ID, Randnotizen und Anmerkungen. Cues, die die Szene schon hat, stehen nicht im freien Text und bleiben neben den Zeilen, bei denen sie standen. Was für eine Zeile zu lang ist (20.000 Zeichen), verteilt es auf mehrere, möglichst an Absätzen.
+- `planLocally` gliedert ohne Netz. `sure` heißt, dass keine Zeile geraten ist; nur dann braucht es keine Vorschau. Geratene Zeilen sind `unclear`.
+- **Der Name vor einer Rede** fällt nur weg, wenn genau diese Rolle spricht. In „Emmi – komm her!“ ist „Emmi“ für EMMI die Bezeichnung und für ANNA ein Wort, das im Text bleibt (`StructuredLine.copyWith`). Das gilt auch, wenn die Zeile von Hand einer anderen Rolle gegeben wird. Sagt jemand oben in der Vorschau „Das ist BENNO“ zu einer neuen Rolle BENNI, bleibt „Benni“ eine Bezeichnung, jetzt für BENNO (`meant`).
+- **„LICHT: …“** und jede andere Bezeichnung, die der Parser beim Einfügen kennt, macht aus einer Zeile einen neuen Cue, auch in Klammern (`cueIn`). Heißt eine Rolle so, spricht sie. Mit Strich statt Doppelpunkt kann es ein Satz sein („Musik – die braucht man hier“): Dann ist es Regie und unklar, und die Vorschau bietet den Cue an. Für Codex ist beides Regie; `planFrom` sucht darin die Cues, die das Gerät liest, auch wenn eine Zeile der Antwort mehrere umfasst oder in einem endet. Wird ein Cue zu Regie oder Rede, steht die Bezeichnung wieder im Text, und wegfallen darf nur die der gewählten Art (`labelsCue`).
+- **Das letzte Netz** ist `sameWords`: Die Vorschau vergleicht nach jeder Änderung neu, und `applyStructure` übernimmt nichts, was nicht zum freien Text passt. Kürzel wie „TL“ für TANTE LOTTE zählen als Bezeichnung, ein Tippfehler nicht. Zufällige Folgen von Änderungen prüft `test/free_structure_words_test.dart`, mit einer eigenen Rechnung.
+- `planFrom` prüft die Antwort des Servers noch einmal gegen den gesendeten Text (`sameWords`). Fehlt ein Wort, gibt es keinen Vorschlag. `unclear` ist hier eine Zeile, die das Gerät sicher anders gelesen hat, und die erste einer neuen Rolle, deren Name nicht eindeutig dasteht.
+- `splitScenes` trennt an Szenenüberschriften. Eingefügtes mit Zeilen kommt nie in eine freie Szene, sondern in eine neue dahinter.
+
+**Der Lauf** (`state/scene_structure.dart`). `SceneStructure` hält je Szene einen Lauf und fragt alle zwei Sekunden nach. Ohne Verbindung fragt es rund zwei Minuten weiter. Kennt der Server den Lauf nicht mehr, etwa nach einem Neustart, beginnt es einmal von vorn. Bricht jemand ab oder schließt den Editor, erfährt es der Server. `isOutdated` sagt, dass die Szene inzwischen anders lautet als gesendet; dann darf nichts übernommen werden. Ob es gerade geht, steht als `structure` an `source` und `changes`.
+
+**Abgleich.** Freier Text wird wie jedes Feld gesendet, Rückgängig fasst Tippen zusammen wie bei Karten. Im Protokoll auf dem Gerät steht von mehreren Fassungen in Folge nur die letzte. Bei einem Konflikt bleiben beide Fassungen erreichbar, und was nicht gesendet werden konnte, steht bei den ungesendeten Texten.
+
+Bekannte Grenzen, wenn zwei gleichzeitig arbeiten:
+
+- Löschen ohne Rückgängig gewinnt. Was jemand zur selben Zeit in die Szene oder Zeile geschrieben hat, ist mit ihr weg.
+- Wer das Teilen einer Szene rückgängig macht, während jemand in der zweiten Hälfte schreibt, nimmt dessen Text nicht sicher mit.
+- Schalten zwei im selben Moment dieselbe Szene zwischen Frei und Gegliedert um und macht einer davon mehrfach rückgängig, kann Text fehlen oder doppelt dastehen.
+- Tippen zwei mit weniger als zwei Sekunden Abstand im selben Text, gelten beide Eingaben als ein Schritt: Rückgängig nimmt dann auch die Worte des anderen mit.
+- Ungesehene Zeilen bringt erst die App ab 0.24 mit zurück, und auch sie nicht, wenn sie dabei das ganze Stück neu laden muss, etwa weil jemand gerade eine Ausgabe wiederhergestellt hat.
+
+**Tempo.** Ein Buchstabe im freien Text meldet nur `draft(sceneId)`, nicht `structure`, und rechnet nichts am übrigen Stück neu (`test/script_free_speed_test.dart`, 100 Szenen, 1.000 Zeilen).
 
 ## Aufteilung im Code
 
@@ -321,12 +451,18 @@ Umsortieren und Stand einer Szene fragen nicht nach. Wer etwas löscht und zurü
 | Server: Wege | `server/src/script-routes.mjs` |
 | Server: Datenbank, Speichern, Ausgaben, Wiederherstellen, Übernahme | `server/src/script-source.mjs` |
 | Server: Modell und Ops, rein im Speicher | `server/src/script-ops.mjs` |
+| Server: Gliedern, Läufe, Prompt | `server/src/scene-structure.mjs` |
+| Server: Wortgarantie, Platzhalter für Namen, rein im Speicher | `server/src/scene-words.mjs` |
+| Server: Änderungen unter freiem Text mitnehmen, rein im Speicher | `server/src/free-text.mjs` |
+| Server: Auftragsordner | `server/src/ai-desk.mjs` |
 | Server: veröffentlichtes Dokument, Rohzeilen zur Quelle | `server/src/script-document.mjs` |
-| Server: Tests, erfundenes Beispielstück | `server/test/script-*.test.mjs`, `server/fixtures/example-script.mjs` |
+| Server: Tests, erfundenes Beispielstück | `server/test/script-*.test.mjs`, `scene-words.test.mjs`, `scene-structure.test.mjs`, `server/fixtures/example-script.mjs` |
 | Quelle, Ops, Rückgängig, Abgleich, Einfügen-Erkennung, Auswertung, Prüfung | `lib/features/script_editor/domain`, `…/state`, `…/data` |
 | Oberfläche des Editors | `lib/features/script_editor/ui`; Rahmen, Reiter, Startseite und Wege in `…/ui/workspace` |
+| Das Blatt: Textfeld, Szenenkopf, Umschalter, Verteilen auf Szenen | `…/ui/free`, `…/ui/desk/desk_sheet.dart` |
 | Szenenplan, Randnotizen, Besetzung, Leseprobe, Drucken | `lib/features/script_editor/ui/planning`, `…/domain/planning` |
 | Seiten: Umbruch, Schriftmaße, gemerkte Norm | `…/domain/planning/page_layout.dart`, `page_type.dart`, `page_format.dart`, `…/state/page_format_store.dart` |
+| Freier Text: lesen, gliedern, einsetzen, Lauf beim Server | `…/domain/free`, `…/state/scene_structure.dart`, `…/data/scene_structuring.dart` |
 | Übersicht: Namen und Rollen in Regieanweisungen, Zuordnung | `…/domain/planning/ensemble_names.dart`, `ensemble_plan.dart` |
 | Übersicht: Seite, Ansichten, Ausdruck | `…/ui/dialogs/overview_screen.dart`, `…/ui/planning/ensemble_*.dart`, `…/ui/planning/printing/ensemble_printout.dart` |
 | Export als Word, Markdown und Text | `…/domain/export`, `…/ui/planning/export_options.dart`, `…/ui/planning/printing/export_file.dart` |

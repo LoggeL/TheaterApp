@@ -162,6 +162,7 @@ class _TextConflictCardState extends State<_TextConflictCard> {
     'title' => 'Titel',
     'number' => 'Nummer',
     'summary' => 'Inhalt',
+    'draft' => 'Freier Text',
     'setting' => 'Ort und Zeit',
     'name' => 'Name',
     'actor' => 'Gespielt von',

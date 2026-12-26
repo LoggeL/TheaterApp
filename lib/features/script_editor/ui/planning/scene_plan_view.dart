@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 
 import '../../../../shared/feedback.dart';
 import '../../../scripts/ui/widgets/reader_sheet_frame.dart';
+import '../../domain/free/free_text.dart' show firstWords;
 import '../../domain/planning/scene_plan.dart';
 import '../../domain/planning/script_timeline.dart';
 import '../../domain/planning/source_memo.dart';

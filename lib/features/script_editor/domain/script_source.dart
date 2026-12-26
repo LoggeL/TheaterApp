@@ -13,6 +13,9 @@ enum BlockKind {
   props,
   microphone;
 
+  /// Light, sound and the like: a narrow coloured line.
+  bool get isCue => this != dialogue && this != direction;
+
   static BlockKind parse(Object? value) =>
       values.asNameMap()[value?.toString()] ?? direction;
 }
@@ -108,6 +111,7 @@ class SourceScene {
     this.title = '',
     this.summary = '',
     this.setting = '',
+    this.draft = '',
     this.status = SceneStatus.none,
     this.parked = false,
     this.rev = 1,
@@ -117,6 +121,15 @@ class SourceScene {
 
   /// What happens, and where and when; only for those who write.
   final String summary, setting;
+
+  /// The scene as it is written freely, on a blank page. As long as there is
+  /// any, it stands for the scene, and its lines are what they were when it
+  /// was last put in order. Only for those who write.
+  final String draft;
+
+  /// Whether the scene is written freely at the moment. A page with nothing
+  /// but blanks on it says nothing.
+  bool get isFree => draft.isNotEmpty && draft.trim().isNotEmpty;
   final SceneStatus status;
 
   /// Put aside: at the end, without a number, not counted, not published.
@@ -130,6 +143,7 @@ class SourceScene {
     title: textValue(json['title']),
     summary: textValue(json['summary']),
     setting: textValue(json['setting']),
+    draft: textValue(json['draft']),
     status: SceneStatus.parse(json['status']),
     parked: json['parked'] == true,
     rev: intValue(json['rev']),
@@ -139,6 +153,7 @@ class SourceScene {
       'title',
       'summary',
       'setting',
+      'draft',
       'status',
       'parked',
       'rev',
@@ -151,6 +166,7 @@ class SourceScene {
     'title': title,
     'summary': summary,
     'setting': setting,
+    'draft': draft,
     'status': status.toJson(),
     'parked': parked,
     'rev': rev,
@@ -160,6 +176,7 @@ class SourceScene {
     String? title,
     String? summary,
     String? setting,
+    String? draft,
     SceneStatus? status,
     bool? parked,
     int? rev,
@@ -169,6 +186,7 @@ class SourceScene {
     title: title ?? this.title,
     summary: summary ?? this.summary,
     setting: setting ?? this.setting,
+    draft: draft ?? this.draft,
     status: status ?? this.status,
     parked: parked ?? this.parked,
     rev: rev ?? this.rev,

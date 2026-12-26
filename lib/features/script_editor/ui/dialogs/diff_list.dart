@@ -29,10 +29,14 @@ class DiffList extends StatelessWidget {
     required this.diff,
     required this.before,
     required this.after,
+    this.begins = const {},
     this.onOpenBlock,
   });
   final ScriptDiff diff;
   final ScriptSource before, after;
+
+  /// The first words of scenes without a title, by their id.
+  final Map<String, String> begins;
 
   /// Leads to a line that is still there.
   final ValueChanged<String>? onOpenBlock;
@@ -126,6 +130,7 @@ class DiffList extends StatelessWidget {
     String title(SourceScene scene) => [
       sceneName(scene),
       if (scene.title.isNotEmpty && scene.number.isNotEmpty) scene.title,
+      if (scene.title.isEmpty) ?begins[scene.id],
     ].join(' · ');
     return [
       if (diff.roles.isNotEmpty) ...[

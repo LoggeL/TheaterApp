@@ -1,5 +1,7 @@
 import 'dart:math';
 
+import 'free/free_lines.dart';
+import 'planning/stage_presence.dart' show RoleNames;
 import 'script_source.dart';
 import 'script_statistics.dart';
 
@@ -38,7 +40,8 @@ class ScriptIssue {
 }
 
 /// All issues of [source]: first the roles, then the script in playing
-/// order. Parked scenes are not looked at.
+/// order. Parked scenes are not looked at, and in one that is written freely
+/// nothing is wrong yet.
 List<ScriptIssue> checkScript(ScriptSource source) {
   final script = source.played;
   final statistics = ScriptStatistics.of(script);
@@ -54,8 +57,14 @@ List<ScriptIssue> checkScript(ScriptSource source) {
     for (final b in source.blocks)
       if (parked.contains(b.sceneId)) ...b.roles,
   };
+  final free = [
+    for (final s in script.scenes)
+      if (s.isFree) s,
+  ];
+  final roleNames = free.isEmpty ? null : RoleNames(script.roles);
+  final onFreePages = {for (final s in free) ...roleNames!.idsIn(s.draft)};
   for (final role in script.roles) {
-    if (byRole[role.id]!.lines == 0) {
+    if (byRole[role.id]!.lines == 0 && !onFreePages.contains(role.id)) {
       issues.add(
         ScriptIssue(
           ScriptIssueKind.roleWithoutLines,
@@ -126,6 +135,7 @@ List<ScriptIssue> checkScript(ScriptSource source) {
         'Die Nummer ${scene.number.trim()} gibt es mehrmals.',
       );
     }
+    if (scene.isFree) continue;
     if (blocks.every((b) => b.text.trim().isEmpty)) {
       add(ScriptIssueKind.emptyScene, '$name ist noch leer.');
     }
@@ -173,9 +183,16 @@ List<ScriptIssue> checkScript(ScriptSource source) {
   return issues;
 }
 
+/// The played scenes that are written freely: they have to be put in order
+/// before they can be published.
+List<SourceScene> freeScenes(ScriptSource source) => [
+  for (final scene in source.scenes)
+    if (!scene.parked && scene.isFree) scene,
+];
+
 /// The played lines whose speaker is missing; publishing asks for one.
 List<String> linesWithoutRole(ScriptSource source) => [
-  for (final block in source.played.blocks)
+  for (final block in withoutHidden(source.played).blocks)
     if (block.kind == BlockKind.dialogue && block.roles.isEmpty) block.id,
 ];
 

@@ -10,6 +10,7 @@ import '../../../../../app/theme/stage_theme.dart';
 import '../../../../../shared/format.dart';
 import '../../../../scripts/domain/cue_category.dart';
 import '../../../../scripts/domain/cue_list.dart';
+import '../../../domain/free/free_lines.dart';
 import '../../../domain/planning/ensemble_plan.dart';
 import '../../../domain/planning/ensemble_words.dart';
 import '../../../domain/planning/page_layout.dart';
@@ -382,12 +383,13 @@ class _Printout {
             ],
           );
     final text = ScriptPages.of(printed, job.format);
-    final speaking = <String>{for (final b in played.blocks) ...b.roles};
+    final written = asWritten(played);
+    final speaking = <String>{for (final b in written.blocks) ...b.roles};
     final cast = [
       for (final r in played.roles)
         if (speaking.contains(r.id)) r,
     ];
-    final time = ScriptTimeline.of(played).total;
+    final time = ScriptTimeline.of(written).total;
     _add(_Pages(), title: job.title, numbered: false, [
       pw.SizedBox(height: 150),
       ..._titleBlock(job.title, [

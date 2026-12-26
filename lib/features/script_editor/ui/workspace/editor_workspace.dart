@@ -12,12 +12,16 @@ import '../../../../shared/layout/breakpoints.dart';
 import '../../../../shared/navigation.dart';
 import '../../../../shared/widgets/notice_bar.dart';
 import '../../../scripts/ui/writing_actions.dart' show deleteDraft;
+import '../../data/scene_structuring.dart';
+import '../../domain/planning/scene_plan.dart' show sceneLabel, sceneNumbers;
 import '../../domain/planning/script_timeline.dart' show aboutTime;
+import '../../domain/script_checks.dart' show freeScenes;
 import '../../domain/script_editor.dart';
 import '../../domain/script_source.dart';
 import '../../state/page_format_store.dart';
 import '../../state/page_marks_store.dart';
 import '../../state/scene_sharing.dart';
+import '../../state/scene_structure.dart';
 import '../actions/edit_dialogs.dart' as edit;
 import '../actions/line_actions.dart';
 import '../dialogs/jump_palette.dart';
@@ -26,6 +30,9 @@ import '../dialogs/overview_screen.dart';
 import '../dialogs/paste_preview.dart';
 import '../dialogs/publish_dialog.dart';
 import '../dialogs/text_conflicts_dialog.dart';
+import '../free/free_paste.dart';
+import '../free/free_sheet.dart';
+import '../free/structure_flow.dart';
 import '../line_look.dart';
 import '../manuscript/manuscript_list.dart';
 import '../manuscript/manuscript_view.dart';
@@ -62,7 +69,12 @@ class EditorWorkspace extends StatefulWidget {
     required this.title,
     this.controller,
     this.blockId,
+    this.offset = 0,
     this.begin = false,
+    this.freely,
+    this.prefersFree,
+    this.onPrefersFree,
+    this.onSheet,
     this.area,
     this.onArea,
   });
@@ -72,8 +84,21 @@ class EditorWorkspace extends StatefulWidget {
   /// Without it there is no casting; for tests and previews.
   final AppController? controller;
 
-  /// The line to begin at.
+  /// The line to begin at, or the scene written freely, there at [offset].
   final String? blockId;
+  final int offset;
+
+  /// Whether scenes can be written freely; null asks the [controller].
+  final bool? freely;
+
+  /// Which way to write was chosen last on this device; [onPrefersFree] hears
+  /// of it, to keep it.
+  final bool? prefersFree;
+  final ValueChanged<bool>? onPrefersFree;
+
+  /// Hears in the pauses, and at the end, where in a scene written freely one
+  /// is at work, to go on there the next time; null for a line.
+  final ValueChanged<({String sceneId, int offset})?>? onSheet;
 
   /// Goes straight into the first line instead of asking how to begin; for a
   /// play nobody has written anything in yet.
@@ -105,6 +130,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     implements Workbench {
   @override
   late final WritingDesk desk;
+  late final SceneStructuring structuring;
   @override
   final list = ManuscriptListController();
   @override
@@ -176,21 +202,40 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
         .platformDispatcher
         .accessibilityFeatures
         .accessibleNavigation;
-    desk = WritingDesk(editor, touch: touch && !reader)
-      ..onPaste = _paste
-      ..onNote = _note
-      ..onShowNotes = (() => _openSide(SideTab.notes))
-      ..onNotice = _notice
-      // Nobody should have to press it twice to get everything back.
-      ..onLeave = (() => _quiet ? _setQuiet(false) : null)
-      ..onTravel = _travelled
-      ..onEscape = _escape;
+    desk =
+        WritingDesk(
+            editor,
+            touch: touch && !reader,
+            freely: widget.freely ?? controller?.writesFreely ?? false,
+          )
+          ..prefersFree = widget.prefersFree
+          ..onPrefer = widget.onPrefersFree
+          ..onPaste = _paste
+          ..onScenes = _pasteScenes
+          ..onNote = _note
+          ..onShowNotes = (() => _openSide(SideTab.notes))
+          ..onNotice = _notice
+          // Nobody should have to press it twice to get everything back.
+          ..onLeave = (() => _quiet ? _setQuiet(false) : null)
+          ..onTravel = _travelled
+          ..onEscape = _escape;
+    structuring = SceneStructuring(
+      context,
+      editor,
+      controller: controller,
+      isHere: () => _view == EditorView.write,
+      onDone: _structured,
+    );
+    desk
+      ..onStructure = ((_, id) => structuring.start(id))
+      ..structureStatus = ((_, id) => structuring.statusOf(id));
+    structuring.runs?.addListener(_makeRoom);
     if (controller case final controller? when controller.sharesScenes) {
       desk.sharing = _sharing = SceneSharing(controller, editor);
       _mayShare();
     }
     _wasEmpty = _empty;
-    insight = ScriptInsight(editor);
+    insight = ScriptInsight(editor)..addListener(_tellSheet);
     pages = PageCount(
       insight,
       format: PageFormatStore(),
@@ -224,7 +269,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     story.figuresArea.addListener(_tellArea);
     story.plotArea.addListener(_tellArea);
     FocusManager.instance.addEarlyKeyEventHandler(_viewKey);
-    list.scroll.addListener(_read);
+    list.scroll.addListener(_scrolled);
     desk.addListener(_read);
     desk.order.addListener(_arranged);
     _first.addListener(_firstWritten);
@@ -233,6 +278,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
       _read();
       if (widget.blockId case final id? when desk.block(id) != null) {
         openBlock(id);
+      } else if (widget.blockId case final id? when desk.isSheet(id)) {
+        _openSheet(id, widget.offset);
       } else if (widget.begin) {
         _begin();
       }
@@ -243,6 +290,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
   void _begin() {
     final scene = desk.scenes.firstOrNull?.id;
     if (scene == null) return;
+    if (desk.isSheet(scene)) {
+      return desk.write(WritingPlace(scene, LinePart.sheet));
+    }
     final line = desk.linesOf(scene).firstOrNull;
     if (line == null) return desk.addLine(scene);
     final block = desk.block(line)!;
@@ -256,8 +306,54 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     );
   }
 
+  void _structured() {
+    // The keyboard would cover what one wants to see now.
+    if (desk.touchKeyboard) {
+      desk.rest();
+      // Closing the preview is about to give the focus back.
+      desk.field.unfocus();
+    }
+    _notice('Szene gegliedert', undoable: true);
+  }
+
+  /// The scenes that are being put in order, and how far that is.
+  Map<String, StructureState> _runs = const {};
+
+  /// What the head of a scene says about that takes its room above it: the
+  /// text below stays where it is, or else that one is writing.
+  void _makeRoom() {
+    final before = _runs;
+    _runs = {
+      for (final scene in desk.scenes)
+        if (structuring.runs!.run(scene.id) case final run?)
+          scene.id: run.state,
+    };
+    final id = {
+      ..._runs.keys,
+      ...before.keys,
+    }.where((id) => _runs[id] != before[id]).firstOrNull;
+    if (id == null) return;
+    final sheet = PageRow(RowKind.sheet, id), writing = desk.place?.row;
+    final begins = _runs[id] == StructureState.running;
+    final other = writing != null && writing != sheet && !begins;
+    if (other && list.visible.any((v) => v.row == writing)) {
+      list.pin(writing);
+    } else {
+      list.pin(sheet);
+    }
+  }
+
+  void _tellSheet() {
+    if (desk.place == null) return;
+    widget.onSheet?.call(switch (desk.sheetId) {
+      null => null,
+      final id => (sceneId: id, offset: desk.text.extent),
+    });
+  }
+
   @override
   void dispose() {
+    _tellSheet();
     FocusManager.instance.removeEarlyKeyEventHandler(_viewKey);
     editor.access.removeListener(_shared);
     desk.order.removeListener(_arranged);
@@ -269,6 +365,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
       ..marks.dispose();
     insight.dispose();
     story.dispose();
+    structuring.runs?.removeListener(_makeRoom);
+    structuring.dispose();
     desk.dispose();
     _sharing?.dispose();
     _scope.dispose();
@@ -305,6 +403,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     sharing: sharing,
     title: title,
     sceneId: sceneId,
+    onOpen: openScene,
   );
 
   /// Where several pages share a view, one of those there are.
@@ -336,6 +435,19 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     });
   }
 
+  /// Where the rows stand is only known after the frame.
+  void _scrolled() {
+    _read();
+    if (_reads) return;
+    _reads = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _reads = false;
+      if (mounted) _read();
+    });
+  }
+
+  bool _reads = false;
+
   /// The scene one is in: that of the line being written while it is in
   /// view, else the one in the upper part of the page.
   void _read() {
@@ -351,7 +463,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     if (row == null) return;
     _reading.value = switch (row.kind) {
       RowKind.line => desk.sceneOf(row.id),
-      RowKind.scene || RowKind.vacant => row.id,
+      RowKind.scene || RowKind.vacant || RowKind.sheet => row.id,
       RowKind.cover => desk.scenes.firstOrNull?.id,
       _ => desk.scenes.where((s) => !s.parked).lastOrNull?.id,
     };
@@ -390,7 +502,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
   bool get _onlyPlans {
     final script = editor.source;
     return (script.cards.isNotEmpty || script.roles.isNotEmpty) &&
-        script.blocks.every((b) => b.text.trim().isEmpty);
+        script.blocks.every((b) => b.text.trim().isEmpty) &&
+        !script.scenes.any((scene) => scene.isFree);
   }
 
   /// The page of the card that was added last.
@@ -410,7 +523,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     }
     setState(() {
       _view = view;
-      if (view != EditorView.write) _quiet = false;
+      if (view != EditorView.write) desk.quiet = _quiet = false;
     });
     _tellArea();
     _scope.requestFocus();
@@ -494,11 +607,16 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     story.choose(area);
   }
 
-  /// After undo and redo: leads to what changed, unless it is in sight.
+  /// After undo and redo: leads to what changed, unless it is in sight. A
+  /// scene written freely is a single [line].
   bool _travelled(ScriptSource before, String? line, VoidCallback show) {
     if (line != null) {
       if (_view == EditorView.write) return false;
-      desk.touchKeyboard ? openBlock(line) : _inManuscript(show);
+      !desk.touchKeyboard
+          ? _inManuscript(show)
+          : desk.scene(line) == null
+          ? openBlock(line)
+          : openScene(line);
       return true;
     }
     final change = StoryChange.between(before, editor.source);
@@ -536,27 +654,51 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     });
   }
 
-  void _goTo(PageRow row, WritingPlace place) => _inManuscript(() {
-    if (desk.indexOf(row) == null) desk.shelfOpen = true;
-    if (desk.indexOf(row) == null) return;
-    list.jumpTo(row, alignment: row.kind == RowKind.scene ? .04 : .25);
-    // The keyboard of a phone would cover what one wants to see.
-    desk.touchKeyboard ? desk.rest() : desk.write(place, show: false);
-    // Until the page is laid out the list still knows the old place.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _read();
-    });
-  });
+  void _goTo(PageRow row, WritingPlace place, {int? offset}) =>
+      _inManuscript(() {
+        if (desk.indexOf(row) == null) desk.shelfOpen = true;
+        if (desk.indexOf(row) == null) return;
+        list.jumpTo(row, alignment: row.kind == RowKind.scene ? .04 : .25);
+        // The keyboard of a phone would cover what one wants to see.
+        if (desk.touchKeyboard) {
+          desk.rest();
+        } else {
+          desk.write(place, offset: offset, show: false);
+        }
+        // Deep in a long page its beginning does not help.
+        if (row.kind == RowKind.sheet) desk.view?.show(row, offset: offset);
+        // Until the page is laid out the list still knows the old place.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _read();
+        });
+      });
 
   @override
   void openBlock(String id) {
+    final scene = desk.sceneOf(id);
+    if (scene != null && desk.isSheet(scene)) {
+      return _openSheet(scene, desk.offsetBeneath(id) ?? 0);
+    }
     _uncover();
     _goTo(PageRow(RowKind.line, id), WritingPlace(id));
+  }
+
+  void _openSheet(String scene, int offset) {
+    _uncover();
+    final place = WritingPlace(scene, LinePart.sheet);
+    _goTo(place.row, place, offset: offset);
   }
 
   @override
   void openScene(String id) {
     _uncover();
+    if (desk.isSheet(id)) {
+      return _goTo(
+        PageRow(RowKind.scene, id),
+        WritingPlace(id, LinePart.sheet),
+        offset: 0,
+      );
+    }
     final first = desk.linesOf(id).firstOrNull;
     _goTo(
       PageRow(RowKind.scene, id),
@@ -619,7 +761,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     }
     setState(() {
       _tab = tab;
-      _quiet = false;
+      desk.quiet = _quiet = false;
     });
     wide ? _setSide(true) : _sideSheet();
   }
@@ -677,7 +819,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
 
   void _setQuiet(bool quiet) {
     if (_view != EditorView.write) _show(EditorView.write);
-    setState(() => _quiet = quiet);
+    setState(() => desk.quiet = _quiet = quiet);
     if (quiet) {
       _notice('Mit Esc kommt alles zurück');
     } else {
@@ -695,10 +837,14 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     final chosen = desk.place == null || desk.text.collapsed
         ? ''
         : desk.text.line.substring(desk.text.start, desk.text.end);
-    final from =
-        desk.lineId ??
-        desk.subject.firstOrNull ??
-        list.at(list.height * .1)?.id;
+    final row = list.at(list.height * .1);
+    final from = switch (desk.sheetId) {
+      final scene? => (id: scene, offset: desk.text.start),
+      null => switch (desk.lineId ?? desk.subject.firstOrNull ?? row?.id) {
+        final id? => (id: id, offset: _offsetAt(row, list.height * .1)),
+        null => null,
+      },
+    };
     setState(() => _finding = true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -706,12 +852,39 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     });
   }
 
+  /// How far into the free text of [row] the height [y] of the page is; 0 in
+  /// any other row.
+  int _offsetAt(PageRow? row, double y) {
+    if (row?.kind != RowKind.sheet) return 0;
+    final place = WritingPlace(row!.id, LinePart.sheet);
+    final span = list.span(row), said = desk.textOf(place);
+    final laid = said == null ? null : desk.view?.laid(place, said, null);
+    if (span == null || laid == null) return 0;
+    final at = laid.at(Offset(0, y - span.top - FreeSheet.above)).offset;
+    laid.dispose();
+    return at;
+  }
+
   void _closeFind() {
     final hit = desk.find.hit;
     desk.find.close();
     setState(() => _finding = false);
-    if (hit != null && !desk.touchKeyboard && desk.block(hit.blockId) != null) {
-      desk.write(WritingPlace(hit.blockId), base: hit.start, offset: hit.end);
+    final place = hit == null
+        ? null
+        : hit.blockId.isEmpty
+        ? WritingPlace(hit.sceneId, LinePart.sheet)
+        : WritingPlace(hit.blockId);
+    if (place != null &&
+        !desk.touchKeyboard &&
+        desk.textOf(place) != null &&
+        (place.part == LinePart.sheet || desk.block(place.id) != null)) {
+      desk.write(place, base: hit!.start, offset: hit.end, show: false);
+      if (desk.place case final now?) {
+        desk.view?.show(
+          now.row,
+          offset: desk.sheetId == null ? null : desk.text.extent,
+        );
+      }
     } else {
       _scope.requestFocus();
       desk.refocus();
@@ -725,6 +898,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
       view: _view,
       onView: _choose,
       actions: [
+        ...?_shareWays?.call(),
         for (final action in _actions())
           if (action.run != _jump) action,
       ],
@@ -757,6 +931,33 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     }
   }
 
+  /// Text with several scenes came into one that is written freely.
+  Future<bool?> _pasteScenes(List<({String title, String text})> scenes) async {
+    final spread = await showPasteScenes(context, scenes);
+    if (mounted) desk.refocus();
+    return spread;
+  }
+
+  /// From the menu, into a scene that is written freely.
+  Future<void> _pasteOnSheet(String scene) async {
+    String? text;
+    try {
+      text = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+    } catch (_) {
+      // Not allowed: the browser does it only by itself.
+    }
+    if (!mounted || !desk.isSheet(scene)) return;
+    if (desk.sheetId != scene) {
+      desk.write(WritingPlace(scene, LinePart.sheet));
+    }
+    if (text != null && text.isNotEmpty) return desk.insertText(text);
+    _notice(
+      desk.touchKeyboard
+          ? 'Halte das Blatt gedrückt und wähle „Einfügen“.'
+          : 'Füge den Text mit $commandKey+V ein.',
+    );
+  }
+
   void _pasted(List<String> ids) {
     if (ids.lastOrNull case final last? when desk.block(last) != null) {
       openBlock(last);
@@ -773,6 +974,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     final scene = after == null
         ? _reading.value ?? desk.scenes.lastOrNull?.id
         : desk.sceneOf(after);
+    if (scene != null && desk.isSheet(scene)) return _pasteOnSheet(scene);
     if (scene != null) {
       return _paste(
         '',
@@ -794,6 +996,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
   /// there. What is typed until the manuscript stands comes along.
   void _start() {
     if (!_empty) return;
+    if (desk.beginsFreely) return _startFreely();
     final title = desk.speaksIn(_first.text) ? '' : _first.text.trim();
     if (title.isNotEmpty) _first.clear();
     final scene = editor.insertScene(title: title);
@@ -806,8 +1009,28 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     });
   }
 
+  /// The first letter already stands on the page.
+  void _startFreely() {
+    final scene = editor.insertScene();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      // The one that only led here is not meant.
+      final typed = _first.text == '\n' ? '' : _first.text;
+      _first.clear();
+      desk.write(WritingPlace(scene, LinePart.sheet));
+      if (typed.isNotEmpty) desk.insertText(typed);
+    });
+  }
+
   void _firstWritten() {
-    if (_empty && desk.speaksIn(_first.text)) _start();
+    if (!_empty) return;
+    final written = _first.value;
+    if (desk.beginsFreely
+        // An accent still waits for its letter.
+        ? written.text.isNotEmpty && written.composing.isCollapsed
+        : desk.speaksIn(written.text)) {
+      _start();
+    }
   }
 
   void _note([String? id]) {
@@ -855,6 +1078,50 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
         null => true,
       };
 
+  /// The ways to let others read, for whoever the play belongs to; null where
+  /// there is only the one to publish it. Both say who reads what afterwards.
+  List<DeskAction> Function()? get _shareWays =>
+      switch ((controller, _sharing)) {
+        (final controller?, final sharing?) when _access.isOwner => () => [
+          DeskAction(
+            Icons.group_add_outlined,
+            'Szenen freigeben …',
+            () => _share(controller, sharing),
+            note: editor.isDraft
+                ? 'Reviewer oder alle in der App lesen nur die Szenen, die '
+                      'du auswählst.'
+                : 'Reviewer oder alle in der App lesen den neuen Text der '
+                      'Szenen, die du auswählst.',
+          ),
+          DeskAction(
+            Icons.publish_rounded,
+            'Ganzes Stück veröffentlichen …',
+            editor.publishable && !_empty ? _publish : null,
+            note: _empty
+                ? 'Dafür braucht es zuerst eine Szene.'
+                : editor.publishable
+                ? 'Alle in der App lesen danach das ganze Stück.'
+                : _published,
+          ),
+        ],
+        _ => null,
+      };
+
+  /// How it stands when there is nothing to publish: what is written freely
+  /// has to be put in order first.
+  String get _published {
+    final source = editor.source, free = freeScenes(source);
+    return switch (free) {
+      [] => 'Alle in der App lesen es schon so, wie es jetzt dasteht.',
+      [final scene] =>
+        'Veröffentlicht. Der freie Text von ${sceneLabel(scene)} ist noch '
+            'nicht dabei.',
+      _ =>
+        'Veröffentlicht. Der freie Text der Szenen '
+            '${sceneNumbers(free, source.scenes)} ist noch nicht dabei.',
+    };
+  }
+
   Future<void> _publish() async {
     final edition = await showPublishDialog(context, this);
     if (edition != null && mounted) {
@@ -874,11 +1141,12 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
   int? _pageHere() {
     if (_view != EditorView.write) return null;
     if (desk.place case final place?) {
-      final inText = place.part == LinePart.text;
+      final inText =
+          place.part == LinePart.text || place.part == LinePart.sheet;
       return pages.pageAt(place.row, inText ? desk.text.extent : 0);
     }
-    final row = list.at(list.height * .25);
-    return row == null ? null : pages.pageAt(row);
+    final y = list.height * .25, row = list.at(y);
+    return row == null ? null : pages.pageAt(row, _offsetAt(row, y));
   }
 
   Future<void> _showPages() async {
@@ -919,7 +1187,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     final writing = _view == EditorView.write;
     final publishable = editor.publishable, bare = (insight..catchUp()).bare;
     return [
-      if (!wide && _mayPublish && !bare)
+      if (!wide && _mayPublish && !bare && _shareWays == null)
         DeskAction(
           Icons.publish_rounded,
           'Veröffentlichen …',
@@ -999,16 +1267,12 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
         DeskAction(
           Icons.keyboard_outlined,
           'Tasten',
-          () => showKeysHelp(context, area: _area, access: _access),
-        ),
-      if ((controller, _sharing) case (
-        final controller?,
-        final sharing?,
-      ) when _access.isOwner)
-        DeskAction(
-          Icons.group_add_outlined,
-          'Freigeben …',
-          () => _share(controller, sharing),
+          () => showKeysHelp(
+            context,
+            area: _area,
+            access: _access,
+            freely: desk.freely,
+          ),
         ),
       if (controller case final controller?
           when editor.history?.canDelete ?? false)
@@ -1145,6 +1409,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
                 onCapture: _access.hasStory ? _capture : null,
                 onPublish: _empty ? null : _publish,
                 mayPublish: _mayPublish,
+                shareWays: _shareWays,
                 onPages: _showPages,
                 actions: _actions,
                 showViews: !keyboard && size.height > 480,
@@ -1248,6 +1513,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
           onCapture: _capture,
           onPaste: _pasteSomewhere,
           autofocus: !desk.touchKeyboard,
+          freely: desk.beginsFreely,
         )
       : Column(
           children: [

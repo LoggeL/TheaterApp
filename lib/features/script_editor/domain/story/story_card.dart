@@ -256,8 +256,20 @@ JsonMap plainCardFields(Map<String, Object?> fields) => {
 /// Cleans what goes into a field: no control characters, one form of line
 /// break, and none at all where a field holds a single line.
 String plainText(String text, {bool line = false}) {
-  final plain = text
-      .replaceAll(RegExp('\r\n?'), '\n')
-      .replaceAll(RegExp('[\u0000-\u0008\u000b-\u001f\u007f]'), '');
+  // Hardly ever there, and asked with every key on a long page.
+  final plain = !_hasControl(text)
+      ? text
+      : text.replaceAll(RegExp('\r\n?'), '\n').replaceAll(_control, '');
   return line ? plain.replaceAll(RegExp(r'\s*\n\s*'), ' ') : plain;
 }
+
+/// Many times quicker than a pattern.
+bool _hasControl(String text) {
+  for (var i = 0; i < text.length; i++) {
+    final unit = text.codeUnitAt(i);
+    if (unit < 0x20 ? unit != 0x09 && unit != 0x0a : unit == 0x7f) return true;
+  }
+  return false;
+}
+
+final _control = RegExp('[\u0000-\u0008\u000b-\u001f\u007f]');

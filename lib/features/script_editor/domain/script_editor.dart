@@ -145,6 +145,14 @@ abstract interface class ScriptEditor implements Listenable {
   Listenable get notes;
   ValueListenable<SourceBlock?> block(String id);
 
+  /// The free text of a scene ([SourceScene.draft]). Typing in it tells only
+  /// here and in [drafts]; [structure] hears when the scene becomes free and
+  /// when it no longer is.
+  ValueListenable<String> draft(String sceneId);
+
+  /// The free text of any scene, for pages that count or list its words.
+  Listenable get drafts;
+
   /// The cards of the story ([ScriptSource.cards]). Pages read them through
   /// `StoryBook` and change them with `StoryEdits`.
   Listenable get cards;
@@ -195,7 +203,12 @@ abstract interface class ScriptEditor implements Listenable {
   void deleteBlocks(List<String> ids);
 
   /// After [after] or, without it, at the beginning.
-  String insertScene({String? after, String title = '', String summary = ''});
+  String insertScene({
+    String? after,
+    String title = '',
+    String summary = '',
+    String draft = '',
+  });
 
   /// Puts [firstBlockId] and all that follow it in its scene into a new one.
   String splitScene(String firstBlockId, {String title = ''});
@@ -205,6 +218,7 @@ abstract interface class ScriptEditor implements Listenable {
     String? title,
     String? summary,
     String? setting,
+    String? draft,
     SceneStatus? status,
   });
   void moveScene(String id, {String? after});
@@ -329,6 +343,21 @@ extension ScriptEditorBackups on ScriptEditor {
   };
 }
 
+/// An editor whose server can put free scenes in order.
+abstract interface class ScriptEditorStructuring {
+  /// Whether that works at the moment; null as long as the member may not have
+  /// it done, or the server has not said so yet.
+  ValueListenable<bool?> get structuring;
+}
+
+extension ScriptEditorStructures on ScriptEditor {
+  /// See [ScriptEditorStructuring.structuring]; null for other editors.
+  ValueListenable<bool?>? get structuring => switch (this) {
+    ScriptEditorStructuring(:final structuring) => structuring,
+    _ => null,
+  };
+}
+
 /// An editor whose script others read scene by scene, and remark on.
 abstract interface class ScriptEditorRemarks {
   /// Another number after every change of their remarks; null as long as the
@@ -366,9 +395,13 @@ class TextConflict {
     this.theirs,
     this.where = '',
     this.by = '',
+    this.entry = '',
   });
   final String id;
   final EntryType type;
+
+  /// The scene, role or card it is about.
+  final String entry;
 
   /// As in the source: `title`, `summary`, `description`…
   final String field;
@@ -448,6 +481,7 @@ extension ScriptEditorTextConflicts on ScriptEditor {
           title: only('title'),
           summary: only('summary'),
           setting: only('setting'),
+          draft: only('draft'),
         );
       case EntryType.role:
         updateRole(
