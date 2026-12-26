@@ -662,7 +662,8 @@ enum _Case { none, mixed, capitals }
 _Case _nameCase(String text) {
   if (!_letter.hasMatch(text) || text.length > 60) return _Case.none;
   final parts = text.split(_together);
-  var capitals = true;
+  // 'der' and 'und' may stand in a name, but are none.
+  var capitals = true, named = false;
   for (final part in parts) {
     final words = part.trim().split(RegExp(r'\s+'));
     if (words.length > 4 || part.trim().isEmpty) return _Case.none;
@@ -671,8 +672,10 @@ _Case _nameCase(String text) {
       if (_smallNameWords.contains(word)) continue;
       if (!_capital.hasMatch(word)) return _Case.none;
       if (word != word.toUpperCase()) capitals = false;
+      named = true;
     }
   }
+  if (!named) return _Case.none;
   if (RegExp(r'[.]$').hasMatch(text) && text.length > 4 && !capitals) {
     return _Case.none;
   }
@@ -712,12 +715,17 @@ class _Passage {
 
   /// The name stands in the line above.
   final bool above;
-  final ({List<String> speakers, String text})? maybe;
+  ({List<String> speakers, String text})? maybe;
   bool sure;
 
   /// Without a [joint] [line] was only broken where the paper ended.
   void goOn(String line, String? joint) {
-    text = joint == null ? _TextParser._join(text, line) : '$text$joint$line';
+    String on(String text) =>
+        joint == null ? _TextParser._join(text, line) : '$text$joint$line';
+    text = on(text);
+    if (maybe case (:final speakers, :final text)?) {
+      maybe = (speakers: speakers, text: on(text));
+    }
     written = '$written\n$line';
   }
 }
