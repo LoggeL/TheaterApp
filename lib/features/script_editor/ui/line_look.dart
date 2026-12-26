@@ -49,9 +49,6 @@ extension BlockKindLook on BlockKind {
   Color get color => this == BlockKind.dialogue
       ? StageTheme.orange
       : cueCategoryInfo(name).color;
-
-  /// Light, sound and the like: a narrow coloured line.
-  bool get isCue => this != BlockKind.dialogue && this != BlockKind.direction;
 }
 
 /// Which text of a line is written in.

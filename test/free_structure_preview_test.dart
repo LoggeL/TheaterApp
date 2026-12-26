@@ -142,6 +142,54 @@ void main() {
     }, variant: variant);
   }
 
+  for (final (name, size, variant) in [
+    ('wide', wide, desktop),
+    ('phone', small, phone),
+  ]) {
+    testWidgets('$name: a cue is one, and can be a direction', (tester) async {
+      const text = 'Clara wartet.\n\nLICHT: Es wird hell.\n\nCLARA: Endlich.';
+      await open(
+        tester,
+        text: text,
+        plan: planLocally(text, lakeSource()),
+        size: size,
+      );
+      expect(inLine(1, 'Licht'), findsOneWidget);
+      expect(inLine(1, 'Es wird hell.'), findsOneWidget);
+      expect(await pageProblems(tester, targets: false), isEmpty);
+
+      Future<void> make(int i, String kind) async {
+        await tester.tap(line(i));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(kind).last);
+        await tester.pumpAndSettle();
+      }
+
+      await make(1, 'Regie');
+      expect(inLine(1, 'Regie'), findsOneWidget);
+      expect(inLine(1, 'LICHT: Es wird hell.'), findsOneWidget);
+      await make(1, 'Licht');
+      expect(inLine(1, 'Es wird hell.'), findsOneWidget);
+
+      // Only where it says so.
+      await tester.tap(line(2));
+      await tester.pumpAndSettle();
+      expect(find.text('Regie'), findsNWidgets(2));
+      expect(find.text('Licht'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      if (name == 'phone') {
+        await tester.tapAt(const Offset(20, 20));
+        await tester.pumpAndSettle();
+      }
+
+      await tester.tap(key('take'));
+      await tester.pumpAndSettle();
+      expect(taken()[1].kind, BlockKind.lighting);
+      expect(taken()[1].text, 'Es wird hell.');
+    }, variant: variant);
+  }
+
   testWidgets('an unclear line can be right as it is', (tester) async {
     await open(tester, size: small);
     await tester.tap(line(2));
@@ -345,7 +393,12 @@ void main() {
     StructuredLine passage(String said) => StructuredLine(
       kind: BlockKind.direction,
       text: 'Emmi – komm her!',
-      speech: (name: 'EMMI', said: said, written: 'Emmi – komm her!'),
+      label: (
+        kind: BlockKind.dialogue,
+        name: 'EMMI',
+        said: said,
+        written: 'Emmi – komm her!',
+      ),
     );
     Future<void> give(String name) async {
       await tester.tap(line(1));

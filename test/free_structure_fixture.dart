@@ -45,7 +45,12 @@ StructuredLine says(
   kind: BlockKind.dialogue,
   role: role,
   text: text,
-  speech: (name: role, said: text, written: '${written ?? role}: $text'),
+  label: (
+    kind: BlockKind.dialogue,
+    name: role,
+    said: text,
+    written: '${written ?? role}: $text',
+  ),
   unclear: unclear,
 );
 StructuredLine does(String text, {bool unclear = false}) =>

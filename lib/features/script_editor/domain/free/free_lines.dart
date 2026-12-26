@@ -144,6 +144,12 @@ class _Reader {
         : null;
   }
 
+  /// What kind of cue [line] is, unless a role is called like it.
+  BlockKind? _cueIn(String line) => switch (cueIn(line)) {
+    final cue? when !ids.containsKey(roleName(cue.word)) => cue.kind,
+    _ => null,
+  };
+
   List<FreeLine> read() {
     final text = scene.draft;
     // Who speaks what stands below his name, until an empty line.
@@ -188,8 +194,8 @@ class _Reader {
         continue;
       }
       if (_label.firstMatch(whole) case final label?) {
-        final cue = cueKindOf(whole);
-        if (cue != null && !ids.containsKey(roleName(label[1]!))) {
+        if (_cueIn(whole) case final cue?
+            when !ids.containsKey(roleName(label[1]!))) {
           above = null;
           add(cue);
           continue;
@@ -213,7 +219,7 @@ class _Reader {
       if (bareDirection(whole) != whole) {
         // How it is said, between the name and the speech.
         if (above == null || begun) above = null;
-        add(BlockKind.direction);
+        add(_cueIn(whole) ?? BlockKind.direction);
         continue;
       }
       if (whole.startsWith('(') && !whole.contains(')') ||

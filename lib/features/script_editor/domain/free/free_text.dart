@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import '../export/exported_text.dart';
 import '../script_parser.dart';
 import '../script_source.dart';
@@ -67,10 +69,17 @@ String firstWords(String text, {int most = 40}) {
   );
 }
 
-/// A passage with a name before it: what [name] says, and all of it as it
-/// stands in the text. The name is [_direction] where it only says that it is
-/// a direction, and empty where the app wrote that nobody has it yet.
-typedef SpeechReading = ({String name, String said, String written});
+/// A passage with a word before it that says what it is, a [kind] of line: what
+/// it is without that, and all of it as it stands in the text. Before a speech
+/// the [name] is that of who speaks, and empty where the app wrote that nobody
+/// has it yet; before a cue it is the word itself, which may turn out to be a
+/// role; before a direction there is none.
+typedef LabelReading = ({
+  BlockKind kind,
+  String name,
+  String said,
+  String written,
+});
 
 /// One line a free text is to become.
 class StructuredLine {
@@ -78,24 +87,26 @@ class StructuredLine {
     required this.kind,
     this.role,
     required this.text,
-    this.speech,
+    this.label,
     this.meant,
     this.unclear = false,
   });
 
-  /// [BlockKind.dialogue] or [BlockKind.direction].
+  /// The server only knows speeches and directions; the cues among these are
+  /// found by [planFrom].
   final BlockKind kind;
 
   /// Who speaks, as a role of the script is written or a new name; several
-  /// are joined with ' & '. Null for a direction, and for a speech nobody has
-  /// yet.
+  /// are joined with ' & '. Null for what nobody says, and for a speech
+  /// nobody has yet.
   final String? role;
   final String text;
 
-  /// The passage with the name before it, if one stands there. [copyWith]
-  /// takes the name for a label only where it is that of who speaks: in
-  /// "Emmi – komm her!" it is one for EMMI, and a word when ANNA says it.
-  final SpeechReading? speech;
+  /// The passage with the word before it, if one stands there. [copyWith]
+  /// takes it for a label only where it says what the line is: in "Emmi – komm
+  /// her!" the name is one for EMMI, and a word when ANNA says it, as "LICHT:"
+  /// is in a direction.
+  final LabelReading? label;
 
   /// Who the name before the passage is, once somebody has said that it is
   /// another one for a role: 'BENNO' where 'Benni' stands.
@@ -106,15 +117,13 @@ class StructuredLine {
   /// about and reads differently.
   final bool unclear;
 
-  /// Whether the name before the passage is not in [text], but became [role].
-  bool get dropsName =>
-      kind == BlockKind.dialogue &&
-      speech != null &&
-      text == speech!.said &&
-      text != speech!.written;
+  /// Whether the word before the passage is not in [text], but became [role]
+  /// or [kind].
+  bool get dropsLabel =>
+      label != null && text == label!.said && text != label!.written;
 
-  /// With another [kind] or [role]. The name before the passage goes when it
-  /// is who speaks, and is there again for anybody else and in a direction.
+  /// With another [kind] or [role]. The word before the passage goes when it
+  /// says just that, and is there again for everything else.
   StructuredLine copyWith({
     BlockKind? kind,
     String? role,
@@ -127,9 +136,10 @@ class StructuredLine {
         ? null
         : role ??
               this.role ??
-              switch (speech?.name) {
-                null || '' || _direction => null,
-                final name => name,
+              switch (label) {
+                (kind: BlockKind.dialogue, name: != '', said: _, written: _) =>
+                  label!.name,
+                _ => null,
               };
     return StructuredLine(
       kind: next,
@@ -139,34 +149,31 @@ class StructuredLine {
           (this.text == _reading(this.kind, this.role, this.meant)
               ? _reading(next, who, meant ?? this.meant)
               : this.text),
-      speech: speech,
+      label: label,
       meant: meant ?? this.meant,
       unclear: unclear ?? this.unclear,
     );
   }
 
   String _reading(BlockKind kind, String? role, String? meant) =>
-      switch (speech) {
+      switch (label) {
         null => text,
-        final speech =>
-          _isLabel(speech, kind, role, meant) ? speech.said : speech.written,
+        final label =>
+          _says(label, kind, role, meant) ? label.said : label.written,
       };
 
-  static bool _isLabel(
-    SpeechReading speech,
+  /// Whether the word of [label] says no more than that a line is of this
+  /// [kind], or that [role] speaks.
+  static bool _says(
+    LabelReading label,
     BlockKind kind,
     String? role,
     String? meant,
-  ) => kind == BlockKind.dialogue
-      ? speech.name.isEmpty ||
-            samePeople(speech.name, role) ||
-            meant != null && samePeople(meant, role)
-      : speech.name == _direction;
+  ) => kind != BlockKind.dialogue || label.name.isEmpty
+      ? label.kind == kind
+      : samePeople(label.name, role) ||
+            meant != null && samePeople(meant, role);
 }
-
-/// In place of a name, where 'Regie:' stands before a passage. With the colon
-/// it is no role, not even one of that name.
-const _direction = 'REGIE:';
 
 /// How a free text is to be put in order, to look through first.
 class StructurePlan {
@@ -209,30 +216,43 @@ class StructurePlan {
 }
 
 /// Puts [text] in order on this device, by the names and signs in it. What is
-/// not surely a speech is a direction with all its words.
+/// not surely a speech or a cue is a direction with all its words.
 StructurePlan planLocally(String text, ScriptSource source) {
   final passages = readFreely(text, roles: source.roles);
-  SpeechReading reading(List<String> speakers, String said, String written) =>
-      (name: speakers.join(' & '), said: said, written: written);
+  LabelReading reading(
+    BlockKind kind,
+    List<String> speakers,
+    String said,
+    String written,
+  ) => (
+    kind: kind,
+    name: kind.isCue
+        ? cueIn(written, maybe: true)?.word ?? ''
+        : speakers.join(' & '),
+    said: said,
+    written: written,
+  );
   final lines = [
     for (final p in passages)
-      p.spoken
-          ? StructuredLine(
-              kind: BlockKind.dialogue,
-              role: p.speakers.isEmpty ? null : p.speakers.join(' & '),
-              text: p.text,
-              speech: reading(p.speakers, p.text, p.written),
-              unclear: !p.sure,
-            )
-          : StructuredLine(
-              kind: BlockKind.direction,
-              text: p.text,
-              speech: switch (p.maybe) {
-                final maybe? => reading(maybe.speakers, maybe.text, p.written),
-                null => _asDirection(p.text, p.written),
-              },
-              unclear: !p.sure,
-            ),
+      StructuredLine(
+        kind: p.kind,
+        role: p.speakers.isEmpty ? null : p.speakers.join(' & '),
+        text: p.text,
+        label: switch (p.maybe) {
+          final maybe? => reading(
+            maybe.kind,
+            maybe.speakers,
+            maybe.text,
+            p.written,
+          ),
+          null when p.kind == BlockKind.direction => _asDirection(
+            p.text,
+            p.written,
+          ),
+          null => reading(p.kind, p.speakers, p.text, p.written),
+        },
+        unclear: !p.sure,
+      ),
   ];
   final plan = StructurePlan.of(lines, source);
   return StructurePlan(
@@ -246,20 +266,21 @@ StructurePlan planLocally(String text, ScriptSource source) {
 }
 
 /// How a direction reads that has lost the word before it; null if it has not.
-SpeechReading? _asDirection(String text, String written) =>
+LabelReading? _asDirection(String text, String written) =>
     _Signs(text).length == _Signs(written).length
     ? null
-    : (name: _direction, said: text, written: written);
+    : (kind: BlockKind.direction, name: '', said: text, written: written);
 
-/// Whether [plan] says what [text] says, but for the names before the
-/// speeches: every word and every full stop, in the same order. A name may
+/// Whether [plan] says what [text] says, but for the words before the
+/// passages: every word and every full stop, in the same order. A name may
 /// only be missing where it is the one of who speaks there, or was said to be
-/// ([StructuredLine.meant]).
+/// ([StructuredLine.meant]), and "LICHT:" only before a cue of that kind.
 bool sameWords(String text, StructurePlan plan) =>
     _placesIn(text, plan.lines) != null;
 
 /// The plan Codex made of [text] in [lines], if it kept all words; null
-/// otherwise. Brackets around directions go, as on this device. A line is
+/// otherwise. Brackets around directions go, as on this device, and cues are
+/// what this device takes for one: to Codex they are directions. A line is
 /// [StructuredLine.unclear] when this device was sure about the passage and
 /// reads it differently, and when it is the first one of a new role whose name
 /// does not surely stand there.
@@ -268,8 +289,8 @@ StructurePlan? planFrom(
   List<StructuredLine> lines,
   ScriptSource source,
 ) {
-  final places = _placesIn(text, lines);
-  if (places == null) return null;
+  final found = _placesIn(text, lines);
+  if (found == null) return null;
   final met = {for (final role in source.roles) roleName(role.name)};
   List<String> speakers(StructuredLine line) =>
       line.kind == BlockKind.dialogue && line.role != null
@@ -280,6 +301,14 @@ StructurePlan? planFrom(
       : const [];
   final own = planLocally(text, source).lines;
   final ownPlaces = _placesIn(text, own) ?? const [];
+  final (answer, places) = _withCues(
+    text,
+    (lines, found),
+    [
+      for (final (i, place) in ownPlaces.indexed)
+        if (own[i].label?.kind.isCue ?? false) (own[i], place),
+    ],
+  );
   var next = 0;
 
   /// What this device was sure of at [place].
@@ -297,7 +326,7 @@ StructurePlan? planFrom(
   String plain(String text) =>
       trimmedLines(text.replaceAll('\n${ExportWords.goesOn}', '\n'));
   final read = <StructuredLine>[];
-  for (final (i, line) in lines.indexed) {
+  for (final (i, line) in answer.indexed) {
     final said = plain(line.text), place = places[i];
     // Only a bracket. A name nobody has written anything for yet stays.
     if (said.isEmpty &&
@@ -316,12 +345,15 @@ StructurePlan? planFrom(
         names.any((name) => !met.contains(name) && !named.contains(name));
     met.addAll(names);
     read.add(
-      line.kind == BlockKind.dialogue
+      line.label != null
+          ? line.copyWith(unclear: unclear || line.unclear)
+          : line.kind == BlockKind.dialogue
           ? StructuredLine(
               kind: BlockKind.dialogue,
               role: line.role,
               text: said,
-              speech: (
+              label: (
+                kind: BlockKind.dialogue,
                 name: speakersNamed(line.role ?? '', source.roles).join(' & '),
                 said: said,
                 written: written,
@@ -331,7 +363,7 @@ StructurePlan? planFrom(
           : StructuredLine(
               kind: BlockKind.direction,
               text: bareDirection(said),
-              speech: _asDirection(bareDirection(said), written),
+              label: _asDirection(bareDirection(said), written),
               unclear: unclear,
             ),
     );
@@ -340,6 +372,65 @@ StructurePlan? planFrom(
     read,
     source,
     sure: !read.any((line) => line.unclear),
+  );
+}
+
+/// The [answer] of Codex with the [cues] of this device in the directions they
+/// begin in; what stands around one there is a direction of its own.
+(List<StructuredLine>, List<_Place>) _withCues(
+  String text,
+  (List<StructuredLine>, List<_Place>) answer,
+  List<(StructuredLine, _Place)> cues,
+) {
+  final lines = <StructuredLine>[], places = <_Place>[];
+  void add(StructuredLine line, _Place place) {
+    lines.add(line);
+    places.add(place);
+  }
+
+  var next = 0;
+  for (final (i, line) in answer.$1.indexed) {
+    final place = answer.$2[i];
+    var at = place.start;
+    void rest(int end) {
+      final said = text.substring(at, end);
+      if (_Signs(said).length == 0) return;
+      add(StructuredLine(kind: line.kind, text: said), (start: at, end: end));
+    }
+
+    while (next < cues.length && cues[next].$2.start < place.start) {
+      next++;
+    }
+    for (; next < cues.length && cues[next].$2.start < place.end; next++) {
+      if (line.kind != BlockKind.direction) continue;
+      final (cue, here) = cues[next];
+      final whole = here.end <= place.end, end = whole ? here.end : place.end;
+      final own = whole ? cue : _shorter(cue, text.substring(here.start, end));
+      if (own == null) continue;
+      rest(here.start);
+      add(own, (start: here.start, end: end));
+      at = end;
+    }
+    at == place.start ? add(line, place) : rest(place.end);
+  }
+  return (lines, places);
+}
+
+/// The [cue] as far as [written] goes, where Codex begins another line in it.
+StructuredLine? _shorter(StructuredLine cue, String written) {
+  final whole = trimmedLines(written), label = cue.label!;
+  final here = cueIn(whole, maybe: true);
+  if (here == null) return null;
+  return StructuredLine(
+    kind: cue.kind,
+    text: cue.kind.isCue ? here.text : whole,
+    label: (
+      kind: label.kind,
+      name: label.name,
+      said: here.text,
+      written: whole,
+    ),
+    unclear: cue.unclear || here.text == whole,
   );
 }
 
@@ -382,7 +473,7 @@ final _blankLines = RegExp(r'^(?:[^\S\n]*\n)+|\s+$');
 
 typedef _Place = ({int start, int end});
 
-/// Where each of [lines] stands in [text], with the name before it; null when
+/// Where each of [lines] stands in [text], with the word before it; null when
 /// words are missing, new or changed.
 List<_Place>? _placesIn(String text, List<StructuredLine> lines) {
   final signs = _Signs(text);
@@ -395,7 +486,10 @@ List<_Place>? _placesIn(String text, List<StructuredLine> lines) {
     final wanted = _Signs(line.text), ends = <int, int>{};
     for (final from in ways.last.keys) {
       for (final said in _beginnings(line, wanted, signs, from)) {
-        ends[said + wanted.length] ??= from;
+        // As little as possible is a name: in "Anna: Anna / ANNA: Ja." she
+        // says hers first.
+        final end = said + wanted.length;
+        ends[end] = max(from, ends[end] ?? 0);
       }
     }
     if (ends.isEmpty) return null;
@@ -413,7 +507,7 @@ List<_Place>? _placesIn(String text, List<StructuredLine> lines) {
 }
 
 /// Where the words of [line] may begin in [text] when it does so at [from]:
-/// there, or behind the name of who speaks.
+/// there, or behind the name of who speaks or the kind of cue.
 List<int> _beginnings(
   StructuredLine line,
   _Signs wanted,
@@ -421,25 +515,26 @@ List<int> _beginnings(
   int from,
 ) {
   final found = [if (text.has(wanted, from)) from];
-  final start = text.placeOf(from);
-  if (line.speech case final speech? when line.dropsName) {
-    // The name counts only for those it was read for.
-    final written = _Signs(speech.written);
+  final start = text.placeOf(from), spoken = line.kind == BlockKind.dialogue;
+  bool labels(String before) => spoken
+      ? labelNames(before, line.label?.name ?? line.role ?? '')
+      : line.kind == BlockKind.direction
+      ? _isDirection.hasMatch(before)
+      : labelsCue(before, line.kind);
+  if (line.label case final label?) {
+    // It counts only for what it was read for.
+    final written = _Signs(label.written);
     final begin = from + written.length - wanted.length;
-    if (begin > from &&
-        StructuredLine._isLabel(speech, line.kind, line.role, line.meant) &&
+    if (line.dropsLabel &&
+        begin > from &&
+        StructuredLine._says(label, line.kind, line.role, line.meant) &&
         text.has(written, from) &&
         text.has(wanted, begin) &&
-        labelNames(
-          text.text.substring(start, text.placeOf(begin)),
-          speech.name,
-        )) {
+        labels(text.text.substring(start, text.placeOf(begin)))) {
       found.add(begin);
     }
     return found;
   }
-  final spoken = line.kind == BlockKind.dialogue;
-  if (spoken && line.speech != null) return found;
   for (
     var i = from + 1;
     i <= text.length && text.placeOf(i) - start <= 160;
@@ -447,10 +542,7 @@ List<int> _beginnings(
   ) {
     if (!text.has(wanted, i)) continue;
     final at = text.placeOf(i), before = text.text.substring(start, at);
-    if (spoken
-        ? _isSetOff(before, text.text, at) &&
-              labelNames(before, line.role ?? '')
-        : _isDirection.hasMatch(before)) {
+    if ((!spoken || _isSetOff(before, text.text, at)) && labels(before)) {
       found.add(i);
     }
   }

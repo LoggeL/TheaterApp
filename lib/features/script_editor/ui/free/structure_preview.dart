@@ -160,12 +160,20 @@ class _PreviewState extends State<_Preview> {
     return [
       if (_draft.isOpen(i) && (!speaks || line.role != null))
         DeskAction(Icons.check_rounded, 'Stimmt so', () => _draft.settle(i)),
+      if (_draft.cueOf(i) case final cue?)
+        DeskAction(
+          cue.icon,
+          cue.label,
+          () => _draft.cue(i),
+          color: cue.color,
+          checked: line.kind == cue,
+        ),
       DeskAction(
         BlockKind.direction.icon,
         BlockKind.direction.label,
         () => _draft.direct(i),
         color: BlockKind.direction.color,
-        checked: !speaks,
+        checked: line.kind == BlockKind.direction,
         keys: hasKeyboard ? '0' : null,
       ),
       for (final (n, name) in _draft.choices.indexed)
@@ -789,11 +797,21 @@ class _LineState extends State<_Line> {
       theme.brightness,
       alpha: .12,
     );
-    final role = (line.role ?? '').trim();
-    final who = speaks ? (role.isEmpty ? 'Rolle fehlt' : role) : 'Regie';
+    final role = (line.role ?? '').trim(), cue = line.kind.isCue;
+    final who = speaks
+        ? (role.isEmpty ? 'Rolle fehlt' : role)
+        : line.kind.label;
+    final tone = StageTheme.tintedLabel(
+      line.kind.color,
+      theme.brightness,
+    ).foreground;
     final name = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
+        if (cue) ...[
+          Icon(line.kind.icon, size: 16, color: tone),
+          const SizedBox(width: StageSpace.xs + 2),
+        ],
         Flexible(
           child: Text(
             who,
@@ -806,6 +824,8 @@ class _LineState extends State<_Line> {
                   ? scheme.onSurface
                   : open
                   ? amber.foreground
+                  : cue
+                  ? tone
                   : quiet,
             ),
           ),
@@ -820,8 +840,8 @@ class _LineState extends State<_Line> {
         fontSize: 16,
         height: 1.45,
         letterSpacing: 0,
-        fontStyle: speaks ? null : FontStyle.italic,
-        color: speaks ? scheme.onSurface : quiet,
+        fontStyle: speaks || cue ? null : FontStyle.italic,
+        color: speaks || cue ? scheme.onSurface : quiet,
       ),
     );
     final Widget? sign = open
