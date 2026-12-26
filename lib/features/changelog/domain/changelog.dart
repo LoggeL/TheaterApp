@@ -30,7 +30,7 @@ const changelog = [
     version: '0.23.1',
     date: '26. Dezember 2026',
     items: [
-      'Für eines der nächsten Figurenpakete im Bühnenlauf haben wir eine weitere Rolle vorbereitet.',
+      'Für ein kommendes Figurenpaket haben wir eine weitere Rolle vorbereitet.',
     ],
   ),
   ChangelogEntry(
