@@ -308,7 +308,16 @@ Umsortieren und Stand einer Szene fragen nicht nach. Wer etwas löscht und zurü
 
 **Umbenennen.** Ein neuer Rollenname gilt sofort in allen Zeilen, auf Wunsch auch in Regie und Cues. Die Vorschau zeigt die Stellen. „Ottos Hut“ wird „Onkel Ottos Hut“, bei Namen auf s, ß, x und z „Klaus’ Hut“. Wo der neue Name schon steht, ändert sich nichts.
 
-**Veröffentlichen.** Zeigt vorher, was sich ändert (neu, geändert, gestrichen, betroffene Rollen), und nimmt eine kurze Notiz an. Es gibt keine Benachrichtigung an das Ensemble. Im Leser sind Zeilen, die sich in der neuesten Ausgabe geändert haben, dezent markiert.
+**Gliedern.** Macht aus dem freien Text einer Szene Zeilen (`ui/free/structure_flow.dart`).
+
+- Was das Gerät selbst sicher erkennt, bleibt auf dem Gerät. Den Rest ordnet Codex; vor dem ersten Mal fragt die App, je Konto und Gerät. Wer ablehnt, ordnet selbst zu.
+- Solange es läuft, steht das im Kopf der Szene, und man schreibt weiter. Die Vorschau geht nur von selbst auf, wenn seitdem niemand etwas geschrieben hat und die Seite noch vorn ist. Sonst wartet sie im Kopf („Ansehen“).
+- Die Vorschau zeigt jede Zeile, wie sie im Drehbuch steht, unklare bernsteinfarben. Ändern lässt sich nur, wer spricht, nie der Text. Tastatur: Pfeile, Enter für die Auswahl, 0 = Regie, 1 bis 9 = Rolle, Strg+Enter übernimmt.
+- Hat sich der Text inzwischen geändert oder stimmt ein Wort nicht, lässt sich nichts übernehmen. Übernehmen ist ein Schritt für Rückgängig.
+
+**Freigeben.** Der eine Knopf oben rechts nennt beide Wege und wer danach was liest: einzelne Szenen ([story-writer.md](story-writer.md#szenen-freigeben)) oder das ganze Stück.
+
+**Veröffentlichen.** Zeigt vorher, was sich ändert (neu, geändert, gestrichen, betroffene Rollen), und nimmt eine kurze Notiz an. Frei geschriebene Szenen nennt der Dialog; von ihnen geht nur hinaus, was schon gegliedert war. Es gibt keine Benachrichtigung an das Ensemble. Im Leser sind Zeilen, die sich in der neuesten Ausgabe geändert haben, dezent markiert.
 
 **Verlauf.** Ausgaben mit Datum, Person und Notiz, ansehen, vergleichen, in die Arbeitsfassung holen.
 

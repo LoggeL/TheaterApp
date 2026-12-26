@@ -328,6 +328,13 @@ class _PreviewState extends State<_Preview> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _head(context),
+            Divider(
+              height: 1,
+              thickness: 1,
+              color: Theme.of(
+                context,
+              ).colorScheme.outlineVariant.withValues(alpha: .6),
+            ),
             Expanded(
               child: LayoutBuilder(
                 builder: (context, box) => _body(
@@ -439,7 +446,12 @@ class _PreviewState extends State<_Preview> {
           controller: _scroll,
           slivers: [
             SliverPadding(
-              padding: const EdgeInsets.symmetric(horizontal: StageSpace.l),
+              padding: const EdgeInsets.fromLTRB(
+                StageSpace.l,
+                StageSpace.m,
+                StageSpace.l,
+                0,
+              ),
               sliver: SliverList.list(
                 children: [
                   if (!_same)
@@ -524,19 +536,22 @@ class _PreviewState extends State<_Preview> {
 
   Widget _newRoles(BuildContext context, Map<String, int> added) {
     final scheme = Theme.of(context).colorScheme;
+    final one = added.length == 1;
+    // Nothing to compare with where it is the only one.
+    final others = _draft.choices.length > 1;
     return Padding(
       padding: const EdgeInsets.only(bottom: StageSpace.l),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          Text(one ? 'Neue Rolle' : 'Neue Rollen', style: StageText.chip),
           Text(
-            added.length == 1 ? 'Neue Rolle' : 'Neue Rollen',
-            style: StageText.chip,
-          ),
-          Text(
-            '${added.length == 1 ? 'Sie wird' : 'Sie werden'} angelegt. '
-            'Gibt es ${added.length == 1 ? 'sie' : 'eine'} schon unter '
-            'anderem Namen, ${hasKeyboard ? 'klicke' : 'tippe'} sie an.',
+            [
+              one ? 'Sie wird angelegt.' : 'Sie werden angelegt.',
+              if (others)
+                'Gibt es ${one ? 'sie' : 'eine'} schon unter anderem Namen, '
+                    '${hasKeyboard ? 'klicke' : 'tippe'} sie an.',
+            ].join(' '),
             style: StageText.note.copyWith(color: scheme.onSurfaceVariant),
           ),
           const SizedBox(height: StageSpace.s),
