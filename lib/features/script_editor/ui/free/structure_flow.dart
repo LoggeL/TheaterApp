@@ -6,7 +6,6 @@ import '../../../../core/app_controller.dart';
 import '../../domain/free/free_text.dart';
 import '../../domain/script_editor.dart';
 import '../../state/scene_structure.dart';
-import 'structure_consent.dart';
 import 'structure_preview.dart';
 import 'structure_status.dart';
 
@@ -14,9 +13,9 @@ import 'structure_status.dart';
 /// and changes nothing before somebody takes them over.
 ///
 /// What this device is sure about never leaves it. For the rest [structure]
-/// asks Codex, the first time with the [consent] of the member; meanwhile one
-/// goes on writing, and the scene says how far it is. Where nobody can be
-/// asked, or with [byHand], one puts the rest right in the preview.
+/// asks Codex; meanwhile one goes on writing, and the scene says how far it is.
+/// Where nobody can be asked, or with [byHand], one puts the rest right in the
+/// preview.
 ///
 /// The preview only opens by itself as long as somebody waits for it: nothing
 /// was written since, and [isHere] agrees. Otherwise it waits at the scene.
@@ -26,7 +25,6 @@ Future<void> structureScene(
   ScriptEditor editor,
   String sceneId, {
   SceneStructure? structure,
-  StructureConsent consent = const StructureConsent(null),
   bool byHand = false,
   bool Function()? isHere,
   VoidCallback? onDone,
@@ -41,7 +39,6 @@ Future<void> structureScene(
       sceneId,
       text,
       structure: structure,
-      consent: consent,
       byHand: byHand,
       isHere: isHere,
     );
@@ -89,7 +86,6 @@ Future<({StructurePlan plan, String? note})?> _planFor(
   String sceneId,
   String text, {
   required SceneStructure? structure,
-  required StructureConsent consent,
   required bool byHand,
   required bool Function()? isHere,
 }) async {
@@ -115,19 +111,6 @@ Future<({StructurePlan plan, String? note})?> _planFor(
   );
   if (!structure.available) return alone;
 
-  final given = await consent.isGiven;
-  if (!context.mounted) return null;
-  if (!given) {
-    final answer = await askStructureConsent(context);
-    switch (answer) {
-      case null:
-        return null;
-      case ConsentAnswer.byHand:
-        return (plan: here, note: _asDirection);
-      case ConsentAnswer.agreed:
-        await consent.give();
-    }
-  }
   final before = _written(editor);
   // Not after the answer to the first question: called off and begun again
   // meanwhile, it would be the run of somebody else.
@@ -199,15 +182,13 @@ class SceneStructuring {
     @visibleForTesting SceneStructure? runs,
   }) : runs =
            runs ??
-           (controller == null ? null : SceneStructure(controller, editor)),
-       _consent = StructureConsent(controller?.scriptBackend);
+           (controller == null ? null : SceneStructure(controller, editor));
 
   final BuildContext page;
   final ScriptEditor editor;
 
   /// Null where nobody can be asked.
   final SceneStructure? runs;
-  final StructureConsent _consent;
 
   /// Whether the scenes are in front at the moment.
   final bool Function()? isHere;
@@ -218,7 +199,6 @@ class SceneStructuring {
     editor,
     sceneId,
     structure: runs,
-    consent: _consent,
     byHand: byHand,
     isHere: isHere,
     onDone: onDone,

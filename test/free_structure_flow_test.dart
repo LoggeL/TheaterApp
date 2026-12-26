@@ -8,7 +8,6 @@ import 'package:theater_app/core/app_controller.dart';
 import 'package:theater_app/features/script_editor/domain/free/free_text.dart';
 import 'package:theater_app/features/script_editor/domain/script_source.dart';
 import 'package:theater_app/features/script_editor/state/scene_structure.dart';
-import 'package:theater_app/features/script_editor/ui/free/structure_consent.dart';
 import 'package:theater_app/features/script_editor/ui/free/structure_flow.dart';
 import 'package:theater_app/features/script_editor/ui/free/structure_status.dart';
 
@@ -37,7 +36,6 @@ void main() {
   Future<void> open(
     WidgetTester tester, {
     String text = kitchenText,
-    bool agreed = true,
     Size size = const Size(1440, 900),
     double scale = 1,
     Brightness brightness = Brightness.light,
@@ -46,7 +44,6 @@ void main() {
     setDevice(tester, size, textScale: scale);
     controller = SharingServer().controller();
     await signIn(controller);
-    if (agreed) await StructureConsent(controller.scriptBackend).give();
     editor = freeEditor(text: text);
     codex = FakeStructure(controller, editor);
     here = true;
@@ -97,7 +94,6 @@ void main() {
   }
 
   final preview = find.text('So wird die Szene gegliedert');
-  final question = find.text('Szene gliedern lassen?');
   Finder key(String key) => find.byKey(ValueKey('structure-$key'));
 
   /// The spinner of a run never comes to rest.
@@ -118,10 +114,8 @@ void main() {
     await open(
       tester,
       text: 'CLARA: Wer da?\n\n(Es klopft.)\n\nBENNO: Der Hund.',
-      agreed: false,
     );
     await start(tester);
-    expect(question, findsNothing);
     expect(preview, findsOneWidget);
     expect(find.text('3 Zeilen, 2 Rollen'), findsOneWidget);
     expect(codex.sent, isEmpty);
@@ -149,61 +143,26 @@ void main() {
     variant: TargetPlatformVariant.all(),
   );
 
-  testWidgets('asks before the first text goes out, and only then', (
-    tester,
-  ) async {
-    await open(tester, agreed: false);
-    await start(tester);
-    expect(
-      find.text(
-        'Zum Gliedern geht der Text dieser Szene an OpenAI (Codex). '
-        'Kein Wort wird geändert.',
-      ),
-      findsOneWidget,
-    );
-    expect(codex.sent, isEmpty);
-
-    // Neither is anything sent when one backs out, nor is that an answer.
-    await tap(tester, 'Abbrechen');
-    expect(question, findsNothing);
-    expect(preview, findsNothing);
-    expect(codex.sent, isEmpty);
-    await start(tester);
-    expect(question, findsOneWidget);
-
-    await tap(tester, 'Einverstanden');
-    expect(codex.sent, [kitchenText]);
-    expect(find.text('Wird gegliedert'), findsOneWidget);
-    codex.finish('s2', kitchenPlan);
-    await settle(tester);
-    expect(preview, findsOneWidget);
-    await tap(tester, 'Weiter frei schreiben');
-
-    // Also when the editor is opened again.
-    expect(await StructureConsent(controller.scriptBackend).isGiven, isTrue);
-    await start(tester);
-    expect(question, findsNothing);
-    expect(codex.sent, hasLength(2));
-    await close(tester);
-  }, variant: desktop);
-
-  testWidgets('without consent one puts it right oneself', (tester) async {
-    await open(tester, agreed: false);
-    await start(tester);
-    await tap(tester, 'Selbst zuordnen');
-    expect(preview, findsOneWidget);
-    expect(key('note'), findsOneWidget);
-    expect(codex.sent, isEmpty);
-    expect(await StructureConsent(controller.scriptBackend).isGiven, isFalse);
-    await close(tester);
-  }, variant: phone);
+  testWidgets(
+    'goes ahead at once, without a question in between',
+    (tester) async {
+      await open(tester);
+      await start(tester);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(codex.sent, [kitchenText]);
+      expect(find.text('Wird gegliedert'), findsOneWidget);
+      codex.finish('s2', kitchenPlan);
+      await settle(tester);
+      expect(preview, findsOneWidget);
+      await close(tester);
+    },
+    variant: TargetPlatformVariant.all(),
+  );
 
   testWidgets('without Codex the device shows what it knows', (tester) async {
-    await open(tester, agreed: false);
+    await open(tester);
     codex.available = false;
     await start(tester);
-    // No question for something that cannot happen.
-    expect(question, findsNothing);
     expect(find.textContaining('Codex hilft gerade nicht.'), findsOneWidget);
     await tap(tester, 'Weiter frei schreiben');
 
@@ -461,9 +420,8 @@ void main() {
   }
 
   testWidgets('an empty page is nothing to put in order', (tester) async {
-    await open(tester, text: ' \n ', agreed: false);
+    await open(tester, text: ' \n ');
     await start(tester);
-    expect(question, findsNothing);
     expect(preview, findsNothing);
     await close(tester);
   }, variant: desktop);
@@ -510,7 +468,6 @@ void main() {
         ),
       );
       await start(tester);
-      await tap(tester, 'Einverstanden');
     }
 
     testWidgets('puts the scene in order', (tester) async {
@@ -565,38 +522,27 @@ void main() {
       ('phone', const Size(390, 844), 1.0),
       ('large text', const Size(320, 700), 2.0),
     ]) {
-      testWidgets(
-        '$name, ${brightness.name}: question and news are readable',
-        (tester) async {
-          await open(
-            tester,
-            agreed: false,
-            size: size,
-            scale: scale,
-            brightness: brightness,
-          );
-          Future<void> check(String what) async {
-            expect(await pageProblems(tester), isEmpty, reason: what);
-            expect(brokenWords(tester), isEmpty, reason: what);
-          }
+      testWidgets('$name, ${brightness.name}: the news are readable', (
+        tester,
+      ) async {
+        await open(tester, size: size, scale: scale, brightness: brightness);
+        Future<void> check(String what) async {
+          expect(await pageProblems(tester), isEmpty, reason: what);
+          expect(brokenWords(tester), isEmpty, reason: what);
+        }
 
-          await start(tester);
-          await check('question');
-          await tester.ensureVisible(find.text('Einverstanden'));
-          await tap(tester, 'Einverstanden');
-          await check('running');
-          await tester.pump(const Duration(seconds: 30));
-          await check('running for long');
-          for (final reason in StructureFailure.values) {
-            if (reason == StructureFailure.unavailable) continue;
-            codex.fail('s2', reason);
-            await settle(tester);
-            await check(reason.name);
-          }
-          await close(tester);
-        },
-        variant: phone,
-      );
+        await start(tester);
+        await check('running');
+        await tester.pump(const Duration(seconds: 30));
+        await check('running for long');
+        for (final reason in StructureFailure.values) {
+          if (reason == StructureFailure.unavailable) continue;
+          codex.fail('s2', reason);
+          await settle(tester);
+          await check(reason.name);
+        }
+        await close(tester);
+      }, variant: phone);
     }
   }
 }
