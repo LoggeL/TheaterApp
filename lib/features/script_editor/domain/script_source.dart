@@ -13,6 +13,9 @@ enum BlockKind {
   props,
   microphone;
 
+  /// Light, sound and the like: a narrow coloured line.
+  bool get isCue => this != dialogue && this != direction;
+
   static BlockKind parse(Object? value) =>
       values.asNameMap()[value?.toString()] ?? direction;
 }

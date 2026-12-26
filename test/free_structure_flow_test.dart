@@ -10,6 +10,7 @@ import 'package:theater_app/features/script_editor/domain/script_source.dart';
 import 'package:theater_app/features/script_editor/state/scene_structure.dart';
 import 'package:theater_app/features/script_editor/ui/free/structure_consent.dart';
 import 'package:theater_app/features/script_editor/ui/free/structure_flow.dart';
+import 'package:theater_app/features/script_editor/ui/free/structure_status.dart';
 
 import 'app_controller_test.dart' show signIn;
 import 'free_structure_fixture.dart';
@@ -128,6 +129,25 @@ void main() {
     expect(done, 1);
     await close(tester);
   }, variant: desktop);
+
+  testWidgets(
+    'what is said about a run takes the same room to its end',
+    (tester) async {
+      await open(tester);
+      here = false;
+      await start(tester);
+      final status = find.byType(StructureStatus);
+      final height = tester.getSize(status).height;
+      final middle = tester.getCenter(find.text('Wird gegliedert')).dy;
+      codex.finish('s2', kitchenPlan);
+      await settle(tester);
+      expect(preview, findsNothing);
+      expect(tester.getSize(status).height, height);
+      expect(tester.getCenter(find.text('Fertig gegliedert')).dy, middle);
+      await close(tester);
+    },
+    variant: TargetPlatformVariant.all(),
+  );
 
   testWidgets('asks before the first text goes out, and only then', (
     tester,

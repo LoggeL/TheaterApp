@@ -13,7 +13,9 @@ import '../../../../shared/navigation.dart';
 import '../../../../shared/widgets/notice_bar.dart';
 import '../../../scripts/ui/writing_actions.dart' show deleteDraft;
 import '../../data/scene_structuring.dart';
+import '../../domain/planning/scene_plan.dart' show sceneLabel, sceneNumbers;
 import '../../domain/planning/script_timeline.dart' show aboutTime;
+import '../../domain/script_checks.dart' show freeScenes;
 import '../../domain/script_editor.dart';
 import '../../domain/script_source.dart';
 import '../../state/page_format_store.dart';
@@ -1099,12 +1101,26 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
                 ? 'Dafür braucht es zuerst eine Szene.'
                 : editor.publishable
                 ? 'Alle in der App lesen danach das ganze Stück.'
-                : 'Alle in der App lesen es schon so, wie es jetzt '
-                      'dasteht.',
+                : _published,
           ),
         ],
         _ => null,
       };
+
+  /// How it stands when there is nothing to publish: what is written freely
+  /// has to be put in order first.
+  String get _published {
+    final source = editor.source, free = freeScenes(source);
+    return switch (free) {
+      [] => 'Alle in der App lesen es schon so, wie es jetzt dasteht.',
+      [final scene] =>
+        'Veröffentlicht. Der freie Text von ${sceneLabel(scene)} ist noch '
+            'nicht dabei.',
+      _ =>
+        'Veröffentlicht. Der freie Text der Szenen '
+            '${sceneNumbers(free, source.scenes)} ist noch nicht dabei.',
+    };
+  }
 
   Future<void> _publish() async {
     final edition = await showPublishDialog(context, this);

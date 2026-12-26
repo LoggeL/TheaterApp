@@ -26,24 +26,28 @@ ParsedScript parseScript(String text, {Iterable<SourceRole> roles = const []}) {
 
 /// One passage of a text somebody writes freely, see [readFreely].
 typedef FreePassage = ({
-  bool spoken,
+  BlockKind kind,
 
   /// Who speaks, as the script writes them or as new names.
   List<String> speakers,
   String text,
 
-  /// The whole passage with the names before it, as it was written.
+  /// The whole passage with the names or the kind of cue before it, as it was
+  /// written.
   String written,
 
-  /// How it would read as a speech, for one that is not surely any.
-  ({List<String> speakers, String text})? maybe,
+  /// What such a word before it says, for a passage of which that is not sure.
+  FreeReading? maybe,
   bool sure,
 });
 
-/// The speeches and directions of one scene somebody writes freely. The same
-/// signs count as in [parseScript], but every line is a paragraph, nothing is
-/// taken for a heading or a cast list, and what is not surely a speech becomes
-/// a direction that is not [FreePassage.sure].
+/// What a passage is when the word before it is no part of the text.
+typedef FreeReading = ({BlockKind kind, List<String> speakers, String text});
+
+/// The speeches, directions and cues of one scene somebody writes freely. The
+/// same signs count as in [parseScript], but every line is a paragraph,
+/// nothing is taken for a heading or a cast list, and what is not surely a
+/// speech or a cue becomes a direction that is not [FreePassage.sure].
 List<FreePassage> readFreely(
   String text, {
   Iterable<SourceRole> roles = const [],
@@ -70,12 +74,37 @@ List<String> speakersNamed(String name, Iterable<SourceRole> roles) {
       : (number: heading.number, title: heading.title);
 }
 
-/// What kind of cue [line] is, if it begins like one: 'LICHT: aus'.
-BlockKind? cueKindOf(String line) {
-  if (!_cueWithColon.hasMatch(line)) return null;
-  final kind = _cueKind(_cue.firstMatch(line)?[1] ?? '');
-  return kind == BlockKind.direction ? null : kind;
+/// The cue [line] is, if it begins like one: 'LICHT: aus', also in brackets.
+/// 'LICHT – aus' [maybe] is one too. Its word may be the name of a role; then
+/// somebody says it.
+({BlockKind kind, String word, String text})? cueIn(
+  String line, {
+  bool maybe = false,
+}) {
+  final text = _unwrapped(line) ?? line, match = _cue.firstMatch(text);
+  if (match == null || !maybe && !_cueWithColon.hasMatch(text)) return null;
+  final kind = _cueKind(match[1]!), said = _cueText(match);
+  return kind == BlockKind.direction
+      ? null
+      : (kind: kind, word: match[1]!, text: said.isEmpty ? text : said);
 }
+
+/// What follows the word; the number of a cue stays.
+String _cueText(RegExpMatch cue) =>
+    (cue[2] == null ? cue[3]! : '${cue[2]}: ${cue[3]}').trim();
+
+/// Whether [label], written before a text, says that it is a [kind] of cue,
+/// and nothing else.
+bool labelsCue(String label, BlockKind kind) =>
+    _cueLabels[kind]!.hasMatch(label);
+final _cueLabels = {
+  for (final MapEntry(key: kind, value: words) in _cueWords.entries)
+    kind: RegExp(
+      '^[^\\p{L}\\p{N}]*(?:$words)[^\\p{L}\\p{N}]*\$',
+      caseSensitive: false,
+      unicode: true,
+    ),
+};
 
 /// Without the brackets around the whole of it, or the word before it that
 /// says it is a direction.
@@ -703,19 +732,20 @@ class _Passage {
   _Passage(
     this.text, {
     required this.written,
-    this.spoken = false,
+    this.kind = BlockKind.direction,
     this.speakers = const [],
     this.above = false,
     this.maybe,
     this.sure = true,
   });
   String text, written;
-  final bool spoken;
+  final BlockKind kind;
+  bool get spoken => kind == BlockKind.dialogue;
   List<String> speakers;
 
   /// The name stands in the line above.
   final bool above;
-  ({List<String> speakers, String text})? maybe;
+  FreeReading? maybe;
   bool sure;
 
   /// Without a [joint] [line] was only broken where the paper ended.
@@ -723,8 +753,8 @@ class _Passage {
     String on(String text) =>
         joint == null ? _TextParser._join(text, line) : '$text$joint$line';
     text = on(text);
-    if (maybe case (:final speakers, :final text)?) {
-      maybe = (speakers: speakers, text: on(text));
+    if (maybe case (:final kind, :final speakers, :final text)?) {
+      maybe = (kind: kind, speakers: speakers, text: on(text));
     }
     written = '$written\n$line';
   }
@@ -1168,12 +1198,7 @@ class _TextParser {
               ..unclear = true;
             break;
           }
-          final String content;
-          if (m != null) {
-            content = m[2] == null ? m[3]! : '${m[2]}: ${m[3]}';
-          } else {
-            content = c![2] ?? '';
-          }
+          final content = m != null ? _cueText(m) : c![2] ?? '';
           final roles = current?.kind == BlockKind.dialogue
               ? current!.roles
               : speakers;
@@ -1312,8 +1337,8 @@ class _TextParser {
     return _buildFreely();
   }
 
-  /// Like [_classify], but only what leaves no doubt is a speech. What might
-  /// be one stays plain and keeps its [_Line.speaker].
+  /// Like [_classify], but only what leaves no doubt is a speech or a cue.
+  /// What might be a speech stays plain and keeps its [_Line.speaker].
   void _classifyFreely(int index) {
     final line = lines[index], text = line.text;
     if (text.isEmpty) {
@@ -1327,7 +1352,10 @@ class _TextParser {
       return;
     }
     if (_unwrapped(line.whole) != null) {
-      line.kind = _LineKind.aside;
+      final cue = cueIn(line.whole);
+      line.kind = cue != null && !_known(cue.word)
+          ? _LineKind.cue
+          : _LineKind.aside;
       return;
     }
     final cue = _cue.firstMatch(line.whole);
@@ -1385,7 +1413,7 @@ class _TextParser {
             _Passage(
               '${speaker.text}${line.more}'.trim(),
               written: whole,
-              spoken: true,
+              kind: BlockKind.dialogue,
               speakers: _rolesOf(speaker),
               above: speaker.form == _Form.above,
             ),
@@ -1397,8 +1425,26 @@ class _TextParser {
         case _LineKind.aside:
           add(_Passage(_unwrapped(whole)!, written: whole), stays: false);
         case _LineKind.cue:
+          // The brackets around it are no part of any reading.
+          final inner = _unwrapped(whole) ?? whole;
+          final cue = cueIn(whole, maybe: true);
           add(
-            _Passage(bareDirection(whole), written: whole, sure: !line.guessed),
+            cue != null && !line.guessed
+                ? _Passage(
+                    cue.text,
+                    written: inner,
+                    kind: cue.kind,
+                    // Nothing stands behind the word yet.
+                    sure: cue.text != inner,
+                  )
+                : _Passage(
+                    bareDirection(whole),
+                    written: whole,
+                    sure: !line.guessed,
+                    maybe: cue == null
+                        ? null
+                        : (kind: cue.kind, speakers: const [], text: cue.text),
+                  ),
           );
         case _LineKind.plain:
           final opening = waiting ? null : _openAside(i, breaks: true);
@@ -1450,6 +1496,7 @@ class _TextParser {
                 sure: false,
                 maybe: switch (line.speaker) {
                   final speaker? => (
+                    kind: BlockKind.dialogue,
                     speakers: _rolesOf(speaker),
                     text: '${speaker.text}${line.more}'.trim(),
                   ),
@@ -1464,7 +1511,7 @@ class _TextParser {
     return [
       for (final p in passages)
         (
-          spoken: p.spoken,
+          kind: p.kind,
           speakers: p.speakers,
           text: p.text,
           written: p.written,

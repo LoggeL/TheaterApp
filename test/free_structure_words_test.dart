@@ -114,6 +114,18 @@ void main() {
       expect(same(text, draft), isTrue);
     });
 
+    test('said by itself is no second name of the next one', () {
+      const text = 'Anna: Anna\nANNA: Komm!';
+      final plan = planFrom(text, const [
+        StructuredLine(kind: BlockKind.dialogue, role: 'ANNA', text: 'Anna'),
+        StructuredLine(kind: BlockKind.dialogue, role: 'ANNA', text: 'Komm!'),
+      ], play)!;
+      final draft = PlanDraft(plan, cast)..speak(0, 'BENNO');
+      addTearDown(draft.dispose);
+      expect(draft[0].text, 'Anna: Anna');
+      expect(same(text, draft), isTrue);
+    });
+
     test('only sets off a direction, and is a word in a speech', () {
       const text = 'Regie: Es donnert.';
       final draft = read(text);
@@ -124,6 +136,160 @@ void main() {
       draft.direct(0);
       expect(draft[0].text, 'Es donnert.');
       expect(same(text, draft), isTrue);
+    });
+  });
+
+  group('the word before a cue', () {
+    const all = [
+      ('LICHT: Es wird langsam hell.', BlockKind.lighting),
+      ('Ton: Es klopft.', BlockKind.audio),
+      ('Musik: Ein Walzer.', BlockKind.audio),
+      ('Technik: Der Vorhang fällt.', BlockKind.technical),
+      ('UMBAU: Der Tisch geht weg.', BlockKind.technical),
+      ('Requisiten: Zwei Tassen.', BlockKind.props),
+      ('Mikro: Nummer 2 aus.', BlockKind.microphone),
+    ];
+    String saidIn(String cue) => cue.substring(cue.indexOf(':') + 2);
+
+    test('goes, whoever put the scene in order', () {
+      for (final (passage, kind) in all) {
+        final text = 'ANNA: Nein.\n$passage\nBENNO: Doch.';
+        for (final plan in [
+          planLocally(text, play),
+          planFrom(text, [
+            const StructuredLine(
+              kind: BlockKind.dialogue,
+              role: 'ANNA',
+              text: 'Nein.',
+            ),
+            StructuredLine(kind: BlockKind.direction, text: passage),
+            const StructuredLine(
+              kind: BlockKind.dialogue,
+              role: 'BENNO',
+              text: 'Doch.',
+            ),
+          ], play)!,
+        ]) {
+          expect(plan.sure, isTrue);
+          final cue = plan.lines[1];
+          expect((cue.kind, cue.role), (kind, null));
+          expect(cue.text, saidIn(passage));
+          expect(sameWords(text, plan), isTrue);
+        }
+      }
+    });
+
+    test('is there again for everything else', () {
+      for (final (passage, kind) in all) {
+        final draft = read(passage)..direct(0);
+        expect((draft[0].kind, draft[0].text), (BlockKind.direction, passage));
+        expect(same(passage, draft), isTrue);
+        draft.speak(0, 'ANNA');
+        expect((draft[0].role, draft[0].text), ('ANNA', passage));
+        expect(same(passage, draft), isTrue);
+        expect(draft.cueOf(0), kind);
+        draft.cue(0);
+        expect((draft[0].kind, draft[0].role), (kind, null));
+        expect(draft[0].text, saidIn(passage));
+        expect(same(passage, draft), isTrue);
+      }
+    });
+
+    test('may only be missing in a cue of just that kind', () {
+      for (final (passage, kind) in all) {
+        for (final other in BlockKind.values) {
+          final plan = StructurePlan(
+            lines: [
+              StructuredLine(
+                kind: other,
+                role: other == BlockKind.dialogue ? 'ANNA' : null,
+                text: saidIn(passage),
+              ),
+            ],
+          );
+          expect(sameWords(passage, plan), other == kind, reason: passage);
+        }
+      }
+      for (final text in ['Mondlicht: aus', 'Das Licht: aus', 'aus: aus']) {
+        const plan = StructurePlan(
+          lines: [StructuredLine(kind: BlockKind.lighting, text: 'aus')],
+        );
+        expect(sameWords(text, plan), isFalse, reason: text);
+      }
+    });
+
+    test('keeps its number, and stays alone while nothing stands behind', () {
+      expect(read('LICHT 3: Blau.')[0].text, '3: Blau.');
+      expect(read('(Licht: Blau.)')[0].text, 'Blau.');
+      expect((read('(Licht: Blau.)')..direct(0))[0].text, 'Licht: Blau.');
+      final begun = read('ANNA: Nein.\n\nLICHT:');
+      expect((begun[1].kind, begun[1].text), (BlockKind.lighting, 'LICHT:'));
+      expect(begun.isOpen(1), isTrue);
+    });
+
+    test('is a name where a role is called like it', () {
+      const musical = ScriptSource(
+        productionId: 'probe',
+        roles: [SourceRole(id: 'm', name: 'MUSIK')],
+        scenes: [SourceScene(id: 's', number: '1', title: 'Probe')],
+      );
+      const text = 'Musik: Hört ihr mich?';
+      expect(planLocally(text, musical).lines.single.role, 'MUSIK');
+      // Not known yet, but somebody says so.
+      final draft = read(text)..speak(0, 'MUSIK');
+      expect((draft[0].role, draft[0].text), ('MUSIK', 'Hört ihr mich?'));
+      expect(same(text, draft), isTrue);
+    });
+
+    test('with a dash may also be a sentence', () {
+      const text = 'Musik – die braucht man hier.';
+      for (final plan in [
+        planLocally(text, play),
+        planFrom(text, const [
+          StructuredLine(kind: BlockKind.direction, text: text),
+        ], play)!,
+      ]) {
+        final draft = PlanDraft(plan, cast);
+        addTearDown(draft.dispose);
+        expect((draft[0].kind, draft[0].text), (BlockKind.direction, text));
+        expect(draft.isOpen(0), isTrue);
+        draft.cue(0);
+        expect(draft[0].kind, BlockKind.audio);
+        expect(draft[0].text, 'die braucht man hier.');
+        expect(same(text, draft), isTrue);
+      }
+    });
+
+    test('is found in whatever Codex took for a direction', () {
+      List<String> shown(String text, List<String> directions) {
+        final plan = planFrom(text, [
+          for (final said in directions)
+            StructuredLine(kind: BlockKind.direction, text: said),
+        ], play)!;
+        expect(sameWords(text, plan), isTrue);
+        return [for (final l in plan.lines) '${l.kind.name}: ${l.text}'];
+      }
+
+      // Several in one, and one in several.
+      const text =
+          'Es ist still.\nLICHT: Blau.\nTON: Regen.\nAnna geht ab. Pause.';
+      expect(shown(text, [text]), [
+        'direction: Es ist still.',
+        'lighting: Blau.',
+        'audio: Regen.',
+        'direction: Anna geht ab. Pause.',
+      ]);
+      expect(
+        shown('LICHT: Blau. Anna geht ab.', ['LICHT: Blau.', 'Anna geht ab.']),
+        ['lighting: Blau.', 'direction: Anna geht ab.'],
+      );
+      // Written as a direction on purpose.
+      expect(shown('REGIE: LICHT: aus', ['REGIE: LICHT: aus']), [
+        'direction: LICHT: aus',
+      ]);
+      expect(shown('Das Licht: es geht aus.', ['Das Licht: es geht aus.']), [
+        'direction: Das Licht: es geht aus.',
+      ]);
     });
   });
 
@@ -157,15 +323,27 @@ void main() {
       }
 
       check();
+      if (seed.isEven) {
+        for (final kind in BlockKind.values.where((kind) => kind.isCue)) {
+          expect(
+            plan.lines.where((line) => line.kind == kind).length,
+            scene.passages.where((p) => p.isSurely(kind)).length,
+            reason: '$seed: ${scene.text}',
+          );
+        }
+      }
       for (var step = random.nextInt(14); step > 0; step--) {
         final i = random.nextInt(draft.length);
         String somebody() => random.nextInt(4) == 0
             ? scene.names[random.nextInt(scene.names.length)]
             : draft.choices[random.nextInt(draft.choices.length)];
-        switch (random.nextInt(6)) {
+        switch (random.nextInt(7)) {
           case 0:
             done.add('$i: Regie');
             draft.direct(i);
+          case 6 when draft.cueOf(i) != null:
+            done.add('$i: ${draft.cueOf(i)}');
+            draft.cue(i);
           case 1:
             final both = '${somebody()} & ${somebody()}';
             done.add('$i: $both');
@@ -218,6 +396,10 @@ void main() {
       'REGIE',
       'Anweisung:',
       'LICHT: aus',
+      '(Licht: ',
+      'Ton',
+      'Mikro 3',
+      'MUSIK – ',
       ':',
       ':',
       ' ',
@@ -247,10 +429,13 @@ void main() {
         final i = random.nextInt(draft.length);
         final who = draft.choices[random.nextInt(draft.choices.length)];
         final speak = [...draft.speakers.keys];
-        switch (random.nextInt(4)) {
+        switch (random.nextInt(5)) {
           case 0:
             done.add('$i: Regie');
             draft.direct(i);
+          case 4 when draft.cueOf(i) != null:
+            done.add('$i: ${draft.cueOf(i)}');
+            draft.cue(i);
           case 1 when speak.isNotEmpty:
             final from = speak[random.nextInt(speak.length)];
             done.add('$from ist $who');
@@ -265,7 +450,25 @@ void main() {
   });
 }
 
-/// A scene that knows which of its words are names before a passage.
+/// What a word before a passage says, if it is no name.
+const _kinds = {
+  'REGIE': BlockKind.direction,
+  'LICHT': BlockKind.lighting,
+  'MUSIK': BlockKind.audio,
+  'UMBAU': BlockKind.technical,
+  'REQUISITEN': BlockKind.props,
+  'MIKRO': BlockKind.microphone,
+};
+
+typedef _Passage = ({String label, String passage, List<String> people});
+
+extension on _Passage {
+  /// With a dash it may be a sentence.
+  bool isSurely(BlockKind kind) =>
+      label.contains(':') && _kinds[people.firstOrNull] == kind;
+}
+
+/// A scene that knows which of its words are names or cues before a passage.
 class _Scene {
   _Scene(Random random) {
     T any<T>(List<T> all) => all[random.nextInt(all.length)];
@@ -275,7 +478,9 @@ class _Scene {
       final said = [
         for (var n = 1 + random.nextInt(5); n > 0; n--) any(_words),
       ].join(' ');
-      final passage = '$label$said${any(['.', '!', '?', ' …', ''])}';
+      final passage =
+          '$label$said${any(['.', '!', '?', ' …', ''])}'
+          '${label.startsWith('(') ? ')' : ''}';
       if (people.isNotEmpty) {
         labels[_wordsOf('$all').length] = (
           words: _wordsOf(label),
@@ -308,6 +513,14 @@ class _Scene {
     ('**EMMI:** ', ['EMMI']),
     ('ANNA (leise): ', ['ANNA']),
     ('Regie: ', ['REGIE']),
+    ('LICHT: ', ['LICHT']),
+    ('Licht 3: ', ['LICHT']),
+    ('Licht – ', ['LICHT']),
+    ('Musik: ', ['MUSIK']),
+    ('MUSIK – ', ['MUSIK']),
+    ('(Umbau: ', ['UMBAU']),
+    ('Requisiten: ', ['REQUISITEN']),
+    ('Mikro: ', ['MIKRO']),
   ];
 
   /// No dash right behind a name: that would be one more label.
@@ -326,11 +539,13 @@ class _Scene {
   ];
 
   /// Everybody a line can be given to by hand.
-  final names = const ['ANNA', 'KLARA', 'WIRT', 'MUT', 'NACHBARIN', 'Emmi'];
+  final names = const [
+    'ANNA', 'KLARA', 'WIRT', 'MUT', 'NACHBARIN', 'Emmi', 'MUSIK', //
+  ];
 
   late final String text;
   late final Random _random;
-  final passages = <({String label, String passage, List<String> people})>[];
+  final passages = <_Passage>[];
 
   /// By the place of their first word.
   final labels = <int, ({List<String> words, List<String> people})>{};
@@ -348,8 +563,32 @@ class _Scene {
   }
 
   /// What Codex could make of it: the right lines, or the names left in the
-  /// text and given to somebody.
-  List<StructuredLine> answer() => [
+  /// text and given to somebody; and of directions one more or one less.
+  List<StructuredLine> answer() {
+    final lines = <StructuredLine>[];
+    for (final line in _answers()) {
+      final directions =
+          line.kind == BlockKind.direction &&
+          lines.lastOrNull?.kind == BlockKind.direction;
+      final words = line.text.split(' ');
+      StructuredLine part(Iterable<String> words) =>
+          StructuredLine(kind: line.kind, text: words.join(' '));
+      if (directions && _random.nextInt(4) == 0) {
+        final before = lines.removeLast();
+        lines.add(part([before.text, line.text]));
+      } else if (line.kind == BlockKind.direction &&
+          words.length > 3 &&
+          _random.nextInt(4) == 0) {
+        final at = 2 + _random.nextInt(words.length - 2);
+        lines.addAll([part(words.take(at)), part(words.skip(at))]);
+      } else {
+        lines.add(line);
+      }
+    }
+    return lines;
+  }
+
+  List<StructuredLine> _answers() => [
     for (final (:label, :passage, :people) in passages)
       switch (_random.nextInt(4)) {
         0 => StructuredLine(kind: BlockKind.direction, text: passage),
@@ -358,10 +597,8 @@ class _Scene {
           role: names[_random.nextInt(names.length)],
           text: passage,
         ),
-        _ when people.isEmpty || people.first == 'REGIE' => StructuredLine(
-          kind: BlockKind.direction,
-          text: passage,
-        ),
+        _ when people.isEmpty || _kinds.containsKey(people.first) =>
+          StructuredLine(kind: BlockKind.direction, text: passage),
         _ => StructuredLine(
           kind: BlockKind.dialogue,
           role: people.join(' & '),
@@ -395,8 +632,10 @@ class _Scene {
         end(at);
         final label = labels[at];
         if (label != null && _isLabel(label.people, line)) {
-          // Only the name itself: what stands in brackets behind it is said.
-          end(at + label.words.where((word) => word != 'leise').length);
+          // Only the name itself: what stands in brackets behind it is said,
+          // and the number of a cue is part of it.
+          const more = ['leise', '3'];
+          end(at + label.words.where((word) => !more.contains(word)).length);
         }
       }
       if (next.isEmpty) return 'Zeile $i: ${line.role}: ${line.text}';
@@ -406,7 +645,9 @@ class _Scene {
   }
 
   bool _isLabel(List<String> people, StructuredLine line) {
-    if (line.kind == BlockKind.direction) return people.first == 'REGIE';
+    if (line.kind != BlockKind.dialogue) {
+      return _kinds[people.first] == line.kind;
+    }
     final speak = {
       for (final name in (line.role ?? '').split(' & ')) roleName(name),
     };
