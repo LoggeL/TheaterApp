@@ -380,9 +380,13 @@ class TextConflict {
     this.theirs,
     this.where = '',
     this.by = '',
+    this.entry = '',
   });
   final String id;
   final EntryType type;
+
+  /// The scene, role or card it is about.
+  final String entry;
 
   /// As in the source: `title`, `summary`, `description`…
   final String field;

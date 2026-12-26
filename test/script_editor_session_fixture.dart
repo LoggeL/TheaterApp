@@ -203,25 +203,36 @@ class ScriptServer {
     );
   }
 
-  /// Of somebody typing on a card only the last batch keeps the text.
+  /// Of somebody typing on a card or in the free text of a scene only the
+  /// last batch keeps the text, unless it was thrown away.
   void _shorten() {
     String? typed(JsonMap batch) {
       final ops = jsonList(batch['ops']);
-      if (ops.length != 1 || ops.single['op'] != 'card.update') return null;
+      if (ops.length != 1) return null;
+      final op = ops.single['op'];
       final fields = jsonMap(ops.single['set']).keys.toList()..sort();
-      return fields.every(
-            (f) => const {
-              CardFieldKind.text,
-              CardFieldKind.line,
-            }.contains(cardFields[f]),
-          )
-          ? '${jsonMap(batch['by'])['id']} ${ops.single['id']} $fields'
+      final typing = switch (op) {
+        'card.update' => fields.every(
+          (f) => const {
+            CardFieldKind.text,
+            CardFieldKind.line,
+          }.contains(cardFields[f]),
+        ),
+        'scene.update' => fields.join() == 'draft',
+        _ => false,
+      };
+      return typing
+          ? '${jsonMap(batch['by'])['id']} $op ${ops.single['id']} $fields'
           : null;
     }
 
     if (batches.length < 2) return;
     final before = batches[batches.length - 2], now = typed(batches.last);
-    if (now != null && typed(before) == now) before['ops'] = const [];
+    if (now == null || typed(before) != now) return;
+    if (jsonMap(jsonList(batches.last['ops']).single['set'])['draft'] == '') {
+      return;
+    }
+    before['ops'] = const [];
   }
 
   /// Fields of a single line are kept without blanks around them.
