@@ -14,6 +14,7 @@ class MoreButton extends StatefulWidget {
     this.icon = Icons.more_vert_rounded,
     this.tooltip = 'Mehr',
     this.button,
+    this.fromEnd = false,
   });
   final List<DeskAction> Function() actions;
 
@@ -24,10 +25,11 @@ class MoreButton extends StatefulWidget {
   final String tooltip;
 
   /// In place of the [icon]: a button that calls [open] and takes [focus].
-  /// The menu then ends below its end, [buttonMenu] wide.
   final Widget Function(FocusNode focus, VoidCallback open)? button;
 
-  static const buttonMenu = 340.0;
+  /// The menu ends where the button does, for one at the edge of the window.
+  final bool fromEnd;
+  static const _endWidth = 340.0;
 
   @override
   State<MoreButton> createState() => _MoreButtonState();
@@ -67,17 +69,17 @@ class _MoreButtonState extends State<MoreButton> {
   Widget build(BuildContext context) => MenuAnchor(
     controller: _menu,
     childFocusNode: _byKey ? _button : null,
-    style: widget.button == null
+    style: !widget.fromEnd
         ? menuStyle(context)
         : menuStyle(context).copyWith(
             alignment: AlignmentDirectional.bottomEnd,
             fixedSize: const WidgetStatePropertyAll(
-              Size.fromWidth(MoreButton.buttonMenu),
+              Size.fromWidth(MoreButton._endWidth),
             ),
           ),
-    alignmentOffset: widget.button == null
-        ? null
-        : const Offset(-MoreButton.buttonMenu, StageSpace.xs),
+    alignmentOffset: widget.fromEnd
+        ? const Offset(-MoreButton._endWidth, StageSpace.xs)
+        : null,
     menuChildren: menuButtons(context, _actions, focusFirst: _byKey),
     child:
         widget.button?.call(_button, _open) ??

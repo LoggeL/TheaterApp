@@ -41,6 +41,7 @@ class ShareButton extends StatelessWidget {
     title: label,
     touch: touch,
     actions: ways,
+    fromEnd: true,
     button: (focus, open) {
       final onPressed = enabled ? open : null;
       if (!worded) {

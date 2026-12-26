@@ -1,0 +1,162 @@
+import 'package:flutter/foundation.dart';
+
+import '../../domain/free/free_text.dart';
+import '../../domain/script_source.dart';
+
+/// A [StructurePlan] while somebody looks through it: who speaks can be put
+/// right, line by line or for a whole role. The words cannot be changed.
+class PlanDraft extends ChangeNotifier {
+  PlanDraft(StructurePlan plan, Iterable<SourceRole> roles)
+    : _lines = [...plan.lines],
+      _sure = plan.sure,
+      _known = {for (final role in roles) roleName(role.name): role.name} {
+    _open.addAll([
+      for (final (i, line) in _lines.indexed)
+        if (line.unclear || _speaksWithoutName(line)) i,
+    ]);
+    _doubtful = {..._open};
+    _first = _byLines();
+  }
+
+  final List<StructuredLine> _lines;
+  final bool _sure;
+
+  /// The roles of the script by their [roleName].
+  final Map<String, String> _known;
+
+  /// Still to be looked at, and all that were at the beginning.
+  final _open = <int>{};
+  late final Set<int> _doubtful;
+
+  static bool _speaksWithoutName(StructuredLine line) =>
+      line.kind == BlockKind.dialogue && (line.role ?? '').trim().isEmpty;
+
+  int get length => _lines.length;
+  StructuredLine operator [](int i) => _lines[i];
+
+  /// Something was put right or looked at.
+  bool get isTouched => _touched;
+  bool _touched = false;
+
+  /// How many lines are worth a look.
+  int get open => _open.length;
+  bool isOpen(int i) => _open.contains(i);
+
+  /// It was worth a look, and somebody has looked.
+  bool isSettled(int i) => _doubtful.contains(i) && !_open.contains(i);
+
+  /// The next line worth a look after [i], from the beginning again after the
+  /// last one.
+  int? openAfter(int i) {
+    if (_open.isEmpty) return null;
+    final sorted = _open.toList()..sort();
+    return sorted.where((at) => at > i).firstOrNull ?? sorted.first;
+  }
+
+  /// The people who speak in [role], one or several together.
+  List<String> _speakers(String role) => _known.containsKey(roleName(role))
+      ? [role]
+      : [
+          for (final name in role.split(' & '))
+            if (name.trim().isNotEmpty) name.trim(),
+        ];
+
+  /// How many lines each has, in the order in which they first speak.
+  Map<String, int> get speakers {
+    final found = <String, int>{};
+    for (final line in _lines) {
+      if (line.kind != BlockKind.dialogue) continue;
+      for (final name in _speakers(line.role ?? '')) {
+        found[name] = (found[name] ?? 0) + 1;
+      }
+    }
+    return found;
+  }
+
+  bool isNew(String name) => !_known.containsKey(roleName(name));
+
+  /// Names that are no role of the script yet, with how often they speak.
+  Map<String, int> get newRoles => {
+    for (final MapEntry(:key, :value) in speakers.entries)
+      if (isNew(key)) key: value,
+  };
+
+  /// Whom a line can be given to: first who speaks here, alone or together,
+  /// then everybody else. The order stays while one goes through the lines.
+  List<String> get choices {
+    final now = {
+      for (final line in _lines)
+        if (line.kind == BlockKind.dialogue && !_speaksWithoutName(line))
+          line.role!,
+      ...speakers.keys,
+    };
+    return {
+      for (final name in _first)
+        if (now.contains(name) || !isNew(name)) name,
+      ...now,
+      ..._known.values,
+    }.toList();
+  }
+
+  /// Who spoke at the beginning, the one with the most lines in front.
+  late final List<String> _first;
+  List<String> _byLines() {
+    final counts = <String, int>{};
+    for (final line in _lines) {
+      if (line.kind == BlockKind.dialogue && !_speaksWithoutName(line)) {
+        counts[line.role!] = (counts[line.role!] ?? 0) + 1;
+      }
+    }
+    final place = {for (final (i, name) in counts.keys.indexed) name: i};
+    return place.keys.toList()..sort((a, b) {
+      final more = counts[b]!.compareTo(counts[a]!);
+      return more != 0 ? more : place[a]!.compareTo(place[b]!);
+    });
+  }
+
+  void _set(int i, StructuredLine line) {
+    _lines[i] = line;
+    _open.remove(i);
+    _touched = true;
+    notifyListeners();
+  }
+
+  /// Gives the line [i] to [role], as the script writes it if it knows the
+  /// name.
+  void speak(int i, String role) {
+    final name = _known[roleName(role)] ?? role.trim();
+    if (name.isEmpty) return;
+    _set(i, _lines[i].copyWith(kind: BlockKind.dialogue, role: name));
+  }
+
+  /// Makes the line [i] a direction.
+  void direct(int i) => _set(i, _lines[i].copyWith(kind: BlockKind.direction));
+
+  /// The line [i] is right as it is.
+  void settle(int i) {
+    if (isOpen(i)) _set(i, _lines[i]);
+  }
+
+  /// [from] is another name for [into]: gives it all its lines.
+  void rename(String from, String into) {
+    final name = _known[roleName(into)] ?? into.trim();
+    if (name.isEmpty || roleName(from) == roleName(name)) return;
+    for (final (i, line) in _lines.indexed) {
+      if (line.kind != BlockKind.dialogue) continue;
+      final before = _speakers(line.role ?? '');
+      if (!before.contains(from)) continue;
+      _lines[i] = line.copyWith(
+        role: {for (final s in before) s == from ? name : s}.join(' & '),
+      );
+    }
+    _touched = true;
+    notifyListeners();
+  }
+
+  /// As it stands now.
+  StructurePlan get plan => StructurePlan(
+    lines: List.unmodifiable(_lines),
+    newRoles: [...newRoles.keys],
+    sure: _sure && _open.isEmpty,
+  );
+}
