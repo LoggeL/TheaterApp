@@ -389,7 +389,7 @@ Umsortieren und Stand einer Szene fragen nicht nach. Wer etwas löscht und zurü
 
 **Gliedern.** Macht aus dem freien Text einer Szene Zeilen (`ui/free/structure_flow.dart`).
 
-- Was das Gerät selbst sicher erkennt, bleibt auf dem Gerät. Den Rest ordnet Codex; vor dem ersten Mal fragt die App, je Konto und Gerät. Wer ablehnt, ordnet selbst zu.
+- Was das Gerät selbst sicher erkennt, bleibt auf dem Gerät. Den Rest ordnet Codex, ohne Rückfrage. „Selbst zuordnen“ steht an der Szene, wenn das nicht geklappt hat.
 - Solange es läuft, steht das im Kopf der Szene, und man schreibt weiter. Die Vorschau geht nur von selbst auf, wenn seitdem niemand etwas geschrieben hat und die Seite noch vorn ist. Sonst wartet sie im Kopf („Ansehen“).
 - Die Vorschau zeigt jede Zeile, wie sie im Drehbuch steht, unklare bernsteinfarben. Ändern lässt sich nur, wer spricht, nie der Text. Tastatur: Pfeile, Enter für die Auswahl, 0 = Regie, 1 bis 9 = Rolle, Strg+Enter übernimmt.
 - Hat sich der Text inzwischen geändert oder stimmt ein Wort nicht, lässt sich nichts übernehmen. Übernehmen ist ein Schritt für Rückgängig.

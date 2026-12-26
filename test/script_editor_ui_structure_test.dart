@@ -10,7 +10,6 @@ import 'package:theater_app/features/script_editor/domain/script_source.dart';
 import 'package:theater_app/features/script_editor/domain/story/story_access.dart';
 import 'package:theater_app/features/script_editor/ui/desk/writing_desk.dart';
 import 'package:theater_app/features/script_editor/ui/free/free_sheet.dart';
-import 'package:theater_app/features/script_editor/ui/free/structure_consent.dart';
 import 'package:theater_app/features/script_editor/ui/manuscript/manuscript_view.dart';
 import 'package:theater_app/features/script_editor/ui/panels/scene_rail.dart';
 import 'package:theater_app/features/script_editor/ui/workspace/editor_workspace.dart';
@@ -65,7 +64,6 @@ void main() {
     server = StructureServer();
     controller = server.controller();
     await signIn(controller);
-    await StructureConsent(controller.scriptBackend).give();
     editor = _Author(source ?? harbour());
     await tester.pumpWidget(
       MaterialApp(
