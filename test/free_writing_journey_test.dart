@@ -617,51 +617,47 @@ void main() {
     expect(isFree(desk.source.scenes.single), isTrue);
   });
 
-  test(
-    'put right in the reader while the scene is free',
-    () async {
-      final sam = await device('sam'), play = await newPlay(sam);
-      final desk = await sam.write(play);
-      const page = 'EMMI: Komm her.\n\nTOM: Ich habe kaine Zeit.';
-      final scene = desk.insertScene(draft: page);
-      applyStructure(desk, scene, planLocally(page, desk.source));
-      await desk.publish();
-      desk.updateScene(scene, draft: '$page\n\nEMMI: Schade.');
-      await desk.flush();
-      final wrong = desk.source.blocks.last;
-      final answer = await theater.ask(
-        'sam',
-        'POST',
-        '/productions/$play/script/ops',
-        {
-          'batchId': 'in-the-reader-1',
-          'base': desk.source.seq,
-          'live': true,
-          'ops': [
-            {
-              'op': 'block.update',
-              'id': wrong.id,
-              'rev': wrong.rev,
-              'set': {'text': 'Ich habe keine Zeit.'},
-            },
-          ],
-        },
-      );
-      expect(answer.body['rejected'], isEmpty);
-      await eventually(
-        'the editor knows',
-        () => desk.source.blocks.last.text == 'Ich habe keine Zeit.',
-      );
-      applyStructure(
-        desk,
-        scene,
-        planLocally(desk.draft(scene).value, desk.source),
-      );
-      // However it is done: nobody finds the old mistake again unasked.
-      expect(linesOf(desk, scene), contains('TOM: Ich habe keine Zeit.'));
-    },
-    skip: 'Putting in order knows nothing of lines changed beneath the text.',
-  );
+  test('put right in the reader while the scene is free', () async {
+    final sam = await device('sam'), play = await newPlay(sam);
+    final desk = await sam.write(play);
+    const page = 'EMMI: Komm her.\n\nTOM: Ich habe kaine Zeit.';
+    final scene = desk.insertScene(draft: page);
+    applyStructure(desk, scene, planLocally(page, desk.source));
+    await desk.publish();
+    desk.updateScene(scene, draft: '$page\n\nEMMI: Schade.');
+    await desk.flush();
+    final wrong = desk.source.blocks.last;
+    final answer = await theater.ask(
+      'sam',
+      'POST',
+      '/productions/$play/script/ops',
+      {
+        'batchId': 'in-the-reader-1',
+        'base': desk.source.seq,
+        'live': true,
+        'ops': [
+          {
+            'op': 'block.update',
+            'id': wrong.id,
+            'rev': wrong.rev,
+            'set': {'text': 'Ich habe keine Zeit.'},
+          },
+        ],
+      },
+    );
+    expect(answer.body['rejected'], isEmpty);
+    await eventually(
+      'the editor knows',
+      () => desk.source.blocks.last.text == 'Ich habe keine Zeit.',
+    );
+    applyStructure(
+      desk,
+      scene,
+      planLocally(desk.draft(scene).value, desk.source),
+    );
+    // However it is done: nobody finds the old mistake again unasked.
+    expect(linesOf(desk, scene), contains('TOM: Ich habe keine Zeit.'));
+  });
 
   test(
     'freed without a connection while a line changes over there',
