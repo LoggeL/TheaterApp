@@ -292,7 +292,7 @@ class _PreviewState extends State<_Preview> {
     DeskAction(
       Icons.person_add_alt_1_outlined,
       'Als neue Rolle anlegen',
-      () {},
+      () => _draft.accept(name),
       checked: true,
     ),
     for (final other in _draft.choices)
@@ -383,7 +383,7 @@ class _PreviewState extends State<_Preview> {
                       style: StageText.spotlight,
                     ),
                   ),
-                  if (_same) ...[
+                  if (_can) ...[
                     const SizedBox(height: StageSpace.xs),
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -397,10 +397,8 @@ class _PreviewState extends State<_Preview> {
                         Expanded(
                           child: Text(
                             _words == 1
-                                ? 'Dein Wort steht da, wie du es '
-                                      'geschrieben hast.'
-                                : 'Alle $_words Wörter stehen da, wie du sie '
-                                      'geschrieben hast.',
+                                ? 'Dein Wort ist unverändert.'
+                                : 'Alle $_words Wörter sind unverändert.',
                             key: const ValueKey('structure-words'),
                             style: StageText.chip.copyWith(color: green),
                           ),
@@ -612,8 +610,8 @@ class _PreviewState extends State<_Preview> {
             icon: Icon(Icons.help_outline_rounded, size: 20, color: amber),
             label: Text(
               open == 1
-                  ? 'Eine Zeile war unklar. Zeigen'
-                  : '$open Zeilen waren unklar. Zeigen',
+                  ? 'Eine unklare Zeile ansehen'
+                  : '$open unklare Zeilen ansehen',
             ),
           )
         : Padding(
@@ -814,11 +812,12 @@ class _LineState extends State<_Line> {
       child: Semantics(
         container: true,
         button: true,
-        label: [
-          '$who: ${line.text}',
-          if (open) 'Nicht eindeutig',
-          if (widget.settled) 'Geprüft',
-        ].join('. '),
+        label: '$who: ${line.text}',
+        value: open
+            ? 'Unklar'
+            : widget.settled
+            ? 'Geprüft'
+            : null,
         hint: 'Rolle oder Art ändern',
         onTap: widget.onTap,
         excludeSemantics: true,

@@ -137,10 +137,27 @@ class PlanDraft extends ChangeNotifier {
     if (isOpen(i)) _set(i, _lines[i]);
   }
 
+  /// The new role [name] is one: where it speaks first there is nothing left
+  /// to look at.
+  void accept(String name) {
+    if (_met(name)) notifyListeners();
+  }
+
+  bool _met(String name) {
+    final first = _lines.indexWhere(
+      (line) =>
+          line.kind == BlockKind.dialogue &&
+          _speakers(line.role ?? '').contains(name),
+    );
+    if (!_open.remove(first)) return false;
+    return _touched = true;
+  }
+
   /// [from] is another name for [into]: gives it all its lines.
   void rename(String from, String into) {
     final name = _known[roleName(into)] ?? into.trim();
     if (name.isEmpty || roleName(from) == roleName(name)) return;
+    _met(from);
     for (final (i, line) in _lines.indexed) {
       if (line.kind != BlockKind.dialogue) continue;
       final before = _speakers(line.role ?? '');

@@ -69,8 +69,12 @@ class _MoreButtonState extends State<MoreButton> {
   Widget build(BuildContext context) => MenuAnchor(
     controller: _menu,
     childFocusNode: _byKey ? _button : null,
-    style: !widget.fromEnd
+    style: widget.button == null
         ? menuStyle(context)
+        : !widget.fromEnd
+        ? menuStyle(
+            context,
+          ).copyWith(alignment: AlignmentDirectional.bottomStart)
         : menuStyle(context).copyWith(
             alignment: AlignmentDirectional.bottomEnd,
             fixedSize: const WidgetStatePropertyAll(
@@ -79,6 +83,8 @@ class _MoreButtonState extends State<MoreButton> {
           ),
     alignmentOffset: widget.fromEnd
         ? const Offset(-MoreButton._endWidth, StageSpace.xs)
+        : widget.button != null
+        ? const Offset(0, StageSpace.xs)
         : null,
     menuChildren: menuButtons(context, _actions, focusFirst: _byKey),
     child:
