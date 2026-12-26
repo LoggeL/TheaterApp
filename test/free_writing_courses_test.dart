@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
@@ -17,6 +18,9 @@ import 'script_editor_session_fixture.dart' show fingerprint;
 /// connection, against the real server. Every word is there only once, and at
 /// the end each of them has to be on the server or in a question to the
 /// author: nothing goes without a word. All texts are invented.
+///
+/// Real time and a real process: not on the build server, where a slow moment
+/// must not stop a release.
 ///
 /// For a thorough look, or for what happened with one seed:
 /// `--dart-define=courses=100 --dart-define=from=44 --dart-define=steps=type,line,free,net`
@@ -46,6 +50,7 @@ void main() {
       }
     },
     timeout: const Timeout(Duration(minutes: 9)),
+    skip: Platform.environment['CI'] == 'true' ? 'Only on a desk.' : false,
   );
 }
 

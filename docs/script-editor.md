@@ -438,6 +438,8 @@ Bekannte Grenzen, wenn zwei gleichzeitig arbeiten:
 
 - Löschen ohne Rückgängig gewinnt. Was jemand zur selben Zeit in die Szene oder Zeile geschrieben hat, ist mit ihr weg.
 - Wer das Teilen einer Szene rückgängig macht, während jemand in der zweiten Hälfte schreibt, nimmt dessen Text nicht sicher mit.
+- Schalten zwei im selben Moment dieselbe Szene zwischen Frei und Gegliedert um und macht einer davon mehrfach rückgängig, kann Text fehlen oder doppelt dastehen.
+- Tippen zwei mit weniger als zwei Sekunden Abstand im selben Text, gelten beide Eingaben als ein Schritt: Rückgängig nimmt dann auch die Worte des anderen mit.
 - Ungesehene Zeilen bringt erst die App ab 0.24 mit zurück, und auch sie nicht, wenn sie dabei das ganze Stück neu laden muss, etwa weil jemand gerade eine Ausgabe wiederhergestellt hat.
 
 **Tempo.** Ein Buchstabe im freien Text meldet nur `draft(sceneId)`, nicht `structure`, und rechnet nichts am übrigen Stück neu (`test/script_free_speed_test.dart`, 100 Szenen, 1.000 Zeilen).
