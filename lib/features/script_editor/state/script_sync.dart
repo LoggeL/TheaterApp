@@ -207,6 +207,10 @@ class ScriptSync {
   /// server can put into it. Goes on as long as they did nothing there.
   final _freed = <String, int>{};
 
+  /// The same of the free texts that were put into lines here, or away, by
+  /// scene and text. When undo or redo brings one back, it is as old as that.
+  final _pages = <(String, String), int>{};
+
   /// Who else changed or deleted an entry last, as far as this session saw.
   final _by = <(EntryType, String), ({String id, String name})>{};
 
@@ -1098,11 +1102,12 @@ class ScriptSync {
     final op = _held.isEmpty && _texts.isEmpty ? change : _besidesHeld(change);
     if (op == null) return;
     if (_draftOf(op) case final String draft) {
-      final id = (op as UpdateOp).id;
+      final id = (op as UpdateOp).id, was = '${op.was['draft'] ?? ''}';
       if (draft.trim().isEmpty) {
-        _freed.remove(id);
-      } else if ('${op.was['draft'] ?? ''}'.trim().isEmpty) {
-        _freed.putIfAbsent(id, () => _confirmed.seq);
+        final since = _freed.remove(id) ?? _confirmed.seq;
+        if (was.trim().isNotEmpty) _pages[(id, was)] = since;
+      } else if (was.trim().isEmpty) {
+        _freed.putIfAbsent(id, () => _pages[(id, draft)] ?? _confirmed.seq);
       }
     }
     if (op is CardDelete) {
@@ -2233,12 +2238,11 @@ class ScriptSync {
         return false;
       }
       final foreign = !_batches.any((b) => b.id == batch['id']);
-      _freed.updateAll(
-        (scene, since) =>
-            since == _confirmed.seq && !(foreign && _changesLines(batch, scene))
-            ? seq
-            : since,
-      );
+      late final changed = foreign ? _withNewLines(batch) : const <String>{};
+      int still(String scene, int since) =>
+          since == _confirmed.seq && !changed.contains(scene) ? seq : since;
+      _freed.updateAll(still);
+      _pages.updateAll((page, since) => still(page.$1, since));
       final who = jsonMap(batch['by']);
       final by = (id: textValue(who['id']), name: textValue(who['name']));
       for (final raw in jsonList(batch['ops'])) {
@@ -2250,7 +2254,7 @@ class ScriptSync {
           _stale = true;
           return false;
         }
-        final changed = [
+        final entries = [
           if (op case UpdateOp(:final type, :final id)) (type, id),
           if (_inserted(op) case (final type, final entry))
             (type, textValue(entry['id'])),
@@ -2258,7 +2262,7 @@ class ScriptSync {
         if (_takesOut(op)) {
           for (final (type, entry) in result.undo.map(_inserted).nonNulls) {
             final key = (type, textValue(entry['id']));
-            changed.add(key);
+            entries.add(key);
           }
         }
         if (!foreign) {
@@ -2281,7 +2285,7 @@ class ScriptSync {
           }
         }
         if (foreign) {
-          _by.addAll({for (final key in changed) key: by});
+          _by.addAll({for (final key in entries) key: by});
           onForeign(op);
         }
         if (_isPublished(op)) _relevantSeq = seq;
@@ -2292,18 +2296,17 @@ class ScriptSync {
     return true;
   }
 
-  /// Whether [batch] adds lines to [scene] or changes some there.
-  bool _changesLines(JsonMap batch, String scene) => jsonList(batch['ops'])
-      .map((op) => ScriptOp.fromJson(jsonMap(op)))
-      .any(
-        (op) => switch (op) {
-          BlockInsert(:final block) => block.sceneId == scene,
-          BlockMove(:final sceneId) => sceneId == scene,
-          UpdateOp(type: EntryType.block, :final id) =>
-            _confirmed.block(id)?.sceneId == scene,
-          _ => false,
-        },
-      );
+  /// The scenes in which [batch] adds lines or changes some.
+  Set<String> _withNewLines(JsonMap batch) => {
+    for (final json in jsonList(batch['ops']))
+      ?switch (ScriptOp.fromJson(jsonMap(json))) {
+        BlockInsert(:final block) => block.sceneId,
+        BlockMove(:final sceneId) => sceneId,
+        UpdateOp(type: EntryType.block, :final id) =>
+          _confirmed.block(id)?.sceneId,
+        _ => null,
+      },
+  };
 
   /// Somebody wrote in the entry just before the own [op] put it back as it
   /// was: that text follows.
