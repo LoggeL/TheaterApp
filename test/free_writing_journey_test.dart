@@ -427,48 +427,44 @@ void main() {
     expect(desk.draft(scene).value, evening);
   });
 
-  test(
-    'who speaks how, and names without a word yet',
-    () async {
-      // What the server takes for a name has to be one for the app as well.
-      final sam = await device('sam');
-      final desk = await sam.write(await newPlay(sam));
-      final emmi = desk.roleNamed('EMMI'), tom = desk.roleNamed('TOM');
-      expect([emmi, tom], everyElement(isNotEmpty));
-      final structure = structureOf(sam, desk);
-      Future<List<String>?> put(String text, List<JsonMap> lines) async {
-        final scene = desk.insertScene(draft: text);
-        await desk.flush();
-        await theater.worker([answer(lines)]);
-        final plan = (await structured(structure, desk, scene)).plan;
-        return plan == null
-            ? null
-            : [for (final l in plan.lines) '${l.role ?? ''}|${l.text}'];
-      }
+  test('who speaks how, and names without a word yet', () async {
+    // What the server takes for a name has to be one for the app as well.
+    final sam = await device('sam');
+    final desk = await sam.write(await newPlay(sam));
+    final emmi = desk.roleNamed('EMMI'), tom = desk.roleNamed('TOM');
+    expect([emmi, tom], everyElement(isNotEmpty));
+    final structure = structureOf(sam, desk);
+    Future<List<String>?> put(String text, List<JsonMap> lines) async {
+      final scene = desk.insertScene(draft: text);
+      await desk.flush();
+      await theater.worker([answer(lines)]);
+      final plan = (await structured(structure, desk, scene)).plan;
+      return plan == null
+          ? null
+          : [for (final l in plan.lines) '${l.role ?? ''}|${l.text}'];
+    }
 
-      expect(
-        await put('Tom, ohne sich umzudrehen: Er war es.', [
-          line('TOM', 'ohne sich umzudrehen: Er war es.'),
-        ]),
-        ['TOM|ohne sich umzudrehen: Er war es.'],
-        reason: 'comma',
-      );
-      expect(
-        await put('Tom leise: Er war es.', [line('TOM', 'leise: Er war es.')]),
-        ['TOM|leise: Er war es.'],
-        reason: 'adverb',
-      );
-      expect(
-        await put('Emmi: Wer war es?\nTom', [
-          line('EMMI', 'Wer war es?'),
-          line('TOM', ''),
-        ]),
-        ['EMMI|Wer war es?', 'TOM|'],
-        reason: 'name at the end',
-      );
-    },
-    skip: 'Server and app disagree about these names.',
-  );
+    expect(
+      await put('Tom, ohne sich umzudrehen: Er war es.', [
+        line('TOM', 'ohne sich umzudrehen: Er war es.'),
+      ]),
+      ['TOM|ohne sich umzudrehen: Er war es.'],
+      reason: 'comma',
+    );
+    expect(
+      await put('Tom leise: Er war es.', [line('TOM', 'leise: Er war es.')]),
+      ['TOM|leise: Er war es.'],
+      reason: 'adverb',
+    );
+    expect(
+      await put('Emmi: Wer war es?\nTom', [
+        line('EMMI', 'Wer war es?'),
+        line('TOM', ''),
+      ]),
+      ['EMMI|Wer war es?', 'TOM|'],
+      reason: 'name at the end',
+    );
+  });
 
   test('written on while the answer is on its way', () async {
     final sam = await device('sam'), phone = await device('sam');
@@ -659,39 +655,35 @@ void main() {
     expect(linesOf(desk, scene), contains('TOM: Ich habe keine Zeit.'));
   });
 
-  test(
-    'freed without a connection while a line changes over there',
-    () async {
-      final sam = await device('sam'), phone = await device('sam');
-      final play = await newPlay(sam), desk = await sam.write(play);
-      const page = 'EMMI: Komm her.\n\nTOM: Ich habe keine Zeit.';
-      final scene = desk.insertScene(draft: page);
-      applyStructure(desk, scene, planLocally(page, desk.source));
-      await desk.flush();
-      final other = await phone.write(play);
-      phone.offline = true;
-      other.updateScene(scene, draft: '$page\n\nEMMI: Schade.');
-      desk.updateBlock(desk.source.blocks.last.id, text: 'Ich habe nie Zeit.');
-      await desk.flush();
-      phone.offline = false;
-      await eventually(
-        'the page of the phone is there, or it asks',
-        () =>
-            desk.draft(scene).value.contains('Schade') ||
-            other.hasChoices ||
-            desk.hasChoices,
-      );
-      // Asked about it or found in the text: only not gone without a word.
-      if (other.hasChoices || desk.hasChoices) return;
-      applyStructure(
-        desk,
-        scene,
-        planLocally(desk.draft(scene).value, desk.source),
-      );
-      expect(linesOf(desk, scene).join('\n'), contains('nie Zeit'));
-    },
-    skip: 'A page that was freed from older lines replaces the newer ones.',
-  );
+  test('freed without a connection while a line changes over there', () async {
+    final sam = await device('sam'), phone = await device('sam');
+    final play = await newPlay(sam), desk = await sam.write(play);
+    const page = 'EMMI: Komm her.\n\nTOM: Ich habe keine Zeit.';
+    final scene = desk.insertScene(draft: page);
+    applyStructure(desk, scene, planLocally(page, desk.source));
+    await desk.flush();
+    final other = await phone.write(play);
+    phone.offline = true;
+    other.updateScene(scene, draft: '$page\n\nEMMI: Schade.');
+    desk.updateBlock(desk.source.blocks.last.id, text: 'Ich habe nie Zeit.');
+    await desk.flush();
+    phone.offline = false;
+    await eventually(
+      'the page of the phone is there, or it asks',
+      () =>
+          desk.draft(scene).value.contains('Schade') ||
+          other.hasChoices ||
+          desk.hasChoices,
+    );
+    // Asked about it or found in the text: only not gone without a word.
+    if (other.hasChoices || desk.hasChoices) return;
+    applyStructure(
+      desk,
+      scene,
+      planLocally(desk.draft(scene).value, desk.source),
+    );
+    expect(linesOf(desk, scene).join('\n'), contains('nie Zeit'));
+  });
 
   /// In the free text of the present play and nowhere else.
   String secret() => 'Glühwürmchen$plays';
