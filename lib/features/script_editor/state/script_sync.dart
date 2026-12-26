@@ -146,6 +146,20 @@ class _Removed {
 
   /// What others have written there since, by field.
   final JsonMap theirs;
+
+  /// It was put back as [mine] and is [now] like this, but the next own copy
+  /// is still one of [mine]: what the server knew better is news to it.
+  void follow(EntryType type, JsonMap mine, JsonMap now, int seq) {
+    for (final field in now.keys) {
+      if (!ScriptSync._isKept(type, field)) continue;
+      if (!sameForServer(field, now[field], mine[field])) {
+        theirs[field] = now[field];
+      } else if (!sameField(theirs[field], mine[field])) {
+        base[field] = mine[field];
+      }
+    }
+    since = seq;
+  }
 }
 
 /// Keeps a script in step with the server.
@@ -943,10 +957,19 @@ class ScriptSync {
     if (result.op case final done?) {
       if (_takesOut(done)) {
         for (final (type, entry) in result.undo.map(_inserted).nonNulls) {
-          final id = textValue(entry['id']);
-          _removed[(type, id)] = _Removed(
-            base: _confirmed.entry(type, id) ?? const {},
-            since: _confirmed.seq,
+          final key = (type, textValue(entry['id'])), last = _removed[key];
+          // Put back a moment ago, and still without what others wrote.
+          final open =
+              last != null &&
+              last.theirs.isNotEmpty &&
+              _insertsIn([
+                for (final batch in _batches) ...batch.ops,
+                ..._pending,
+              ], key);
+          _removed[key] = _Removed(
+            base: open ? last.base : _confirmed.entry(type, key.$2) ?? const {},
+            since: open ? last.since : _confirmed.seq,
+            theirs: open ? last.theirs : const {},
             deleted: done is! RoleMerge,
           );
         }
@@ -976,12 +999,30 @@ class ScriptSync {
     return _removed.containsKey(key) ? key : null;
   }
 
+  static bool _insertsIn(Iterable<ScriptOp> ops, (EntryType, String) key) =>
+      ops.any(
+        (op) => switch (op) {
+          BlockInsert(:final block) => key == (EntryType.block, block.id),
+          SceneInsert(:final scene) => key == (EntryType.scene, scene.id),
+          RoleInsert(:final role) => key == (EntryType.role, role.id),
+          NoteInsert(:final note) => key == (EntryType.note, note.id),
+          CardInsert(:final card) => key == (EntryType.card, card.id),
+          _ => false,
+        },
+      );
+
+  /// Whether what was deleted here comes back once more after this, with
+  /// [later] or when somebody takes that back as well. Until then what others
+  /// wrote there has to be remembered: the own copy does not know it.
+  bool _comesAgain((EntryType, String) key, Iterable<ScriptOp> later) =>
+      _shows && working.entry(key.$1, key.$2) == null || _insertsIn(later, key);
+
   /// What others wrote in an entry since it was deleted here, when [op]
-  /// brings it back. Where the own text was a new one too, that is kept to
-  /// choose.
-  JsonMap _writtenSince(ScriptOp op) {
+  /// brings it back, before [later]. Where the own text was a new one too,
+  /// that is kept to choose.
+  JsonMap _writtenSince(ScriptOp op, [Iterable<ScriptOp> later = const []]) {
     final key = _comesBack(op);
-    if (key == null) return const {};
+    if (key == null || _removed[key]!.theirs.isEmpty) return const {};
     final (type, id) = key;
     final mine = _inserted(op)!.$2;
     final _Removed(:base, :theirs) = _removed[key]!;
@@ -993,7 +1034,8 @@ class ScriptSync {
             !(e.key == 'draft' && '${e.value}'.trim().isEmpty))
           e.key: e.value,
     };
-    theirs.clear();
+    final again = _comesAgain(key, later);
+    if (!again) theirs.clear();
     for (final field in newer.keys) {
       final own = mine[field];
       if (sameField(own, base[field])) continue;
@@ -1003,7 +1045,7 @@ class ScriptSync {
         _keep(type, id, field, own, _confirmed, entry: mine);
       }
     }
-    base.addAll(newer);
+    if (!again) base.addAll(newer);
     return newer;
   }
 
@@ -1422,7 +1464,8 @@ class ScriptSync {
         theirs.add(id);
         continue;
       }
-      final op = mapped(_insertWith(original, _writtenSince(original)), model);
+      final newer = _writtenSince(original, _pending.skip(index + 1));
+      final op = mapped(_insertWith(original, newer), model);
       final result = model.apply(op);
       if (result.op != null) pending.add(result.op!);
       if (result.reason == null) continue;
@@ -2237,7 +2280,11 @@ class ScriptSync {
         _stale = true;
         return false;
       }
-      final foreign = !_batches.any((b) => b.id == batch['id']);
+      final sent = _batches.where((b) => b.id == batch['id']).firstOrNull;
+      final foreign = sent == null;
+      final again = foreign
+          ? const <(EntryType, String), List<JsonMap>>{}
+          : _deletedAgain(sent);
       late final changed = foreign ? _withNewLines(batch) : const <String>{};
       int still(String scene, int since) =>
           since == _confirmed.seq && !changed.contains(scene) ? seq : since;
@@ -2248,7 +2295,8 @@ class ScriptSync {
       for (final raw in jsonList(batch['ops'])) {
         final op = ScriptOp.fromJson(jsonMap(raw));
         _learnFrom(op);
-        if (!foreign) _giveBack(op);
+        final mine = again[_comesBack(op)];
+        if (!foreign && mine == null) _giveBack(op);
         final result = _confirmed.apply(op, check: OpCheck.accepted);
         if (result.reason != null || !_landed(op, result.op)) {
           _stale = true;
@@ -2267,8 +2315,16 @@ class ScriptSync {
         }
         if (!foreign) {
           final key = _comesBack(op);
-          // It may also be the one that made it, long since deleted again.
-          if (_removed[key] case final removed? when removed.base.isEmpty) {
+          if (mine != null) {
+            _removed[key]!.follow(
+              key!.$1,
+              mine.length > 1 ? mine.removeAt(0) : mine.first,
+              _inserted(op)!.$2,
+              seq,
+            );
+            // It may also be the one that made it, long since deleted again.
+          } else if (_removed[key] case final removed?
+              when removed.base.isEmpty) {
             removed.base.addAll(_inserted(op)!.$2);
             removed.since = seq;
           } else {
@@ -2277,8 +2333,10 @@ class ScriptSync {
         }
         if (op case UpdateOp(:final type, :final id, :final set)) {
           final removed = _removed[(type, id)];
-          if (removed != null && seq > removed.since) {
-            (foreign ? removed.theirs : removed.base).addAll({
+          if (removed != null) {
+            // What follows in the batch that put it back, the server added.
+            final theirs = foreign || seq == removed.since;
+            (theirs ? removed.theirs : removed.base).addAll({
               for (final e in set.entries)
                 if (_isKept(type, e.key)) e.key: e.value,
             });
@@ -2294,6 +2352,26 @@ class ScriptSync {
       _addToLog(batch);
     }
     return true;
+  }
+
+  /// What [sent] puts back although it was deleted here once more since, as
+  /// it was sent.
+  Map<(EntryType, String), List<JsonMap>> _deletedAgain(_Batch sent) {
+    final all = <(EntryType, String), List<JsonMap>>{};
+    if (_removed.isEmpty) return all;
+    final later = [
+      for (final batch in _batches.skip(_batches.indexOf(sent) + 1))
+        ...batch.ops,
+      ..._pending,
+    ];
+    for (final op in sent.ops) {
+      final key = _comesBack(op);
+      if (key == null || !all.containsKey(key) && !_comesAgain(key, later)) {
+        continue;
+      }
+      (all[key] ??= []).add(_inserted(op)!.$2);
+    }
+    return all;
   }
 
   /// The scenes in which [batch] adds lines or changes some.
