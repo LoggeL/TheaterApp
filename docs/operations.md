@@ -316,6 +316,67 @@ Ohne dieses Repository genügt das Programm `age`, der private Schlüssel steht 
 
 `python3 tool/backup.py` erzeugt über die SQLite-Backup-API eine konsistente Sicherung unter `.secrets/backups/`, oder in `THEATER_BACKUP_DIR`, wenn gesetzt. Der Auto-Deploy legt seine Sicherungen auf HomeBox unter `~/projects/theater-autodeploy/backups/` ab, außerhalb des Clones. Sie sind unverschlüsselt und liegen auf derselben Platte wie die Datenbank. Er löscht sie nach 34 Tagen, mit `THEATER_BACKUP_KEEP` auch nach Anzahl.
 
+## KI-Aufträge (Codex auf der HomeBox)
+
+Zum „Gliedern“ einer Szene schickt der Server Text an die Codex CLI der HomeBox. Er läuft im Container und hat dort weder Codex noch dessen Anmeldung. Deshalb legt er jeden Auftrag in den Ordner `~/projects/theater-app/data/ai`. Der Dienst `theater-ai` (`tool/ai_worker.py`) führt die Aufträge nacheinander aus und legt die Antwort daneben. Er kennt nur Frage und Antwort, keine Drehbücher; neue KI-Funktionen im Server brauchen meist keine neue Fassung von ihm.
+
+- **Kosten:** Jeder Lauf geht auf das ChatGPT-Kontingent des Zugangs, mit dem Codex auf der HomeBox angemeldet ist, also auf dasselbe wie alle anderen Codex-Läufe dort. Ist es aufgebraucht, scheitern die Aufträge, bis es sich erneuert. Einen API-Schlüssel benutzt der Dienst nie.
+- **Daten:** Der Text eines Auftrags geht an OpenAI. Ob OpenAI damit trainieren darf, steht in den ChatGPT-Einstellungen dieses Zugangs unter Datenkontrollen; dort ausschalten. Auf der HomeBox bleibt nichts zurück: Aufträge und Antworten verschwinden nach dem Lauf, Vergessenes nach 15 Minuten. Im Log stehen nur Kennung, Ergebnis und Dauer.
+- **Modell:** Es steht fest in der Unit (`THEATER_AI_MODEL`), denn nur mit diesem ist die Güte geprüft; die Vorgabe von Codex ändert sich mit seinen Updates. Gibt es das Modell nicht mehr, wiederholt der Dienst den Auftrag einmal mit der Vorgabe und schreibt das ins Log.
+- **Abschottung:** Der Dienst sieht vom Benutzerordner nur `~/.codex` und den Auftragsordner, dazu weder Docker noch das zweite Laufwerk noch andere Prozesse. In Codex sind alle Werkzeuge abgeschaltet. Ein Lauf endet nach spätestens vier Minuten.
+
+### Einrichten oder eine neue Fassung installieren
+
+Der Auto-Deploy fasst den Dienst nicht an. Nach Änderungen an `tool/ai_worker.py` oder `deploy/homebox/theater-ai.service` denselben Block noch einmal ausführen, auf der HomeBox als `logge`, nachdem der Deploy durch ist. Codex muss angemeldet sein (`codex login status`).
+
+```sh
+(set -e
+mkdir -m 700 -p ~/projects/theater-app/data/ai
+cd ~/projects/theater-autodeploy/src && git fetch origin main
+git show origin/main:tool/ai_worker.py > ../bin/ai_worker.py.new; chmod 700 ../bin/ai_worker.py.new; mv ../bin/ai_worker.py.new ../bin/ai_worker.py
+git show origin/main:deploy/homebox/theater-ai.service > ~/.config/systemd/user/theater-ai.service
+systemctl --user daemon-reload
+systemctl --user enable theater-ai.service
+systemctl --user restart theater-ai.service
+loginctl enable-linger)    # damit er auch läuft, wenn niemand angemeldet ist
+journalctl --user -u theater-ai -n 5
+```
+
+Im Log steht „Bereit.“. Ein Lauf, der gerade unterwegs war, gilt als gescheitert, wartende gehen weiter.
+
+### Prüfen
+
+`ls -l ~/projects/theater-app/data/ai/alive` zeigt eine Uhrzeit, die höchstens zehn Sekunden alt ist. Ein ganzer Lauf ohne die App, nach ein paar Sekunden kommt `"ok": true`:
+
+```sh
+(cd ~/projects/theater-app/data/ai
+id=probelauf$(date +%s)
+printf '{"v":1,"id":"%s","effort":"low","prompt":"Antworte mit dem Wort Vorhang.","schema":{"type":"object","properties":{"wort":{"type":"string"}},"required":["wort"],"additionalProperties":false}}' $id > in/$id.tmp
+mv in/$id.tmp in/$id.json
+for i in $(seq 60); do sleep 1; [ -e out/$id.json ] && break; done
+cat out/$id.json; echo; rm -f out/$id.json)
+```
+
+### Wenn Codex „nicht erreichbar“ ist
+
+Das sagt der Server, wenn `alive` älter als 45 Sekunden ist oder fehlt. Die App gliedert dann nur mit ihren festen Regeln; geschriebener Text ist davon nicht betroffen. `systemctl --user status theater-ai` und `journalctl --user -u theater-ai -n 20` nennen den Grund:
+
+- **`status=226/NAMESPACE`:** `~/projects/theater-app/data/ai` oder `~/.codex` fehlt. Den Ordner anlegen (`mkdir -m 700`), alle zehn Sekunden versucht es der Dienst neu.
+- **„Codex fehlt“:** Unter `~/.codex/packages/standalone/current/bin/codex` liegt nichts Ausführbares. Codex neu installieren. Liegt es jetzt woanders, `THEATER_AI_CODEX` in der Unit anpassen; der neue Ort muss in der Abschottung sichtbar sein (`BindReadOnlyPaths`).
+- **Der Dienst läuft, aber `alive` ist alt:** Der Ordner `ai` wurde ausgetauscht, der Dienst sieht noch den alten. `systemctl --user restart theater-ai`.
+
+Ist er erreichbar, aber die Aufträge scheitern (im Log steht hinter der Kennung das Ergebnis):
+
+- **`failed` bei jedem Auftrag:** meistens die Anmeldung. `codex login status`, sonst `codex login --device-auth`. Den Grund nennt Codex im Terminal: `cd $(mktemp -d) && codex exec --ephemeral --skip-git-repo-check "Sag Hallo"`.
+- **`limit`:** Das Kontingent ist aufgebraucht. Warten, bis es sich erneuert.
+- **`timeout`:** Codex hat sieben Minuten lang nicht geantwortet, meistens eine Störung bei OpenAI.
+- **„Codex lehnt das Modell … ab“:** Die Aufträge laufen mit der Vorgabe von Codex weiter, ihre Güte ist aber ungeprüft. Mit ein paar erfundenen Szenen ein neues Modell aussuchen, `THEATER_AI_MODEL` in `deploy/homebox/theater-ai.service` ändern und die neue Fassung installieren.
+- **„Diese Codex-Fassung kennt nicht: …“:** Nach einem Update heißt ein Schalter anders oder ist weg. Die Aufträge laufen weiter, aber ohne ihn. Steht dort `shell_tool`, `unified_exec` oder `code_mode_host`, in `codex features list` nachsehen, wie er jetzt heißt, `FEATURES` oder `SETTINGS` in `tool/ai_worker.py` anpassen und die neue Fassung installieren.
+
+### Ausschalten
+
+`systemctl --user disable --now theater-ai.service`. Er räumt `alive` weg, und der Server bietet Codex nicht mehr an. Der Ordner `data/ai` darf leer liegen bleiben.
+
 ## Android
 
 Die signierte Release-APK ist direkt installierbar. Für Updates denselben Keystore aus `.secrets/theater-upload.jks` und dieselbe App-ID verwenden. `android/key.properties` ist privat. Die SHA-1/SHA-256-Fingerprints für Debug und Release sind in Firebase registriert. Google Services wird bei Produktionsbuilds angewandt; Emulatorbuilds verwenden ausschließlich ihre explizite Testkonfiguration.

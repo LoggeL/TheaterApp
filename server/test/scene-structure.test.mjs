@@ -220,11 +220,11 @@ test('what the worker says went wrong', async t => {
   await start();
 });
 
-test('a run takes eight minutes at most and is forgotten after ten', async t => {
+test('a run takes fifteen minutes at most and is forgotten after seventeen', async t => {
   const { worker, start, look, structure } = await play(t);
   let job = await start();
   const { id } = worker.take();
-  worker.wait(8 * minute - 5000);
+  worker.wait(15 * minute - 5000);
   assert.deepEqual((await look(job)).body, { state: 'running' });
   worker.wait(5000);
   assert.deepEqual((await look(job)).body, { state: 'failed', reason: 'timeout' });
@@ -232,12 +232,12 @@ test('a run takes eight minutes at most and is forgotten after ten', async t => 
   worker.clear();
   worker.wait(2 * minute);
   assert.deepEqual(refused(await look(job)), [404, 'not_found']);
-  // A wrong answer after more than four minutes gets no second try: that would take too long.
-  job = await start(); worker.wait(4 * minute + 5000); worker.answer(bad);
+  // A wrong answer after more than eight minutes gets no second try: that would take too long.
+  job = await start(); worker.wait(8 * minute + 5000); worker.answer(bad);
   assert.deepEqual([(await look(job)).body, worker.all('in')], [{ state: 'failed', reason: 'words' }, []]);
   // The lines are there until then, too, and the text is no longer in memory.
   job = await start(); worker.answer(good); await look(job);
-  worker.wait(9 * minute);
+  worker.wait(16 * minute);
   assert.equal((await look(job)).body.state, 'done');
   assert.ok(!JSON.stringify([...structure.runs.values()].map(({ end, ...rest }) => rest)).includes('Kalt heute'));
   worker.wait(minute);

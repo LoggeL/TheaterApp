@@ -14,7 +14,7 @@ import { disguise, fitLines } from './scene-words.mjs';
 export const structureLimits = Object.freeze({
   chars: 30_000, perDay: 100,
   /** What the worker gives one order, all a run may take, and when it is forgotten. */
-  orderMs: 4 * 60_000, runMs: 8 * 60_000, keptMs: 10 * 60_000,
+  orderMs: 7 * 60_000, runMs: 15 * 60_000, keptMs: 17 * 60_000,
   /** How long the worker may be away during a run, and how long a used up quota is not asked again. */
   awayMs: 45_000, pauseMs: 10 * 60_000,
   /** So long after the last run the folder is still looked after: longer than anything may lie there. */
