@@ -105,8 +105,10 @@ class SceneStructure extends ChangeNotifier {
   bool isOutdated(String sceneId) => _goes[sceneId]?.outdated ?? false;
 
   /// Sends [text], the scene as it stands on this device. What was going on
-  /// for the scene before ends.
+  /// for the scene before ends. It takes as long as it takes, some minutes for
+  /// a long scene. Where nothing stands there is nothing to begin.
   Future<void> start(String sceneId, String text) async {
+    if (text.trim().isEmpty) return cancel(sceneId);
     _drop(sceneId);
     final go = _goes[sceneId] = _Go(StructureRun(sceneId: sceneId, text: text));
     go.outdated = _isOutdated(go.run);
@@ -115,8 +117,6 @@ class SceneStructure extends ChangeNotifier {
       return;
     }
     notifyListeners();
-    // The server has to know the scene.
-    await editor.flush();
     await _begin(go);
   }
 

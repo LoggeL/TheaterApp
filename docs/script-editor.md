@@ -370,6 +370,26 @@ Umsortieren und Stand einer Szene fragen nicht nach. Wer etwas löscht und zurü
 
 **Tempo.** Ein Stück mit 2.000 Zeilen muss sich flüssig schreiben und scrollen lassen: nur die aktive Zeile ist ein Textfeld, eine Eingabe baut nur ihre Zeile neu. Auch eine neue Zeile baut nur sich selbst und was rundherum anders aussieht, unabhängig von der Länge des Stücks (`ui/watch.dart`).
 
+## Frei schreiben in der App
+
+Was eine freie Szene ist und was der Server dazu beiträgt, steht unter „Frei schreiben und gliedern“. Hier steht, wie die App damit rechnet.
+
+**Eine Szene ist frei**, solange in `draft` mehr als Leerraum steht (`isFree`). Dann zählt überall ihr freier Text statt der Zeilen darunter: Seiten, Wörter, Dauer, Suchen und Ersetzen, Sprungsuche, Manuskript, Word, Markdown und Text. Dafür liest `freeLinesOf` ihn mit demselben Parser wie eingefügten Text; Namen am Anfang einer Rede zählen nicht als gesprochen, gedruckt wird, was dasteht. Hinweise gibt es zu einer freien Szene keine, nur `freeScenes` nennt sie. Wird eine Rolle umbenannt, folgt ihr Name auch hier. Rollenheft, Cue-Liste, Leseprobe und Besetzung kennen weiter nur gegliederte Zeilen.
+
+**Gliedern** (`domain/free`)
+
+- `freeTextOf` macht aus Zeilen freien Text, `applyStructure` aus einem Vorschlag wieder Zeilen, beides in einem Rückgängig-Schritt mit dem Leeren von `draft`. Hin und zurück ohne Änderung ändert nichts, auch bei zufälligen Szenen (`test/script_free_structure_test.dart`).
+- `applyStructure` sucht zu jeder Zeile des Vorschlags die alte: erst gleiche, dann ähnliche, dann die am selben Platz. Sie behält ID, Randnotizen und Anmerkungen. Cues stehen nicht im freien Text und bleiben neben den Zeilen, bei denen sie standen. Was für eine Zeile zu lang ist (20.000 Zeichen), verteilt es auf mehrere, möglichst an Absätzen.
+- `planLocally` gliedert ohne Netz. `sure` heißt, dass keine Zeile geraten ist; nur dann braucht es keine Vorschau. Geratene Zeilen sind `unclear`.
+- `planFrom` prüft die Antwort des Servers noch einmal gegen den gesendeten Text (`sameWords`). Fehlt ein Wort, gibt es keinen Vorschlag. `unclear` ist hier eine Zeile, die das Gerät sicher anders gelesen hat, und die erste einer neuen Rolle, deren Name nicht eindeutig dasteht.
+- `splitScenes` trennt an Szenenüberschriften. Eingefügtes mit Zeilen kommt nie in eine freie Szene, sondern in eine neue dahinter.
+
+**Der Lauf** (`state/scene_structure.dart`). `SceneStructure` hält je Szene einen Lauf und fragt alle zwei Sekunden nach. Ohne Verbindung fragt es rund zwei Minuten weiter. Kennt der Server den Lauf nicht mehr, etwa nach einem Neustart, beginnt es einmal von vorn. Bricht jemand ab oder schließt den Editor, erfährt es der Server. `isOutdated` sagt, dass die Szene inzwischen anders lautet als gesendet; dann darf nichts übernommen werden. Ob es gerade geht, steht als `structure` an `source` und `changes`.
+
+**Abgleich.** Freier Text wird wie jedes Feld gesendet, Rückgängig fasst Tippen zusammen wie bei Karten. Im Protokoll auf dem Gerät steht von mehreren Fassungen in Folge nur die letzte. Bei einem Konflikt bleiben beide Fassungen erreichbar, und was nicht gesendet werden konnte, steht bei den ungesendeten Texten.
+
+**Tempo.** Ein Buchstabe im freien Text meldet nur `draft(sceneId)`, nicht `structure`, und rechnet nichts am übrigen Stück neu (`test/script_free_speed_test.dart`, 100 Szenen, 1.000 Zeilen).
+
 ## Aufteilung im Code
 
 | Bereich | Ort |
@@ -386,6 +406,7 @@ Umsortieren und Stand einer Szene fragen nicht nach. Wer etwas löscht und zurü
 | Oberfläche des Editors | `lib/features/script_editor/ui`; Rahmen, Reiter, Startseite und Wege in `…/ui/workspace` |
 | Szenenplan, Randnotizen, Besetzung, Leseprobe, Drucken | `lib/features/script_editor/ui/planning`, `…/domain/planning` |
 | Seiten: Umbruch, Schriftmaße, gemerkte Norm | `…/domain/planning/page_layout.dart`, `page_type.dart`, `page_format.dart`, `…/state/page_format_store.dart` |
+| Freier Text: lesen, gliedern, einsetzen, Lauf beim Server | `…/domain/free`, `…/state/scene_structure.dart`, `…/data/scene_structuring.dart` |
 | Übersicht: Namen und Rollen in Regieanweisungen, Zuordnung | `…/domain/planning/ensemble_names.dart`, `ensemble_plan.dart` |
 | Übersicht: Seite, Ansichten, Ausdruck | `…/ui/dialogs/overview_screen.dart`, `…/ui/planning/ensemble_*.dart`, `…/ui/planning/printing/ensemble_printout.dart` |
 | Export als Word, Markdown und Text | `…/domain/export`, `…/ui/planning/export_options.dart`, `…/ui/planning/printing/export_file.dart` |
