@@ -39,9 +39,17 @@ void main() {
       final before = editor.source, first = fingerprint(before);
       final plan = play.rewritten(random);
       if (plan.lines.isEmpty) continue;
-      editor.updateScene('s1', draft: 'etwas');
+      final page = [
+        for (final l in plan.lines)
+          l.role == null ? l.text : '${l.role}: ${l.text}',
+      ].join('\n\n');
+      editor.updateScene('s1', draft: page);
       final free = fingerprint(editor.source);
-      applyStructure(editor, 's1', plan);
+      expect(
+        applyStructure(editor, 's1', plan),
+        isTrue,
+        reason: 'seed $seed\n$page\n\n${_show(plan)}',
+      );
       final after = editor.source;
       String why() =>
           'seed $seed\n${_list(before)}\n\n${_show(plan)}\n\n${_list(after)}';
@@ -128,50 +136,40 @@ void main() {
     }
   });
 
-  test(
-    'put right in the preview, no word is lost',
-    () {
-      const cast = [
-        SourceRole(id: 'rolle0', name: 'ANNA'),
-        SourceRole(id: 'rolle1', name: 'EMMI'),
-        SourceRole(id: 'rolle2', name: 'MUTTER'),
-      ];
-      const source = ScriptSource(productionId: 'p', roles: cast);
-      for (final said in [
-        'Emmi – komm her!',
-        'Emmi. Komm her!',
-        'Emmi, komm her!',
-        'Emmi: komm her!',
-        'Mut: den braucht man hier.',
-        'Ja: das stimmt.',
-        'Geld – davon haben wir keins.',
-        'Mutter (leise) komm her!',
-        'Pause.',
-      ]) {
-        final text = 'ANNA: Nein.\n$said', plan = planLocally(text, source);
-        // A name that surely is one may go, one that perhaps is said may not.
-        for (final (line, now) in plan.lines.indexed) {
-          if (!now.unclear) continue;
-          for (final person in [
-            'ANNA',
-            'EMMI',
-            'MUTTER',
-            'ANNA & EMMI',
-            null,
-          ]) {
-            final draft = PlanDraft(plan, cast);
-            person == null ? draft.direct(line) : draft.speak(line, person);
-            expect(
-              _lost(text, draft.plan),
-              isEmpty,
-              reason: '"$said", line $line for $person:\n${_show(draft.plan)}',
-            );
-          }
+  test('put right in the preview, no word is lost', () {
+    const cast = [
+      SourceRole(id: 'rolle0', name: 'ANNA'),
+      SourceRole(id: 'rolle1', name: 'EMMI'),
+      SourceRole(id: 'rolle2', name: 'MUTTER'),
+    ];
+    const source = ScriptSource(productionId: 'p', roles: cast);
+    for (final said in [
+      'Emmi – komm her!',
+      'Emmi. Komm her!',
+      'Emmi, komm her!',
+      'Emmi: komm her!',
+      'Mut: den braucht man hier.',
+      'Ja: das stimmt.',
+      'Geld – davon haben wir keins.',
+      'Mutter (leise) komm her!',
+      'Pause.',
+    ]) {
+      final text = 'ANNA: Nein.\n$said', plan = planLocally(text, source);
+      // A name that surely is one may go, one that perhaps is said may not.
+      for (final (line, now) in plan.lines.indexed) {
+        if (!now.unclear) continue;
+        for (final person in ['ANNA', 'EMMI', 'MUTTER', 'ANNA & EMMI', null]) {
+          final draft = PlanDraft(plan, cast);
+          person == null ? draft.direct(line) : draft.speak(line, person);
+          expect(
+            _lost(text, draft.plan),
+            isEmpty,
+            reason: '"$said", line $line for $person:\n${_show(draft.plan)}',
+          );
         }
       }
-    },
-    skip: 'The name before a line goes, whoever is to speak it.',
-  );
+    }
+  });
 }
 
 final _words = RegExp(r'[\p{L}\p{N}]+', unicode: true);
