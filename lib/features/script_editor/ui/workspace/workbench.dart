@@ -134,7 +134,9 @@ class ScriptInsight extends ChangeNotifier {
   ScriptStatistics get statistics => _statistics;
 
   /// Before the first word there is nothing to find fault with.
-  bool get begun => _source.blocks.any((b) => b.text.trim().isNotEmpty);
+  bool get begun =>
+      _source.blocks.any((b) => b.text.trim().isNotEmpty) ||
+      _source.scenes.any((s) => s.isFree);
 
   /// Nothing is there yet, not even a plan: the editor shows less then. What
   /// has come with the first word stays, also when all is deleted again.

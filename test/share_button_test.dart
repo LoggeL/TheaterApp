@@ -275,4 +275,129 @@ void main() {
       variant: TargetPlatformVariant.only(platform),
     );
   }
+
+  group('Scenes that are written freely', () {
+    /// s2 is free above its lines; the last one never was in order.
+    void free(ReviewedEditor editor) {
+      editor.updateScene('s2', draft: 'Clara sucht die Milch. Wer war das?');
+      editor.insertScene(after: 's3', draft: 'Noch ein Morgen am See.');
+    }
+
+    String last() => editor.source.scenes.last.id;
+
+    testWidgets('wait on the page to share them, the others do not', (
+      tester,
+    ) async {
+      await open(tester, prepare: free);
+      await ways(tester);
+      await tap(tester, scenes);
+      expect(
+        find.text('Frei geschrieben. Erst gliedern, dann freigeben'),
+        findsNWidgets(2),
+      );
+      await tap(tester, key('share-scenes-all'));
+      await tap(tester, key('share-to-review'));
+      await tap(tester, key('share-save'));
+      expect(server.shown.keys, unorderedEquals(['s1', 's3']));
+      // A tap leads to the scene, where it can be put in order.
+      await tester.ensureVisible(key('share-scene-${last()}'));
+      await tester.pumpAndSettle();
+      await tap(tester, key('share-scene-${last()}'));
+      expect(key('share-scenes-all'), findsNothing);
+      await close(tester);
+    }, variant: desktop);
+
+    testWidgets('opened from the menu of such a scene nothing is chosen', (
+      tester,
+    ) async {
+      await open(tester, prepare: free);
+      final bench =
+          tester.state<State<EditorWorkspace>>(find.byType(EditorWorkspace))
+              as Workbench;
+      bench.desk.onShare!('s2');
+      await tester.pumpAndSettle();
+      expect(key('share-scene-s2'), findsOneWidget);
+      expect(key('share-save'), findsNothing);
+      await close(tester);
+    }, variant: desktop);
+
+    testWidgets('that were shared before keep their state, and go back', (
+      tester,
+    ) async {
+      await open(tester, prepare: free);
+      server.show(
+        's2',
+        'review',
+        at: '2026-12-20T17:00:00.000Z',
+        changed: true,
+      );
+      await ways(tester);
+      await tap(tester, scenes);
+      expect(find.textContaining('gerade frei geschrieben'), findsOneWidget);
+      // There is nothing newer to give out.
+      expect(key('share-changed'), findsNothing);
+      await tap(tester, key('share-scene-s2'));
+      await tap(tester, key('share-to-all'));
+      expect(
+        tester.widget<WholeText>(key('share-effect')).text,
+        contains('letzten gegliederten Stand'),
+      );
+      await tap(tester, key('share-save'));
+      expect(server.changes.last['release'] ?? const [], isEmpty);
+      expect(server.shown['s2']!['readers'], 'all');
+      await tap(tester, key('share-scene-s2'));
+      await tap(tester, key('share-to-author'));
+      await tap(tester, key('share-save'));
+      expect(server.shown, isEmpty);
+      await close(tester);
+    }, variant: desktop);
+
+    testWidgets('are named before publishing, the rest goes all the same', (
+      tester,
+    ) async {
+      await open(tester, prepare: free);
+      await ways(tester);
+      await tap(tester, whole);
+      expect(
+        find.text('Szenen 2, 4 sind noch frei geschrieben.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Der Rest geht trotzdem.'), findsOneWidget);
+      final button = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: publish,
+      );
+      expect(tester.widget<FilledButton>(button).onPressed, isNotNull);
+      await tap(tester, find.text('Zeigen'));
+      expect(find.byType(AlertDialog), findsNothing);
+      await ways(tester);
+      await tap(tester, whole);
+      await tap(tester, button);
+      expect(editor.isDraft, isFalse);
+      await close(tester);
+    }, variant: desktop);
+
+    testWidgets('are no edition as long as there is nothing else', (
+      tester,
+    ) async {
+      await open(
+        tester,
+        prepare: (editor) {
+          for (final scene in ['s1', 's2', 's3']) {
+            editor.deleteScene(scene);
+          }
+          editor.insertScene(draft: 'Es regnet auf den Steg.');
+        },
+      );
+      await ways(tester);
+      await tap(tester, whole);
+      expect(find.text('Szene 1 ist noch frei geschrieben.'), findsOneWidget);
+      final button = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: publish,
+      );
+      expect(tester.widget<FilledButton>(button).onPressed, isNull);
+      await close(tester);
+    }, variant: desktop);
+  });
 }

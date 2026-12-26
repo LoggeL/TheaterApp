@@ -305,6 +305,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     sharing: sharing,
     title: title,
     sceneId: sceneId,
+    onOpen: openScene,
   );
 
   /// Where several pages share a view, one of those there are.
