@@ -105,6 +105,14 @@ void main() {
       );
       expect(firstWords(''), '');
       expect(
+        firstWords('Nebel. Ein Steg, der ins Nichts führt. Irgendwo ein Mast.'),
+        'Nebel. Ein Steg, der ins Nichts führt…',
+      );
+      expect(
+        firstWords('................ ..........', most: 20),
+        endsWith('…'),
+      );
+      expect(
         firstWords('Wort ' * 20000, most: 20).length,
         lessThanOrEqualTo(21),
       );
