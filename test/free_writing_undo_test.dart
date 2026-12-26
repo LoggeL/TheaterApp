@@ -33,6 +33,7 @@ void main() {
     String what,
     Future<void> Function(_Side one, _Side other) act, {
     required bool free,
+    List<String> said = const ['Regenschirm'],
     String? open,
   }) => test('${free ? 'a free page' : 'a scene in lines'}: $what', () async {
     final theater = started;
@@ -85,8 +86,8 @@ void main() {
             if (line['sceneId'] == entry['id']) textValue(line['text']),
       for (final side in [one, other]) ...side.asked,
     ].join('\n');
-    for (final said in ['Komm her zu mir', 'Nein', 'Regenschirm']) {
-      expect(seen, contains(said), reason: jsonEncode(now));
+    for (final words in ['Komm her zu mir', 'Nein', ...said]) {
+      expect(seen, contains(words), reason: jsonEncode(now));
     }
   }, skip: open);
 
@@ -117,28 +118,35 @@ void main() {
       one.deleteAndBack();
     });
   }
-  course('deleted and taken back, put in order over there', free: true, (
-    one,
-    other,
-  ) async {
-    one.offline = true;
-    one.deleteAndBack();
-    await pass();
-    other.changes();
-    other.putInOrder();
-    await pass();
-  });
-  course('put in order over there, then deleted and taken back', free: true, (
-    one,
-    other,
-  ) async {
-    one.offline = true;
-    other.changes();
-    other.putInOrder();
-    await pass();
-    one.deleteAndBack();
-    await pass();
-  });
+  for (final writes in [false, true]) {
+    final how = writes ? 'written on and put in order' : 'put in order';
+    course(
+      'deleted and taken back, then $how over there',
+      free: true,
+      said: [if (writes) 'Regenschirm'],
+      (one, other) async {
+        one.offline = true;
+        one.deleteAndBack();
+        await pass();
+        if (writes) other.changes();
+        other.putInOrder();
+        await pass();
+      },
+    );
+    course(
+      '$how over there, then deleted and taken back',
+      free: true,
+      said: [if (writes) 'Regenschirm'],
+      (one, other) async {
+        one.offline = true;
+        if (writes) other.changes();
+        other.putInOrder();
+        await pass();
+        one.deleteAndBack();
+        await pass();
+      },
+    );
+  }
   course('deleted and taken back, a line more over there', free: false, (
     one,
     other,
