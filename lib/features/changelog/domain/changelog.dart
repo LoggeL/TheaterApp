@@ -27,6 +27,13 @@ class ChangelogEntry {
 /// matches the app version.
 const changelog = [
   ChangelogEntry(
+    version: '0.24.2',
+    date: '26. Dezember 2026',
+    items: [
+      'Für ein kommendes Figurenpaket haben wir eine weitere Rolle vorbereitet.',
+    ],
+  ),
+  ChangelogEntry(
     version: '0.24.1',
     date: '26. Dezember 2026',
     items: [

@@ -13,7 +13,7 @@ Die Tabelle nennt die geplanten Termine. Für die tatsächliche Freischaltung ha
 | 29.11.2026 | Weihnachtsbühne für alle | Bühne, Hindernisse, Sammelobjekte und eigene Musik fertig |
 | 06.12.2026 | Goldfieber | Historische Aufnahmen vorhanden |
 | 20.12.2026 | Malleus Maleficarum | Historische Aufnahmen vorhanden |
-| 30.12.2026 | Romeo und Julia, Bühne nach der Aufführungsserie und neues Skinpack | Zwölf Figuren nach den Kostümfotos fertig (3.12.2026), Gesicht und Statur aus den Creepshow-Figuren, bei Emilia, Elea und Lucia (ohne frühere Figur) aus dem eigenen Foto; dazu eine Stückkiste mit Rosenmotiv. Noch nicht bereitgestellt |
+| 30.12.2026 | Romeo und Julia, Bühne nach der Aufführungsserie und neues Skinpack | 13 Figuren einschließlich Maren als Lady Montague und eine Stückkiste mit Rosenmotiv. Gesicht und Statur folgen den Creepshow-Figuren, bei Emilia, Elea und Lucia dem jeweiligen Foto. Noch nicht bereitgestellt |
 | 17.01.2027 | Traum von Freiheit | Die rote Hafenbühne kommt zum Termin in die Kisten. Die Rollen bleiben bis zur gesonderten Freigabe deaktiviert. |
 | 31.01.2027 | Der Kristall der Träume | Historische Aufnahmen vorhanden |
 | 14.02.2027 | Dystopia | Historische Aufnahmen vorhanden |

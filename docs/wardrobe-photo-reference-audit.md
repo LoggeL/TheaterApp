@@ -97,6 +97,9 @@ Sebastian Sattler hat am 2.12.2026 das Album „Bühnenlauf Skins Romeo und Juli
 | Emilia als Schwester Laurentia | DSC06391 | Weißes langes Gewand mit weiten Ärmeln, weißer Schulterkragen, graues Skapulier, Haar zurückgebunden |
 | Elea als Gloria | DSC06452 | Weißes Leinenkleid mit kurzen Flügelärmeln, Ballerinas |
 | Lucia als Francesca | DSC06503 | Weißes Leinenkleid mit weiten Trompetenärmeln und Kordelgürtel, Ballerinas |
+| Maren als Lady Montague | Separat bereitgestelltes Bühnenfoto | Erdbraunes Kleid mit weiten Ärmeln, breiter gewickelter Stoffgürtel, tiefer Dutt und helle Ballerinas mit Riemchen |
+
+Auf dem zusätzlichen Foto steht Maren links der Bildmitte. Die Besetzung im Drehbuch bestätigt ihre Rolle als Lady Montague. Gesicht und Statur orientieren sich an ihrer Creepshow-Figur. Wie auf dem Foto trägt sie das Haar hochgesteckt und tritt ohne Brille auf. Für die Malweise und die Schuhe dienten die anderen Figuren aus Romeo und Julia als Vorlage.
 
 Prompts, Bildwerkzeug und Seilpunkte stehen in [der Begleitdatei](design/romeo-julia-skins-2026-12-03.json).
 
