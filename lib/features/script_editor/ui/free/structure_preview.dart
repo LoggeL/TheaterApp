@@ -125,11 +125,20 @@ class _PreviewState extends State<_Preview> {
   int _at = 0;
   List<DeskAction> _actions = const [];
 
-  /// Not one word is missing, new or changed.
-  late bool _same = sameWords(widget.text, widget.plan);
+  /// Not one word is missing, new or changed in the lines as they are now.
+  late bool _same;
+  void _compare() => _same = sameWords(widget.text, _draft.plan);
 
   bool get _outdated => _written.value != widget.text;
   bool get _can => _same && !_outdated;
+
+  @override
+  void initState() {
+    super.initState();
+    _compare();
+    // Before the page hears of it: it says so.
+    _draft.addListener(_compare);
+  }
 
   @override
   void dispose() {
@@ -140,11 +149,7 @@ class _PreviewState extends State<_Preview> {
   }
 
   void _take() {
-    if (!_can) return;
-    final plan = _draft.plan;
-    // What was put right may not have cost a word either.
-    if (!sameWords(widget.text, plan)) return setState(() => _same = false);
-    Navigator.pop(context, StructureTaken(plan));
+    if (_can) Navigator.pop(context, StructureTaken(_draft.plan));
   }
 
   // --------------------------------------------------------------- Lines
