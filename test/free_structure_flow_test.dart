@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:theater_app/data/local_store.dart';
 import 'package:theater_app/core/app_controller.dart';
 import 'package:theater_app/features/script_editor/domain/free/free_text.dart';
 import 'package:theater_app/features/script_editor/domain/script_source.dart';
@@ -11,6 +14,7 @@ import 'app_controller_test.dart' show signIn;
 import 'free_structure_fixture.dart';
 import 'page_quality.dart';
 import 'probentag_fixture.dart' show brokenWords;
+import 'scene_structure_test.dart' show FreeEditor, StructureServer;
 import 'story_fixture.dart';
 import 'story_sharing_fixture.dart';
 
@@ -213,6 +217,23 @@ void main() {
     await close(tester);
   }, variant: desktop);
 
+  testWidgets('called off and begun again, it is shown once', (tester) async {
+    await open(tester);
+    final server = Completer<void>();
+    codex.taken = server.future;
+    await start(tester);
+    await tap(tester, 'Abbrechen');
+    await start(tester);
+    server.complete();
+    await settle(tester);
+    codex.finish('s2', kitchenPlan);
+    await settle(tester);
+    expect(preview, findsOneWidget);
+    await tap(tester, 'Weiter frei schreiben');
+    expect(preview, findsNothing);
+    await close(tester);
+  }, variant: desktop);
+
   testWidgets('takes nothing over once the text has changed', (tester) async {
     await open(tester);
     await start(tester);
@@ -358,6 +379,92 @@ void main() {
     demo.dispose();
     await close(tester);
   }, variant: desktop);
+
+  group('With the real run and a server', () {
+    late StructureServer server;
+    const text = 'Es dämmert. Komm rein! Gleich, sagt sie nicht.\nDOC: Hallo.';
+    final lines = [
+      {'kind': 'direction', 'role': null, 'text': 'Es dämmert.'},
+      {'kind': 'dialogue', 'role': 'BENNO', 'text': 'Komm rein!'},
+      {'kind': 'direction', 'role': '', 'text': 'Gleich, sagt sie nicht.'},
+      {'kind': 'dialogue', 'role': 'DOC', 'text': 'Hallo.'},
+    ];
+
+    Future<void> openReal(WidgetTester tester) async {
+      setDevice(tester, const Size(1440, 900));
+      server = StructureServer();
+      controller = server.controller(store: MemoryLocalStore());
+      await signIn(controller);
+      editor = FreeEditor()..updateScene('s2', draft: text);
+      await tester.pumpWidget(
+        stageApp(
+          Builder(
+            builder: (context) {
+              scenes = SceneStructuring(
+                context,
+                editor,
+                controller: controller,
+              );
+              return Scaffold(
+                body: ListenableBuilder(
+                  listenable: scenes.runs!,
+                  builder: (_, _) => scenes.headOf('s2') ?? const Text('Ruhe'),
+                ),
+              );
+            },
+          ),
+        ),
+      );
+      await start(tester);
+      await tap(tester, 'Einverstanden');
+    }
+
+    testWidgets('puts the scene in order', (tester) async {
+      await openReal(tester);
+      expect(server.sent.single, {'sceneId': 's2', 'text': text});
+      expect(find.text('Wird gegliedert'), findsOneWidget);
+      server.finish(lines);
+      await tester.pump(const Duration(seconds: 3));
+      await settle(tester);
+      expect(preview, findsOneWidget);
+      await tap(tester, 'Übernehmen');
+      expect(find.text('Ruhe'), findsOneWidget);
+      expect(editor.draft('s2').value, '');
+      expect(
+        [
+          for (final block in editor.source.blocks)
+            if (block.sceneId == 's2' && isOnPage(block)) block.text,
+        ],
+        ['Es dämmert.', 'Komm rein!', 'Gleich, sagt sie nicht.', 'Hallo.'],
+      );
+      await close(tester);
+    }, variant: desktop);
+
+    testWidgets('a changed word is no result', (tester) async {
+      await openReal(tester);
+      server.finish([
+        ...lines.take(3),
+        {'kind': 'dialogue', 'role': 'DOC', 'text': 'Guten Tag.'},
+      ]);
+      await tester.pump(const Duration(seconds: 3));
+      await settle(tester);
+      expect(preview, findsNothing);
+      expect(
+        find.textContaining('ein Wort wäre anders geworden'),
+        findsOneWidget,
+      );
+      expect(editor.draft('s2').value, text);
+      await close(tester);
+    }, variant: desktop);
+
+    testWidgets('calling it off tells the server', (tester) async {
+      await openReal(tester);
+      await tap(tester, 'Abbrechen');
+      expect(server.dropped, hasLength(1));
+      expect(find.text('Ruhe'), findsOneWidget);
+      await close(tester);
+    }, variant: desktop);
+  });
 
   for (final brightness in Brightness.values) {
     for (final (name, size, scale) in [

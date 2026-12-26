@@ -134,6 +134,9 @@ class FakeStructure extends SceneStructure {
   /// Every text that was sent, and the scenes that were called off.
   final sent = <String>[];
   final cancelled = <String>[];
+
+  /// Until the server has taken it.
+  Future<void> taken = Future.value();
   final _runs = <String, StructureRun>{};
 
   @override
@@ -150,6 +153,7 @@ class FakeStructure extends SceneStructure {
     sent.add(text);
     _runs[sceneId] = StructureRun(sceneId: sceneId, text: text);
     notifyListeners();
+    await taken;
   }
 
   void finish(String sceneId, StructurePlan plan) {

@@ -19,7 +19,7 @@ import '../../domain/story/story_text.dart' show shortened;
 import '../actions/line_actions.dart';
 import '../line_look.dart';
 import '../panels/panel_parts.dart';
-import '../planning/planning_parts.dart' show hasKeyboard;
+import '../planning/planning_parts.dart' show commandKey, hasKeyboard;
 import 'plan_draft.dart';
 
 /// What somebody decided about the preview. Null when it was only closed.
@@ -645,7 +645,7 @@ class _PreviewState extends State<_Preview> {
     );
     final Widget go = _can
         ? Tooltip(
-            message: hasKeyboard ? 'Strg+Enter' : '',
+            message: hasKeyboard ? '$commandKey+Enter' : '',
             child: FilledButton(
               key: const ValueKey('structure-take'),
               onPressed: _take,

@@ -123,7 +123,9 @@ Future<({StructurePlan plan, String? note})?> _planFor(
     }
   }
   final before = _written(editor);
-  await structure.start(sceneId, text);
+  // Not after the answer to the first question: called off and begun again
+  // meanwhile, it would be the run of somebody else.
+  unawaited(structure.start(sceneId, text));
   await _finished(structure, sceneId);
   final now = structure.run(sceneId);
   // The scene itself says the rest.
