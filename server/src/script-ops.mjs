@@ -26,7 +26,9 @@ export const scriptLimits = Object.freeze({ ops: 10000, blocks: 10000, scenes: 5
 const [asText, asLine, asChoice, asFlag, asIds] = [{ max: 5000 }, { max: 300, line: true }, { max: 200 }, { flag: true }, { ids: 200 }];
 const fieldRules = Object.freeze({
   block: { kind: { oneOf: blockKinds }, roles: { ids: scriptLimits.rolesPerLine }, text: { max: 20000 }, microphone: { max: 100, line: true } },
-  scene: { number: { max: 20, line: true }, title: { max: 300, line: true }, summary: { max: 5000 }, setting: { max: 500 }, status: { oneOf: sceneStates }, parked: { flag: true } },
+  // `draft` is the scene as its author writes it down, before it is put into lines. As long as there is
+  // any, the lines of the scene are only the last state that was.
+  scene: { number: { max: 20, line: true }, title: { max: 300, line: true }, summary: { max: 5000 }, setting: { max: 500 }, status: { oneOf: sceneStates }, parked: { flag: true }, draft: { max: 60000 } },
   role: { name: { max: 120, line: true, needed: true }, actor: { max: 200, line: true }, microphone: { max: 100, line: true }, description: { max: 5000 } },
   note: { text: { max: 5000 }, done: { flag: true } },
   // The same as `cardFields` in lib/features/script_editor/domain/story/story_card.dart. Which kind of
@@ -42,7 +44,7 @@ const fieldRules = Object.freeze({
 });
 const defaults = Object.freeze({
   block: { kind: 'direction', roles: [], text: '', microphone: '' },
-  scene: { number: '', title: '', summary: '', setting: '', status: '', parked: false },
+  scene: { number: '', title: '', summary: '', setting: '', status: '', parked: false, draft: '' },
   role: { name: '', actor: '', microphone: '', description: '' },
   note: { text: '', done: false },
   card: Object.fromEntries(Object.entries(fieldRules.card).map(([field, rule]) => [field, rule.flag ? false : rule.ids ? [] : ''])),
@@ -117,7 +119,12 @@ export function readOps(input, { live = false } = {}) {
         return { ...read, sceneId: checkId(op.sceneId, 'sceneId'), after: checkRef(op.after, 'after'), ...(live ? { before: checkRef(op.before, 'before') } : {}) };
       }
       // Apps take scene 0 for lines that belong to no scene.
-      if (type === 'scene') return id === '0' ? malformed('Ungültige Kennung (id).') : { ...read, after: checkRef(op.after, 'after') };
+      if (type === 'scene') {
+        if (id === '0') malformed('Ungültige Kennung (id).');
+        // Apps up to 0.23 do not know of it: what they bring back must not lose it without a word.
+        if (!own(op, 'draft')) delete values.draft;
+        return { ...read, after: checkRef(op.after, 'after') };
+      }
       if (type === 'note') {
         if (!noteTargets.includes(op.on)) malformed('Ungültige Stelle für eine Notiz.');
         return { ...read, on: op.on, target: checkId(op.target, 'target') };
@@ -398,6 +405,7 @@ export class ScriptDraft {
     const wanted = { ...values, ...(values.parked ? { number: '' } : {}) }, there = this.scene(id);
     if (there) return this.present('scene', there, wanted);
     if (this.scenes.length >= scriptLimits.scenes) throw new AppError(413, 'Das Drehbuch hat zu viele Szenen.');
+    wanted.draft ??= this.deletedEntry('scene', id)?.draft ?? '';
     const scene = this.revive('scene', id, wanted);
     const wish = this.sceneAnchor(after, wanted.parked);
     // Put behind a played scene, a parked one goes to the very end.

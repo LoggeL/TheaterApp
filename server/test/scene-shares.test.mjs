@@ -27,7 +27,7 @@ function play(t, { published = false, push = false } = {}) {
   const { id } = createScript(theater, 'sam', { title: 'Am See', requestId: `scenes-${++plays}` }), sam = desk(theater, 'sam', id);
   const { rejected } = sam.save([
     { op: 'role.insert', id: 'mia', name: 'Mia', actor: `${secret} Mara`, description: `${secret} Tochter` }, { op: 'role.insert', id: 'tom', name: 'Tom' }, { op: 'role.insert', id: 'geist', name: `${secret} Geist` },
-    { op: 'scene.insert', id: 's1', after: null, number: '1', title: 'Am Ufer', summary: `${secret} Plan`, setting: `${secret} Ort` }, { op: 'scene.insert', id: 's2', after: 's1', number: '2', title: 'Im Boot' }, { op: 'scene.insert', id: 's3', after: 's2', number: '3', title: `${secret} Titel` },
+    { op: 'scene.insert', id: 's1', after: null, number: '1', title: 'Am Ufer', summary: `${secret} Plan`, setting: `${secret} Ort`, draft: `mia: ${secret} frei geschrieben` }, { op: 'scene.insert', id: 's2', after: 's1', number: '2', title: 'Im Boot' }, { op: 'scene.insert', id: 's3', after: 's2', number: '3', title: `${secret} Titel` },
     block('a1', 's1', null, 'direction', [], 'Mia kommt.'), block('a2', 's1', 'a1', 'dialogue', ['mia'], 'Kalt heute.'), block('a3', 's1', 'a2', 'dialogue', ['tom'], 'Geht so.'),
     block('b1', 's2', null, 'dialogue', ['mia'], 'Wir sinken.'),
     block('c1', 's3', null, 'dialogue', ['geist'], `${secret} Satz`), block('c2', 's3', 'c1', 'dialogue', ['tom'], 'Hilfe!'),
