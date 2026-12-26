@@ -102,14 +102,14 @@ function pastOf(s, productionId, base, { seq, resetSeq }) {
         else if (op.op === 'block.delete') { found.set(id, null); wanted.delete(id); }
       }
     }
-    // Taken over from the old service: nobody has inserted them, but they are in an edition.
+    // Taken over from the old service: nobody has inserted them, but they are in an edition. That may
+    // have been changed since, out of the reader.
     for (const row of wanted.size ? s.db.prepare('SELECT source FROM script_editions WHERE production_id=? ORDER BY edition').all(productionId) : []) {
-      for (const block of JSON.parse(row.source).blocks) if (wanted.has(block.id)) { found.set(block.id, { ...block, ...wanted.get(block.id) }); wanted.delete(block.id); }
+      for (const block of JSON.parse(row.source).blocks) if (wanted.has(block.id)) { found.set(block.id, { ...block, ...wanted.get(block.id), guessed: wanted.get(block.id).text === undefined }); wanted.delete(block.id); }
     }
     return new Map([...found, ...wanted]);
   };
   const setsDraft = (op, id) => op.id === id && (op.op === 'scene.update' ? op.set.draft !== undefined : op.op === 'scene.insert');
-  const drafts = new Map();
   return {
     /**
      * The lines of a scene that is `now` like this, for `followLines`: without those that were not there,
@@ -118,25 +118,22 @@ function pastOf(s, productionId, base, { seq, resetSeq }) {
     scene(sceneId, now) {
       const changes = since(), touched = new Set(changes.flatMap(op => /^block\.(?:insert|update|move)$/.test(op.op) ? op.ids ?? [op.id] : []));
       if (!all) return [];
+      const wrote = new Set(changes.filter(op => op.op === 'block.update' && op.set.text !== undefined).map(op => op.id));
       const then = linesThen(now.filter(line => touched.has(line.id)).map(line => line.id)), came = new Set(changes.flatMap(op => op.op === 'block.insert' ? [op.id] : op.op === 'block.move' ? op.ids : []));
       return now.flatMap(line => {
         if (!touched.has(line.id)) return [line];
         const was = then.get(line.id);
-        if (!was || (was.sceneId === undefined ? came.has(line.id) : was.sceneId !== sceneId) || was.text === undefined) return [];
+        if (!was || (was.sceneId === undefined ? came.has(line.id) : was.sceneId !== sceneId) || was.text === undefined || (was.guessed && wrote.has(line.id) && was.text === line.text)) return [];
         return [{ id: line.id, kind: was.kind ?? line.kind, text: was.text, ...(was.roles ? { roles: was.roles } : { who: line.who }) }];
       });
     },
+    /** See `memory` of `ScriptDraft`. */
     then(type, id) {
-      if (type === 'block') {
-        const changed = since().some(op => op.id === id && (op.op === 'block.insert' || (op.op === 'block.update' && op.set.text !== undefined)));
-        return { changed: changed || !all, text: changed || !all ? linesThen([id]).get(id)?.text : undefined };
-      }
-      if (!drafts.has(id)) {
-        let text;
-        for (const row of lastFirst.iterate(productionId, base)) { const op = read(row).findLast(x => setsDraft(x, id)); if (op) { text = (op.set ?? op).draft ?? ''; break; } }
-        drafts.set(id, { changed: since().some(op => setsDraft(op, id)) || !all, text });
-      }
-      return drafts.get(id);
+      const writes = type === 'block' ? op => op.id === id && (op.op === 'block.insert' || (op.op === 'block.update' && op.set.text !== undefined)) : op => setsDraft(op, id);
+      if (!since().some(writes) && all) return { changed: false };
+      if (type === 'block') return { changed: true, text: linesThen([id]).get(id)?.text };
+      for (const row of lastFirst.iterate(productionId, base)) { const op = read(row).findLast(writes); if (op) return { changed: true, text: (op.set ?? op).draft ?? '' }; }
+      return { changed: true };
     },
   };
 }

@@ -280,9 +280,18 @@ test('of a play of the old service the edition says how a line was', async t => 
   const sam = desk(theater, 'sam', 'garten'), { source } = sam.read(), scene = source.scenes[0], names = new Map(source.roles.map(r => [r.id, r.name]));
   const lines = source.blocks.filter(b => b.sceneId === scene.id && ['dialogue', 'direction'].includes(b.kind)), line = lines.find(b => b.kind === 'dialogue');
   const text = lines.map(b => b.kind === 'dialogue' ? `${b.roles.map(r => names.get(r)).join(' & ')}: ${b.text}` : `(${b.text})`).join('\n\n');
-  desk(theater, 'robin', 'garten').save({ op: 'block.update', id: line.id, rev: line.rev, set: { text: 'Das hier ist neu.' } });
-  sam.save({ op: 'scene.update', id: scene.id, rev: scene.rev, set: { draft: text } }, { base: source.seq });
-  assert.equal(sam.read().source.scenes[0].draft, text.replace(line.text, 'Das hier ist neu.'));
+  const change = (words, options) => desk(theater, 'robin', 'garten').save({ op: 'block.update', id: line.id, rev: sam.read().source.blocks.find(b => b.id === line.id).rev, set: { text: words } }, options);
+  const frees = base => { sam.save({ op: 'scene.update', id: scene.id, rev: sam.read().source.scenes[0].rev, set: { draft: text } }, { base }); return sam.read().source.scenes[0].draft; };
+  change('Das hier ist neu.');
+  assert.equal(frees(source.seq), text.replace(line.text, 'Das hier ist neu.'));
+  // Out of the reader the edition changes as well, and nobody knows any more how it was. The new words are there all the same.
+  sam.save({ op: 'scene.update', id: scene.id, rev: sam.read().source.scenes[0].rev, set: { draft: '' } });
+  sam.publish('Zweite');
+  const { seq } = sam.read().source;
+  theater.store.db.prepare("UPDATE script_batches SET ops='[]' WHERE production_id=? AND seq<=?").run('garten', seq);
+  theater.store.db.prepare('DELETE FROM script_editions WHERE production_id=? AND edition=1').run('garten');
+  change('Aus dem Leser.', { live: true });
+  assert.ok(frees(seq).includes('Aus dem Leser.'));
 });
 
 test('what no longer fits is refused aloud', t => {

@@ -265,6 +265,26 @@ void main() {
     await tester.close(next);
   });
 
+  testWidgets('Eigene Zeilen zählen dabei nicht als neu', (tester) async {
+    final device = Device(server, 'Leo'), editor = await tester.open(device);
+    await tester.pass(1);
+    device.trouble = Trouble.offline;
+    editor.insertBlock(sceneId: 's2', kind: BlockKind.direction, text: 'Ah.');
+    await tester.pass(2);
+    editor.updateScene('s2', draft: 'Es regnet.');
+    // Whoever changed something was elsewhere.
+    server.changeText('b1', 'Das war vorher anders.');
+    device.trouble = Trouble.none;
+    await tester.pass(40);
+    final sent = {
+      for (final batch in device.sent) textValue(batch['batchId']): batch,
+    };
+    expect(sent, hasLength(2));
+    expect(sent.values.last['base'], server.model.seq - 1);
+    expectSettled(editor, device);
+    await tester.close(editor);
+  });
+
   testWidgets('Die Szene ist weg: der Text bleibt', (tester) async {
     final device = Device(server, 'Leo'), editor = await tester.open(device);
     await tester.pass(1);
