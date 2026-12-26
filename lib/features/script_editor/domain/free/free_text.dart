@@ -35,7 +35,12 @@ String firstWords(String text, {int most = 40}) {
 
 /// One line a free text is to become.
 class StructuredLine {
-  const StructuredLine({required this.kind, this.role, required this.text});
+  const StructuredLine({
+    required this.kind,
+    this.role,
+    required this.text,
+    this.unclear = false,
+  });
 
   /// [BlockKind.dialogue] or [BlockKind.direction].
   final BlockKind kind;
@@ -45,14 +50,21 @@ class StructuredLine {
   final String? role;
   final String text;
 
-  StructuredLine copyWith({BlockKind? kind, String? role, String? text}) =>
-      StructuredLine(
-        kind: kind ?? this.kind,
-        role: (kind ?? this.kind) == BlockKind.dialogue
-            ? role ?? this.role
-            : null,
-        text: text ?? this.text,
-      );
+  /// Worth a look: a guess of this device, a new role, or a line this device
+  /// was sure about and Codex takes for something else.
+  final bool unclear;
+
+  StructuredLine copyWith({
+    BlockKind? kind,
+    String? role,
+    String? text,
+    bool? unclear,
+  }) => StructuredLine(
+    kind: kind ?? this.kind,
+    role: (kind ?? this.kind) == BlockKind.dialogue ? role ?? this.role : null,
+    text: text ?? this.text,
+    unclear: unclear ?? this.unclear,
+  );
 }
 
 /// How a free text is to be put in order, to look through first.
@@ -67,7 +79,7 @@ class StructurePlan {
   /// Names in [lines] that are no role of the script yet.
   final List<String> newRoles;
 
-  /// Nothing had to be guessed.
+  /// No line is [StructuredLine.unclear].
   final bool sure;
 }
 
@@ -76,7 +88,11 @@ StructurePlan planLocally(String text, ScriptSource source) => StructurePlan(
   lines: [
     for (final part in text.split(RegExp(r'\n\s*\n')))
       if (part.trim().isNotEmpty)
-        StructuredLine(kind: BlockKind.direction, text: part.trim()),
+        StructuredLine(
+          kind: BlockKind.direction,
+          text: part.trim(),
+          unclear: true,
+        ),
   ],
 );
 
