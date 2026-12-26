@@ -224,15 +224,14 @@ class SceneStructuring {
     onDone: onDone,
   );
 
-  /// What the head of the scene says about it; null when nothing is going on.
-  Widget? headOf(String sceneId) => runs?.run(sceneId) == null
-      ? null
-      : StructureStatus(
-          structure: runs,
-          sceneId: sceneId,
-          onStructure: ({byHand = false}) =>
-              unawaited(start(sceneId, byHand: byHand)),
-        );
+  /// What the head of the scene says about it. It keeps itself up to date and
+  /// takes no room while nothing is going on.
+  Widget statusOf(String sceneId) => StructureStatus(
+    structure: runs,
+    sceneId: sceneId,
+    onStructure: ({byHand = false}) =>
+        unawaited(start(sceneId, byHand: byHand)),
+  );
 
   void dispose() => runs?.dispose();
 }

@@ -68,9 +68,15 @@ void main() {
             return Scaffold(
               body: Padding(
                 padding: const EdgeInsets.all(16),
-                child: ListenableBuilder(
-                  listenable: Listenable.merge([codex, editor.draft('s2')]),
-                  builder: (_, _) => scenes.headOf('s2') ?? const Text('Ruhe'),
+                child: Column(
+                  children: [
+                    ListenableBuilder(
+                      listenable: codex,
+                      builder: (_, _) =>
+                          Text(codex.run('s2') == null ? 'Ruhe' : 'Lauf'),
+                    ),
+                    scenes.statusOf('s2'),
+                  ],
                 ),
               ),
             );
@@ -448,7 +454,6 @@ void main() {
     demo.start('s2');
     await settle(tester);
     expect(preview, findsOneWidget);
-    expect(demo.headOf('s2'), isNull);
     expect(codex.sent, isEmpty);
     demo.dispose();
     await close(tester);
@@ -479,12 +484,7 @@ void main() {
                 editor,
                 controller: controller,
               );
-              return Scaffold(
-                body: ListenableBuilder(
-                  listenable: scenes.runs!,
-                  builder: (_, _) => scenes.headOf('s2') ?? const Text('Ruhe'),
-                ),
-              );
+              return Scaffold(body: scenes.statusOf('s2'));
             },
           ),
         ),
@@ -502,7 +502,7 @@ void main() {
       await settle(tester);
       expect(preview, findsOneWidget);
       await tap(tester, 'Übernehmen');
-      expect(find.text('Ruhe'), findsOneWidget);
+      expect(find.byType(TextButton), findsNothing);
       expect(editor.draft('s2').value, '');
       expect(
         [
@@ -535,7 +535,7 @@ void main() {
       await openReal(tester);
       await tap(tester, 'Abbrechen');
       expect(server.dropped, hasLength(1));
-      expect(find.text('Ruhe'), findsOneWidget);
+      expect(find.byType(TextButton), findsNothing);
       await close(tester);
     }, variant: desktop);
   });
