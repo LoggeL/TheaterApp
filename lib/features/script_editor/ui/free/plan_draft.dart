@@ -147,6 +147,15 @@ class PlanDraft extends ChangeNotifier {
   /// Makes the line [i] a direction.
   void direct(int i) => _set(i, _lines[i].copyWith(kind: BlockKind.direction));
 
+  /// The kind of cue the word before the line [i] says it is, if any.
+  BlockKind? cueOf(int i) => switch (_lines[i].label?.kind) {
+    final kind? when kind.isCue => kind,
+    _ => null,
+  };
+
+  /// Makes the line [i] the cue it is by its [cueOf].
+  void cue(int i) => _set(i, _lines[i].copyWith(kind: cueOf(i)));
+
   /// The line [i] is right as it is.
   void settle(int i) {
     if (isOpen(i)) _set(i, _lines[i]);
@@ -187,16 +196,16 @@ class PlanDraft extends ChangeNotifier {
 
     for (final (i, line) in _lines.indexed) {
       final role = line.kind == BlockKind.dialogue ? swapped(line.role) : null;
-      final meant = other && line.speech != null
+      final meant = other && line.label != null
           ? swapped(
-              line.dropsName ? line.role : line.meant ?? line.speech!.name,
+              line.dropsLabel ? line.role : line.meant ?? line.label!.name,
             )
           : null;
       if (role == null && meant == null) continue;
       _lines[i] = line.copyWith(
         role: role,
         meant: meant,
-        text: line.dropsName && !other ? null : line.text,
+        text: line.dropsLabel && !other ? null : line.text,
       );
     }
     _touched = true;

@@ -95,6 +95,7 @@ void main() {
         'Lange.)\n'
         'Ida und Otto: Tee?\n'
         'LICHT: blau\n'
+        '(Ton: Regen)\n'
         'KLARA: Ich auch.\n'
         'Ergebnis: alles gut.\n'
         '  otto (leise): Nein.\n'
@@ -116,6 +117,7 @@ void main() {
         'direction [] Lange.)',
         'dialogue [ida, otto] Tee?',
         'lighting [] LICHT: blau',
+        'audio [] (Ton: Regen)',
         'dialogue [] Ich auch.',
         'dialogue [] Ergebnis: alles gut.',
         'dialogue [otto] Nein.\n\u00a0Doch.',

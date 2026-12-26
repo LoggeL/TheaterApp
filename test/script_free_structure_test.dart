@@ -158,6 +158,95 @@ void main() {
     },
   );
 
+  testWidgets(
+    'neue Einsätze kommen dazu, die alten bleiben, und keiner doppelt',
+    (tester) async {
+      final server = ScriptServer(litPlay());
+      final device = Device(server, 'Leo'), editor = await tester.open(device);
+      final before = {
+        for (final b in editor.source.blocks)
+          if (b.kind.isCue) b.id: '${b.text}|${b.sceneId}',
+      };
+      const text = 'Licht: Es wird langsam hell.';
+      editor.rewrite(
+        (page) => page
+            .replaceFirst('\n\nOTTO', '\n\n$text\n\nOTTO')
+            .replaceFirst('\n\nIDA: Kalter', '\n(Ton: Regen)\n\nIDA: Kalter'),
+      );
+      const now = [
+        'l1 ~ Morgenlicht',
+        'a Ida deckt den Tisch.',
+        'b IDA: Der Tee ist schon wieder kalt.',
+        'l2 ~ Klingel',
+        '+ ~ Es wird langsam hell.',
+        'c OTTO: Dann trink ihn schnell.',
+        'm ~ Mikrofon 2 an',
+        '+ ~ Regen',
+        'd IDA: Kalter Tee wird nicht wärmer.',
+        'l3 ~ Abendlicht',
+      ];
+      expect(lines(editor), now);
+      expect(
+        [
+          for (final b in editor.source.blocks)
+            if (b.id.length > 2) '${b.kind.name} ${b.roles}',
+        ],
+        ['lighting []', 'audio []'],
+      );
+      expect({
+        for (final b in editor.source.blocks)
+          if (before.containsKey(b.id)) b.id: '${b.text}|${b.sceneId}',
+      }, before);
+      await tester.pass(3);
+
+      // Freely and back again: they are not on the page, and stay one each.
+      final sent = device.sent.length;
+      expect(freeTextOf(editor.source, 's1'), isNot(contains('hell')));
+      applyStructure(
+        editor,
+        's1',
+        planLocally(freeTextOf(editor.source, 's1'), editor.source),
+      );
+      await tester.pass(3);
+      expect(lines(editor), now);
+      expect(device.sent.length, sent);
+      editor.rewrite((page) => page.replaceFirst('schnell', 'gleich'));
+      expect(lines(editor), [
+        for (final line in now) line.replaceFirst('schnell', 'gleich'),
+      ]);
+      await tester.close(editor);
+    },
+  );
+
+  testWidgets('aus einer Zeile wird ein Einsatz und wieder eine Regie', (
+    tester,
+  ) async {
+    final editor = await tester.open(Device(ScriptServer(litPlay()), 'Leo'));
+    editor.rewrite(
+      (page) => page.replaceFirst('(Ida deckt den Tisch.)', 'LICHT: blau'),
+    );
+    expect(lines(editor)[1], '+ ~ blau');
+    // Said to be a direction, the word is part of it, there and back.
+    editor.updateScene('s1', draft: 'LICHT: blau');
+    final plan = planLocally('LICHT: blau', editor.source);
+    applyStructure(
+      editor,
+      's1',
+      StructurePlan(
+        lines: [plan.lines.single.copyWith(kind: BlockKind.direction)],
+      ),
+    );
+    final direction = editor.source.blocks.firstWhere(
+      (b) => b.sceneId == 's1' && b.kind == BlockKind.direction,
+    );
+    expect(direction.text, 'LICHT: blau');
+    expect(freeTextOf(editor.source, 's1'), 'REGIE: LICHT: blau');
+    final again = planLocally('REGIE: LICHT: blau', editor.source);
+    expect(again.lines.single.kind, BlockKind.direction);
+    expect(again.lines.single.text, 'LICHT: blau');
+    await tester.close(editor);
+  });
+
   testWidgets('ein Rückgängig stellt alles samt freiem Text wieder her', (
     tester,
   ) async {
@@ -304,6 +393,8 @@ void main() {
       '\n',
       '*',
       'Musik',
+      'Ton:',
+      '\n(Nebel:',
     ];
     ScriptSource play(Random random) {
       String text() => [
@@ -377,11 +468,13 @@ void main() {
           final parts = freeTextOf(editor.source, 's1').split('\n\n');
           for (var i = random.nextInt(5); i >= 0; i--) {
             final at = random.nextInt(parts.length);
-            switch (random.nextInt(5)) {
+            switch (random.nextInt(6)) {
               case 0:
                 parts[at] = 'NEUER $i: ${words[random.nextInt(8)]} so.';
               case 1:
                 parts.insert(at, 'IDA: Noch ein Satz $i.');
+              case 5:
+                parts.insert(at, 'Ton: Geräusch $i.');
               case 2 when parts.length > 1:
                 parts.removeAt(at);
               case 3:
@@ -403,7 +496,9 @@ void main() {
           expect(
             [
               for (final b in editor.source.blocks)
-                if (b.sceneId == 's1' && isOnPage(b))
+                if (b.sceneId == 's1' &&
+                    !cues.contains(b.id) &&
+                    b.text.trim().isNotEmpty)
                   shown(b.kind, [
                     for (final id
                         in b.kind == BlockKind.dialogue
@@ -428,7 +523,7 @@ void main() {
           expect(
             [
               for (final b in editor.source.blocks)
-                if (b.kind.index > 1) b.id,
+                if (cues.contains(b.id)) b.id,
             ],
             cues,
             reason: 'Einsätze bleiben alle, in derselben Reihenfolge',

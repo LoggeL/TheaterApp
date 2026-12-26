@@ -104,7 +104,7 @@ class _Weaver {
     _Side side(StructuredLine line) {
       final spoken = line.kind == BlockKind.dialogue;
       return _Side(
-        spoken ? BlockKind.dialogue : BlockKind.direction,
+        line.kind,
         spoken && line.role != null
             ? speakersNamed(line.role!, source.roles)
             : const [],
@@ -199,9 +199,12 @@ class _Weaver {
         id,
         text: was.saysSame(line) ? null : line.text,
         kind: line.kind == was.block.kind ? null : line.kind,
-        roles: was.own.speaksLike(line) || line.kind == BlockKind.direction
-            ? null
-            : roles(),
+        roles: switch (line.kind) {
+          _ when was.own.speaksLike(line) => null,
+          BlockKind.dialogue => roles(),
+          BlockKind.direction => null,
+          _ => was.block.roles.isEmpty ? null : const [],
+        },
       );
     }
     if (_moved.contains(i)) {

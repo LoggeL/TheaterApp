@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../../core/app_controller.dart';
 import '../../../../../shared/widgets.dart';
 import '../../../../../shared/widgets/one_line_segmented_button.dart';
-import '../../../domain/free/free_text.dart' show isFree;
+import '../../../domain/free/free_text.dart' show isFree, sceneBeginnings;
 import '../../../domain/planning/scene_plan.dart' show sceneName;
 import '../../../domain/script_source.dart';
 import '../../../state/scene_sharing.dart';
@@ -59,6 +59,11 @@ class _ShareScenesState extends State<_ShareScenes> with SharingPage {
   /// All there is to choose from; what lies aside only as long as somebody
   /// would read it again once it is back.
   List<SourceScene> _scenes = const [];
+
+  /// What the owner knows those without a title by; nobody else is shown it.
+  Map<String, String> _begins = const {};
+  String _nameOf(SourceScene scene) =>
+      [sceneName(scene), ?_begins[scene.id]].join(' · ');
   late final _chosen = <String>{?widget.sceneId};
 
   /// Who is to read the chosen ones; until that is picked, whoever does now.
@@ -96,9 +101,11 @@ class _ShareScenesState extends State<_ShareScenes> with SharingPage {
   }
 
   void _show(StoryShares shares) {
+    final source = widget.sharing.editor.source;
     _shares = shares;
+    _begins = sceneBeginnings(source);
     _scenes = [
-      for (final scene in widget.sharing.editor.source.scenes)
+      for (final scene in source.scenes)
         if (!scene.parked || shares.scenes.containsKey(scene.id)) scene,
     ];
     final there = {for (final scene in _choosable) scene.id};
@@ -323,7 +330,7 @@ class _ShareScenesState extends State<_ShareScenes> with SharingPage {
       return SheetRow(
         key: ValueKey('share-scene-${scene.id}'),
         leading: Icon(Icons.edit_note_rounded, color: scheme.onSurfaceVariant),
-        title: sceneName(scene),
+        title: _nameOf(scene),
         subtitle:
             'Frei geschrieben, nicht dabei. Erst gliedern, dann freigeben',
         trailing: open == null
@@ -347,7 +354,7 @@ class _ShareScenesState extends State<_ShareScenes> with SharingPage {
     return SheetRow(
       key: ValueKey('share-scene-${scene.id}'),
       leading: _Tick(chosen),
-      title: sceneName(scene),
+      title: _nameOf(scene),
       subtitle: switch (shares.scenes[scene.id]) {
         null => null,
         _ when scene.parked => 'Liegt in der Ablage, gerade liest sie niemand',

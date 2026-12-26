@@ -182,6 +182,8 @@ class _StructureStatusState extends State<StructureStatus> {
         if (!running)
           IconButton(
             tooltip: 'Ausblenden',
+            // As high as the buttons, or the text below would move.
+            style: IconButton.styleFrom(minimumSize: const Size.square(36)),
             onPressed: () => structure.cancel(sceneId),
             icon: const Icon(Icons.close_rounded, size: 18),
           ),
