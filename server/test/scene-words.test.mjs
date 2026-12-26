@@ -170,6 +170,7 @@ test('light, sound and the rest keep their word', () => {
 
 test('new names are spelled like in the text', () => {
   takes('Es klopft.\nBOTE: Ein Brief!\nDer Bote geht.\nbote: Noch einer!', ['Es klopft.', ['Bote', 'Ein Brief!'], 'Der Bote geht.', ['Bote', 'Noch einer!']], ['Es klopft.', ['BOTE', 'Ein Brief!'], 'Der Bote geht.', ['BOTE', 'Noch einer!']]);
+  takes('wache: Halt!\nalte frau: Wer da?', [['wache', 'Halt!'], ['alte frau', 'Wer da?']], [['Wache', 'Halt!'], ['Alte Frau', 'Wer da?']]);
   takes('Alte Frau: Wer da?', [['ALTE FRAU', 'Wer da?']], [['Alte Frau', 'Wer da?']]);
   takes('Der Wirt: Prost!', [['Wirt', 'Prost!']]);
   // One letter off stays what the author has written, for the author to decide.

@@ -370,7 +370,7 @@ function complete({ text, words }, lines) {
 }
 
 /**
- * Says how a role is written: like in the play, else like in the text, if possible with a capital. What
+ * Says how a role is written: like in the play, else like in the text, with a capital, as it is a name. What
  * the model calls somebody the text does not name would be an invention; then there is no role.
  */
 function spelling({ text, words, places }, path) {
@@ -385,7 +385,7 @@ function spelling({ text, words, places }, path) {
     if (!found.has(key)) {
       const inText = (places.get(keys[0]) ?? []).filter(i => keys.every((k, n) => words[i + n]?.key === k)).map(i => slice(i, i + keys.length)).filter(x => x.length <= 120);
       const all = [...full.get(key) ?? [], ...inText, ...short.get(key) ?? []];
-      found.set(key, all.find(x => /^\p{Lu}/u.test(x)) ?? all[0] ?? null);
+      found.set(key, all.find(x => /\p{Lu}/u.test(x)) ?? all[0]?.replace(/(?<![\p{L}\p{M}\p{N}])\p{Ll}/gu, x => x.toUpperCase()) ?? null);
     }
     return found.get(key);
   };
