@@ -29,7 +29,8 @@ class ScriptEditorSession extends ChangeNotifier
         ScriptEditorTexts,
         ScriptEditorProblems,
         ScriptEditorHistory,
-        ScriptEditorRemarks {
+        ScriptEditorRemarks,
+        ScriptEditorStructuring {
   ScriptEditorSession._(
     this._backend,
     this.productionId,
@@ -204,6 +205,8 @@ class ScriptEditorSession extends ChangeNotifier
   ValueListenable<StoryAccess> get access => _sync.access;
   @override
   ValueListenable<int?> get remarksVersion => _sync.remarks;
+  @override
+  ValueListenable<bool?> get structuring => _sync.structuring;
   @override
   ValueListenable<SourceBlock?> block(String id) =>
       _lines[id] ??= _Line(this, id);

@@ -237,6 +237,9 @@ class ScriptSync {
 
   /// See [ScriptEditorRemarks.remarksVersion].
   final remarks = ValueNotifier<int?>(null);
+
+  /// See [ScriptEditorStructuring.structuring].
+  final structuring = ValueNotifier<bool?>(null);
   bool _due = false, _pollDue = false, _visible = true, _closed = false;
   int _attempts = 0, _limit = _maxOps;
   bool _limitReached = false;
@@ -640,6 +643,12 @@ class ScriptSync {
       remarks.value = version.toInt();
     } else if (!access.value.isOwner) {
       remarks.value = null;
+    }
+    // Neither does this.
+    if (answer['structure'] case final bool works) {
+      structuring.value = works;
+    } else if (!access.value.isOwner) {
+      structuring.value = null;
     }
     final value = answer['editors'];
     if (value is! List) return;
