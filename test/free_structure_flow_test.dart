@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:theater_app/data/local_store.dart';
+import 'package:theater_app/app/theme/stage_theme.dart';
 import 'package:theater_app/core/app_controller.dart';
 import 'package:theater_app/features/script_editor/domain/free/free_text.dart';
 import 'package:theater_app/features/script_editor/domain/script_source.dart';
@@ -39,6 +40,7 @@ void main() {
     Size size = const Size(1440, 900),
     double scale = 1,
     Brightness brightness = Brightness.light,
+    NavigatorObserver? observer,
   }) async {
     setDevice(tester, size, textScale: scale);
     controller = SharingServer().controller();
@@ -49,8 +51,11 @@ void main() {
     here = true;
     done = 0;
     await tester.pumpWidget(
-      stageApp(
-        Builder(
+      MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: StageTheme.build(brightness),
+        navigatorObservers: [?observer],
+        home: Builder(
           builder: (context) {
             scenes = SceneStructuring(
               context,
@@ -71,7 +76,6 @@ void main() {
             );
           },
         ),
-        brightness: brightness,
       ),
     );
     await tester.pump();
@@ -279,6 +283,67 @@ void main() {
     await close(tester);
   }, variant: desktop);
 
+  for (final (name, available) in [('Codex', true), ('the device', false)]) {
+    testWidgets('$name: written while it is taken over, no word is lost', (
+      tester,
+    ) async {
+      const longer = '$kitchenText\n\nANNA: Oder doch nicht.';
+      // Another device, after the button was pressed and before the lines are
+      // there: the preview cannot see that any more.
+      final late = _OnPop(() => editor.updateScene('s2', draft: longer));
+      await open(tester, observer: late);
+      codex.available = available;
+      await start(tester);
+      if (available) {
+        codex.finish('s2', kitchenPlan);
+        await settle(tester);
+      }
+      final before = [for (final b in editor.source.blocks) b.text];
+      late.armed = true;
+      await tap(tester, 'Übernehmen');
+      expect(late.armed, isFalse, reason: 'it was written in between');
+      expect(done, 0);
+      expect(editor.draft('s2').value, longer);
+      expect([for (final b in editor.source.blocks) b.text], before);
+      if (available) {
+        // Nothing is sent without being asked.
+        expect(codex.sent, [kitchenText]);
+        expect(preview, findsNothing);
+        expect(find.text('Noch einmal gliedern'), findsOneWidget);
+      } else {
+        expect(find.text('Oder doch nicht.', skipOffstage: false), findsAny);
+      }
+      await close(tester);
+    }, variant: desktop);
+  }
+
+  testWidgets(
+    'by hand: a preview left open does not take an old text over',
+    (tester) async {
+      await open(tester);
+      codex.available = false;
+      await start(tester);
+      const longer = '$kitchenText\n\nANNA: Oder doch nicht.';
+      editor.updateScene('s2', draft: longer);
+      await settle(tester);
+      expect(key('take'), findsNothing);
+      expect(key('outdated'), findsOneWidget);
+      await tester.tap(key('again'));
+      await settle(tester);
+      // Now with what was added.
+      expect(key('outdated'), findsNothing);
+      await tap(tester, 'Übernehmen');
+      expect(done, 1);
+      expect(editor.draft('s2').value, '');
+      expect(
+        editor.source.blocks.where((b) => b.sceneId == 's2').last.text,
+        'Oder doch nicht.',
+      );
+      await close(tester);
+    },
+    variant: desktop,
+  );
+
   for (final (name, busy) in <(String, void Function())>[
     ('writes elsewhere', () => editor.updateBlock('b3', text: 'Noch zwei.')),
     ('is on another page', () => here = false),
@@ -333,7 +398,7 @@ void main() {
 
   for (final (reason, says, again, byHand) in [
     (StructureFailure.words, 'ein Wort wäre anders geworden', true, true),
-    (StructureFailure.timeout, 'zu lange gedauert', true, true),
+    (StructureFailure.timeout, 'Teile die Szene in zwei', true, true),
     (StructureFailure.offline, 'fehlt gerade die Verbindung', true, true),
     (StructureFailure.tooLong, 'Teile sie in zwei', false, true),
     (StructureFailure.busy, 'eine andere Szene', true, false),
@@ -513,5 +578,19 @@ void main() {
         variant: phone,
       );
     }
+  }
+}
+
+/// Does something the moment a page is left, before anybody hears of it.
+class _OnPop extends NavigatorObserver {
+  _OnPop(this.run);
+  final VoidCallback run;
+  bool armed = false;
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (!armed) return;
+    armed = false;
+    run();
   }
 }

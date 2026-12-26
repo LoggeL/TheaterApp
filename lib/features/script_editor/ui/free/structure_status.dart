@@ -115,7 +115,8 @@ class _StructureStatusState extends State<StructureStatus> {
           [again, byHand],
         ),
         StructureFailure.timeout => (
-          'Das Gliedern hat zu lange gedauert. Dein Text ist unverändert.',
+          'Das Gliedern hat zu lange gedauert. Teile die Szene in zwei, dann '
+              'geht es eher.',
           [again, byHand],
         ),
         StructureFailure.offline => (

@@ -64,10 +64,15 @@ Future<void> structureScene(
       case StructureAgain():
         structure?.cancel(sceneId);
       case StructureTaken(:final plan):
-        structure?.cancel(sceneId);
-        // Somebody wrote in it at the very last moment.
-        if (editor.draft(sceneId).value != text) continue;
+        // What is taken over replaces the free text: nothing may come between
+        // this question and the next line, or words would be lost.
+        if (editor.draft(sceneId).value != text) {
+          // The scene offers to try again; without a run the preview does.
+          if (structure?.run(sceneId) != null) return;
+          continue;
+        }
         applyStructure(editor, sceneId, plan);
+        structure?.cancel(sceneId);
         onDone?.call();
         return;
     }
