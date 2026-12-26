@@ -302,6 +302,18 @@ bool sameContent(SourceBlock a, SourceBlock b) =>
         a.microphone == b.microphone &&
         listEquals(a.roles, b.roles);
 
+/// Whether two scenes say the same about themselves, wherever they stand;
+/// with [ofPage] being free is all that counts of their free text.
+bool sameScene(SourceScene a, SourceScene b, {bool ofPage = false}) =>
+    identical(a, b) ||
+    a.number == b.number &&
+        a.title == b.title &&
+        a.summary == b.summary &&
+        a.setting == b.setting &&
+        a.status == b.status &&
+        a.parked == b.parked &&
+        (ofPage ? a.isFree == b.isFree : a.draft == b.draft);
+
 /// Fields that hold one line: the server trims them.
 final _lineFields = {
   'number',
