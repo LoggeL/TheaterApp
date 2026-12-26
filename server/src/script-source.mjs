@@ -77,6 +77,69 @@ const memoryOf = (s, productionId, of = '') => {
     before: (type, id, sceneId) => { const row = before.get(productionId, of + type, id, sceneId); return row ? { id: row.prev } : null; },
   };
 };
+/**
+ * How things were at `base`, which a batch was written against: as far as the changes since then, and
+ * those before it, are still there. Looked up only when it is asked for.
+ */
+function pastOf(s, productionId, base, { seq, resetSeq }) {
+  const read = row => JSON.parse(row.ops), lastFirst = s.db.prepare(`SELECT ops FROM script_batches WHERE production_id=? AND seq<=? AND ops<>'[]' ORDER BY seq DESC`);
+  let later = null, all = true;
+  const since = () => {
+    if (!later) { const rows = s.db.prepare('SELECT ops FROM script_batches WHERE production_id=? AND seq>? ORDER BY seq').all(productionId, base); all = base >= resetSeq && rows.length === Math.max(0, seq - base); later = rows.flatMap(read); }
+    return later;
+  };
+  /** The lines `ids` by id: null for one that was not there, a field that nobody knows is missing. */
+  const linesThen = ids => {
+    const wanted = new Map(ids.map(id => [id, {}])), found = new Map();
+    for (const row of lastFirst.iterate(productionId, base)) {
+      if (!wanted.size) break;
+      for (const op of read(row).reverse()) for (const id of op.ids ?? [op.id]) {
+        const line = wanted.get(id);
+        if (!line) continue;
+        if (op.op === 'block.update') wanted.set(id, { ...op.set, ...line });
+        else if (op.op === 'block.move') line.sceneId ??= op.sceneId;
+        else if (op.op === 'block.insert') { found.set(id, { ...op, ...line }); wanted.delete(id); }
+        else if (op.op === 'block.delete') { found.set(id, null); wanted.delete(id); }
+      }
+    }
+    // Taken over from the old service: nobody has inserted them, but they are in an edition.
+    for (const row of wanted.size ? s.db.prepare('SELECT source FROM script_editions WHERE production_id=? ORDER BY edition').all(productionId) : []) {
+      for (const block of JSON.parse(row.source).blocks) if (wanted.has(block.id)) { found.set(block.id, { ...block, ...wanted.get(block.id) }); wanted.delete(block.id); }
+    }
+    return new Map([...found, ...wanted]);
+  };
+  const setsDraft = (op, id) => op.id === id && (op.op === 'scene.update' ? op.set.draft !== undefined : op.op === 'scene.insert');
+  const drafts = new Map();
+  return {
+    /**
+     * The lines of a scene that is `now` like this, for `followLines`: without those that were not there,
+     * and without those nobody can tell how they were. They count as new, so none is missed.
+     */
+    scene(sceneId, now) {
+      const changes = since(), touched = new Set(changes.flatMap(op => /^block\.(?:insert|update|move)$/.test(op.op) ? op.ids ?? [op.id] : []));
+      if (!all) return [];
+      const then = linesThen(now.filter(line => touched.has(line.id)).map(line => line.id)), came = new Set(changes.flatMap(op => op.op === 'block.insert' ? [op.id] : op.op === 'block.move' ? op.ids : []));
+      return now.flatMap(line => {
+        if (!touched.has(line.id)) return [line];
+        const was = then.get(line.id);
+        if (!was || (was.sceneId === undefined ? came.has(line.id) : was.sceneId !== sceneId) || was.text === undefined) return [];
+        return [{ id: line.id, kind: was.kind ?? line.kind, text: was.text, ...(was.roles ? { roles: was.roles } : { who: line.who }) }];
+      });
+    },
+    then(type, id) {
+      if (type === 'block') {
+        const changed = since().some(op => op.id === id && (op.op === 'block.insert' || (op.op === 'block.update' && op.set.text !== undefined)));
+        return { changed: changed || !all, text: changed || !all ? linesThen([id]).get(id)?.text : undefined };
+      }
+      if (!drafts.has(id)) {
+        let text;
+        for (const row of lastFirst.iterate(productionId, base)) { const op = read(row).findLast(x => setsDraft(x, id)); if (op) { text = (op.set ?? op).draft ?? ''; break; } }
+        drafts.set(id, { changed: since().some(op => setsDraft(op, id)) || !all, text });
+      }
+      return drafts.get(id);
+    },
+  };
+}
 function remember(s, productionId, gone, seq, of = '') {
   const put = s.db.prepare('INSERT INTO script_gone VALUES(?,?,?,?,?,?,?) ON CONFLICT(production_id,type,id,scene_id) DO UPDATE SET prev=excluded.prev, entry=excluded.entry, seq=excluded.seq');
   for (const x of gone) put.run(productionId, of + x.type, x.id, x.sceneId, x.prev, x.entry ? JSON.stringify(x.entry) : null, seq);
@@ -513,7 +576,8 @@ export function saveScriptOps(theater, uid, productionId, { batchId, base, ops, 
     const last = lastEdition(s, productionId);
     if (live === true && !last) fail(409, 'Das Stück ist noch nicht veröffentlicht. Bitte im Editor ändern.', 'not_published');
     const script = load(s, productionId), at = new Date(+theater.clock()).toISOString();
-    const draft = new ScriptDraft(script.source, { memory: memoryOf(s, productionId), author: a.personId, at });
+    const past = pastOf(s, productionId, base, script);
+    const draft = new ScriptDraft(script.source, { memory: { ...memoryOf(s, productionId), then: past.then }, author: a.personId, at });
     let shown = null, edition = null, shownMemory = null;
     if (live === true) {
       edition = s.db.prepare('SELECT source, published FROM script_editions WHERE production_id=? AND edition=?').get(productionId, last.edition);
@@ -521,7 +585,7 @@ export function saveScriptOps(theater, uid, productionId, { batchId, base, ops, 
       shown = new ScriptDraft(JSON.parse(edition.source), { memory: shownMemory });
     }
     const everShown = id => s.db.prepare('SELECT 1 FROM script_editions WHERE production_id=? AND instr(source, ?) LIMIT 1').get(productionId, `"id":${JSON.stringify(id)}`) !== undefined;
-    const applied = [], rejected = [], access = storyAccess(s, a, productionId), free = freeScenes(draft, read);
+    const applied = [], rejected = [], access = storyAccess(s, a, productionId), free = freeScenes(draft, read, past.scene);
     read.forEach((op, index) => {
       const type = op.op.split('.')[0];
       // Refused alone and like one that is gone: the same device may send lines of the play with it.

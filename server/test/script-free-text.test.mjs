@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { followLines } from '../src/free-text.mjs';
-import { createScript } from '../src/script-source.mjs';
-import { desk, device, random, sorted, writers } from './script-fixture.mjs';
+import { toScriptDocument } from '../src/mobile-scripts.mjs';
+import { createScript, takeOverScript } from '../src/script-source.mjs';
+import { desk, device, plainTable, random, sorted, writers } from './script-fixture.mjs';
 
 // What is changed beneath a free text must not be gone once the scene is put into lines (docs/script-editor.md,
 // „Frei schreiben und gliedern“): the server takes it along into the free text.
@@ -220,4 +221,120 @@ test('a free text that is full stays valid', t => {
   assert.ok(at().draft.startsWith('TOM: Er war es.') && at().draft.length === length);
   const { rejected } = robin.save(say('n1', 'l1', 'Viel zu lang. '.repeat(20)), { live: true });
   assert.deepEqual([rejected, at().draft.length], [[], length]);
+});
+
+// --- devices that were offline ---
+
+const written = 'TOM: Er wra es.\n\nEMMI: Nein.\n\nTOM: Und wer noch?\n\nEMMI: Nein.';
+/** A play whose scene is in lines, and a phone that knows it like that while others go on. */
+function apart(t, options) {
+  const all = play(t, { published: false, text: '', ...options }), { sam, at } = all, base = sam.read().source.seq, { rev } = at(), lines = sam.read().source.blocks;
+  return { ...all, base, lines, frees: (draft, more = [], set = {}) => sam.save([...more, { op: 'scene.update', id: 's1', rev, set: { draft, ...set } }], { base }) };
+}
+
+test('a scene made free on a device that did not know the last lines gets them', t => {
+  const { sam, robin, at, update, frees, history } = apart(t), other = device(sam.read().source), { seq } = sam.read().source;
+  robin.save(update('l3', 'Und wer RECHNER noch?'));
+  robin.save(say('n1', 'l2', 'Es wird dunkel.', []));
+  robin.save([update('l4', 'Nein, nie.'), { op: 'block.delete', ids: ['l1'] }]);
+  const { rejected } = frees(`${written}\n\nTOM: Unterwegs.`);
+  assert.deepEqual(rejected, []);
+  assert.equal(at().draft, 'TOM: Er wra es.\n\nEMMI: Nein.\n\n(Es wird dunkel.)\n\nTOM: Und wer RECHNER noch?\n\nEMMI: Nein, nie.\n\nTOM: Unterwegs.');
+  assert.deepEqual(history().at(-1).map(op => op.op), ['scene.update', 'scene.update'], 'what was sent, and what was added');
+  for (const { ops } of sam.changes(seq).batches) ops.forEach(other.follow);
+  assert.deepEqual(sorted(other.source), sorted(sam.read().source));
+});
+
+test('neither does it miss a text that was written and put into lines meanwhile', t => {
+  const { robin, at, update, write, frees } = apart(t);
+  write(`${written}\n\nEMMI: Aus dem Haus.`, [], robin);
+  write('', [update('l1', 'Er war es.'), say('n1', 'l4', 'Aus dem Haus.', ['emmi'])], robin);
+  // The device thinks of an older state of the scene; there is no other free text to choose from.
+  assert.deepEqual(frees(`${written}\n\nTOM: Unterwegs.`).rejected, []);
+  assert.equal(at().draft, 'TOM: Er war es.\n\nEMMI: Nein.\n\nTOM: Und wer noch?\n\nEMMI: Nein.\n\nEMMI: Aus dem Haus.\n\nTOM: Unterwegs.');
+});
+
+test('two free texts are a conflict, and what the device knew is not put in again', t => {
+  const { robin, at, update, write, frees, sam } = apart(t);
+  sam.save([update('l1', 'Er war es.')]);
+  // It has struck that line itself.
+  write('EMMI: Nein.');
+  assert.equal(at().draft, 'EMMI: Nein.');
+  write('');
+  write('TOM: Ganz anders.', [], robin);
+  assert.deepEqual(frees(written).rejected.map(({ reason, current }) => [reason, current.draft]), [['conflict', 'TOM: Ganz anders.']]);
+});
+
+test('lines nobody remembers count as new', t => {
+  const { store, id, robin, at, update, frees } = apart(t);
+  robin.save(update('l3', 'Und wer RECHNER noch?'));
+  store.db.prepare('DELETE FROM script_batches WHERE production_id=? AND seq=1').run(id);
+  frees(written);
+  assert.equal(at().draft, `${written.slice(0, 28)}\n\nTOM: Und wer RECHNER noch?${written.slice(28)}`);
+});
+
+test('of a play of the old service the edition says how a line was', async t => {
+  const { theater, service } = writers(t);
+  theater.importScript('admin', { id: 'garten', title: 'Der Garten' }, toScriptDocument('garten', plainTable()));
+  await takeOverScript(theater, 'admin', 'garten', service);
+  const sam = desk(theater, 'sam', 'garten'), { source } = sam.read(), scene = source.scenes[0], names = new Map(source.roles.map(r => [r.id, r.name]));
+  const lines = source.blocks.filter(b => b.sceneId === scene.id && ['dialogue', 'direction'].includes(b.kind)), line = lines.find(b => b.kind === 'dialogue');
+  const text = lines.map(b => b.kind === 'dialogue' ? `${b.roles.map(r => names.get(r)).join(' & ')}: ${b.text}` : `(${b.text})`).join('\n\n');
+  desk(theater, 'robin', 'garten').save({ op: 'block.update', id: line.id, rev: line.rev, set: { text: 'Das hier ist neu.' } });
+  sam.save({ op: 'scene.update', id: scene.id, rev: scene.rev, set: { draft: text } }, { base: source.seq });
+  assert.equal(sam.read().source.scenes[0].draft, text.replace(line.text, 'Das hier ist neu.'));
+});
+
+test('what no longer fits is refused aloud', t => {
+  const { robin, at, frees } = apart(t);
+  robin.save(say('n1', 'l1', 'Lang. '.repeat(100)));
+  const { rejected } = frees(`${written}\n\n${'Wort '.repeat(11970)}`);
+  assert.deepEqual([rejected.map(x => x.reason), at().draft], [['invalid'], '']);
+});
+
+test('a scene that is deleted and comes back keeps the newer text', t => {
+  const { sam, robin, at, write } = apart(t), scene = { op: 'scene.insert', id: 's1', after: null, number: '1', title: 'Am Tor' };
+  write(written);
+  const { seq } = sam.read().source, back = draft => [{ op: 'scene.delete', id: 's1' }, { ...scene, draft }];
+  write(`${written}\n\nEMMI: Neu.`, [], robin);
+  sam.save(back(written), { base: seq });
+  assert.equal(at().draft, `${written}\n\nEMMI: Neu.`);
+  // Both have written on: neither goes without a word.
+  const later = sam.read().source.seq;
+  write(`${written}\n\nEMMI: Neuer.`, [], robin);
+  sam.save(back(`${written}\n\nEMMI: Neu.\n\nTOM: Offline.`), { base: later });
+  assert.equal(at().draft, `${written}\n\nEMMI: Neuer.\n\nEMMI: Neu.\n\nTOM: Offline.`);
+  // Whoever knew the last text decides.
+  sam.save(back('Alles anders.'));
+  assert.equal(at().draft, 'Alles anders.');
+});
+
+test('and so does a line', t => {
+  const { sam, robin, update, base } = apart(t), text = () => sam.read().source.blocks.find(b => b.id === 'l1').text, back = words => [{ op: 'block.delete', ids: ['l1'] }, say('l1', null, words)];
+  robin.save(update('l1', 'Er war es.'));
+  sam.save(back('Er wra es.'), { base });
+  assert.equal(text(), 'Er war es.');
+  const later = sam.read().source.seq;
+  robin.save(update('l1', 'Er war es doch.'));
+  sam.save(back('Er war es nicht.'), { base: later });
+  assert.equal(text(), 'Er war es doch.\nEr war es nicht.');
+  sam.save(back('Niemand war es.'));
+  assert.equal(text(), 'Niemand war es.');
+});
+
+test('whatever others did meanwhile, a scene made free offline has every new word of it', t => {
+  const said = ['Nein.', 'Ja.', 'Nein, nie.', 'Er war es nicht.', 'Komm, wir gehen.', 'Wer kommt denn da noch?', 'Ach.\nSo ist das.'], plain = x => x.replace(/\s+/g, ' ');
+  for (let seed = 1; seed <= 60; seed++) {
+    const next = random(seed), one = list => list[next(list.length)], { robin, sam, at, base, lines, frees, write } = apart(t);
+    for (let i = 0; i < 1 + next(8); i++) {
+      const now = sam.read().source.blocks, b = one(now);
+      if (next(5) === 0) { write(one([written, 'TOM: Ganz anders.']), [], robin); write('', [], robin); } else if (!b || next(3) === 0) robin.save(say(`n${seed}-${i}`, b?.id ?? null, one(said), one([['tom'], ['emmi'], []])));
+      else if (next(4) === 0) robin.save({ op: 'block.delete', ids: [b.id] }); else if (next(5) === 0) robin.save({ op: 'block.move', ids: [b.id], sceneId: 's1', after: null });
+      else robin.save({ op: 'block.update', id: b.id, rev: b.rev, set: { text: one(said) } });
+    }
+    const then = new Map(lines.map(l => [l.id, l.text])), now = sam.read().source.blocks;
+    assert.deepEqual(frees(`${next(3) ? written : written.replace('TOM: Und wer noch?\n\n', '')}\n\nTOM: Unterwegs.`).rejected, []);
+    for (const { id, text } of now) if (then.get(id) !== text) assert.ok(plain(at().draft).includes(plain(text)), JSON.stringify({ seed, base, id, text, draft: at().draft }));
+    assert.ok(at().draft.includes('TOM: Unterwegs.'));
+  }
 });
