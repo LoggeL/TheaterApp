@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:theater_app/core/json.dart';
+import 'package:theater_app/features/script_editor/domain/free/free_text.dart';
 import 'package:theater_app/features/script_editor/domain/script_editor.dart';
 import 'package:theater_app/features/script_editor/domain/script_ops.dart';
 import 'package:theater_app/features/script_editor/domain/script_source.dart';
@@ -281,6 +282,86 @@ void main() {
     };
     expect(sent, hasLength(2));
     expect(sent.values.last['base'], server.model.seq - 1);
+    expectSettled(editor, device);
+    await tester.close(editor);
+  });
+
+  group('Ein alter freier Text sagt dem Server, wie alt er ist', () {
+    /// The `base` of the last batch that brought the free text [text].
+    int baseOf(Device device, String text) => intValue(
+      device.sent.lastWhere(
+        (batch) => jsonEncode(batch['ops']).contains('"draft":"$text"'),
+      )['base'],
+    );
+
+    testWidgets('Gliedern rückgängig', (tester) async {
+      const page = 'Es klopft.\\n\\nGAST: Störe ich? Nein?';
+      theirs(jsonDecode('"$page"') as String);
+      final device = Device(server, 'Leo'), editor = await tester.open(device);
+      await tester.pass(1);
+      final plan = planLocally(editor.draft('s2').value, editor.source);
+      expect(applyStructure(editor, 's2', plan), isTrue);
+      await tester.pass(2);
+      expect(there(), '');
+      final lines = server.model.seq;
+      // Nothing that matters to it, then something that does, both seen here.
+      server.changeText('b1', 'Woanders.');
+      await tester.pass(6);
+      final last = server.model.linesOf('s2').last;
+      server.changeText(last, 'Störe ich? NEU.');
+      await tester.pass(6);
+      expect(
+        editor.source.blocks.firstWhere((b) => b.id == last).text,
+        'Störe ich? NEU.',
+      );
+      editor.undo();
+      await tester.pass(2);
+      expect(baseOf(device, page), lines + 1);
+      // Once it is there, it is known like everything else.
+      editor.updateScene('s2', draft: 'Es klopft. Oder?');
+      await tester.pass(2);
+      expect(baseOf(device, 'Es klopft. Oder?'), server.model.seq - 1);
+      expectSettled(editor, device);
+      await tester.close(editor);
+    });
+
+    testWidgets('Frei machen, rückgängig und wiederholen', (tester) async {
+      final device = Device(server, 'Leo'), editor = await tester.open(device);
+      await tester.pass(1);
+      editor.updateScene('s2', draft: 'Es klopft.');
+      await tester.pass(2);
+      editor.undo();
+      await tester.pass(2);
+      final back = server.model.seq;
+      server.changeText('b5', 'Es klopft. NEU.');
+      await tester.pass(6);
+      editor.redo();
+      await tester.pass(2);
+      expect(baseOf(device, 'Es klopft.'), back);
+      // Another text is a new one.
+      editor.updateScene('s2', draft: '');
+      await tester.pass(2);
+      editor.updateScene('s2', draft: 'Ganz neu.');
+      await tester.pass(2);
+      expect(baseOf(device, 'Ganz neu.'), server.model.seq - 1);
+      expectSettled(editor, device);
+      await tester.close(editor);
+    });
+  });
+
+  testWidgets('Gelöscht und zurück, während jemand gliedert', (tester) async {
+    theirs('TOM: Nein.');
+    final device = Device(server, 'Leo'), editor = await tester.open(device);
+    await tester.pass(1);
+    device.trouble = Trouble.offline;
+    editor.deleteScene('s2');
+    editor.undo();
+    await tester.pass(3);
+    theirs('');
+    device.trouble = Trouble.none;
+    await tester.pass(40);
+    expect(there(), 'TOM: Nein.');
+    expect(editor.hasChoices, isFalse);
     expectSettled(editor, device);
     await tester.close(editor);
   });
