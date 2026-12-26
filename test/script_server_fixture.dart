@@ -37,6 +37,16 @@ class ScriptServer extends TestServer {
     });
   }
 
+  /// Scenes can be written freely here.
+  void allowFreeText() {
+    final capabilities = jsonMap(data['capabilities']);
+    capabilities['features'] = [
+      ...jsonList(capabilities['features']),
+      'scriptDraft',
+    ];
+    data['capabilities'] = capabilities;
+  }
+
   final String role;
   final List<String> permissions;
 

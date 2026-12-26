@@ -38,8 +38,15 @@ class _ScriptEditorScreenState extends State<ScriptEditorScreen> {
   ScriptEditor? _editor;
   StoryArea? _area;
 
-  /// The line to begin at.
+  /// The line to begin at, or the scene written freely with the place in it.
   String? _blockId;
+  int _offset = 0;
+
+  /// Which way to write was chosen last on this device.
+  bool? _prefersFree;
+
+  /// Where one is at work in a scene written freely.
+  ({String sceneId, int offset})? _onSheet;
 
   /// The member's own play, with nothing in it but perhaps the empty line
   /// from last time: there is nothing to see but the place to write.
@@ -63,7 +70,7 @@ class _ScriptEditorScreenState extends State<ScriptEditorScreen> {
     if (_editor case final ScriptEditorSession editor) {
       _keepPlace();
       // Another page may have the script open, too.
-      editor.lastLine.removeListener(_keepPlace);
+      editor.lastLine.removeListener(_lineWritten);
     }
     _editor?.dispose();
     super.dispose();
@@ -76,16 +83,19 @@ class _ScriptEditorScreenState extends State<ScriptEditorScreen> {
           await (widget.open?.call() ??
               ScriptEditorSession.open(widget.controller, widget.productionId));
       final area = await _lastArea(), place = await _lastPlace();
+      final prefersFree = await _lastWay();
       if (!mounted) return editor.dispose();
       final script = editor.source, blank = _isBlank(script);
       setState(() {
         _area = area;
         _blockId = widget.blockId ?? (blank ? null : place?.findIn(script));
+        _offset = widget.blockId == null ? place?.offset ?? 0 : 0;
+        _prefersFree = prefersFree;
         _begins = area == null && blank && _isOwn;
         _editor = editor;
       });
       if (editor is ScriptEditorSession) {
-        editor.lastLine.addListener(_keepPlace);
+        editor.lastLine.addListener(_lineWritten);
       }
     } catch (error) {
       if (mounted) setState(() => _error = error);
@@ -97,7 +107,9 @@ class _ScriptEditorScreenState extends State<ScriptEditorScreen> {
       false;
 
   static bool _isBlank(ScriptSource script) =>
-      script.cards.isEmpty && script.blocks.every((b) => b.text.trim().isEmpty);
+      script.cards.isEmpty &&
+      script.blocks.every((b) => b.text.trim().isEmpty) &&
+      !script.scenes.any((scene) => scene.isFree);
 
   /// Kept on the device, with the account: which page of the story was in
   /// front last.
@@ -124,6 +136,26 @@ class _ScriptEditorScreenState extends State<ScriptEditorScreen> {
     }
   }
 
+  /// Kept in the same way: whether scenes are written freely.
+  String get _wayKey => 'script_free:${widget.productionId}';
+
+  Future<bool?> _lastWay() async {
+    try {
+      final kept = await _storage?.read(_wayKey);
+      return kept?['free'] as bool?;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _keepWay(bool freely) async {
+    try {
+      await _storage?.write(_wayKey, {'free': freely});
+    } catch (_) {
+      // It is only what the next scene begins with.
+    }
+  }
+
   /// Kept in the same way: the line that was written in last.
   String get _placeKey => 'script_place:${widget.productionId}';
 
@@ -136,13 +168,31 @@ class _ScriptEditorScreenState extends State<ScriptEditorScreen> {
     }
   }
 
-  /// Whenever one changes over to another line, and at the end.
+  void _lineWritten() {
+    _onSheet = null;
+    _keepPlace();
+  }
+
+  void _sheetWritten(({String sceneId, int offset})? at) {
+    if (at == _onSheet) return;
+    _onSheet = at;
+    if (at != null) _keepPlace();
+  }
+
+  /// Whenever one changes over to another line, in the pauses of writing
+  /// freely, and at the end.
   Future<void> _keepPlace() async {
     final editor = _editor;
     if (editor is! ScriptEditorSession) return;
-    final line = editor.lastLine.value;
-    if (line == null || _isBlank(editor.source)) return;
-    final place = LastPlace.of(editor.source, line);
+    if (_isBlank(editor.source)) return;
+    final place = switch ((_onSheet, editor.lastLine.value)) {
+      ((:final sceneId, :final offset), _) => LastPlace.onSheet(
+        sceneId,
+        offset,
+      ),
+      (null, final line?) => LastPlace.of(editor.source, line),
+      (null, null) => null,
+    };
     if (place == null) return;
     try {
       await _storage?.write(_placeKey, place.toJson());
@@ -162,7 +212,11 @@ class _ScriptEditorScreenState extends State<ScriptEditorScreen> {
         title: title,
         controller: widget.controller,
         blockId: _blockId,
+        offset: _offset,
         begin: _begins,
+        prefersFree: _prefersFree,
+        onPrefersFree: _keepWay,
+        onSheet: _sheetWritten,
         area: _area,
         onArea: _keepArea,
       );
