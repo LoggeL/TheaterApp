@@ -202,6 +202,11 @@ class ScriptSync {
 
   final _removed = <(EntryType, String), _Removed>{};
 
+  /// How far the script was known here when a scene was made free, until the
+  /// server has its text: what others did to the lines since then, only the
+  /// server can put into it. Goes on as long as they did nothing there.
+  final _freed = <String, int>{};
+
   /// Who else changed or deleted an entry last, as far as this session saw.
   final _by = <(EntryType, String), ({String id, String name})>{};
 
@@ -533,6 +538,9 @@ class ScriptSync {
       );
     }
     _pending = [..._pending, ...ops(json['pending'])];
+    for (final MapEntry(key: id, :value) in jsonMap(json['freed']).entries) {
+      _freed[id] = min(intValue(value), _freed[id] ?? intValue(value));
+    }
     _onlyRoom = false;
     for (final entry in jsonList(json['removed']).map(jsonMap)) {
       final type = EntryType.values.byName(textValue(entry['type']));
@@ -757,9 +765,12 @@ class ScriptSync {
   /// what is stored only the last batch has to say it, or a long page would be
   /// written there a hundred times over.
   void _addToLog(JsonMap batch) {
-    for (final op in jsonList(batch['ops']).map(jsonMap)) {
-      final id = textValue(op['id']);
-      if (!_saysDraft(op, id)) continue;
+    // The server may add to a text in the batch that brought it.
+    final drafted = {
+      for (final op in jsonList(batch['ops']).map(jsonMap))
+        if (_saysDraft(op, textValue(op['id']))) textValue(op['id']),
+    };
+    for (final id in drafted) {
       if (_drafted[id] case final at?) {
         final old = _log[at];
         _log[at] = {
@@ -857,6 +868,7 @@ class ScriptSync {
           },
       ],
       'pending': [for (final op in _pending) op.toStored()],
+      if (_freed.isNotEmpty) 'freed': _freed,
       'removed': [
         for (final key in {
           for (final batch in _batches) ...batch.ops.map(_comesBack),
@@ -1081,6 +1093,14 @@ class ScriptSync {
   void _enqueue(ScriptOp change) {
     final op = _held.isEmpty && _texts.isEmpty ? change : _besidesHeld(change);
     if (op == null) return;
+    if (_draftOf(op) case final String draft) {
+      final id = (op as UpdateOp).id;
+      if (draft.trim().isEmpty) {
+        _freed.remove(id);
+      } else if ('${op.was['draft'] ?? ''}'.trim().isEmpty) {
+        _freed.putIfAbsent(id, () => _confirmed.seq);
+      }
+    }
     if (op is CardDelete) {
       // One that never left this device just goes: what others may have begun
       // under the same id is not meant.
@@ -1112,6 +1132,12 @@ class ScriptSync {
     }
     _pending.add(op);
   }
+
+  /// The free text [op] gives a scene.
+  static String? _draftOf(ScriptOp op) => switch (op) {
+    UpdateOp(type: EntryType.scene, :final set) => set['draft'] as String?,
+    _ => null,
+  };
 
   /// The card [op] is about.
   static String? _cardOf(ScriptOp op) => switch (op) {
@@ -1997,7 +2023,12 @@ class ScriptSync {
     }
     _pending = _pending.sublist(ops.length);
     _limitReached = _pending.isNotEmpty;
-    _batches.add((id: newScriptId(), base: _confirmed.seq, ops: ops));
+    var base = _confirmed.seq;
+    for (final op in ops) {
+      final since = _draftOf(op) == null ? null : _freed[(op as UpdateOp).id];
+      if (since != null) base = min(base, since);
+    }
+    _batches.add((id: newScriptId(), base: base, ops: ops));
   }
 
   int _revOf(UpdateOp op) =>
@@ -2058,6 +2089,12 @@ class ScriptSync {
     final foreign = _notBegunHere(sent, batches, rejected);
     if (foreign.isNotEmpty) _pending = [...foreign, ..._pending];
     _limit = min(_maxOps, _limit * 2);
+    final refused = {for (final r in rejected) intValue(r['index'], -1)};
+    for (final (index, op) in sent.ops.indexed) {
+      if (_draftOf(op) != null && !refused.contains(index)) {
+        _freed.remove((op as UpdateOp).id);
+      }
+    }
     if (rejected.isEmpty) {
       _refused.clear();
     } else {
@@ -2192,6 +2229,12 @@ class ScriptSync {
         return false;
       }
       final foreign = !_batches.any((b) => b.id == batch['id']);
+      _freed.updateAll(
+        (scene, since) =>
+            since == _confirmed.seq && !(foreign && _changesLines(batch, scene))
+            ? seq
+            : since,
+      );
       final who = jsonMap(batch['by']);
       final by = (id: textValue(who['id']), name: textValue(who['name']));
       for (final raw in jsonList(batch['ops'])) {
@@ -2244,6 +2287,19 @@ class ScriptSync {
     }
     return true;
   }
+
+  /// Whether [batch] adds lines to [scene] or changes some there.
+  bool _changesLines(JsonMap batch, String scene) => jsonList(batch['ops'])
+      .map((op) => ScriptOp.fromJson(jsonMap(op)))
+      .any(
+        (op) => switch (op) {
+          BlockInsert(:final block) => block.sceneId == scene,
+          BlockMove(:final sceneId) => sceneId == scene,
+          UpdateOp(type: EntryType.block, :final id) =>
+            _confirmed.block(id)?.sceneId == scene,
+          _ => false,
+        },
+      );
 
   /// Somebody wrote in the entry just before the own [op] put it back as it
   /// was: that text follows.

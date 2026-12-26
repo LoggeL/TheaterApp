@@ -67,9 +67,17 @@ test('how something is said stays with the speech', () => {
   // The model may have moved the colon; the words are what counts, and they are the ones of the text.
   takes('Mia (leise): Komm.', [['Mia', '(leise): Komm.']], [['Mia', '(leise) Komm.']]);
   takes('Mia leise: Komm.', [['Mia', 'leise: Komm.']]);
+  takes('Mia, leise: Komm.', [['Mia', 'leise: Komm.']]);
+  takes('Mia, leise: Komm.', [['Mia', ', leise: Komm.']], [['Mia', 'leise: Komm.']]);
+  takes('Tom: Wer war es?\nMia, ohne sich umzudrehen: Er, wer sonst?\nTom: Ach.', [['Tom', 'Wer war es?'], ['Mia', 'ohne sich umzudrehen: Er, wer sonst?'], ['Tom', 'Ach.']]);
   // It must not drop it, make a direction of the inside, or of the brackets something else.
   refuses('Mia (leise): Komm.', [['Mia', 'Komm.']]);
   refuses('Mia leise: Komm.', [['Mia', 'Komm.']]);
+  refuses('Mia, leise: Komm.', [['Mia', 'Komm.']]);
+  // Without the colon she is spoken to, and in the middle of a line, too.
+  refuses('Mia, komm her.', [['Mia', 'komm her.']]);
+  refuses('Tom: Hör auf. Mia, sag ihm: Es reicht.', [['Tom', 'Hör auf.'], ['Mia', 'sag ihm: Es reicht.']]);
+  refuses('Mia, Tom und noch wer: Komm.', [['Mia', 'Tom und noch wer: Komm.']]);
   refuses('Mia: (leise) Komm.', [['Mia', '(flüstert) Komm.']]);
 });
 

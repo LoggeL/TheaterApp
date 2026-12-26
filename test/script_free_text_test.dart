@@ -333,6 +333,39 @@ void main() {
         ),
         isTrue,
       );
+      // The server takes these as well (scene-words.mjs).
+      for (final (text, lines, same) in [
+        ('Ida, ganz leise: Komm.', [says('IDA', 'ganz leise: Komm.')], true),
+        ('Ida, ganz leise: Komm.', [says('IDA', 'Komm.')], false),
+        (
+          'Otto: Und du?\nIda',
+          [says('OTTO', 'Und du?'), says('IDA', '')],
+          true,
+        ),
+        ('Ida', [says('IDA', '')], true),
+        // Only at the end, only alone, and only for her.
+        (
+          'Otto: Und du, Ida',
+          [says('OTTO', 'Und du,'), says('IDA', '')],
+          false,
+        ),
+        (
+          'Otto: Und?\nIda kommt',
+          [says('OTTO', 'Und?'), says('IDA', '')],
+          false,
+        ),
+        (
+          'Otto: Und du?\nIda',
+          [says('OTTO', 'Und du?'), says('EMMI', '')],
+          false,
+        ),
+      ]) {
+        expect(
+          sameWords(text, StructurePlan(lines: lines)),
+          same,
+          reason: text,
+        );
+      }
     });
   });
 
