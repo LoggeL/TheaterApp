@@ -11,7 +11,7 @@ import 'free_text.dart';
 /// undo. Lines that are the same or nearly so keep their ids, and with them
 /// their notes and remarks; cues stay where they are between the lines. A plan
 /// that says what the lines say changes none of them. Roles the script does
-/// not have yet are added.
+/// not have yet are added, and what is too long for one line becomes several.
 ///
 /// Whether the plan keeps every word of the free text is for the caller to
 /// know ([sameWords]). One without a line changes nothing.
@@ -24,6 +24,38 @@ void applyStructure(ScriptEditor editor, String sceneId, StructurePlan plan) {
     if (scene.draft.isNotEmpty) editor.updateScene(sceneId, draft: '');
   });
 }
+
+/// [text] in pieces that each fit into one line, cut where a paragraph ends, or
+/// else a line, a sentence or at least a word.
+Iterable<String> _inPieces(String text) sync* {
+  var rest = text;
+  while (rest.length > lineTextLimit) {
+    final most = rest.substring(0, lineTextLimit);
+    var end = 0;
+    for (final cut in _cuts) {
+      final at = most.lastIndexOf(cut);
+      end = at < 0 ? 0 : cut.matchAsPrefix(most, at)!.end;
+      // A few words by themselves are no better than a cut further down.
+      if (end > lineTextLimit ~/ 4) break;
+    }
+    if (end <= 0) {
+      // Never through a sign that takes two.
+      end = lineTextLimit;
+      if (rest.codeUnitAt(end - 1) & 0xFC00 == 0xD800) end--;
+    }
+    final piece = trimmedLines(rest.substring(0, end));
+    if (piece.isNotEmpty) yield piece;
+    rest = trimmedLines(rest.substring(end));
+  }
+  yield rest;
+}
+
+final _cuts = <Pattern>[
+  RegExp(r'\n\s*\n'),
+  '\n',
+  RegExp(r'[.!?…]["”“»«’)]*\s'),
+  RegExp(r'\s'),
+];
 
 /// One line as it is or is to be, for comparing.
 class _Side {
@@ -78,7 +110,14 @@ class _Weaver {
       );
     }
 
-    wanted = [for (final line in plan.lines) side(line)];
+    wanted = [
+      for (final line in plan.lines)
+        if (line.text.length <= lineTextLimit)
+          side(line)
+        else
+          for (final piece in _inPieces(trimmedLines(line.text)))
+            side(line.copyWith(text: piece)),
+    ];
     final roles = {for (final role in source.roles) role.id: role.name};
     final onPage = blocks.where(isOnPage).toList();
     final read = planLocally(freeTextOf(source, sceneId), source).lines;

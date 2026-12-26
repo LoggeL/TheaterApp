@@ -323,7 +323,7 @@ Was eine freie Szene ist und was der Server dazu beiträgt, steht unter „Frei 
 **Gliedern** (`domain/free`)
 
 - `freeTextOf` macht aus Zeilen freien Text, `applyStructure` aus einem Vorschlag wieder Zeilen, beides in einem Rückgängig-Schritt mit dem Leeren von `draft`. Hin und zurück ohne Änderung ändert nichts, auch bei zufälligen Szenen (`test/script_free_structure_test.dart`).
-- `applyStructure` sucht zu jeder Zeile des Vorschlags die alte: erst gleiche, dann ähnliche, dann die am selben Platz. Sie behält ID, Randnotizen und Anmerkungen. Cues stehen nicht im freien Text und bleiben neben den Zeilen, bei denen sie standen.
+- `applyStructure` sucht zu jeder Zeile des Vorschlags die alte: erst gleiche, dann ähnliche, dann die am selben Platz. Sie behält ID, Randnotizen und Anmerkungen. Cues stehen nicht im freien Text und bleiben neben den Zeilen, bei denen sie standen. Was für eine Zeile zu lang ist (20.000 Zeichen), verteilt es auf mehrere, möglichst an Absätzen.
 - `planLocally` gliedert ohne Netz. `sure` heißt, dass keine Zeile geraten ist; nur dann braucht es keine Vorschau. Geratene Zeilen sind `unclear`.
 - `planFrom` prüft die Antwort des Servers noch einmal gegen den gesendeten Text (`sameWords`). Fehlt ein Wort, gibt es keinen Vorschlag. `unclear` ist hier eine Zeile, die das Gerät sicher anders gelesen hat, und die erste einer neuen Rolle, deren Name nicht eindeutig dasteht.
 - `splitScenes` trennt an Szenenüberschriften. Eingefügtes mit Zeilen kommt nie in eine freie Szene, sondern in eine neue dahinter.

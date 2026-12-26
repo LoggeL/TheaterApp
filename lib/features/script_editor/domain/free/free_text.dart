@@ -9,6 +9,9 @@ export 'apply_structure.dart' show applyStructure;
 /// How much a free text may hold; the server refuses more.
 const freeTextLimit = 60000;
 
+/// How long the text of one line may be; the server refuses a longer one.
+const lineTextLimit = 20000;
+
 /// Whether the scene is written freely at the moment: its [SourceScene.draft]
 /// stands for it, not its lines.
 bool isFree(SourceScene scene) => scene.isFree;
