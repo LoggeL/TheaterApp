@@ -95,6 +95,20 @@ class RealTheater {
       _command('worker', {'asleep': seconds});
   Future<void> workerBack() => _command('worker', {'there': true});
 
+  /// From now on the service of the computer itself looks after the orders,
+  /// `tool/ai_worker.py`; [answers] are what its Codex says.
+  Future<void> service(List<JsonMap> answers) async {
+    await _command('service', {'answers': answers});
+    for (var i = 0; i < 100; i++) {
+      if ('${(await served())['log']}'.contains('Bereit.')) return;
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    throw StateError('The service does not start: ${(await served())['log']}');
+  }
+
+  /// What the service was `asked`, its `log`, and the files `left` over.
+  Future<JsonMap> served() => _command('served', const {});
+
   /// The orders so far, those cancelled, and all tables of the server.
   Future<JsonMap> state() => _command('state', const {});
 

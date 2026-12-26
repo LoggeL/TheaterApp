@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -527,6 +528,94 @@ void main() {
       ]);
     },
   );
+
+  test('with the service of the computer, and only Codex made up', () async {
+    final own = (await RealTheater.start())!;
+    addTearDown(own.stop);
+    final sam = await own.device('sam');
+    addTearDown(sam.close);
+    final play = await sam.app.createScript(
+      title: 'Hinterm Vorhang',
+      requestId: 'service',
+    );
+    final desk = await sam.write(play);
+    final scene = desk.insertScene(draft: evening);
+    await desk.flush();
+    final structure = structureOf(sam, desk);
+    // Once it has changed a word, then it has not.
+    final changed = [line(null, 'Es regnet auf dem Marktplatz.'), ...inOrder];
+    await own.service([answer(changed..removeAt(1)), answer(inOrder)]);
+    await eventually('somebody is there', () => structure.available);
+    final run = await structured(structure, desk, scene);
+    expect(run.state, StructureState.done);
+    applyStructure(desk, scene, run.plan!);
+    expect(linesOf(desk, scene), hasLength(4));
+    desk.undo();
+    var served = await own.served();
+    expect(jsonList(served['asked']), hasLength(2));
+    expect(jsonList(served['left']), isEmpty);
+
+    // Called off while Codex is at it, the next one has its turn at once.
+    await own.service([
+      {'wait': true},
+      answer(inOrder),
+    ]);
+    unawaited(structure.start(scene, evening));
+    for (var i = 0; i < 100; i++) {
+      served = await own.served();
+      if (jsonList(served['asked']).length == 3) break;
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    expect(jsonList(served['left']).single, startsWith('run/'));
+    structure.cancel(scene);
+    final next = await structured(structure, desk, scene);
+    expect(next.state, StructureState.done);
+
+    await own.service([
+      {'reason': 'limit'},
+    ]);
+    expect(
+      (await structured(structure, desk, scene)).state,
+      StructureState.failed,
+    );
+    await eventually('nobody is asked', () => !structure.available);
+    served = await own.served();
+    expect(jsonList(served['left']), isEmpty);
+    expect('${served['log']}', contains('fertig'));
+    expect('${served['log']}', isNot(contains('Marktplatz')));
+    expect(desk.draft(scene).value, evening);
+  });
+
+  test('a page with nothing but blank lines is not free', () async {
+    final sam = await device('sam'), play = await newPlay(sam);
+    final desk = await sam.write(play);
+    const page = 'EMMI: Komm her.\n\nTOM: Gleich.';
+    final scene = desk.insertScene(draft: page);
+    applyStructure(desk, scene, planLocally(page, desk.source));
+    await desk.publish();
+    desk.updateScene(scene, draft: ' \n\n ');
+    await desk.flush();
+    expect(await keptDraft(play, scene), ' \n\n ');
+    expect(isFree(desk.source.scenes.single), isFalse);
+    expect(desk.hasUnpublished, isFalse);
+    final asked = await theater.ask(
+      'sam',
+      'POST',
+      '/productions/$play/script/structure',
+      {'sceneId': scene, 'text': ' \n\n '},
+    );
+    expect(asked.status, 400);
+    // The lines are what counts, for the ensemble and after going back.
+    desk.updateBlock(desk.source.blocks.first.id, text: 'Komm schnell her.');
+    final edition = await desk.publish();
+    await desk.restore(edition.edition - 1);
+    expect(linesOf(desk, scene), ['EMMI: Komm her.', 'TOM: Gleich.']);
+    expect(desk.source.scenes, hasLength(1));
+    final free = freeTextOf(desk.source, scene);
+    desk.updateScene(scene, draft: '$free\n\nEMMI: Danke.');
+    await desk.flush();
+    expect(isFree(desk.source.scenes.single), isTrue);
+  });
 
   /// In the free text of the present play and nowhere else.
   String secret() => 'Glühwürmchen$plays';

@@ -4,7 +4,7 @@
 //
 //   → {"port":51234,"people":{"sam":2,…}}      once it listens
 //   ← {"id":1,"worker":{…}}                    see `commands`; each is answered with its id
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -14,6 +14,7 @@ import { createHttpServer } from '../../src/http.mjs';
 import { AiDesk } from '../../src/ai-desk.mjs';
 import { SceneStructure } from '../../src/scene-structure.mjs';
 import { aiWorker } from './ai-worker.mjs';
+import { realWorker } from './real-worker.mjs';
 
 const home = mkdtempSync(join(tmpdir(), 'whole-theater-')), directory = join(home, 'ai');
 const store = new Store(), theater = new Theater(store, { bootstrapEmail: 'alex@example.com' });
@@ -38,7 +39,16 @@ const structure = new SceneStructure({ desk: new AiDesk(directory) });
 const server = createHttpServer({ theater, structure, verifyToken: async uid => identity(uid) });
 structure.start();
 
+let service = null;
 const commands = {
+  /** The service of the computer in place of the worker, with `answers` for its Codex. */
+  service({ answers: list }) {
+    if (!service) { worker.stop(); rmSync(join(directory, 'alive'), { force: true }); service = realWorker(directory, join(home, 'service')); }
+    service.answers = list;
+    return {};
+  },
+  /** What the service was asked and what it wrote down, and the files that are left in its folder. */
+  served: () => ({ asked: service.asked, log: service.log, left: ['in', 'run', 'out', 'cancel'].flatMap(name => readdirSync(join(directory, name)).map(file => `${name}/${file}`)) }),
   /** `answers`: see aiWorker; `{ "wait": true }` stands for none. `asleep`: seconds since the last sign of life. */
   worker({ answers: list, asleep, there }) {
     if (list) answers = list.map(x => (x.wait ? null : x));
@@ -50,7 +60,7 @@ const commands = {
   state: () => ({ orders: worker.orders, cancelled: worker.cancelled, tables: Object.fromEntries(store.db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map(({ name }) => [name, store.db.prepare(`SELECT * FROM "${name}"`).all()])) }),
 };
 const say = value => process.stdout.write(`${JSON.stringify(value)}\n`);
-const end = () => { worker.stop(); structure.close(); server.closeAllConnections(); server.close(); store.close(); rmSync(home, { recursive: true, force: true }); process.exit(0); };
+const end = () => { worker.stop(); service?.stop(); structure.close(); server.closeAllConnections(); server.close(); store.close(); rmSync(home, { recursive: true, force: true }); process.exit(0); };
 createInterface({ input: process.stdin }).on('line', line => {
   const { id, ...command } = JSON.parse(line), [[name, value]] = Object.entries(command);
   try { say({ id, ...commands[name](value) }); } catch (error) { say({ id, error: String(error.stack) }); }
