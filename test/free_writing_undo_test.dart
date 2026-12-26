@@ -157,21 +157,19 @@ void main() {
     other.adds();
     await pass();
   });
-  course(
-    'deleted and taken back with a question open',
-    free: true,
-    open: 'The question goes with the scene, and the other version with it.',
-    (one, other) async {
-      one.offline = true;
-      one.editor.updateScene(one.scene, draft: '$page\n\nEMMI: Doch.');
-      await pass();
-      other.changes();
-      await pass();
-      one.offline = false;
-      await eventually('the question', () => one.editor.hasChoices);
-      one.deleteAndBack();
-    },
-  );
+  course('deleted and taken back with a question open', free: true, (
+    one,
+    other,
+  ) async {
+    one.offline = true;
+    one.editor.updateScene(one.scene, draft: '$page\n\nEMMI: Doch.');
+    await pass();
+    other.changes();
+    await pass();
+    one.offline = false;
+    await eventually('the question', () => one.editor.hasChoices);
+    one.deleteAndBack();
+  });
 
   for (final heard in [true, false]) {
     for (final adds in [true, false]) {
