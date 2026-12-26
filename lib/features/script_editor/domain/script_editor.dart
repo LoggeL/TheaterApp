@@ -343,6 +343,21 @@ extension ScriptEditorBackups on ScriptEditor {
   };
 }
 
+/// An editor whose server can put free scenes in order.
+abstract interface class ScriptEditorStructuring {
+  /// Whether that works at the moment; null as long as the member may not have
+  /// it done, or the server has not said so yet.
+  ValueListenable<bool?> get structuring;
+}
+
+extension ScriptEditorStructures on ScriptEditor {
+  /// See [ScriptEditorStructuring.structuring]; null for other editors.
+  ValueListenable<bool?>? get structuring => switch (this) {
+    ScriptEditorStructuring(:final structuring) => structuring,
+    _ => null,
+  };
+}
+
 /// An editor whose script others read scene by scene, and remark on.
 abstract interface class ScriptEditorRemarks {
   /// Another number after every change of their remarks; null as long as the
