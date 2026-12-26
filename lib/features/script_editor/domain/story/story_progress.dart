@@ -1,3 +1,4 @@
+import '../free/free_lines.dart';
 import '../planning/script_timeline.dart';
 import '../script_checks.dart' show sceneName;
 import '../script_source.dart';
@@ -91,7 +92,7 @@ class StoryProgress {
         scene.id: SceneProgress._(scene, i),
     };
     progress.scenes = List.unmodifiable(scenes.values);
-    for (final block in book.source.blocks) {
+    for (final block in asWritten(book.source).blocks) {
       final scene = scenes[block.sceneId];
       if (scene == null) continue; // Put aside.
       final time = estimatedTime(block);
@@ -102,7 +103,7 @@ class StoryProgress {
         continue;
       }
       scene._written |= block.text.trim().isNotEmpty;
-      if (block.kind != BlockKind.dialogue) continue;
+      if (block.kind != BlockKind.dialogue || isNameAlone(block)) continue;
       scene._lines++;
       for (final id in block.roles) {
         final role = progress.roles[id] ??= RoleProgress._(scene.index);

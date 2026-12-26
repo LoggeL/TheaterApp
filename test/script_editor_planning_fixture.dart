@@ -171,6 +171,8 @@ class MemoryScriptEditor extends ChangeNotifier implements ScriptEditor {
     : _model = ScriptModel.of(source);
   final ScriptModel _model;
   final _structure = _Signal(), _notes = _Signal(), _cards = _Signal();
+  final _drafts = _Signal();
+  final _pages = <String, ValueNotifier<String>>{};
   final _undo = <List<ScriptOp>>[], _redo = <List<ScriptOp>>[];
   final _lines = <String, ValueNotifier<SourceBlock?>>{};
   int _ids = 0;
@@ -198,6 +200,11 @@ class MemoryScriptEditor extends ChangeNotifier implements ScriptEditor {
   ValueListenable<SourceBlock?> block(String id) =>
       _lines[id] ??= ValueNotifier(_model.block(id));
   @override
+  ValueListenable<String> draft(String sceneId) =>
+      _pages[sceneId] ??= ValueNotifier(_model.scene(sceneId)?.draft ?? '');
+  @override
+  Listenable get drafts => _drafts;
+  @override
   SaveState get saveState => SaveState.saved;
   @override
   bool get canUndo => _undo.isNotEmpty;
@@ -206,9 +213,11 @@ class MemoryScriptEditor extends ChangeNotifier implements ScriptEditor {
 
   void _apply(List<ScriptOp> ops, {List<List<ScriptOp>>? into}) {
     final back = <ScriptOp>[];
+    final drafts = <String>{};
     var structure = false, notes = false, cards = false;
     for (final op in ops) {
       final result = _model.apply(op);
+      drafts.addAll(result.drafts);
       back.insertAll(0, result.undo);
       structure |= result.structure;
       notes |= result.notes;
@@ -226,6 +235,10 @@ class MemoryScriptEditor extends ChangeNotifier implements ScriptEditor {
       if (into == null) _redo.clear();
     }
     if (isDraft && structure) _model.apply(const SceneRenumber());
+    for (final id in drafts) {
+      _pages[id]?.value = _model.scene(id)?.draft ?? '';
+    }
+    if (drafts.isNotEmpty) _drafts();
     if (structure) _structure();
     if (notes) _notes();
     if (cards) _cards();
@@ -309,11 +322,22 @@ class MemoryScriptEditor extends ChangeNotifier implements ScriptEditor {
   void deleteBlocks(List<String> ids) => _apply([BlockDelete(ids)]);
 
   @override
-  String insertScene({String? after, String title = '', String summary = ''}) {
+  String insertScene({
+    String? after,
+    String title = '',
+    String summary = '',
+    String draft = '',
+  }) {
     final id = 'scene${++_ids}';
     _apply([
       SceneInsert(
-        SourceScene(id: id, number: '0', title: title, summary: summary),
+        SourceScene(
+          id: id,
+          number: '0',
+          title: title,
+          summary: summary,
+          draft: draft,
+        ),
         after,
       ),
     ]);
@@ -327,12 +351,14 @@ class MemoryScriptEditor extends ChangeNotifier implements ScriptEditor {
     String? title,
     String? summary,
     String? setting,
+    String? draft,
     SceneStatus? status,
   }) => _update(EntryType.scene, id, {
     'number': number,
     'title': title,
     'summary': summary,
     'setting': setting,
+    'draft': draft,
     'status': status?.toJson(),
   });
 

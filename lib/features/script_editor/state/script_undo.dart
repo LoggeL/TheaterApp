@@ -82,12 +82,7 @@ class ForeignChanges {
     for (final id in after.sceneOrder) {
       final was = before.scene(id), now = after.scene(id)!;
       if (was == null) continue;
-      entry(
-        id,
-        was,
-        now,
-        sameEntry(SceneInsert(was, null), SceneInsert(now, null)),
-      );
+      entry(id, was, now, sameScene(was, now));
     }
     for (final now in after.roles) {
       final was = before.role(now.id);

@@ -8,17 +8,24 @@ import '../workspace/workbench.dart' show EditorView;
 
 /// All keys of the editor on one page, those of [area] first: a page of the
 /// story, or the manuscript. What is on pages the member does not have is left
-/// out.
+/// out, and so is the blank page where scenes cannot be written [freely].
 Future<void> showKeysHelp(
   BuildContext context, {
   StoryArea? area,
   StoryAccess access = StoryAccess.all,
+  bool freely = false,
 }) => showDialog<void>(
   context: context,
   builder: (context) {
     final scheme = Theme.of(context).colorScheme;
-    const writing = [
-      _Keys('Schreiben', null, [
+    final writing = [
+      if (freely)
+        const _Keys('Auf dem Blatt', null, [
+          ('Enter', 'Neuer Absatz'),
+          ('#Enter', 'Neue Szene'),
+          ('Rücktaste am Anfang', 'Mit dem Blatt davor verbinden'),
+        ]),
+      const _Keys('Schreiben', null, [
         ('Enter', 'Neue Zeile; vorgeschlagen ist, wer davor sprach'),
         ('Enter in leerer Zeile', 'Regieanweisung, noch einmal: fertig'),
         ('Umschalt+Enter', 'Umbruch innerhalb der Zeile'),
@@ -27,7 +34,7 @@ Future<void> showKeysHelp(
         ('Tab, Umschalt+Tab', 'Zeilenart wechseln'),
         ('Esc', 'Zeile verlassen'),
       ]),
-      _Keys('Am Zeilenanfang', null, [
+      const _Keys('Am Zeilenanfang', null, [
         ('/', 'Menü: Text, Regie, Licht, Ton, Szene …'),
         ('(', 'Regieanweisung; „(leise) Komm!“ bleibt Sprechtext'),
         ('ANNA:', 'Setzt die Rolle, ein neuer Name legt sie an'),
@@ -35,7 +42,7 @@ Future<void> showKeysHelp(
         ('LICHT:', 'Lichtcue; ebenso TON:, TECHNIK:, REQUISITE:, MIKRO:'),
         ('Alt+Enter', 'Rolle ändern; mehrere mit Komma'),
       ]),
-      _Keys('Bewegen und ordnen', null, [
+      const _Keys('Bewegen und ordnen', null, [
         ('Pfeiltasten', 'Über alle Zeilen hinweg'),
         ('Alt+Pfeil hoch, runter', 'Zeile verschieben'),
         ('Umschalt+Klick', 'Mehrere Zeilen wählen'),

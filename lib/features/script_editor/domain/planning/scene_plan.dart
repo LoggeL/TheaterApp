@@ -1,3 +1,4 @@
+import '../free/free_lines.dart';
 import '../script_source.dart';
 import 'script_timeline.dart';
 import 'source_memo.dart';
@@ -77,14 +78,18 @@ class ScenePlan {
       if (note.done || note.on == NoteTarget.role) continue;
       notes[note.target] = (notes[note.target] ?? 0) + 1;
     }
-    for (final block in source.blocks) {
+    if (notes.isNotEmpty) {
+      for (final block in source.blocks) {
+        counts[block.sceneId]?.notes += notes[block.id] ?? 0;
+      }
+    }
+    for (final block in asWritten(source).blocks) {
       final count = counts[block.sceneId];
       if (count == null) continue;
       count
         ..blocks += 1
-        ..notes += notes[block.id] ?? 0
         ..time += estimatedTime(block);
-      if (block.kind != BlockKind.dialogue) continue;
+      if (block.kind != BlockKind.dialogue || isNameAlone(block)) continue;
       count
         ..lines += 1
         ..words += wordsOf(block);
@@ -107,7 +112,11 @@ class ScenePlan {
         scene: scene,
         roles: [for (final id in speaking) roles[id]!],
         planned: [
-          for (final id in names.idsIn('${scene.title}\n${scene.summary}'))
+          for (final id in names.idsIn(
+            // On a free page they come without a line of their own.
+            '${scene.title}\n${scene.summary}'
+            '${scene.isFree ? '\n${scene.draft}' : ''}',
+          ))
             if (!count.byRole.containsKey(id)) roles[id]!,
         ],
         lines: count.lines,

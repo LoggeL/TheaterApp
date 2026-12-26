@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../../../../app/theme/stage_theme.dart';
 import '../../../../app/theme/stage_tokens.dart';
 import '../../../../shared/feedback.dart';
+import '../../domain/free/free_text.dart' show firstWords;
 import '../../domain/script_source.dart';
 import '../../domain/story/story_book.dart';
 import '../../domain/story/story_search.dart';
@@ -93,7 +94,12 @@ class _SceneWay extends _Entry {
   @override
   String get word => scene.parked ? 'Ablage' : 'Szene';
   @override
-  String get below => scene.summary.replaceAll(RegExp(r'\s+'), ' ').trim();
+  String get below {
+    final summary = scene.summary.replaceAll(RegExp(r'\s+'), ' ').trim();
+    return summary.isEmpty && scene.title.isEmpty
+        ? firstWords(scene.draft, most: 60)
+        : summary;
+  }
 }
 
 class _Hit extends _Entry {

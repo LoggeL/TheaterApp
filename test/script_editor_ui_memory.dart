@@ -64,6 +64,8 @@ class MemoryEditor extends ChangeNotifier
 
   ScriptModel _model;
   final _structure = _Signal(), _notes = _Signal(), _cards = _Signal();
+  final _drafts = _Signal();
+  final _pages = <String, ValueNotifier<String>>{};
   final _undo = <_Step>[], _redo = <_Step>[];
   final _lines = <String, ValueNotifier<SourceBlock?>>{};
   final _editions = <({ScriptEdition edition, ScriptSource source})>[];
@@ -95,6 +97,11 @@ class MemoryEditor extends ChangeNotifier
   @override
   ValueListenable<SourceBlock?> block(String id) =>
       _lines[id] ??= ValueNotifier(_model.block(id));
+  @override
+  ValueListenable<String> draft(String sceneId) =>
+      _pages[sceneId] ??= ValueNotifier(_model.scene(sceneId)?.draft ?? '');
+  @override
+  Listenable get drafts => _drafts;
 
   SaveState _saveState = SaveState.saved;
   @override
@@ -159,9 +166,10 @@ class MemoryEditor extends ChangeNotifier
   List<ScriptOp> _run(List<ScriptOp> ops) {
     final back = <ScriptOp>[];
     var structure = false, notes = false, cards = false, changed = false;
-    final lines = <String>{};
+    final lines = <String>{}, drafts = <String>{};
     for (final op in ops) {
       final result = _model.apply(op);
+      drafts.addAll(result.drafts);
       back.insertAll(0, result.undo);
       structure |= result.structure;
       notes |= result.notes;
@@ -175,6 +183,10 @@ class MemoryEditor extends ChangeNotifier
     for (final id in lines) {
       _lines[id]?.value = _model.block(id);
     }
+    for (final id in drafts) {
+      _pages[id]?.value = _model.scene(id)?.draft ?? '';
+    }
+    if (drafts.isNotEmpty) _drafts();
     if (structure) _structure();
     if (notes) _notes();
     if (cards) _cards();
@@ -272,18 +284,19 @@ class MemoryEditor extends ChangeNotifier
   void _update(
     EntryType type,
     String id,
-    Map<String, Object?> set, {
+    Map<String, Object?> fields, {
     bool typed = false,
-  }) => _apply([
-    UpdateOp(
-      type,
-      id,
-      set: {
-        for (final e in set.entries)
-          if (e.value != null) e.key: e.value,
-      },
-    ),
-  ], typedIn: typed ? id : null);
+  }) {
+    final set = {
+      for (final e in fields.entries)
+        if (e.value != null) e.key: e.value,
+    };
+    _apply(
+      [UpdateOp(type, id, set: set)],
+      // The title of a scene and its free text are two texts.
+      typedIn: typed ? '$id/${set.keys.join('/')}' : null,
+    );
+  }
 
   @override
   void updateBlock(
@@ -332,7 +345,12 @@ class MemoryEditor extends ChangeNotifier
   void deleteBlocks(List<String> ids) => _apply([BlockDelete(ids)]);
 
   @override
-  String insertScene({String? after, String title = '', String summary = ''}) {
+  String insertScene({
+    String? after,
+    String title = '',
+    String summary = '',
+    String draft = '',
+  }) {
     final id = 'sn${++_ids}';
     _apply([
       SceneInsert(
@@ -341,6 +359,7 @@ class MemoryEditor extends ChangeNotifier
           number: '${_model.playedScenes.length + 1}',
           title: title,
           summary: summary,
+          draft: draft,
         ),
         after,
       ),
@@ -364,14 +383,16 @@ class MemoryEditor extends ChangeNotifier
     String? title,
     String? summary,
     String? setting,
+    String? draft,
     SceneStatus? status,
   }) => _update(EntryType.scene, id, {
     'number': number,
     'title': title,
     'summary': summary,
     'setting': setting,
+    'draft': draft,
     'status': status?.toJson(),
-  }, typed: title != null);
+  }, typed: title != null || draft != null);
 
   @override
   void moveScene(String id, {String? after}) => _apply([SceneMove(id, after)]);

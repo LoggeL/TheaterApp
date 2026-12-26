@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../../app/theme/stage_tokens.dart';
+import '../desk/line_text.dart' show LaidText;
 import '../desk/writing_desk.dart';
 import '../line_look.dart';
 import '../watch.dart';
@@ -41,24 +42,30 @@ class PageMarkAbove extends StatelessWidget {
   );
 }
 
-/// Shows beside the text of the line [id] where a page begins within it.
+/// Shows beside the text of [row] where a page begins within it.
 class PageMarksInside extends StatelessWidget {
   const PageMarksInside({
     super.key,
     required this.pages,
-    required this.desk,
-    required this.id,
+    required this.row,
+    required this.laid,
+    required this.textStart,
     required this.child,
   });
   final PageCount pages;
-  final WritingDesk desk;
-  final String id;
+  final PageRow row;
+
+  /// The text as it is broken on the page, null when it is gone.
+  final LaidText? Function() laid;
+
+  /// Where it begins, from the left of the column.
+  final double textStart;
   final Widget child;
 
   @override
   Widget build(BuildContext context) => Watch(
     on: pages,
-    what: () => pages.startsIn(PageRow(RowKind.line, id)),
+    what: () => pages.startsIn(row),
     builder: (context) => CustomPaint(
       foregroundPainter: _marks(ManuscriptStyle.of(context)),
       child: child,
@@ -66,31 +73,20 @@ class PageMarksInside extends StatelessWidget {
   );
 
   PageMark? _marks(ManuscriptLook look) {
-    final starts = pages
-        .startsIn(PageRow(RowKind.line, id))
-        .where((s) => s.offset > 0);
-    final block = desk.block(id);
-    if (starts.isEmpty || block == null) return null;
-    final text = look.lay(block.text, LinePart.text, block.kind);
-    final marks = [
-      for (final (:page, :offset) in starts)
-        (
-          page: page,
-          y: text
-              .getOffsetForCaret(
-                TextPosition(offset: math.min(offset, block.text.length)),
-                Rect.zero,
-              )
-              .dy,
-        ),
-    ];
-    text.dispose();
-    return PageMark(
+    final starts = pages.startsIn(row).where((s) => s.offset > 0);
+    final text = starts.isEmpty ? null : laid();
+    if (text == null) return null;
+    final mark = PageMark(
       look,
-      marks,
-      textStart: look.startOf(LinePart.text, block.kind),
-      lineHeight: look.lineHeight(look.style(LinePart.text, block.kind)),
+      [
+        for (final (:page, :offset) in starts)
+          (page: page, y: text.caret(TextPosition(offset: offset)).dy),
+      ],
+      textStart: textStart,
+      lineHeight: text.lineHeight,
     );
+    text.dispose();
+    return mark;
   }
 }
 

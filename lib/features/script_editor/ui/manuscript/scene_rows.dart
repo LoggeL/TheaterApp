@@ -4,10 +4,34 @@ import 'package:flutter/semantics.dart';
 import '../../../../app/theme/stage_tokens.dart';
 import '../../../../shared/widgets/whole_words.dart';
 import '../desk/writing_desk.dart';
+import '../free/free_scene_head.dart';
 import '../line_look.dart';
+import '../watch.dart';
 import 'row_marks.dart';
 import 'row_pointer.dart';
 import 'writing_field.dart';
+
+/// All that the heading of a scene shows.
+typedef _Head = ({
+  bool writing,
+  String number,
+  String title,
+  String setting,
+  int notes,
+  int remarks,
+
+  /// Who else writes on the page below.
+  String presence,
+
+  /// Written freely.
+  bool free,
+
+  /// How it is written can be chosen.
+  bool choice,
+
+  /// There is something to put in order.
+  bool written,
+});
 
 /// The heading of a scene; its title is written like any other line.
 class SceneRow extends StatefulWidget {
@@ -29,16 +53,13 @@ class _SceneRowState extends State<SceneRow>
     with AutomaticKeepAliveClientMixin {
   final _text = GlobalKey();
   WritingDesk get _desk => widget.desk;
-  late final _page = Listenable.merge([_desk, _desk.headings]);
-  late ({
-    bool writing,
-    String number,
-    String title,
-    String setting,
-    int notes,
-    int remarks,
-  })
-  _state = _look();
+  late final _page = Listenable.merge([
+    _desk,
+    _desk.headings,
+    _desk.editor,
+    _desk.editor.draft(widget.id),
+  ]);
+  late _Head _state = _look();
 
   @override
   bool get wantKeepAlive => _state.writing;
@@ -55,15 +76,7 @@ class _SceneRowState extends State<SceneRow>
     super.dispose();
   }
 
-  ({
-    bool writing,
-    String number,
-    String title,
-    String setting,
-    int notes,
-    int remarks,
-  })
-  _look() {
+  _Head _look() {
     final scene = _desk.scene(widget.id);
     final writing =
         !_desk.adrift && _desk.place == WritingPlace(widget.id, LinePart.title);
@@ -81,6 +94,13 @@ class _SceneRowState extends State<SceneRow>
       setting: scene?.setting ?? '',
       notes: _desk.notesOn(widget.id),
       remarks: _desk.remarksOn(widget.id),
+      presence: _desk.editor.others
+          .where((other) => other.blockId == widget.id)
+          .map((other) => other.name)
+          .join(', '),
+      free: _desk.isSheet(widget.id),
+      choice: _desk.freely && !_desk.quiet,
+      written: _desk.hasFreeText(widget.id),
     );
   }
 
@@ -95,8 +115,21 @@ class _SceneRowState extends State<SceneRow>
   Widget build(BuildContext context) {
     super.build(context);
     final look = ManuscriptStyle.of(context), metrics = look.metrics;
-    final (:writing, :number, :title, :setting, :notes, :remarks) = _state;
+    final (
+      :writing,
+      :number,
+      :title,
+      :setting,
+      :notes,
+      :remarks,
+      :presence,
+      :free,
+      :choice,
+      :written,
+    ) = _state;
     final quiet = look.scheme.onSurfaceVariant;
+    // A page written freely needs no title: without one the text follows.
+    final untitled = free && !writing && title.trim().isEmpty;
     final Widget heading = writing
         ? KeyedSubtree(
             key: _text,
@@ -116,61 +149,97 @@ class _SceneRowState extends State<SceneRow>
                   : look.title,
             ),
           );
+    final place = FreeHeadPlace.of(
+      look,
+      number,
+      untitled: untitled,
+      choice: choice,
+      written: written,
+    );
     final row = RowPointerRegion(
       pointer: widget.pointer,
       row: PageRow(RowKind.scene, widget.id),
       textKey: _text,
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(metrics.margin, 36, metrics.margin, 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
+      child: Stack(
+        children: [
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              metrics.margin,
+              place.below,
+              metrics.margin,
+              untitled && setting.isEmpty ? 0 : 12,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Flexible(
-                  child: Text(
-                    number.toUpperCase(),
-                    style: look.number,
-                    textScaler: look.scaler,
+                ExcludeSemantics(
+                  excluding: !writing,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (!untitled) heading,
+                      if (setting.isNotEmpty) ...[
+                        const SizedBox(height: StageSpace.xs),
+                        Text(
+                          setting,
+                          style: StageText.note.copyWith(color: quiet),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
-                if (notes > 0 || remarks > 0)
-                  Flexible(
-                    child: RowMarks(
-                      desk: _desk,
-                      notes: notes,
-                      remarks: remarks,
-                      presence: '',
-                      wide: true,
-                    ),
+                if (free && _desk.structureStatus != null)
+                  Listener(
+                    onPointerDown: widget.pointer.claim,
+                    child: _desk.structureStatus!(context, widget.id),
                   ),
               ],
             ),
-            const SizedBox(height: StageSpace.xs),
-            heading,
-            if (setting.isNotEmpty) ...[
-              const SizedBox(height: StageSpace.xs),
-              Text(setting, style: StageText.note.copyWith(color: quiet)),
-            ],
-          ],
-        ),
+          ),
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: FreeSceneHead(
+              desk: _desk,
+              pointer: widget.pointer,
+              id: widget.id,
+              number: number,
+              alone: writing,
+              untitled: untitled,
+              choice: choice,
+              written: written,
+              place: place,
+              marks: notes > 0 || remarks > 0 || presence.isNotEmpty
+                  ? RowMarks(
+                      desk: _desk,
+                      notes: notes,
+                      remarks: remarks,
+                      presence: presence,
+                      wide: true,
+                    )
+                  : null,
+            ),
+          ),
+        ],
       ),
     );
     if (writing) return row;
     return Semantics(
       container: true,
       header: true,
+      explicitChildNodes: true,
       label: [
         number,
-        title.isEmpty ? 'ohne Titel' : title,
+        if (title.isNotEmpty) title else if (!free) 'ohne Titel',
         if (setting.isNotEmpty) setting,
         ...marksSpoken(notes: 0, remarks: remarks),
+        if (presence.isNotEmpty) '$presence schreibt hier',
       ].join(', '),
       customSemanticsActions: {
         const CustomSemanticsAction(label: 'Titel ändern'): () =>
             _desk.write(WritingPlace(widget.id, LinePart.title)),
       },
-      excludeSemantics: true,
       child: row,
     );
   }
@@ -266,6 +335,9 @@ class TailRow extends StatelessWidget {
   void _goOn() {
     final scene = desk.scenes.where((s) => !s.parked).lastOrNull;
     if (scene == null) return desk.addScene();
+    if (desk.isSheet(scene.id)) {
+      return desk.write(WritingPlace(scene.id, LinePart.sheet));
+    }
     final last = desk.linesOf(scene.id).lastOrNull;
     if (last != null && (desk.block(last)?.text.isEmpty ?? false)) {
       desk.write(WritingPlace(last));
@@ -274,16 +346,29 @@ class TailRow extends StatelessWidget {
     }
   }
 
+  /// What one goes on with is written freely.
+  bool get _free => switch (desk.scenes.where((s) => !s.parked).lastOrNull) {
+    null => false,
+    final scene => desk.isSheet(scene.id),
+  };
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Watch(
+    on: Listenable.merge([desk.order, desk.headings]),
+    what: () => [_free],
+    builder: _build,
+  );
+
+  Widget _build(BuildContext context) {
     final look = ManuscriptStyle.of(context), metrics = look.metrics;
+    final free = _free;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       excludeFromSemantics: true,
       onTap: _goOn,
       child: Padding(
         padding: EdgeInsets.fromLTRB(
-          metrics.textStart - StageSpace.m,
+          (free ? metrics.margin : metrics.textStart) - StageSpace.m,
           StageSpace.l,
           metrics.margin,
           desk.shelf.isEmpty ? 160 : StageSpace.xxl,
@@ -291,12 +376,14 @@ class TailRow extends StatelessWidget {
         child: Wrap(
           spacing: StageSpace.s,
           children: [
-            TextButton.icon(
-              style: _quiet(look),
-              onPressed: _goOn,
-              icon: const Icon(Icons.add_rounded, size: 18),
-              label: const Text('Zeile'),
-            ),
+            // On a page written freely there are none to add.
+            if (!free)
+              TextButton.icon(
+                style: _quiet(look),
+                onPressed: _goOn,
+                icon: const Icon(Icons.add_rounded, size: 18),
+                label: const Text('Zeile'),
+              ),
             TextButton.icon(
               style: _quiet(look),
               onPressed: desk.addScene,

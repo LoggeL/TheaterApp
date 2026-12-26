@@ -1,8 +1,11 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderEditable;
 
 import '../../domain/script_source.dart';
+import '../desk/line_text.dart';
 import '../desk/writing_desk.dart';
+import '../free/free_sheet.dart';
 import '../line_look.dart';
 import '../workspace/page_count.dart';
 import 'line_menu_layer.dart';
@@ -54,8 +57,10 @@ class _ManuscriptViewState extends State<ManuscriptView>
   ManuscriptLook? _look;
   ThemeData? _theme;
 
-  /// The row to bring into view once the page is laid out.
+  /// The row to bring into view once the page is laid out, and which place of
+  /// a page written freely.
   PageRow? _wanted;
+  int? _wantedAt;
 
   @override
   void initState() {
@@ -93,12 +98,30 @@ class _ManuscriptViewState extends State<ManuscriptView>
   double startOf(LinePart part, BlockKind? kind) => _look!.startOf(part, kind);
 
   @override
+  LaidText laid(WritingPlace place, String text, BlockKind? kind) {
+    if (place.part == LinePart.sheet && place == _desk.place) {
+      final field = _field;
+      // What was typed since the last frame is not set yet.
+      if (field != null &&
+          field.hasSize &&
+          field.plainText == _desk.text.text &&
+          text == _desk.text.line) {
+        return FieldText(field, _desk.text.hidden.length);
+      }
+    }
+    return PaintedText(lay(text, place.part, kind));
+  }
+
+  @override
   bool get covered => !(ModalRoute.of(context)?.isCurrent ?? true);
 
   @override
-  void show(PageRow row) {
+  void show(PageRow row, {int? offset}) {
     if (_desk.indexOf(row) == null) return;
-    if (!_list.isBuilt(row) && !_besideView(row) ||
+    // What is typed on a long page moves what is below it, not what is above.
+    if (row.kind == RowKind.sheet) _list.hold(row);
+    if (_list.jumping ||
+        !_list.isBuilt(row) && !_besideView(row) ||
         _list.isBuilt(row) && _list.span(row) == null) {
       _list.jumpTo(row, alignment: .3);
     }
@@ -107,6 +130,45 @@ class _ManuscriptViewState extends State<ManuscriptView>
       WidgetsBinding.instance.scheduleFrame();
     }
     _wanted = row;
+    _wantedAt = offset;
+  }
+
+  /// Of the text at [offset] of the free text [said], from the top of its row.
+  ({double top, double bottom}) _inSheet(String said, int offset) {
+    final laid = PaintedText(lay(said, LinePart.sheet, null));
+    final top = FreeSheet.above + laid.caret(TextPosition(offset: offset)).dy;
+    final height = laid.lineHeight;
+    laid.dispose();
+    return (top: top, bottom: top + height);
+  }
+
+  @override
+  void hold(String sceneId, String old, String now, {int? caret}) {
+    final row = PageRow(RowKind.sheet, sceneId), span = _list.span(row);
+    if (span == null || span.bottom <= 0 || span.top >= _list.height) return;
+    final before = PaintedText(lay(old, LinePart.sheet, null));
+    final after = PaintedText(lay(now, LinePart.sheet, null));
+    double? moved(int offset, {required bool inView}) {
+      final y = before.caret(TextPosition(offset: offset)).dy;
+      final top = span.top + FreeSheet.above + y;
+      if (inView && (top < 0 || top > _list.height)) return null;
+      final to = TextPosition(offset: movedCaret(old, now, offset));
+      return after.caret(to).dy - y;
+    }
+
+    // Without a caret in view the first line one can read stays.
+    final first = -span.top - FreeSheet.above;
+    final by =
+        (caret == null ? null : moved(caret, inView: true)) ??
+        (first <= 0
+            ? 0.0
+            : moved(before.at(Offset(0, first)).offset, inView: false)!);
+    final grown = after.height - before.height;
+    before.dispose();
+    after.dispose();
+    // The rows above the meeting point grow upwards.
+    final shift = _list.growsUp(row) ? by - grown : by;
+    if (shift != 0) _list.shift(shift);
   }
 
   /// A new row next to one in view is built with the next frame anyway.
@@ -124,8 +186,8 @@ class _ManuscriptViewState extends State<ManuscriptView>
   /// Scrolls just as far as needed for the caret, or the row, to be in view
   /// with some air around it.
   void _settle() {
-    final row = _wanted;
-    _wanted = null;
+    final row = _wanted, at = _wantedAt;
+    _wanted = _wantedAt = null;
     if (!mounted || row == null) return;
     final span = _list.span(row);
     if (span == null) {
@@ -139,6 +201,11 @@ class _ManuscriptViewState extends State<ManuscriptView>
         top = caret.top;
         bottom = caret.bottom;
       }
+    } else if (at != null && row.kind == RowKind.sheet) {
+      final said = _desk.textOf(WritingPlace(row.id, LinePart.sheet));
+      final place = _inSheet(said ?? '', at);
+      bottom = top + place.bottom;
+      top += place.top;
     } else if (bottom - top > height * .6) {
       bottom = top + height * .6;
     }
@@ -151,45 +218,57 @@ class _ManuscriptViewState extends State<ManuscriptView>
     }
   }
 
-  /// Top and bottom of the caret within the view.
-  Rect? _caret() {
+  /// The text field as it is laid out.
+  RenderEditable? get _field {
     final field = _desk.fieldKey.currentState;
     if (field is! TextSelectionGestureDetectorBuilderDelegate) return null;
     final editable = (field as TextSelectionGestureDetectorBuilderDelegate)
         .editableTextKey
         .currentState
         ?.renderEditable;
-    if (editable == null ||
-        !editable.attached ||
-        !_desk.text.selection.isValid) {
-      return null;
-    }
+    return editable != null && editable.attached ? editable : null;
+  }
+
+  /// Top and bottom of the caret within the view.
+  Rect? _caret() {
+    final editable = _field;
+    if (editable == null || !_desk.text.selection.isValid) return null;
     final caret = editable.getLocalRectForCaret(_desk.text.selection.extent);
     final top = _list.toView(editable.localToGlobal(caret.topLeft)).dy;
     return Rect.fromLTWH(0, top, 0, caret.height);
   }
 
   @override
-  void turnPage(int direction, PageRow from, void Function(PageRow row) then) {
-    final y = _list.span(from)?.top ?? _list.height / 2;
-    _list.scrollBy(direction * _list.height * .85);
+  void turnPage(
+    int direction,
+    PageRow from,
+    void Function(PageRow row, double y) then,
+  ) {
+    final sheet = from.kind == RowKind.sheet ? _caret()?.center.dy : null;
+    final y = sheet ?? _list.span(from)?.top ?? _list.height / 2;
+    final moves = _list.scrollBy(direction * _list.height * .85);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final visible = [
         for (final v in _list.visible)
-          if (v.row.writable) v,
+          if (_desk.canReach(v.row)) v,
       ];
       if (visible.isEmpty) return;
+      final over = visible.where((v) => v.top <= y && y < v.bottom).firstOrNull;
+      if (moves && over != null && over.row.kind == RowKind.sheet) {
+        return then(over.row, y - over.top - FreeSheet.above);
+      }
       visible.sort((a, b) => (a.top - y).abs().compareTo((b.top - y).abs()));
       final near = visible.first.row;
       // At either end of the script the caret goes to the last line there.
-      then(near == from ? (direction < 0 ? _first : _last) : near);
+      final row = near == from ? (direction < 0 ? _first : _last) : near;
+      then(row, direction < 0 ? 0 : double.maxFinite);
     });
     WidgetsBinding.instance.scheduleFrame();
   }
 
-  PageRow get _first => _desk.rows.firstWhere((row) => row.writable);
-  PageRow get _last => _desk.rows.lastWhere((row) => row.writable);
+  PageRow get _first => _desk.rows.firstWhere(_desk.canReach);
+  PageRow get _last => _desk.rows.lastWhere(_desk.canReach);
 
   // -------------------------------------------------------------- Build
 
@@ -208,6 +287,15 @@ class _ManuscriptViewState extends State<ManuscriptView>
       LineRow(desk: _desk, pointer: _pointer, id: row.id, pages: widget.pages),
     ),
     RowKind.vacant => VacantRow(desk: _desk, id: row.id),
+    RowKind.sheet => _paged(
+      row,
+      FreeSheet(
+        desk: _desk,
+        pointer: _pointer,
+        id: row.id,
+        pages: widget.pages,
+      ),
+    ),
     RowKind.tail => TailRow(desk: _desk),
     RowKind.shelf => ShelfRow(desk: _desk),
   };

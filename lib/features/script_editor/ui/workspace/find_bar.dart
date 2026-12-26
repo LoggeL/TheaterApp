@@ -47,7 +47,7 @@ class FindBarState extends State<FindBar> {
   });
 
   /// Begins anew with [text], or with what was looked for before.
-  void begin(String text, {String? from}) {
+  void begin(String text, {({String id, int offset})? from}) {
     if (text.isNotEmpty) _query.text = text;
     _query.selection = TextSelection(
       baseOffset: 0,
@@ -58,13 +58,13 @@ class FindBarState extends State<FindBar> {
   }
 
   void _look({
-    String? from,
+    ({String id, int offset})? from,
     bool? spokenOnly,
     bool? caseSensitive,
     bool? wholeWords,
   }) {
     setState(() => _done = null);
-    final before = _find.search;
+    final before = _find.search, start = from ?? _find.place;
     _find.look(
       ScriptSearch(
         _query.text,
@@ -72,7 +72,8 @@ class FindBarState extends State<FindBar> {
         caseSensitive: caseSensitive ?? before.caseSensitive,
         wholeWords: wholeWords ?? before.wholeWords,
       ),
-      from: from ?? _find.hit?.blockId,
+      from: start?.id,
+      offset: start?.offset ?? 0,
     );
   }
 

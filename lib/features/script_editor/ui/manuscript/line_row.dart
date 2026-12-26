@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../../../app/theme/stage_theme.dart';
 import '../../../../app/theme/stage_tokens.dart';
 import '../../domain/script_source.dart';
+import '../desk/line_text.dart' show PaintedText;
 import '../desk/writing_desk.dart';
 import '../line_look.dart';
 import '../workspace/page_count.dart';
@@ -427,8 +428,14 @@ class _LineRowState extends State<LineRow> with AutomaticKeepAliveClientMixin {
         null => _words(look, block),
         final pages => PageMarksInside(
           pages: pages,
-          desk: _desk,
-          id: block.id,
+          row: PageRow(RowKind.line, block.id),
+          laid: () {
+            final text = _desk.block(block.id)?.text;
+            return text == null
+                ? null
+                : PaintedText(look.lay(text, LinePart.text, block.kind));
+          },
+          textStart: look.startOf(LinePart.text, block.kind),
           child: _words(look, block),
         ),
       };

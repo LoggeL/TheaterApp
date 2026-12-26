@@ -27,10 +27,27 @@ class ChangelogEntry {
 /// matches the app version.
 const changelog = [
   ChangelogEntry(
-    version: '0.23.1',
+    version: '0.24.2',
     date: '26. Dezember 2026',
     items: [
       'Für ein kommendes Figurenpaket haben wir eine weitere Rolle vorbereitet.',
+    ],
+  ),
+  ChangelogEntry(
+    version: '0.24.1',
+    date: '26. Dezember 2026',
+    items: [
+      'Für Autoren: „Gliedern“ legt sofort los und fragt nicht mehr nach. Was die App nicht selbst zuordnen kann, geht dafür wie bisher an OpenAI.',
+    ],
+  ),
+  ChangelogEntry(
+    version: '0.24.0',
+    date: '26. Dezember 2026',
+    items: [
+      'Für alle, die Stücke schreiben: Du kannst jetzt frei schreiben wie auf einem leeren Blatt, ohne Rollen und Zeilen einzuteilen. Neue Stücke beginnen so. Sonst wechselst du oben an der Szene zwischen „Frei“ und „Gegliedert“.',
+      'Ist eine Szene fertig, macht „Gliedern“ daraus Sprechzeilen und Regieanweisungen. Kein Wort wird geändert. Du siehst das Ergebnis vorher und kannst es berichtigen.',
+      'Für Autoren: Was die App nicht selbst zuordnen kann, ordnet in deinen eigenen Stücken eine KI. Dafür geht der Text der Szene an OpenAI.',
+      '„Freigeben“ steht in deinen eigenen Stücken jetzt oben rechts. Dort gibst du einzelne Szenen frei oder veröffentlichst das ganze Stück.',
     ],
   ),
   ChangelogEntry(

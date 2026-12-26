@@ -1,15 +1,12 @@
+import '../free/free_lines.dart';
 import '../script_source.dart';
 import '../script_statistics.dart';
 
-final _words = Expando<int>();
-
-/// The spoken words of [block], counted once.
-int wordsOf(SourceBlock block) => block.kind == BlockKind.dialogue
-    ? _words[block] ??= spokenWords(block.text)
-    : 0;
+export '../script_statistics.dart' show wordsOf;
 
 /// How long [block] takes on stage, by the estimate of [ScriptStatistics].
 Duration estimatedTime(SourceBlock block) => switch (block.kind) {
+  _ when isNameAlone(block) => Duration.zero,
   BlockKind.dialogue =>
     Duration(
           milliseconds:

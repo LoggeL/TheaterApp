@@ -5,8 +5,10 @@ import '../../../../app/theme/stage_theme.dart';
 import '../../../../app/theme/stage_tokens.dart';
 import '../../../../shared/format.dart';
 import '../../../scripts/domain/scene_sharing.dart' show SceneReaders;
+import '../../domain/free/free_text.dart' show firstWords, isOnPage;
 import '../../domain/planning/script_timeline.dart' show aboutTime, playingTime;
 import '../../domain/script_source.dart';
+import '../../domain/script_statistics.dart' show spokenWords;
 import '../../domain/story/scene_order.dart';
 import '../actions/line_actions.dart';
 import '../watch.dart';
@@ -298,6 +300,22 @@ class _SceneItemState extends State<_SceneItem> {
   bool get _changed => bench.desk.sharing?.isChanged(scene.id) ?? false;
   int get _remarks => bench.desk.remarksOn(scene.id);
 
+  /// The free text; [scene] may have an older one.
+  String get _draft => bench.desk.editor.draft(scene.id).value;
+
+  /// How it is called, else how it begins; put in order, it still does.
+  String get _title {
+    if (scene.title.isNotEmpty) return scene.title;
+    final desk = bench.desk, draft = _draft;
+    if (!desk.freely || desk.hasFreeText(scene.id)) return firstWords(draft);
+    final lines = desk
+        .linesBeneath(scene.id)
+        .map(desk.block)
+        .nonNulls
+        .where(isOnPage);
+    return firstWords(lines.firstOrNull?.text ?? '');
+  }
+
   /// How long it plays and who is in it.
   String get _facts {
     final counted = bench.insight.scene(scene.id);
@@ -306,8 +324,10 @@ class _SceneItemState extends State<_SceneItem> {
         ?bench.desk.role(id)?.name,
     ];
     return [
-      if (scene.parked)
-        Fmt.count(bench.desk.linesOf(scene.id).length, 'Zeile', 'Zeilen')
+      if (scene.parked && scene.isFree)
+        Fmt.count(spokenWords(_draft), 'Wort', 'Wörter')
+      else if (scene.parked)
+        Fmt.count(bench.desk.linesBeneath(scene.id).length, 'Zeile', 'Zeilen')
       else if (counted == null || counted.lines == 0)
         'Noch kein Text'
       else ...[
@@ -324,6 +344,7 @@ class _SceneItemState extends State<_SceneItem> {
     on: _changes,
     what: () => [
       _here,
+      _title,
       _facts,
       bench.desk.notesOn(scene.id),
       _readers,
@@ -334,7 +355,8 @@ class _SceneItemState extends State<_SceneItem> {
 
   Widget _item(BuildContext context) {
     final theme = Theme.of(context), scheme = theme.colorScheme;
-    final here = _here, facts = _facts, notes = bench.desk.notesOn(scene.id);
+    final here = _here, title = _title, facts = _facts;
+    final notes = bench.desk.notesOn(scene.id);
     final ground = here ? StageTheme.selectedTint(theme.brightness) : null;
     return MergeSemantics(
       child: Semantics(
@@ -376,14 +398,14 @@ class _SceneItemState extends State<_SceneItem> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            scene.title.isEmpty ? 'Ohne Titel' : scene.title,
+                            title.isEmpty ? 'Ohne Titel' : title,
                             maxLines: StageText.isLarge(context) ? 4 : 2,
                             overflow: TextOverflow.ellipsis,
                             style: StageText.button.copyWith(
                               fontWeight: here
                                   ? FontWeight.w700
                                   : FontWeight.w500,
-                              color: scene.title.isEmpty
+                              color: title.isEmpty
                                   ? scheme.onSurfaceVariant
                                   : scheme.onSurface,
                             ),

@@ -18,6 +18,7 @@ class StoryTextConflict extends TextConflict {
     super.theirs,
     super.where,
     super.by,
+    super.entry,
     this.kind,
   });
   final CardKind? kind;
@@ -169,7 +170,7 @@ String unsentText(
 
   final parts = <String>[];
   for (final MapEntry(key: id, value: said) in lines.entries) {
-    final about = _words(scenes[id], const ['summary', 'setting']);
+    final about = _words(scenes[id], const ['summary', 'setting', 'draft']);
     if (said.isEmpty &&
         about.isEmpty &&
         _words(scenes[id], const ['title']).isEmpty) {

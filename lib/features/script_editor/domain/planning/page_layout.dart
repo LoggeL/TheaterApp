@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import '../free/free_lines.dart';
 import '../script_source.dart';
 import 'page_format.dart';
 import 'page_type.dart';
@@ -25,6 +26,8 @@ export 'page_type.dart' show PageFace;
 /// - A page never ends with the heading of a scene, nor with the first line of
 ///   a paragraph, and never begins with the last one.
 /// - What lies in the store, notes and empty lines are not there.
+/// - A scene that is written freely is set as it was written, line by line;
+///   its blocks are [FreeLine]s, see [inDraft] and [pageInDraft].
 class ScriptPages {
   /// Costs one addition for each line of the script that is as it was when it
   /// was last set, and nothing at all for a [source] asked about again.
@@ -32,7 +35,7 @@ class ScriptPages {
     final kept = _made[source];
     return kept != null && kept.format == format
         ? kept
-        : _made[source] = ScriptPages._(source, format);
+        : _made[source] = ScriptPages._(asWritten(source), format);
   }
 
   ScriptPages._(this._source, this.format) {
@@ -84,6 +87,36 @@ class ScriptPages {
     final scene = _scenes[sceneId];
     return scene == null ? 0 : scene.$1.floor() + 1;
   }
+
+  /// The page on which the free text of a scene stands at [offset]; 0 without
+  /// one, and in the store.
+  int pageInDraft(String sceneId, int offset) {
+    FreeLine? line;
+    for (final block in _source.blocks) {
+      if (block is! FreeLine || block.sceneId != sceneId) continue;
+      if (line != null && block.start > offset) break;
+      line = block;
+    }
+    if (line == null) return 0;
+    return breaks
+        .where((b) => b.blockId == line!.id && b.sceneId == null)
+        .where((b) => b.offset > 0 && line!.start + b.offset <= offset)
+        .fold(pageOf(line.id), (page, b) => math.max(page, b.page));
+  }
+
+  /// Where in which free text the page of [at] begins; null when it is not in
+  /// one.
+  ({String sceneId, int offset})? inDraft(PageBreak at) =>
+      switch (_places[at.blockId]) {
+        final place? when at.sceneId == null => switch (_source.blocks[place]) {
+          final FreeLine line => (
+            sceneId: line.sceneId,
+            offset: line.start + at.offset,
+          ),
+          _ => null,
+        },
+        _ => null,
+      };
 
   /// In pages. The lengths of all scenes add up to [length].
   double lengthOfScene(String sceneId) {
@@ -191,6 +224,17 @@ class _Paragraph {
       ], shift: skipped);
     }
     final spoken = block.kind == BlockKind.dialogue;
+    if (block is FreeLine) {
+      final lead = math.max(0, block.lead - skipped);
+      return _Paragraph(written, [
+        if (lead > 0) (math.min(lead, written.length), PageFace.bold),
+        for (final match in _aside.allMatches(written, lead)) ...[
+          (match.start, PageFace.regular),
+          (match.end, PageFace.italic),
+        ],
+        (written.length, PageFace.regular),
+      ], shift: skipped);
+    }
     final name = spoken ? speaker : cueLabel(block.kind);
     final lead = name.isEmpty ? '' : '$name: ', text = '$lead$written';
     return _Paragraph(text, [
@@ -449,7 +493,7 @@ class _Setter {
     final blocks = _source.blocks,
         roles = {for (final r in _source.roles) r.id: r};
     String speaker(SourceBlock block) => switch (block.roles) {
-      _ when block.kind != BlockKind.dialogue => '',
+      _ when block.kind != BlockKind.dialogue || block is FreeLine => '',
       [] => '',
       [final id] => roles[id]?.name ?? id,
       _ => speakersOf(block, roles),

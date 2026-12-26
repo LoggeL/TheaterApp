@@ -6,10 +6,11 @@ import 'script_export.dart';
 String plainTextOf(ScriptExport export) {
   final out = StringBuffer('\uFEFF');
   ExportStyle? before;
-  for (final ExportLine(:style, :label, :text) in export.lines) {
+  for (final ExportLine(:style, :label, :text, :close) in export.lines) {
     out
       ..write(switch (style) {
         _ when before == null => '',
+        _ when close => '\n',
         // A list, and what belongs to the line above.
         ExportStyle.subtitle ||
         ExportStyle.stamp ||
@@ -46,13 +47,21 @@ String markdownOf(ScriptExport export) {
   final acts = export.lines.any((l) => l.style == ExportStyle.act);
   final out = StringBuffer();
   ExportStyle? before;
-  for (final ExportLine(:style, :label, :text) in export.lines) {
+  for (final ExportLine(:style, :label, :text, :close) in export.lines) {
     final body = _escaped(text), name = _escaped(label);
     final list = switch (style) {
       ExportStyle.person || ExportStyle.point => before == style,
       _ => false,
     };
-    if (before != null) out.write(list ? '\n' : '\n\n');
+    if (before != null) {
+      out.write(
+        close
+            ? '\\\n'
+            : list
+            ? '\n'
+            : '\n\n',
+      );
+    }
     out.write(switch (style) {
       ExportStyle.title => '# $body',
       ExportStyle.stamp || ExportStyle.remark => '*$body*',

@@ -52,6 +52,10 @@ class PageCount extends ChangeNotifier {
   /// for what does not count.
   int? pageAt(PageRow row, [int offset = 0]) {
     if (count == 0) return null;
+    if (row.kind == RowKind.sheet) {
+      final page = _pages!.pageInDraft(row.id, offset);
+      if (page > 0) return page;
+    }
     final first = row.kind == RowKind.line
         ? _pages!.pageOf(row.id)
         : _pages!.pageOfScene(row.id);
@@ -76,8 +80,15 @@ class PageCount extends ChangeNotifier {
     _marked = marks.value;
     final starts = <PageRow, List<PageStart>>{};
     if (marks.value) {
-      for (final PageBreak(:page, :blockId, :offset, :sceneId)
-          in pages.breaks) {
+      for (final at in pages.breaks) {
+        final PageBreak(:page, :blockId, :offset, :sceneId) = at;
+        if (pages.inDraft(at) case final place?) {
+          (starts[PageRow(RowKind.sheet, place.sceneId)] ??= []).add((
+            page: page,
+            offset: place.offset,
+          ));
+          continue;
+        }
         final row = sceneId == null
             ? PageRow(RowKind.line, blockId)
             : PageRow(RowKind.scene, sceneId);

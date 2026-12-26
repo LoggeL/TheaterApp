@@ -6,6 +6,7 @@ import 'package:flutter/material.dart' show MenuItemButton, SubmenuButton;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../domain/free/free_text.dart';
 import '../../domain/script_checks.dart' as domain show sceneName;
 import '../../domain/script_editor.dart';
 import '../../domain/script_source.dart';
@@ -20,6 +21,7 @@ import 'line_text.dart';
 part 'desk_input.dart';
 part 'desk_keys.dart';
 part 'desk_lines.dart';
+part 'desk_sheet.dart';
 
 /// What the manuscript shows, one below the other.
 enum RowKind {
@@ -34,6 +36,9 @@ enum RowKind {
 
   /// In place of the lines of a scene that has none.
   vacant,
+
+  /// In place of the lines of a scene that is written freely.
+  sheet,
 
   /// Below the last scene.
   tail,
@@ -50,7 +55,10 @@ class PageRow {
   final String id;
 
   /// Whether the caret can go there.
-  bool get writable => kind == RowKind.scene || kind == RowKind.line;
+  bool get writable => switch (kind) {
+    RowKind.scene || RowKind.line || RowKind.sheet => true,
+    _ => false,
+  };
 
   @override
   bool operator ==(Object other) =>
@@ -66,12 +74,16 @@ class PageRow {
 class WritingPlace {
   const WritingPlace(this.id, [this.part = LinePart.text]);
 
-  /// Of the block, or of the scene for [LinePart.title].
+  /// Of the block, or of the scene for [LinePart.title] and
+  /// [LinePart.sheet].
   final String id;
   final LinePart part;
 
-  PageRow get row =>
-      PageRow(part == LinePart.title ? RowKind.scene : RowKind.line, id);
+  PageRow get row => PageRow(switch (part) {
+    LinePart.title => RowKind.scene,
+    LinePart.sheet => RowKind.sheet,
+    LinePart.text || LinePart.role => RowKind.line,
+  }, id);
 
   @override
   bool operator ==(Object other) =>
@@ -88,11 +100,25 @@ abstract interface class DeskPage {
   /// Where the text of [part] begins, from the left of the page.
   double startOf(LinePart part, BlockKind? kind);
 
-  /// Brings [row] into view, moving as little as possible.
-  void show(PageRow row);
+  /// [text], which is that of [place], as it stands on the page; the caller
+  /// disposes it.
+  LaidText laid(WritingPlace place, String text, BlockKind? kind);
 
-  /// Scrolls about one page; [then] gets the row now at the height of [from].
-  void turnPage(int direction, PageRow from, void Function(PageRow row) then);
+  /// Brings [row] into view, moving as little as possible; of a page written
+  /// freely the place at [offset].
+  void show(PageRow row, {int? offset});
+
+  /// The free text of a scene changes from [old] to [now] by another hand:
+  /// what one looks at stays where it is, the [caret] above all.
+  void hold(String sceneId, String old, String now, {int? caret});
+
+  /// Scrolls about one page; [then] gets the row now at the height of [from],
+  /// and how far below its beginning that is.
+  void turnPage(
+    int direction,
+    PageRow from,
+    void Function(PageRow row, double y) then,
+  );
 
   /// Another page or a dialog lies above.
   bool get covered;
@@ -125,7 +151,7 @@ class _Signal extends ChangeNotifier {
 ///
 /// Listeners hear when [place] or [chosen] changes, not while typing.
 class WritingDesk extends ChangeNotifier {
-  WritingDesk(this.editor, {bool touch = false})
+  WritingDesk(this.editor, {bool touch = false, this._freely = false})
     : text = LineTextController(
         hidden: touch ? LineTextController.forKeyboards : '',
       ),
@@ -176,6 +202,20 @@ class WritingDesk extends ChangeNotifier {
   /// the member.
   void Function(String sceneId)? onShare;
 
+  /// The free text of a scene is to be put in order.
+  Future<void> Function(BuildContext context, String sceneId)? onStructure;
+
+  /// How far that is, for the head of the scene; it keeps itself up to date
+  /// and takes no room while nothing is going on.
+  Widget Function(BuildContext context, String sceneId)? structureStatus;
+
+  /// Text with several scenes was pasted into a page written freely: whether
+  /// it is to be spread over as many; null leaves it out.
+  Future<bool?> Function(List<({String title, String text})> scenes)? onScenes;
+
+  /// One of the ways to write was chosen for this play.
+  void Function(bool freely)? onPrefer;
+
   /// Who else reads single scenes, and what they remarked; null where that
   /// does not exist.
   SceneSharing? get sharing => _sharing;
@@ -214,6 +254,54 @@ class WritingDesk extends ChangeNotifier {
   final _headings = _Signal();
   bool _shelfOpen = false;
 
+  /// Scenes may be written freely. Without that only those are that already
+  /// have a free text.
+  bool get freely => _freely;
+  bool _freely;
+  set freely(bool freely) {
+    if (freely == _freely) return;
+    _freely = freely;
+    _restack();
+  }
+
+  /// A play without anything yet begins on a blank page.
+  bool get beginsFreely => _freely && _begins;
+  bool _begins = true;
+
+  /// Which way to write was chosen last in this play, null for none.
+  bool? get prefersFree => _prefers;
+  bool? _prefers;
+  set prefersFree(bool? freely) {
+    if (freely == _prefers) return;
+    _prefers = freely;
+    _restack();
+  }
+
+  /// Nothing but the page is wanted: no choices beside the scenes.
+  bool get quiet => _quiet;
+  bool _quiet = false;
+  set quiet(bool quiet) {
+    if (quiet == _quiet) return;
+    _quiet = quiet;
+    _headings();
+  }
+
+  /// The scenes that stand on the page without lines.
+  Set<String> _sheets = const {};
+
+  /// Scenes with lines that are shown as free text. Not before that changes
+  /// is it part of the script.
+  final _opened = <String>{};
+
+  /// Of those with lines: all of the free text was deleted just now.
+  final _emptied = <String>{};
+
+  /// Scenes without a line that are to be written in lines nevertheless.
+  final _lined = <String>{};
+
+  /// What [_opened] scenes say, for the script it was read from.
+  ({ScriptSource source, String id, String text})? _drawing;
+
   /// The rows from top to bottom.
   List<PageRow> get rows => _rows;
   int? indexOf(PageRow row) => _index[row];
@@ -230,8 +318,12 @@ class WritingDesk extends ChangeNotifier {
   SourceRole? role(String id) => _roles[id];
   SourceBlock? block(String id) => editor.block(id).value;
 
-  /// The lines of a scene, in order.
-  List<String> linesOf(String sceneId) => _lines[sceneId] ?? const [];
+  /// The lines of a scene, in order; none while it is written freely.
+  List<String> linesOf(String sceneId) =>
+      _sheets.contains(sceneId) ? const [] : linesBeneath(sceneId);
+
+  /// The lines it has, also when its free text stands for them.
+  List<String> linesBeneath(String sceneId) => _lines[sceneId] ?? const [];
   String? sceneOf(String blockId) => _sceneOf[blockId];
 
   /// The names that speak, as they stand in front of the text.
@@ -264,9 +356,12 @@ class WritingDesk extends ChangeNotifier {
     }
     _lines = lines;
     _sceneOf = sceneOf;
+    _sortSheets(source);
     List<PageRow> rowsOf(SourceScene scene) => [
       PageRow(RowKind.scene, scene.id),
-      if (lines[scene.id] case final ids? when ids.isNotEmpty)
+      if (_sheets.contains(scene.id))
+        PageRow(RowKind.sheet, scene.id)
+      else if (lines[scene.id] case final ids? when ids.isNotEmpty)
         for (final id in ids) PageRow(RowKind.line, id)
       else
         PageRow(RowKind.vacant, scene.id),
@@ -323,6 +418,7 @@ class WritingDesk extends ChangeNotifier {
 
   void _onStructure() {
     final before = _rows, at = _index[_place?.row];
+    _forgetSheets();
     _arrange();
     if (at != null && !_index.containsKey(_place!.row)) {
       _besideLoss = _nearest(before, at);
@@ -335,6 +431,20 @@ class WritingDesk extends ChangeNotifier {
       notifyListeners();
     }
     if (_place?.part == LinePart.title) _pull();
+    if (sheetId case final id? when !_scenes.containsKey(id)) {
+      // A page that was still blank says nothing when it goes.
+      _lineGone(_place!);
+    }
+    if (at != null && !_index.containsKey(_place!.row)) _otherWay(_place!);
+  }
+
+  /// Rows, headings and what is written, after the desk itself decided how a
+  /// scene is to stand on the page.
+  void _restack() {
+    final before = _rows;
+    _arrange();
+    if (!listEquals(before, _rows)) _order();
+    _headings();
   }
 
   // ------------------------------------------------------------- Writing
@@ -346,12 +456,18 @@ class WritingDesk extends ChangeNotifier {
 
   /// The block being written, if it is one.
   String? get lineId => switch (_place) {
-    WritingPlace(:final id, :final part) when part != LinePart.title => id,
+    WritingPlace(:final id, part: LinePart.text || LinePart.role) => id,
+    _ => null,
+  };
+
+  /// The scene whose free text is being written.
+  String? get sheetId => switch (_place) {
+    WritingPlace(:final id, part: LinePart.sheet) => id,
     _ => null,
   };
 
   final menu = ValueNotifier<LineMenu?>(null);
-  ValueListenable<SourceBlock?>? _watched;
+  Listenable? _watched;
 
   /// The text as of the last change that was passed on.
   String _seen = '';
@@ -361,6 +477,22 @@ class WritingDesk extends ChangeNotifier {
 
   /// Set while what was typed is passed on.
   bool _passing = false;
+
+  /// A step is being taken back.
+  bool _undoing = false;
+
+  /// The free text shown is that of the lines and nowhere kept so far.
+  bool _drawn = false;
+
+  /// The page written freely that was left last, and where the caret was.
+  (WritingPlace, int)? _rested;
+
+  /// Where the caret was in each of them when it was left.
+  final _carets = <String, int>{};
+
+  /// The scene whose text was taken from under the caret as a whole, and what
+  /// it said: that may stand in its lines now.
+  (String, String)? _taken;
 
   /// A typed „/…“ that is not yet part of the script.
   bool _command = false;
@@ -383,20 +515,23 @@ class WritingDesk extends ChangeNotifier {
   /// Kinds are tried out with Tab: who spoke before is kept.
   final _spoke = <String, List<String>>{};
 
+  /// What stands at [place]; null when that is gone.
+  String? textOf(WritingPlace place) => _textAt(place);
+
   String? _textAt(WritingPlace place) => switch (place.part) {
     LinePart.text => block(place.id)?.text,
     LinePart.title => _scenes[place.id]?.title,
+    LinePart.sheet =>
+      _scenes.containsKey(place.id) ? _sheetText(place.id) : null,
     LinePart.role => switch (block(place.id)) {
       null => null,
       final block => speakers(block),
     },
   };
 
-  BlockKind? get kind => switch (_place) {
-    WritingPlace(:final id, :final part) when part != LinePart.title => block(
-      id,
-    )?.kind,
-    _ => null,
+  BlockKind? get kind => switch (lineId) {
+    null => null,
+    final id => block(id)?.kind,
   };
 
   void _setText(
@@ -420,6 +555,14 @@ class WritingDesk extends ChangeNotifier {
     TextAffinity affinity = TextAffinity.downstream,
     bool show = true,
   }) {
+    if (_instead(place, offset) case (final other, final at)?) {
+      return write(
+        other,
+        offset: at,
+        base: base == null ? null : _instead(place, base)!.$2,
+        show: show,
+      );
+    }
     if (!_index.containsKey(place.row)) {
       // Put aside and out of sight, or not arranged yet.
       if (_scenes[_sceneOf[place.id] ?? place.id]?.parked ?? false) {
@@ -435,19 +578,33 @@ class WritingDesk extends ChangeNotifier {
     // Leaving the name may have written the text beside it.
     final line = _textAt(place);
     if (line == null) return;
-    if (moved) _untitled = place.part == LinePart.title && line.isEmpty;
+    if (moved) {
+      _untitled =
+          place.part == LinePart.title && line.isEmpty && !isSheet(place.id);
+    }
     _place = place;
     _column = null;
+    text.tabs = place.part == LinePart.sheet;
+    if (moved) text.mark(const []);
+    _drawn = place.part == LinePart.sheet && _isDrawn(place.id);
     _setText(
       line,
       offset: offset ?? line.length,
       base: base,
       affinity: affinity,
     );
-    if (place.part != LinePart.title) {
-      _watched = editor.block(place.id)..addListener(_pull);
-    }
-    editor.setEditing(lineId);
+    _watched?.removeListener(_pull);
+    _watched = switch (place.part) {
+      LinePart.title => null,
+      // Shown from its lines, it changes with them.
+      LinePart.sheet when _drawn => Listenable.merge([
+        editor.draft(place.id),
+        editor,
+      ]),
+      LinePart.sheet => editor.draft(place.id),
+      LinePart.text || LinePart.role => editor.block(place.id),
+    }?..addListener(_pull);
+    editor.setEditing(lineId ?? sheetId);
     _chosen.clear();
     _anchor = _head = null;
     if (place.part == LinePart.role) _offerRoles();
@@ -477,6 +634,11 @@ class WritingDesk extends ChangeNotifier {
     _proposedIn = null;
     _bracket = null;
     menu.value = null;
+    _rested = place.part == LinePart.sheet ? (place, text.extent) : null;
+    if (_rested != null && text.line.isNotEmpty) {
+      _carets[place.id] = text.extent;
+    }
+    if (_emptied.contains(place.id)) _soon(() => _returnLines(place.id));
     if (place.part == LinePart.role) {
       // Written out in full, a known name counts without Enter as well, and
       // a sentence is not lost.
@@ -527,10 +689,20 @@ class WritingDesk extends ChangeNotifier {
     if (text.composing && (_passing || !touchKeyboard)) return;
     _bracket = null;
     final old = text.line;
+    final sheet = place.part == LinePart.sheet;
+    final moved = sheet ? movedCaret : movedOffset;
+    if (sheet) {
+      _drawn = _isDrawn(place.id);
+      if (now.isEmpty) {
+        _taken = (place.id, old);
+        _carets[place.id] = text.extent;
+      }
+      view?.hold(place.id, old, now, caret: text.extent);
+    }
     _setText(
       now,
-      offset: movedOffset(old, now, text.extent),
-      base: text.collapsed ? null : movedOffset(old, now, text.base),
+      offset: moved(old, now, text.extent),
+      base: text.collapsed ? null : moved(old, now, text.base),
     );
   }
 
@@ -546,7 +718,7 @@ class WritingDesk extends ChangeNotifier {
       _setText('', offset: 0);
       _leave();
       if (next != null) {
-        write(WritingPlace(next.id));
+        write(_placeOf(next));
       } else {
         rest();
         // The keys go on working, to undo further above all.
@@ -562,7 +734,8 @@ class WritingDesk extends ChangeNotifier {
   /// there: the next of its scene, the one above, then any.
   PageRow? _nearest(List<PageRow> before, int index) {
     bool stays(PageRow row) =>
-        row.kind == RowKind.line && _index.containsKey(row);
+        (row.kind == RowKind.line || row.kind == RowKind.sheet) &&
+        _index.containsKey(row);
     final below = before
         .skip(index + 1)
         .takeWhile((row) => row.kind == RowKind.line);
@@ -571,10 +744,12 @@ class WritingDesk extends ChangeNotifier {
         before.skip(index).where(stays).firstOrNull;
   }
 
-  static WritingPlace _placeOf(PageRow row) => WritingPlace(
-    row.id,
-    row.kind == RowKind.scene ? LinePart.title : LinePart.text,
-  );
+  static WritingPlace _placeOf(PageRow row) =>
+      WritingPlace(row.id, switch (row.kind) {
+        RowKind.scene => LinePart.title,
+        RowKind.sheet => LinePart.sheet,
+        _ => LinePart.text,
+      });
 
   void _onFieldFocus() {
     if (field.hasFocus || _place == null) return;

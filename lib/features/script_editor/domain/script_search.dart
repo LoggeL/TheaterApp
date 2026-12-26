@@ -1,3 +1,4 @@
+import 'free/free_lines.dart';
 import 'script_editor.dart';
 import 'script_source.dart';
 
@@ -50,34 +51,53 @@ final _wordCharacter = RegExp(r'[\p{L}\p{N}]', unicode: true);
 bool _wordAt(String text, int index) => _wordCharacter.hasMatch(text[index]);
 
 /// Where a search found something: characters [start] to [end] of the text of
-/// [blockId].
+/// [blockId], or of the free text of [sceneId].
 class SearchHit {
-  const SearchHit(this.blockId, this.start, this.end, {this.parked = false});
+  const SearchHit(
+    this.blockId,
+    this.start,
+    this.end, {
+    this.sceneId = '',
+    this.parked = false,
+  });
+
+  /// Empty when it is in the free text of a scene.
   final String blockId;
+
+  /// Only there for a place in a free text.
+  final String sceneId;
   final int start, end;
 
   /// In a scene that is put aside.
   final bool parked;
 }
 
-/// All places in playing order, those in parked scenes last.
+/// All places in playing order, those in parked scenes last. Of a scene that
+/// is written freely only its free text is looked at.
 List<SearchHit> findInScript(ScriptSource source, ScriptSearch search) {
   final parked = {
     for (final s in source.scenes)
       if (s.parked) s.id,
   };
   return [
-    for (final block in source.blocks)
+    for (final block in asWritten(source).blocks)
       if (search.looksIn(block))
         for (final m in search.matchesIn(block.text))
-          SearchHit(
-            block.id,
-            m.start,
-            m.end,
-            parked: parked.contains(block.sceneId),
-          ),
+          hitIn(block, m.start, m.end, parked: parked.contains(block.sceneId)),
   ];
 }
+
+/// The place from [start] to [end] in the text of [block].
+SearchHit hitIn(SourceBlock block, int start, int end, {bool parked = false}) =>
+    block is FreeLine
+    ? SearchHit(
+        '',
+        block.start + start,
+        block.start + end,
+        sceneId: block.sceneId,
+        parked: parked,
+      )
+    : SearchHit(block.id, start, end, parked: parked);
 
 /// Replaces the single [hit], unless its text is no longer what was found.
 bool replaceHit(
@@ -86,6 +106,19 @@ bool replaceHit(
   SearchHit hit,
   String replacement,
 ) {
+  if (hit.blockId.isEmpty) {
+    final text = editor.draft(hit.sceneId).value;
+    final there = findInScript(editor.source, search).any(
+      (h) =>
+          h.sceneId == hit.sceneId && h.start == hit.start && h.end == hit.end,
+    );
+    if (!there) return false;
+    editor.updateScene(
+      hit.sceneId,
+      draft: text.replaceRange(hit.start, hit.end, replacement),
+    );
+    return true;
+  }
   final block = editor.block(hit.blockId).value;
   if (block == null ||
       !search
@@ -106,22 +139,27 @@ int replaceInScript(
   ScriptSearch search,
   String replacement,
 ) => editor.together(() {
-  var count = 0;
-  for (final block in editor.source.blocks) {
-    if (!search.looksIn(block)) continue;
-    final matches = search.matchesIn(block.text).toList();
-    if (matches.isEmpty) continue;
-    count += matches.length;
+  final byText = <(String, String), List<SearchHit>>{};
+  final hits = findInScript(editor.source, search);
+  for (final hit in hits) {
+    (byText[(hit.blockId, hit.sceneId)] ??= []).add(hit);
+  }
+  for (final MapEntry(key: (id, sceneId), value: places) in byText.entries) {
+    final was = id.isEmpty
+        ? editor.draft(sceneId).value
+        : editor.block(id).value!.text;
     final text = StringBuffer();
     var from = 0;
-    for (final m in matches) {
+    for (final hit in places) {
       text
-        ..write(block.text.substring(from, m.start))
+        ..write(was.substring(from, hit.start))
         ..write(replacement);
-      from = m.end;
+      from = hit.end;
     }
-    text.write(block.text.substring(from));
-    editor.updateBlock(block.id, text: '$text');
+    text.write(was.substring(from));
+    id.isEmpty
+        ? editor.updateScene(sceneId, draft: '$text')
+        : editor.updateBlock(id, text: '$text');
   }
-  return count;
+  return hits.length;
 });

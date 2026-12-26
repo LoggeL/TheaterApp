@@ -24,9 +24,13 @@ class DeskAction {
     this.color,
     this.destructive = false,
     this.children = const [],
+    this.note,
   });
   final IconData icon;
   final String label;
+
+  /// What comes of it, in a sentence below the label.
+  final String? note;
 
   /// Null when it does not apply right now.
   final VoidCallback? run;
@@ -244,8 +248,16 @@ MenuStyle menuStyle(BuildContext context) => MenuStyle(
   ),
 );
 
-/// [actions] as the entries of a [MenuAnchor].
-List<Widget> menuButtons(BuildContext context, List<DeskAction> actions) {
+/// [actions] as the entries of a [MenuAnchor]. With [focusFirst] the first of
+/// them that can be chosen takes the focus.
+List<Widget> menuButtons(
+  BuildContext context,
+  List<DeskAction> actions, {
+  bool focusFirst = false,
+}) {
+  final first = focusFirst
+      ? actions.where((a) => a.run != null && a.children.isEmpty).firstOrNull
+      : null;
   final theme = Theme.of(context), scheme = theme.colorScheme;
   final style = MenuItemButton.styleFrom(
     minimumSize: const Size(220, 44),
@@ -279,6 +291,7 @@ List<Widget> menuButtons(BuildContext context, List<DeskAction> actions) {
         )
       else
         MenuItemButton(
+          autofocus: identical(action, first),
           style: action.destructive
               ? style.copyWith(
                   foregroundColor: WidgetStatePropertyAll(scheme.error),
@@ -297,9 +310,38 @@ List<Widget> menuButtons(BuildContext context, List<DeskAction> actions) {
                   ),
                 ),
           onPressed: action.run,
-          child: Text(action.label),
+          child: action.note == null
+              ? Text(action.label)
+              : _Noted(action.label, action.note!),
         ),
   ];
+}
+
+/// An entry of a menu that says below its [label] what comes of it.
+class _Noted extends StatelessWidget {
+  const _Noted(this.label, this.note);
+  final String label, note;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: const BoxConstraints(maxWidth: 300),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 2),
+          Text(
+            note,
+            style: StageText.note.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 /// The same as a sheet from below, for the finger.
@@ -317,7 +359,12 @@ Future<void> showActionSheet(
       icon: action.icon,
       iconColor: action.destructive ? scheme.error : action.color,
       title: action.label,
-      titleStyle: action.destructive ? TextStyle(color: scheme.error) : null,
+      titleStyle: action.destructive
+          ? TextStyle(color: scheme.error)
+          : action.run == null && action.children.isEmpty
+          ? TextStyle(color: scheme.onSurfaceVariant)
+          : null,
+      subtitle: action.note,
       trailing: action.checked
           ? Icon(Icons.check_rounded, color: scheme.primary)
           : action.children.isNotEmpty

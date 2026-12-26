@@ -111,9 +111,9 @@ class _ReadingSettingsState extends State<_ReadingSettings> {
               child: NoticeBar(
                 'Dieses Gerät hat keine eigene deutsche Stimme.',
                 detail:
-                    'Stimmen aus dem Internet nutzt die App nicht, damit der '
-                    'Text nicht an fremde Server geht. „Von selbst weiter“ '
-                    'läuft stumm.',
+                    'Stimmen aus dem Internet nutzt die App nicht, damit zum '
+                    'Vorlesen kein Text an fremde Server geht. „Von selbst '
+                    'weiter“ läuft stumm.',
                 icon: Icons.volume_off_outlined,
                 tone: NoticeTone.neutral,
               ),

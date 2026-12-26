@@ -1,6 +1,6 @@
 # Auto-Deploy auf HomeBox einrichten
 
-Vorlagen für den Pull-Deployer `tool/autodeploy.py`. Ablauf und Betrieb stehen in [docs/operations.md](../../docs/operations.md#web-build-veröffentlichen). Hier steht nur die einmalige Einrichtung als Nutzer `logge`. Der Timer `theater-backup.*` für die Datensicherung gehört nicht dazu; seine Einrichtung steht in docs/operations.md unter [Backup und Wiederherstellung](../../docs/operations.md#backup-und-wiederherstellung). Es gibt keinen eingehenden Port und keinen Runner am öffentlichen Repository.
+Vorlagen für den Pull-Deployer `tool/autodeploy.py`. Ablauf und Betrieb stehen in [docs/operations.md](../../docs/operations.md#web-build-veröffentlichen). Hier steht nur die einmalige Einrichtung als Nutzer `logge`. Der Timer `theater-backup.*` für die Datensicherung gehört nicht dazu; seine Einrichtung steht in docs/operations.md unter [Backup und Wiederherstellung](../../docs/operations.md#backup-und-wiederherstellung). Ebenso wenig der Dienst `theater-ai.service`, der KI-Aufträge des Servers mit der Codex CLI ausführt ([KI-Aufträge](../../docs/operations.md#ki-aufträge-codex-auf-der-homebox)). Es gibt keinen eingehenden Port und keinen Runner am öffentlichen Repository.
 
 **Vertrauensmodell:** Alles, was auf `main` landet und `verify` besteht, läuft danach ohne weitere Prüfung auf HomeBox, als `logge` (Docker-Gruppe, also Root-äquivalent). `tool/deploy.py` und `tool/backup.py` kommen aus dem gepushten Commit. Sie könnten auch den installierten Deployer, die Units, das GitHub-Token, den Dokploy-Schlüssel, die Backups und den `gh`-Login in `~/.config/gh/hosts.yml` lesen oder ändern. Bisher brauchte ein Deploy eine Person, die `deploy.py` startet. Jetzt reicht ein Push. Jede Berechtigung zum Pushen auf `main` ist damit ein Zugang zur Produktion, auch Tokens von Agenten oder Codex-Sitzungen.
 
@@ -82,3 +82,9 @@ set -a; . ~/.config/theater-autodeploy/env; set +a
 ```
 
 Wenn Dokploy auf eine andere GitHub-App oder Installation wechselt, die IDs im Helper prüfen und die installierte Kopie aktualisieren.
+
+## Dienst für KI-Aufträge
+
+`theater-ai.service` startet `~/projects/theater-autodeploy/bin/ai_worker.py`, auch das eine Kopie, die nach Änderungen neu installiert wird. Er steht ständig bereit, statt auf einen Timer zu warten. Einrichten, Prüfen, Ausschalten und Hilfe bei Störungen stehen in docs/operations.md unter [KI-Aufträge](../../docs/operations.md#ki-aufträge-codex-auf-der-homebox).
+
+Anders als der Auto-Deploy ist er abgeschottet, denn er gibt fremden Text an ein Sprachmodell: vom Benutzerordner nur `~/.codex` und der Auftragsordner, kein Docker, keine Schlüssel, keine Datenbank. Schreiben darf er in `~/.codex`, weil Codex dort seine Anmeldung erneuert, nicht aber in dessen Programme und Einstellungen. Nach Änderungen an der Unit prüfen, dass das so bleibt.

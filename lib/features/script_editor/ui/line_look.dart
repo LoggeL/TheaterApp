@@ -6,6 +6,7 @@ import '../../../app/theme/stage_theme.dart';
 import '../../../app/theme/stage_tokens.dart';
 import '../../scripts/domain/cue_category.dart';
 import '../domain/script_source.dart';
+import 'desk/line_text.dart' show tabbed;
 
 /// The order in which Tab walks through the kinds and the menu lists them.
 const lineKinds = [
@@ -48,9 +49,6 @@ extension BlockKindLook on BlockKind {
   Color get color => this == BlockKind.dialogue
       ? StageTheme.orange
       : cueCategoryInfo(name).color;
-
-  /// Light, sound and the like: a narrow coloured line.
-  bool get isCue => this != BlockKind.dialogue && this != BlockKind.direction;
 }
 
 /// Which text of a line is written in.
@@ -63,6 +61,9 @@ enum LinePart {
 
   /// The title of a scene.
   title,
+
+  /// All of a scene that is written freely.
+  sheet,
 }
 
 /// The measures of the manuscript page for one width and text size.
@@ -128,6 +129,11 @@ class ManuscriptMetrics {
   double get textStart => stacked ? margin : margin + nameWidth + gap;
   double get pageWidth => stacked ? textWidth : nameWidth + gap + textWidth;
 
+  /// Of a page written freely. It begins below the title and is no wider than
+  /// one likes to read.
+  double get sheetWidth =>
+      stacked ? textWidth : math.min(pageWidth, 680 * math.max(1.0, scale));
+
   @override
   bool operator ==(Object other) =>
       other is ManuscriptMetrics &&
@@ -178,6 +184,7 @@ class ManuscriptLook {
   TextStyle style(LinePart part, BlockKind? kind) => switch (part) {
     LinePart.role => name,
     LinePart.title => title,
+    LinePart.sheet => spoken,
     LinePart.text => switch (kind) {
       null || BlockKind.dialogue => spoken,
       BlockKind.direction => direction,
@@ -221,6 +228,7 @@ class ManuscriptLook {
     LinePart.text => metrics.textWidth,
     LinePart.role => metrics.nameWidth,
     LinePart.title => metrics.pageWidth,
+    LinePart.sheet => metrics.sheetWidth,
   };
   double startOf(LinePart part, BlockKind? kind) => switch (part) {
     LinePart.text when metrics.stacked && (kind?.isCue ?? false) =>
@@ -237,7 +245,9 @@ class ManuscriptLook {
   TextPainter lay(String text, LinePart part, BlockKind? kind) {
     final style = this.style(part, kind);
     return TextPainter(
-      text: TextSpan(text: text, style: style),
+      text: part == LinePart.sheet
+          ? TextSpan(style: style, children: tabbed(text))
+          : TextSpan(text: text, style: style),
       textDirection: TextDirection.ltr,
       textScaler: scaler,
       strutStyle: strut(style),

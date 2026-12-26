@@ -39,6 +39,7 @@ extension DeskKeys on WritingDesk {
   }
 
   bool _press(KeyEvent event, _Held held) {
+    if (sheetId != null) return _pressOnSheet(event, held);
     final key = event.logicalKey;
     final open = menu.value is ChoiceMenu<Object?>;
     final part = _place!.part;
@@ -171,8 +172,13 @@ extension DeskKeys on WritingDesk {
         final id = _head ?? subject.lastOrNull;
         if (id != null) {
           write(WritingPlace(id));
+        } else if (_rested case (final place, final at)?
+            when _index.containsKey(place.row)) {
+          write(place, offset: at);
         } else if (_lastLine case final last?) {
           write(WritingPlace(last));
+        } else if (_rows.where(canReach).lastOrNull case final last?) {
+          write(WritingDesk._placeOf(last));
         } else {
           return false;
         }
@@ -220,6 +226,10 @@ extension DeskKeys on WritingDesk {
       case LinePart.role:
         choose();
         if (_place?.part == LinePart.role) write(WritingPlace(place.id));
+      case LinePart.sheet:
+        insertText('\n');
+      case LinePart.title when isSheet(place.id):
+        write(WritingPlace(place.id, LinePart.sheet), offset: 0);
       case LinePart.title:
         final first = linesOf(place.id).firstOrNull;
         if (first != null && (block(first)?.text.isEmpty ?? false)) {
@@ -343,6 +353,10 @@ extension DeskKeys on WritingDesk {
     switch (place.part) {
       case LinePart.role:
         break;
+      case LinePart.sheet when canReach(PageRow(RowKind.scene, place.id)):
+        write(WritingPlace(place.id, LinePart.title));
+      case LinePart.sheet:
+        _joinSheet(place.id);
       case LinePart.title:
         _joinScene(place.id);
       case LinePart.text:
@@ -427,7 +441,7 @@ extension DeskKeys on WritingDesk {
   /// The next row above or below the caret can go to.
   PageRow? _neighbour(PageRow row, int step) {
     for (var i = _index[row]! + step; i >= 0 && i < _rows.length; i += step) {
-      if (_rows[i].writable) return _rows[i];
+      if (canReach(_rows[i])) return _rows[i];
     }
     return null;
   }
@@ -436,17 +450,16 @@ extension DeskKeys on WritingDesk {
     final place = _place!, view = this.view;
     if (view == null) return;
     final line = text.line;
-    final painter = view.lay(line, place.part, kind);
+    final laid = view.laid(place, line, kind);
     final extent = text.extent;
-    final caret = painter.getOffsetForCaret(
+    final caret = laid.caret(
       TextPosition(offset: extent, affinity: text.selection.affinity),
-      Rect.zero,
     );
     final left = view.startOf(place.part, kind);
     final column = _column ?? left + caret.dx;
-    final y = caret.dy + painter.preferredLineHeight * (step + .5);
-    if (y >= 0 && y < painter.height) {
-      final to = painter.getPositionForOffset(Offset(column - left, y));
+    final y = caret.dy + laid.lineHeight * (step + .5);
+    if (y >= 0 && y < laid.height) {
+      final to = laid.at(Offset(column - left, y));
       _setText(
         line,
         offset: to.offset,
@@ -466,7 +479,8 @@ extension DeskKeys on WritingDesk {
     } else {
       _setText(line, offset: step < 0 ? 0 : line.length);
     }
-    painter.dispose();
+    laid.dispose();
+    if (_place == place && place.part == LinePart.sheet) view.show(place.row);
     _column = column;
   }
 
@@ -474,11 +488,11 @@ extension DeskKeys on WritingDesk {
   void _lineEdge(int step, {required bool extend}) {
     final view = this.view;
     if (view == null) return;
-    final painter = view.lay(text.line, _place!.part, kind);
-    final edge = painter.getLineBoundary(
+    final laid = view.laid(_place!, text.line, kind);
+    final edge = laid.line(
       TextPosition(offset: text.extent, affinity: text.selection.affinity),
     );
-    painter.dispose();
+    laid.dispose();
     _column = null;
     _setText(
       text.line,
@@ -488,19 +502,25 @@ extension DeskKeys on WritingDesk {
     );
   }
 
-  /// Puts the caret into the last or first line of [row], at [column].
-  void _enterRow(PageRow row, double column, {required bool fromBelow}) {
+  /// Puts the caret into the last or first line of [row], or the one at [y]
+  /// of it, at [column].
+  void _enterRow(
+    PageRow row,
+    double column, {
+    required bool fromBelow,
+    double? y,
+  }) {
     final place = WritingDesk._placeOf(row), view = this.view!;
     final kind = place.part == LinePart.text ? block(place.id)?.kind : null;
-    final painter = view.lay(_textAt(place) ?? '', place.part, kind);
-    final half = painter.preferredLineHeight / 2;
-    final to = painter.getPositionForOffset(
+    final laid = view.laid(place, _textAt(place) ?? '', kind);
+    final half = laid.lineHeight / 2;
+    final to = laid.at(
       Offset(
         column - view.startOf(place.part, kind),
-        fromBelow ? painter.height - half : half,
+        y ?? (fromBelow ? laid.height - half : half),
       ),
     );
-    painter.dispose();
+    laid.dispose();
     write(place, offset: to.offset, affinity: to.affinity);
     _column = column;
   }
@@ -514,22 +534,22 @@ extension DeskKeys on WritingDesk {
   void _turnPage(int step) {
     final place = _place!, view = this.view;
     if (view == null) return;
-    final painter = view.lay(text.line, place.part, kind);
-    final caret = painter.getOffsetForCaret(
-      TextPosition(offset: text.extent),
-      Rect.zero,
-    );
-    painter.dispose();
+    final laid = view.laid(place, text.line, kind);
+    final caret = laid.caret(TextPosition(offset: text.extent));
+    laid.dispose();
     final column = _column ?? view.startOf(place.part, kind) + caret.dx;
-    view.turnPage(step, place.row, (row) {
-      if (_place == place && row != place.row && row.writable) {
+    view.turnPage(step, place.row, (row, y) {
+      if (_place != place) return;
+      if (row.kind == RowKind.sheet) {
+        _enterRow(row, column, fromBelow: false, y: y);
+      } else if (row != place.row && canReach(row)) {
         _enterRow(row, column, fromBelow: false);
       }
     });
   }
 
   void _toEnd(int step) {
-    final ends = _rows.where((row) => row.writable);
+    final ends = _rows.where(canReach);
     if (ends.isEmpty) return;
     write(
       WritingDesk._placeOf(step < 0 ? ends.first : ends.last),

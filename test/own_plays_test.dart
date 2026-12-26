@@ -13,6 +13,7 @@ import 'package:theater_app/features/script_editor/domain/last_place.dart';
 import 'package:theater_app/features/script_editor/domain/script_ops.dart';
 import 'package:theater_app/features/script_editor/domain/script_source.dart';
 import 'package:theater_app/features/script_editor/ui/desk/writing_desk.dart';
+import 'package:theater_app/features/script_editor/ui/line_look.dart';
 import 'package:theater_app/features/script_editor/ui/manuscript/manuscript_view.dart';
 import 'package:theater_app/features/script_editor/ui/panels/scene_rail.dart';
 import 'package:theater_app/features/script_editor/ui/panels/side_column.dart';
@@ -141,7 +142,20 @@ Widget _scripts(AppController c) =>
 WritingDesk _desk(WidgetTester tester) =>
     tester.widget<ManuscriptView>(find.byType(ManuscriptView)).desk;
 
-/// The first line of a play that was just begun, without a tap before it.
+/// The first words of a play that was just begun, on a blank page and without
+/// a tap before them.
+Future<void> _write(WidgetTester tester) async {
+  // In the text and nowhere else: no page asks how to begin.
+  expect(find.byType(StartPage), findsNothing);
+  final desk = _desk(tester), scene = desk.scenes.single.id;
+  expect(desk.place, WritingPlace(scene, LinePart.sheet));
+  expect(tester.testTextInput.isVisible, isTrue);
+  await Typist(tester).type('Fährt hier noch was?');
+  await tester.pumpAndSettle();
+  expect(desk.editor.draft(scene).value.trim(), 'Fährt hier noch was?');
+}
+
+/// The first line of one that is written in lines.
 Future<void> _writeLine(WidgetTester tester) async {
   // In the text and nowhere else: no page asks how to begin.
   expect(find.byType(StartPage), findsNothing);
@@ -394,9 +408,11 @@ void main() {
     Future<(SharingServer, AppController)> begun(
       WidgetTester tester, {
       Size size = _wide,
+      bool freely = true,
     }) async {
       final server = _author(own: [_play('bus', 'Der letzte Bus')])
         ..begin('bus');
+      if (freely) server.allowFreeText();
       final controller = await _open(tester, server, size: size);
       await tester.tap(_goOn);
       await tester.pumpAndSettle();
@@ -419,6 +435,19 @@ void main() {
       await tester.tap(_goOn);
       await tester.pumpAndSettle();
       expect(_desk(tester).scenes, hasLength(1));
+      await _write(tester);
+      await _pause(tester);
+      final model = server.plays['bus']!.model;
+      final scene = model.scene(model.sceneOrder.single)!;
+      expect((scene.title, scene.draft), ('', 'Fährt hier noch was?'));
+      expect(model.blocks, isEmpty);
+      await _close(tester, controller);
+    });
+
+    testWidgets('begins with a line where nothing can be written freely', (
+      tester,
+    ) async {
+      final (server, controller) = await begun(tester, freely: false);
       await _writeLine(tester);
       await _pause(tester);
       final model = server.plays['bus']!.model;
@@ -430,6 +459,42 @@ void main() {
       );
       await _close(tester, controller);
     });
+
+    testWidgets(
+      'goes on at the place on the page, and in the way chosen',
+      (tester) async {
+        final (server, controller) = await begun(tester);
+        await _write(tester);
+        final typist = Typist(tester), scene = _desk(tester).scenes.single.id;
+        await typist.press(LogicalKeyboardKey.enter);
+        await typist.type('Nein.');
+        for (var i = 0; i < 8; i++) {
+          await typist.press(LogicalKeyboardKey.arrowLeft);
+        }
+        await _leave(tester);
+        expect(
+          server.plays['bus']!.model.scene(scene)!.draft,
+          'Fährt hier noch was?\nNein.',
+        );
+        await tester.tap(_goOn);
+        await tester.pumpAndSettle();
+        expect(_desk(tester).place, WritingPlace(scene, LinePart.sheet));
+        expect(_desk(tester).text.extent, 'Fährt hier noch was'.length - 1);
+        // Everything given up, in lines from now on.
+        final desk = _desk(tester)..select(0, 99);
+        await tester.pump();
+        await typist.press(LogicalKeyboardKey.backspace);
+        await typist.erase();
+        desk.writeInLines(tester.element(find.byType(ManuscriptView)), scene);
+        await _pause(tester);
+        await _leave(tester);
+        await tester.tap(_goOn);
+        await tester.pumpAndSettle();
+        expect(_desk(tester).beginsFreely, isFalse);
+        await _close(tester, controller);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.linux),
+    );
 
     testWidgets('begun on another device has no second first scene', (
       tester,
@@ -478,7 +543,7 @@ void main() {
         }
         await shoot(tester, 'ruhig-leer');
         final tabs = tester.getRect(find.byType(ViewTabs));
-        await _writeLine(tester);
+        await _write(tester);
         final line = tester.getRect(_line('Fährt hier noch was?'));
         await _pause(tester);
         for (final later in [publish, search, undo, redo]) {
@@ -492,11 +557,11 @@ void main() {
         await shoot(tester, 'ruhig-mit-text');
         // Everything deleted again can still be had back.
         final desk = _desk(tester), only = desk.place!.id;
-        desk.editor.updateBlock(only, text: '');
+        desk.editor.updateScene(only, draft: '');
         await _pause(tester);
         await tester.tap(undo);
         await _pause(tester);
-        expect(desk.block(only)!.text, 'Fährt hier noch was?');
+        expect(desk.editor.draft(only).value, 'Fährt hier noch was?');
         expect(tester.widget<IconButton>(_button(redo)).onPressed, isNotNull);
         // From the next time on it looks like every play.
         await _leave(tester);
@@ -521,10 +586,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(SceneRail), findsOneWidget);
       expect(find.byType(SideColumn), findsOneWidget);
-      _desk(tester).editor.updateBlock(
-        _desk(tester).linesOf(_desk(tester).scenes.single.id).single,
-        text: 'Es regnet.',
-      );
+      _desk(
+        tester,
+      ).editor.updateScene(_desk(tester).scenes.single.id, draft: 'Es regnet.');
       await _pause(tester);
       expect(find.byType(SceneRail), findsOneWidget);
       expect(find.byType(SideColumn), findsOneWidget);
@@ -571,7 +635,7 @@ void main() {
         }
 
         expect(await offered(), [false, false, false]);
-        await _writeLine(tester);
+        await _write(tester);
         expect(await offered(), [true, true, true]);
         await _close(tester, controller);
       },

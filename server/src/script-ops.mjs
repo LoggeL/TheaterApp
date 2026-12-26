@@ -20,13 +20,15 @@ const cardKinds = ['concept', 'page', 'figure', 'scene', 'strand', 'beat', 'act'
 /** What the reader can do to a published script. */
 const liveOps = ['block.insert', 'block.update', 'block.delete'];
 /** Sizes far beyond a real play (the largest has about 1,000 lines); they only stop runaways. */
-export const scriptLimits = Object.freeze({ ops: 10000, blocks: 10000, scenes: 500, roles: 500, notes: 5000, cards: 5000, rolesPerLine: 50, merged: 2000 });
+export const scriptLimits = Object.freeze({ ops: 10000, blocks: 10000, scenes: 500, roles: 500, notes: 5000, cards: 5000, rolesPerLine: 50, merged: 2000, draft: 60000 });
 // `line` fields hold one line. A value that is too long or not allowed rejects its op as `invalid`,
 // a wrong type the whole batch: that is a broken client, not something a person wrote.
 const [asText, asLine, asChoice, asFlag, asIds] = [{ max: 5000 }, { max: 300, line: true }, { max: 200 }, { flag: true }, { ids: 200 }];
 const fieldRules = Object.freeze({
   block: { kind: { oneOf: blockKinds }, roles: { ids: scriptLimits.rolesPerLine }, text: { max: 20000 }, microphone: { max: 100, line: true } },
-  scene: { number: { max: 20, line: true }, title: { max: 300, line: true }, summary: { max: 5000 }, setting: { max: 500 }, status: { oneOf: sceneStates }, parked: { flag: true } },
+  // `draft` is the scene as its author writes it down, before it is put into lines. As long as there is
+  // any, the lines of the scene are only the last state that was.
+  scene: { number: { max: 20, line: true }, title: { max: 300, line: true }, summary: { max: 5000 }, setting: { max: 500 }, status: { oneOf: sceneStates }, parked: { flag: true }, draft: { max: scriptLimits.draft } },
   role: { name: { max: 120, line: true, needed: true }, actor: { max: 200, line: true }, microphone: { max: 100, line: true }, description: { max: 5000 } },
   note: { text: { max: 5000 }, done: { flag: true } },
   // The same as `cardFields` in lib/features/script_editor/domain/story/story_card.dart. Which kind of
@@ -42,7 +44,7 @@ const fieldRules = Object.freeze({
 });
 const defaults = Object.freeze({
   block: { kind: 'direction', roles: [], text: '', microphone: '' },
-  scene: { number: '', title: '', summary: '', setting: '', status: '', parked: false },
+  scene: { number: '', title: '', summary: '', setting: '', status: '', parked: false, draft: '' },
   role: { name: '', actor: '', microphone: '', description: '' },
   note: { text: '', done: false },
   card: Object.fromEntries(Object.entries(fieldRules.card).map(([field, rule]) => [field, rule.flag ? false : rule.ids ? [] : ''])),
@@ -66,6 +68,11 @@ const clean = (value, line) => {
   const text = value.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '');
   return line ? text.replace(/\s*\n\s*/g, ' ').trim() : text;
 };
+/** Two texts that became of the same one, when nobody can be asked: the newer one, and behind it what only `own` says. */
+function bothTexts(newer, own, gap) {
+  const plain = part => part.replace(/\s+/g, ' ').trim(), there = new Set(newer.split(gap).map(plain)), more = own.split(gap).filter(part => plain(part) && !there.has(plain(part)));
+  return more.length ? [newer.trimEnd(), ...more].join(gap) : newer;
+}
 const checkId = (value, what = 'id') => {
   if (typeof value !== 'string' || !value.trim() || value.length > 200 || /[\u0000-\u001f\u007f]/.test(value) || value.startsWith('__')) malformed(`Ungültige Kennung (${what}).`);
   return value;
@@ -117,7 +124,12 @@ export function readOps(input, { live = false } = {}) {
         return { ...read, sceneId: checkId(op.sceneId, 'sceneId'), after: checkRef(op.after, 'after'), ...(live ? { before: checkRef(op.before, 'before') } : {}) };
       }
       // Apps take scene 0 for lines that belong to no scene.
-      if (type === 'scene') return id === '0' ? malformed('Ungültige Kennung (id).') : { ...read, after: checkRef(op.after, 'after') };
+      if (type === 'scene') {
+        if (id === '0') malformed('Ungültige Kennung (id).');
+        // Apps up to 0.23 do not know of it: what they bring back must not lose it without a word.
+        if (!own(op, 'draft')) delete values.draft;
+        return { ...read, after: checkRef(op.after, 'after') };
+      }
       if (type === 'note') {
         if (!noteTargets.includes(op.on)) malformed('Ungültige Stelle für eine Notiz.');
         return { ...read, on: op.on, target: checkId(op.target, 'target') };
@@ -167,6 +179,9 @@ export class ScriptDraft {
    * `memory` answers for entries that are no longer there: `deleted(type, id)` the last state of a
    * deleted entry, `before(type, id, sceneId)` `{ id }` of the entry it stood behind (`id` null:
    * it was the first), or null if nobody knows. `goneAt(type, id)` says with which change it went.
+   * `then(type, id)` answers for the moment the batch was written against: `{ changed, text }`, whether
+   * somebody has written in that line or in the free text of that scene since, and what stood there
+   * before; undefined if nobody knows.
    */
   constructor(source, { memory = null, author = null, at = null } = {}) {
     this.roles = source.roles; this.scenes = source.scenes; this.notes = source.notes ?? []; this.cards = source.cards ?? [];
@@ -250,6 +265,17 @@ export class ScriptDraft {
     const kept = old.legacy && (!differ.some(f => publishedFields[type].includes(f)) ? old.legacy : type === 'scene' && old.legacy.cue ? { cue: old.legacy.cue } : null);
     return { id, ...values, rev, ...(Object.keys(fields).length ? { fields } : {}), ...(kept ? { legacy: kept } : {}) };
   }
+  /**
+   * The text of an entry that comes back with `own`. If somebody had written there before it went, and
+   * the device did not know, that is the newer one; what was new in `own` as well stands behind it.
+   */
+  newerText(type, id, field, own) {
+    const newer = this.deletedEntry(type, id)?.[field] ?? '';
+    if (!newer.trim() || newer === own) return own;
+    const { text, changed } = this.memory?.then?.(type, id) ?? {};
+    if (!changed) return own;
+    return text === own ? newer : bothTexts(newer, own, type === 'scene' ? '\n\n' : '\n');
+  }
   /** Whether `set` meets a field somebody else changed since `rev`; changes of this batch never do. */
   conflicts(type, entry, set, rev) {
     return Object.keys(set).some(f => !same(entry[f] ?? defaults[type][f], set[f]) && (entry.fields?.[f] ?? 0) > rev && !this.touched.has(`${type} ${entry.id} ${f}`));
@@ -305,6 +331,8 @@ export class ScriptDraft {
     if (there) return there.sceneId === sceneId ? this.present('block', there, wanted) : { reason: 'exists', current: there };
     if (this.scenes.some(s => s.legacy?.cue === id)) return { reason: 'exists', current: null };
     if (this.blocks.size >= scriptLimits.blocks) throw new AppError(413, 'Das Drehbuch hat zu viele Zeilen.');
+    wanted.text = this.newerText('block', id, 'text', wanted.text);
+    if (wanted.text.length > fieldRules.block.text.max) return { reason: 'invalid', current: null };
     const { id: _, ...entry } = this.revive('block', id, wanted), block = { id, sceneId, ...entry }, anchor = this.blockAnchor(sceneId, after);
     this.blocks.set(id, block); this.place(sceneId, anchor, [block]);
     this.mark(this.isPublished(sceneId));
@@ -398,6 +426,8 @@ export class ScriptDraft {
     const wanted = { ...values, ...(values.parked ? { number: '' } : {}) }, there = this.scene(id);
     if (there) return this.present('scene', there, wanted);
     if (this.scenes.length >= scriptLimits.scenes) throw new AppError(413, 'Das Drehbuch hat zu viele Szenen.');
+    wanted.draft = wanted.draft === undefined ? this.deletedEntry('scene', id)?.draft ?? '' : this.newerText('scene', id, 'draft', wanted.draft);
+    if (wanted.draft.length > scriptLimits.draft) return { reason: 'invalid', current: null };
     const scene = this.revive('scene', id, wanted);
     const wish = this.sceneAnchor(after, wanted.parked);
     // Put behind a played scene, a parked one goes to the very end.
@@ -412,7 +442,10 @@ export class ScriptDraft {
     if (!scene) return { reason: 'missing', current: null };
     const set = { ...values }, parked = set.parked ?? scene.parked === true;
     if (parked && (set.number || scene.number)) set.number = '';
-    if (this.conflicts('scene', scene, set, rev)) return { reason: 'conflict', current: scene };
+    // Made free on a device that has not heard of the last lines. There is no other free text it could
+    // stand against, and what it does not know of the lines is taken along (free-text.mjs).
+    const { draft, ...others } = set, begins = () => { const then = draft?.trim() && !scene.draft?.trim() && this.memory?.then?.('scene', id); return then && then.changed && !then.text?.trim(); };
+    if (this.conflicts('scene', scene, set, rev) && (!begins() || this.conflicts('scene', scene, others, rev))) return { reason: 'conflict', current: scene };
     const was = scene.parked === true, changed = this.write('scene', scene, set);
     const applied = [{ op, id, rev: scene.rev, set }];
     if (changed.length) this.mark((!was || !parked) && changed.some(f => publishedFields.scene.includes(f)));
