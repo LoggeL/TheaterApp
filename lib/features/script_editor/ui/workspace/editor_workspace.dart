@@ -305,6 +305,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     sharing: sharing,
     title: title,
     sceneId: sceneId,
+    onOpen: openScene,
   );
 
   /// Where several pages share a view, one of those there are.
@@ -725,6 +726,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
       view: _view,
       onView: _choose,
       actions: [
+        ...?_shareWays?.call(),
         for (final action in _actions())
           if (action.run != _jump) action,
       ],
@@ -855,6 +857,36 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
         null => true,
       };
 
+  /// The ways to let others read, for whoever the play belongs to; null where
+  /// there is only the one to publish it. Both say who reads what afterwards.
+  List<DeskAction> Function()? get _shareWays =>
+      switch ((controller, _sharing)) {
+        (final controller?, final sharing?) when _access.isOwner => () => [
+          DeskAction(
+            Icons.group_add_outlined,
+            'Szenen freigeben …',
+            () => _share(controller, sharing),
+            note: editor.isDraft
+                ? 'Reviewer oder alle in der App lesen nur die Szenen, die '
+                      'du auswählst.'
+                : 'Reviewer oder alle in der App lesen den neuen Text der '
+                      'Szenen, die du auswählst.',
+          ),
+          DeskAction(
+            Icons.publish_rounded,
+            'Ganzes Stück veröffentlichen …',
+            editor.publishable && !_empty ? _publish : null,
+            note: _empty
+                ? 'Dafür braucht es zuerst eine Szene.'
+                : editor.publishable
+                ? 'Alle in der App lesen danach das ganze Stück.'
+                : 'Alle in der App lesen es schon so, wie es jetzt '
+                      'dasteht.',
+          ),
+        ],
+        _ => null,
+      };
+
   Future<void> _publish() async {
     final edition = await showPublishDialog(context, this);
     if (edition != null && mounted) {
@@ -919,7 +951,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     final writing = _view == EditorView.write;
     final publishable = editor.publishable, bare = (insight..catchUp()).bare;
     return [
-      if (!wide && _mayPublish && !bare)
+      if (!wide && _mayPublish && !bare && _shareWays == null)
         DeskAction(
           Icons.publish_rounded,
           'Veröffentlichen …',
@@ -1000,15 +1032,6 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
           Icons.keyboard_outlined,
           'Tasten',
           () => showKeysHelp(context, area: _area, access: _access),
-        ),
-      if ((controller, _sharing) case (
-        final controller?,
-        final sharing?,
-      ) when _access.isOwner)
-        DeskAction(
-          Icons.group_add_outlined,
-          'Freigeben …',
-          () => _share(controller, sharing),
         ),
       if (controller case final controller?
           when editor.history?.canDelete ?? false)
@@ -1145,6 +1168,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
                 onCapture: _access.hasStory ? _capture : null,
                 onPublish: _empty ? null : _publish,
                 mayPublish: _mayPublish,
+                shareWays: _shareWays,
                 onPages: _showPages,
                 actions: _actions,
                 showViews: !keyboard && size.height > 480,

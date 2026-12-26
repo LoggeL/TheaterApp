@@ -3,6 +3,9 @@ import 'package:flutter/material.dart';
 import '../../../../app/theme/stage_tokens.dart';
 import '../../../../shared/feedback.dart';
 import '../../../../shared/widgets/notice_bar.dart';
+import '../../domain/free/free_text.dart' show isOnPage;
+import '../../domain/planning/scene_plan.dart' show sceneLabel, sceneNumbers;
+import '../../domain/script_checks.dart' show freeScenes;
 import '../../domain/script_editor.dart';
 import '../../domain/script_source.dart';
 import '../workspace/workbench.dart';
@@ -115,6 +118,11 @@ class _PublishDialogState extends State<_PublishDialog> {
     if (speaker) widget.bench.desk.writeSpeaker(blockId);
   }
 
+  void _goToScene(String id) {
+    Navigator.pop(context);
+    widget.bench.openScene(id);
+  }
+
   Future<void> _decide() async {
     await showTextConflicts(context, _editor);
     if (mounted) await _load();
@@ -143,14 +151,31 @@ class _PublishDialogState extends State<_PublishDialog> {
     final names = {
       for (final role in widget.bench.desk.roles) role.id: role.name,
     };
+    final source = _editor.source;
+    final free = freeScenes(source), freeIds = {for (final s in free) s.id};
+    // The check leaves out the lines beneath a free text, the server does not:
+    // they are what would be published.
+    final silentBelow = {
+      for (final b in source.blocks)
+        if (freeIds.contains(b.sceneId) &&
+            b.kind == BlockKind.dialogue &&
+            b.roles.isEmpty)
+          b.sceneId,
+    };
+    // Without a line of any scene there is nothing to read.
+    final nothing =
+        free.isNotEmpty &&
+        source.played.blocks.every((b) => b.text.trim().isEmpty);
     final summary = diff == null ? const <String>[] : diffSummary(diff);
     final ready =
         diff != null &&
         !_busy &&
         silent.isEmpty &&
+        silentBelow.isEmpty &&
         conflicts.isEmpty &&
         texts.isEmpty &&
         !offline &&
+        !nothing &&
         (first || !diff.isEmpty);
     return WrittenGuard(
       fields: [_note],
@@ -190,6 +215,19 @@ class _PublishDialogState extends State<_PublishDialog> {
                       onAction: () =>
                           _goTo(silent.first.blockId!, speaker: true),
                     ),
+                  if (silentBelow.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: StageSpace.s),
+                      child: NoticeBar(
+                        'In ${sceneLabel(free.firstWhere((s) => silentBelow.contains(s.id)))} '
+                        'fehlt unter dem freien Text noch eine Rolle.',
+                        key: const ValueKey('publish-free-silent'),
+                        detail: 'Gliedere die Szene zuerst.',
+                        icon: Icons.person_off_outlined,
+                        actionLabel: 'Zeigen',
+                        onAction: () => _goToScene(silentBelow.first),
+                      ),
+                    ),
                   if (conflicts.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(top: StageSpace.s),
@@ -211,6 +249,20 @@ class _PublishDialogState extends State<_PublishDialog> {
                         texts: texts,
                         detail: 'Wähle zuerst, welche Fassung bleibt.',
                         onOpen: _decide,
+                      ),
+                    ),
+                  if (free.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: StageSpace.s),
+                      child: _FreeScenes(
+                        free: free,
+                        order: source.scenes,
+                        lines: {
+                          for (final b in source.blocks)
+                            if (isOnPage(b)) b.sceneId,
+                        },
+                        nothing: nothing,
+                        onOpen: _goToScene,
                       ),
                     ),
                   if (_error != null)
@@ -311,6 +363,56 @@ class _PublishDialogState extends State<_PublishDialog> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Which scenes are written freely and so do not come along, or only as they
+/// were when last put in order.
+class _FreeScenes extends StatelessWidget {
+  const _FreeScenes({
+    required this.free,
+    required this.order,
+    required this.lines,
+    required this.nothing,
+    required this.onOpen,
+  });
+  final List<SourceScene> free, order;
+
+  /// The scenes that have lines.
+  final Set<String> lines;
+
+  /// There is nothing else to publish.
+  final bool nothing;
+  final ValueChanged<String> onOpen;
+
+  String _name(List<SourceScene> scenes) => scenes.length == 1
+      ? sceneLabel(scenes.single)
+      : 'Szenen ${sceneNumbers(scenes, order)}';
+
+  @override
+  Widget build(BuildContext context) {
+    final old = free.where((s) => lines.contains(s.id)).toList();
+    final bare = free.where((s) => !lines.contains(s.id)).toList();
+    String goes(List<SourceScene> scenes, String how) =>
+        '${_name(scenes)} ${scenes.length == 1 ? 'erscheint' : 'erscheinen'} '
+        '$how.';
+    return NoticeBar(
+      '${_name(free)} ${free.length == 1 ? 'ist' : 'sind'} noch frei '
+      'geschrieben.',
+      key: const ValueKey('publish-free'),
+      detail: nothing
+          ? 'Erst nach dem Gliedern gibt es etwas zu lesen.'
+          : [
+              'Der freie Text geht nicht mit.',
+              if (old.isNotEmpty)
+                goes(old, 'mit dem letzten gegliederten Stand'),
+              if (bare.isNotEmpty) goes(bare, 'nur als Überschrift'),
+            ].join(' '),
+      icon: Icons.edit_note_rounded,
+      tone: nothing ? NoticeTone.accent : NoticeTone.neutral,
+      actionLabel: 'Zeigen',
+      onAction: () => onOpen(free.first.id),
     );
   }
 }
