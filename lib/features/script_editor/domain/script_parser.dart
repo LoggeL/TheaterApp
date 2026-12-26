@@ -70,6 +70,13 @@ List<String> speakersNamed(String name, Iterable<SourceRole> roles) {
       : (number: heading.number, title: heading.title);
 }
 
+/// What kind of cue [line] is, if it begins like one: 'LICHT: aus'.
+BlockKind? cueKindOf(String line) {
+  if (!_cueWithColon.hasMatch(line)) return null;
+  final kind = _cueKind(_cue.firstMatch(line)?[1] ?? '');
+  return kind == BlockKind.direction ? null : kind;
+}
+
 /// Without the brackets around the whole of it, or the word before it that
 /// says it is a direction.
 String bareDirection(String text) =>

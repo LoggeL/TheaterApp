@@ -260,6 +260,7 @@ List<_Entry> _entriesOf(StoryBook book) {
               _Text('summary', 'Inhalt', scene.summary),
             if (scene.setting.trim().isNotEmpty)
               _Text('setting', 'Ort', scene.setting),
+            if (scene.isFree) _Text('draft', 'Freier Text', scene.draft),
           ],
           if (book.sheetOf(scene.id) case final sheet?) ..._textsOf(sheet),
         ],
