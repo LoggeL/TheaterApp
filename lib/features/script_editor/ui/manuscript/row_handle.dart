@@ -5,6 +5,7 @@ import '../../../../app/theme/stage_tokens.dart';
 import '../../domain/script_source.dart';
 import '../actions/line_actions.dart';
 import '../desk/writing_desk.dart';
+import '../free/free_scene_head.dart';
 import '../line_look.dart';
 import 'manuscript_list.dart';
 import 'row_pointer.dart';
@@ -70,13 +71,7 @@ class _RowHandleState extends State<RowHandle> {
   void _follow() {
     _Drop? best;
     for (final (:row, :top, :bottom) in widget.list.visible) {
-      if (!const {
-        RowKind.scene,
-        RowKind.vacant,
-        RowKind.line,
-      }.contains(row.kind)) {
-        continue;
-      }
+      if (!_desk.takesLines(row)) continue;
       // Above the first line of a scene is below its heading.
       if (best == null ||
           (bottom - _pointer).abs() < (best.y - _pointer).abs()) {
@@ -128,7 +123,9 @@ class _RowHandleState extends State<RowHandle> {
                   ),
                 ),
               ),
-            if (row != null && row.writable && span != null)
+            if (row != null &&
+                (row.kind == RowKind.scene || row.kind == RowKind.line) &&
+                span != null)
               Positioned(
                 top: _top(look, row, span),
                 left: metrics.margin - 50,
@@ -147,7 +144,11 @@ class _RowHandleState extends State<RowHandle> {
     PageRow row,
     ({double top, double bottom}) span,
   ) {
-    if (row.kind == RowKind.scene) return span.bottom - 12 - 14 - 22 - 6;
+    if (row.kind == RowKind.scene) {
+      return _desk.canReach(row) || _desk.place?.row == row
+          ? span.bottom - 12 - 14 - 22 - 6
+          : span.top + FreeHeadPlace.handle;
+    }
     final kind = _desk.block(row.id)?.kind ?? BlockKind.dialogue;
     final style = look.style(LinePart.text, kind);
     return span.top + (kind.isCue ? 8 : 5) + look.lineHeight(style) / 2 - 22;

@@ -101,6 +101,7 @@ extension DeskInput on WritingDesk {
             : TextSelection.collapsed(offset: hidden.length + next.text.length),
       );
     }
+    if (place.part == LinePart.sheet) return _onSheet(old, next);
     final (:start, :oldEnd, :inserted) = textChange(old.text, next.text);
     if (inserted.isEmpty) return next;
     final at = start - hidden.length;
@@ -235,6 +236,7 @@ extension DeskInput on WritingDesk {
 
   /// Takes [typed] as if it came from the keyboard.
   Future<void> type(String typed) async {
+    if (sheetId != null) return insertText(typed);
     for (final character in typed.characters) {
       if (_place == null) return;
       final now = text.value;
@@ -273,6 +275,21 @@ extension DeskInput on WritingDesk {
     switch (place.part) {
       case LinePart.title:
         _passOn(EntryType.scene, place.id, 'title', line, before);
+      case LinePart.sheet:
+        final id = place.id;
+        final blank = line.trim().isEmpty;
+        if (_drawn && blank && before.trim().isNotEmpty) {
+          // Nothing of what its lines say was kept so far: it can be had back
+          // only from here on.
+          _passing = true;
+          editor.together(() => editor.updateScene(id, draft: before));
+          _passing = false;
+          _drawn = false;
+        }
+        blank ? _emptied.add(id) : _emptied.remove(id);
+        final from = _drawn ? editor.draft(id).value : before;
+        _drawn = false;
+        _passOn(EntryType.scene, id, 'draft', line, from);
       case LinePart.role:
         _offerRoles();
       case LinePart.text:
