@@ -33,7 +33,7 @@ for (const [uid, permissions] of [['sam', ['script', 'author']], ['rita', []], [
 
 // What the worker says next, the last one again and again.
 let answers = [{ reason: 'failed' }];
-const worker = aiWorker(directory, () => { const [next] = answers; if (answers.length > 1) answers.shift(); return next ?? undefined; });
+const worker = aiWorker(directory, () => { const [next] = answers; if (answers.length > 1) answers.shift(); return next; });
 const structure = new SceneStructure({ desk: new AiDesk(directory) });
 const server = createHttpServer({ theater, structure, verifyToken: async uid => identity(uid) });
 structure.start();
