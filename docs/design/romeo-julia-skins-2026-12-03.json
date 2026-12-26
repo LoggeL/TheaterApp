@@ -669,7 +669,24 @@
     "Alle Posen in Spielgröße mit dem Flutter-Bühnenbild Romeo und Julia geprüft. Die Skinansicht, die Szenentests und die lokale Spielvorschau bestehen.",
     "tool/optimize-sprites.py --check, server/scripts/runner-review.mjs, server/test/runner-*.test.mjs und server/test/wardrobe-images.test.mjs.",
     "Freischaltung der Figur, ihres Porträts, des Vorschaubilds und des Spielatlas vor und zum Termin des Stückpakets geprüft."
-   ]
+   ],
+   "fabricColor": {
+    "date": "2026-12-27",
+    "reference": "character.niko--romeo-julia",
+    "source": "character.maren--romeo-julia, freigegebene Zeichnung aus 0.24.2",
+    "change": "Kleid, Ärmel und Wickelgürtel tragen das warme Dunkelgrau von Romeos Kostüm. Alle drei Bilddateien sind oben unter images aufgeführt.",
+    "imageTool": "Eingebautes image_gen für die Farbvorlage. Aus dem Ergebnis wurden nur die Stofffarbtöne übernommen, getrennt für Porträt und Spielposen und auf Romeos Stoff abgestimmt. Eine Maske begrenzt die Farbänderung auf die vorhandene Zeichnung. Das Vorschaubild stammt aus dem fertigen Porträt.",
+    "inputs": [
+     "Lady Montague, Porträt und acht Posen",
+     "Romeo Montague, Porträt und acht Posen als Farbreferenz"
+    ],
+    "prompt": "Use case: identity-preserve. Production color correction of a TRANSPARENT game texture. Return the first image as an edited transparent PNG. The only task is a fabric dye color change. Keep the exact full wide horizontal composition, same aspect and positions as Image 1. No new drawing, no cropping.\nIMAGE 1 (Maren) = the sole edit target and master for every shape, texture and detail. One woman as a large portrait left, and the same woman's eight game poses arranged at right in two rows of four. Keep her in exactly the same poses. \nIMAGE 2 (Niko as Romeo) = STRICT COLOR REFERENCE ONLY. Sample the painted midtones, shadows and highlights of the warm smoky dark grey cloth of his doublet and sleeves at left for the portrait, and of his game costume for the poses on the right. Do not copy any person, design, embroidery or anything else from it. \nSelect just the light warm brown fabric of the woman's dress in the portrait and all 8 poses, including bell sleeves, bodice, wide pleated fabric sash, hanging ties, skirt, visible underside and hem. Change this cloth only to exactly the matching muted dusky charcoal gray with subtle warm brown-mauve undertone of Romeo's clothing, retaining the stage lighting and all the original texture, tiny seam lines, pleats and highlights. No added pattern. The color of the dress is substantially darker and less saturated than it was, matching the second image like costumes made from the same material. Preserve every non-dress pixel: identical original woman, face, expression, eyes and copper-brown bun hair, skin, hands, legs, pale beige ballet flats, harness, buckles, metallic studs, seams, rings, gold stars, all alpha edges and original transparency. Absolutely no new details or props. Transparent background, no lettering.",
+    "checks": [
+     "Alle acht Posen in Spielgröße geprüft und die Kostümfarben direkt mit Romeo verglichen. Im Spielatlas stimmen die sichtbaren Pixel außerhalb der Stoffmaske und alle sieben Seilpunkte mit der bisherigen Fassung überein.",
+     "Die Transparenz aller drei exportierten Dateien blieb gleich. Das unkomprimierte Porträt ist außerhalb der Maske unverändert. Bei Porträt und Miniatur können durch die WebP-Kompression kleine Farbabweichungen entstehen.",
+     "tool/optimize-sprites.py --check, server/scripts/runner-review.mjs, 385 Server-Tests und 111 Flutter-Tests erfolgreich."
+    ]
+   }
   }
  ],
  "newcomers": "Sebastian Sattler, 3.12.2026: „da fehlen noch die neuen. Emilia, Elea und Lucia“. Sie haben keine frühere Figur: Bild 1 ist ein fertiges Romeo-und-Julia-Sheet bzw. -Porträt nur als Malweise- und Posenvorlage, Person und Kostüm kommen aus dem eigenen Foto (Einverständnis laut Nutzer vorhanden, 3.12.2026). Zuerst das Porträt (Vorlage, Foto), dann das Sheet (Vorlage, eigenes Porträt, Foto). Die aus den Fotos abgeleiteten Personenbeschreibungen der Prompts stehen bewusst nicht im Repo."
