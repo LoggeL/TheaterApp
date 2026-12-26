@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../domain/script_source.dart';
+import '../desk/line_text.dart' show TextMark, markedText;
 import '../desk/writing_desk.dart';
 import '../line_look.dart';
 
@@ -102,51 +103,30 @@ class RestingText extends StatelessWidget {
     this.text, {
     super.key,
     required this.style,
+    this.tabs = false,
     this.marks = const [],
     this.marked,
   });
   final String text;
   final TextStyle style;
 
+  /// Sets tabs as wide as in a text written freely.
+  final bool tabs;
+
   /// What a search found in [text]; [marked] is the place shown now.
-  final List<({int start, int end})> marks;
-  final ({int start, int end})? marked;
-
-  static const _found = TextStyle(
-    backgroundColor: Color(0xFFFFD289),
-    color: Color(0xFF342111),
-  );
-  static const _shown = TextStyle(
-    backgroundColor: Color(0xFFCB4516),
-    color: Color(0xFFFFFFFF),
-  );
-
-  TextSpan get _span {
-    if (marks.isEmpty) return TextSpan(text: text, style: style);
-    final spans = <TextSpan>[];
-    var at = 0;
-    for (final mark in marks) {
-      if (mark.start < at || mark.end > text.length) continue;
-      if (mark.start > at) {
-        spans.add(TextSpan(text: text.substring(at, mark.start)));
-      }
-      spans.add(
-        TextSpan(
-          text: text.substring(mark.start, mark.end),
-          style: mark == marked ? _shown : _found,
-        ),
-      );
-      at = mark.end;
-    }
-    spans.add(TextSpan(text: text.substring(at)));
-    return TextSpan(style: style, children: spans);
-  }
+  final List<TextMark> marks;
+  final TextMark? marked;
 
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(right: ManuscriptLook.caretMargin),
     child: RichText(
-      text: _span,
+      text: marks.isEmpty && !tabs
+          ? TextSpan(text: text, style: style)
+          : TextSpan(
+              style: style,
+              children: markedText(text, marks, marked: marked, tabs: tabs),
+            ),
       textScaler: ManuscriptStyle.of(context).scaler,
       strutStyle: ManuscriptLook.strut(style),
     ),

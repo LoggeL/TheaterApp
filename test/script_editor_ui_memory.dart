@@ -284,18 +284,19 @@ class MemoryEditor extends ChangeNotifier
   void _update(
     EntryType type,
     String id,
-    Map<String, Object?> set, {
+    Map<String, Object?> fields, {
     bool typed = false,
-  }) => _apply([
-    UpdateOp(
-      type,
-      id,
-      set: {
-        for (final e in set.entries)
-          if (e.value != null) e.key: e.value,
-      },
-    ),
-  ], typedIn: typed ? id : null);
+  }) {
+    final set = {
+      for (final e in fields.entries)
+        if (e.value != null) e.key: e.value,
+    };
+    _apply(
+      [UpdateOp(type, id, set: set)],
+      // The title of a scene and its free text are two texts.
+      typedIn: typed ? '$id/${set.keys.join('/')}' : null,
+    );
+  }
 
   @override
   void updateBlock(

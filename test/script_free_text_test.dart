@@ -172,6 +172,13 @@ void main() {
       ]);
     });
 
+    test('kleine Worte allein sind niemand', () {
+      expect(read('und: nein\n\nvon – sagt: Otto.'), [
+        '?(und: nein)',
+        '?(von – sagt: Otto.)',
+      ]);
+    });
+
     test('nichts wird an den Worten geändert', () {
       final plan = planLocally(
         'IDA: Das ist **wichtig**  und *schön*.',
@@ -207,10 +214,48 @@ void main() {
       says(null, 'Es ist still.'),
     ];
 
+    test('ein Punkt hinter der Klammer schließt sie nur', () {
+      for (final text in ['(Er geht ab).', 'IDA: Ja.\n[Sie\nauch].']) {
+        final plan = planLocally(text, teaPlay());
+        expect(sameWords(text, plan), isTrue, reason: text);
+        expect(plan.lines.last.text, isNot(endsWith('.')));
+      }
+    });
+
     test('nur Namen und Zeichen drumherum dürfen fehlen', () {
       expect(same(right), isTrue);
-      expect(same([right[0].copyWith(role: 'GAST'), ...right.skip(1)]), isTrue);
       expect(same([says(null, 'IDA: Komm rein.'), ...right.skip(1)]), isTrue);
+      expect(same([says('GAST', 'IDA: Komm rein.'), ...right.skip(1)]), isTrue);
+    });
+
+    test('der Name eines anderen ist ein Wort', () {
+      for (final role in ['GAST', 'OTTO', 'IDA & OTTO', null]) {
+        final line = StructuredLine(
+          kind: BlockKind.dialogue,
+          role: role,
+          text: 'Komm rein.',
+        );
+        expect(same([line, ...right.skip(1)]), isFalse, reason: '$role');
+      }
+      for (final (before, role) in [
+        ('Emmi – ', 'ANNA'),
+        ('IAD: ', 'IDA'),
+        ('Ida! ', 'IDA'),
+        ('Ida, ', 'IDA'),
+        ('Ida und Otto: ', 'IDA'),
+        ('Ida: ', 'IDA & OTTO'),
+        ('Die Ida von nebenan: ', 'IDA'),
+        ('REGIE: ', 'IDA'),
+      ]) {
+        expect(
+          sameWords(
+            '${before}komm.',
+            StructurePlan(lines: [says(role, 'komm.')]),
+          ),
+          isFalse,
+          reason: '$before → $role',
+        );
+      }
     });
 
     test('fehlende, neue, geänderte und vertauschte Worte fallen auf', () {
@@ -246,7 +291,7 @@ void main() {
         'Ida\t',
         '**IDA:** ',
         '• IDA: ',
-        'IAD: ',
+        'Die Ida: ',
       ]) {
         expect(
           sameWords(
@@ -257,10 +302,26 @@ void main() {
           reason: before,
         );
       }
+      for (final (before, role) in [
+        ('IDA und Otto: ', 'IDA & OTTO'),
+        ('TL: ', 'TANTE LOTTE'),
+        ('Lotte: ', 'TANTE LOTTE'),
+        ('Fr. Klein: ', 'FRAU KLEIN'),
+        ('Klr: ', 'KLARA'),
+        ('E1: ', 'ENSEMBLE 1'),
+        ('Jo\u0308rg: ', 'JÖRG'),
+        ('Grill & Co: ', 'Grill & Co'),
+      ]) {
+        expect(
+          sameWords('${before}Ja!', StructurePlan(lines: [says(role, 'Ja!')])),
+          isTrue,
+          reason: '$before → $role',
+        );
+      }
       expect(
         sameWords(
-          'IDA und Otto: Ja!',
-          StructurePlan(lines: [says('IDA & OTTO', 'Ja!')]),
+          'Ida leise: Komm.',
+          StructurePlan(lines: [says('IDA', 'leise: Komm.')]),
         ),
         isTrue,
       );
@@ -323,11 +384,11 @@ void main() {
       const text = 'IDA: Komm rein.\n(Er kommt.)\nOTTO: Hier bin ich.';
       expect(
         marked(text, [
-          says('OTTO', 'Komm rein.'),
+          says('OTTO', 'IDA: Komm rein.'),
           says('OTTO', 'Er kommt.'),
           says('OTTO', 'Hier bin ich.'),
         ], teaPlay()),
-        ['?OTTO: Komm rein.', '?OTTO: Er kommt.', 'OTTO: Hier bin ich.'],
+        ['?OTTO: IDA: Komm rein.', '?OTTO: Er kommt.', 'OTTO: Hier bin ich.'],
       );
     });
 
@@ -353,10 +414,14 @@ void main() {
     });
 
     test('fehlt ein Wort, gibt es keinen Vorschlag', () {
-      expect(
-        planFrom('IDA: Komm rein.', [says('IDA', 'Komm.')], teaPlay()),
-        isNull,
-      );
+      for (final line in [
+        says('IDA', 'Komm.'),
+        // Then nobody would know that Ida was there.
+        says('OTTO', 'Komm rein.'),
+        says(null, 'Komm rein.'),
+      ]) {
+        expect(planFrom('IDA: Komm rein.', [line], teaPlay()), isNull);
+      }
     });
 
     test('Klammern um eine Regie fallen weg', () {
@@ -415,6 +480,9 @@ void main() {
       ')',
       'kommt',
       'geht.',
+      ').',
+      '].',
+      '.',
       'Was?',
       ',',
       ' – ',

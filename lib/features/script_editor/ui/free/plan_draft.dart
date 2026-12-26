@@ -168,17 +168,35 @@ class PlanDraft extends ChangeNotifier {
     return _touched = true;
   }
 
-  /// [from] is another name for [into]: gives it all its lines.
+  /// Gives [into] all lines of [from]. A new role is only another name for it
+  /// then, and stays the name before its lines. A role the script has is
+  /// somebody else: its name is a word again, as when a line is given away.
   void rename(String from, String into) {
     final name = _asWritten(into);
     if (name.isEmpty || from == name) return;
     _met(from);
+    final other = isNew(from);
+    String? swapped(String? role) {
+      final people = _speakers(role);
+      return people.contains(from)
+          ? _asWritten(
+              {for (final s in people) s == from ? name : s}.join(' & '),
+            )
+          : null;
+    }
+
     for (final (i, line) in _lines.indexed) {
-      if (line.kind != BlockKind.dialogue) continue;
-      final before = _speakers(line.role);
-      if (!before.contains(from)) continue;
+      final role = line.kind == BlockKind.dialogue ? swapped(line.role) : null;
+      final meant = other && line.speech != null
+          ? swapped(
+              line.dropsName ? line.role : line.meant ?? line.speech!.name,
+            )
+          : null;
+      if (role == null && meant == null) continue;
       _lines[i] = line.copyWith(
-        role: {for (final s in before) s == from ? name : s}.join(' & '),
+        role: role,
+        meant: meant,
+        text: line.dropsName && !other ? null : line.text,
       );
     }
     _touched = true;

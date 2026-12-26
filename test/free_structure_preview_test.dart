@@ -234,7 +234,8 @@ void main() {
       await tester.tap(key('take'));
       await tester.pumpAndSettle();
       expect(taken()[0].role, 'ANNA & CLARA & BENNO');
-      expect(taken()[0].text, 'Kapitän!');
+      // Tom does not speak any more: his name is a word of the text again.
+      expect(taken()[0].text, 'Clara & Tom: Kapitän!');
     }, variant: variant);
   }
 
@@ -337,6 +338,53 @@ void main() {
     await tester.tap(key('again'));
     await tester.pumpAndSettle();
     expect(choice, isA<StructureAgain>());
+  }, variant: desktop);
+
+  testWidgets('counts the words of the lines as they are now', (tester) async {
+    const text = 'BENNO: Wer da?\n\nEmmi – komm her!';
+    StructuredLine passage(String said) => StructuredLine(
+      kind: BlockKind.direction,
+      text: 'Emmi – komm her!',
+      speech: (name: 'EMMI', said: said, written: 'Emmi – komm her!'),
+    );
+    Future<void> give(String name) async {
+      await tester.tap(line(1));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(name).last);
+      await tester.pumpAndSettle();
+    }
+
+    await open(
+      tester,
+      text: text,
+      plan: StructurePlan(
+        lines: [says('BENNO', 'Wer da?'), passage('komm her!')],
+      ),
+    );
+    await give('ANNA');
+    expect(inLine(1, 'Emmi – komm her!'), findsOneWidget);
+    expect(find.text('Alle 6 Wörter sind unverändert.'), findsOneWidget);
+    await tester.tap(key('take'));
+    await tester.pumpAndSettle();
+    expect((taken()[1].role, taken()[1].text), ('ANNA', 'Emmi – komm her!'));
+
+    // Should a word ever get lost on the way, it is said right then.
+    await open(
+      tester,
+      text: text,
+      plan: StructurePlan(
+        lines: [says('BENNO', 'Wer da?'), passage('komm!'), says('EMMI', '')],
+      ),
+    );
+    expect(key('words-lost'), findsNothing);
+    await give('EMMI');
+    expect(key('words'), findsNothing);
+    expect(key('words-lost'), findsOneWidget);
+    expect(key('take'), findsNothing);
+    await give('Regie');
+    expect(key('words'), findsOneWidget);
+    expect(key('words-lost'), findsNothing);
+    expect(key('take'), findsOneWidget);
   }, variant: desktop);
 
   testWidgets('a text that changed meanwhile is not taken over', (
