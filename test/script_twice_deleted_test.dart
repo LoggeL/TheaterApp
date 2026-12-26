@@ -413,4 +413,37 @@ void main() {
       await tester.close(editor);
     });
   });
+
+  testWidgets('Was noch zu entscheiden ist, wird wieder gefragt', (
+    tester,
+  ) async {
+    final (editor, device) = await begin(tester);
+    device.trouble = Trouble.offline;
+    editor.updateScene('s2', draft: 'EMMI: MEIN.');
+    editor.updateBlock('b5', text: 'Meine Zeile.');
+    await tester.pass(3);
+    theirs();
+    device.trouble = Trouble.none;
+    await tester.pass(40);
+    for (var i = 0; i < 2; i++) {
+      final text = editor.textConflicts.single, line = editor.conflicts.single;
+      expect((text.mine, text.theirs), ('EMMI: MEIN.', newer));
+      expect(line.mine.text, 'Meine Zeile.');
+      expect(line.theirs!.text, 'Neue Zeile.');
+      expect(server.model.scene('s2')!.draft, newer);
+      editor.deleteScene('s2');
+      if (i == 1) await tester.pass(3);
+      editor.undo();
+      await tester.pass(40);
+    }
+    expect(editor.textConflicts, hasLength(1));
+    expect(editor.conflicts, hasLength(1));
+    // The page shows theirs by now, so the own one outlasts the scene.
+    editor.deleteScene('s2');
+    await tester.pass(40);
+    expect(editor.conflicts, isEmpty);
+    expect(editor.textConflicts.single.mine, 'EMMI: MEIN.');
+    expect(editor.saveState, SaveState.saved);
+    await tester.close(editor);
+  });
 }
