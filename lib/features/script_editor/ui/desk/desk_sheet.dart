@@ -2,7 +2,7 @@ part of 'writing_desk.dart';
 
 /// Line breaks that are none everywhere: Word has its own within a paragraph
 /// and between two pages.
-final _breaks = RegExp('\r\n?|[\u000b\u000c\u2028\u2029]');
+final _breaks = RegExp(r'\r\n?|[\u000b\u000c\u2028\u2029]');
 final _noText = RegExp('[\u0000-\u0008\u000e-\u001f\u007f]');
 
 /// Scenes written freely: one page of text without names, kinds and lines.
