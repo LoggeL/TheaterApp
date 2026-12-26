@@ -11,6 +11,7 @@ import 'package:theater_app/features/script_editor/state/script_editor_session.d
 import 'package:theater_app/features/scripts/data/script_writing.dart';
 
 import 'real_theater.dart';
+import 'script_editor_session_fixture.dart' show fingerprint;
 
 /// Two devices and an old app write in one play by chance, with and without a
 /// connection, against the real server. Every word is there only once, and at
@@ -142,9 +143,11 @@ class _Course {
       return back ? 'is back' : 'loses the net';
     }
     if (step == 'undo') {
-      if (!editor.canUndo) return null;
+      final before = fingerprint(editor.source);
       editor.undo();
-      if (editor.canRedo) editor.redo();
+      // With nothing left to take back, redo would do something older again.
+      if (fingerprint(editor.source) == before) return null;
+      editor.redo();
       return 'undo and redo';
     }
     if (step == 'publish') {
