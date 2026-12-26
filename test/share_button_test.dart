@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:theater_app/core/app_controller.dart';
 import 'package:theater_app/features/script_editor/domain/script_editor.dart';
+import 'package:theater_app/features/script_editor/domain/script_source.dart';
 import 'package:theater_app/features/script_editor/ui/workspace/editor_workspace.dart';
 import 'package:theater_app/features/script_editor/ui/workspace/share_button.dart';
 import 'package:theater_app/features/script_editor/ui/workspace/workbench.dart';
@@ -292,7 +293,9 @@ void main() {
       await ways(tester);
       await tap(tester, scenes);
       expect(
-        find.text('Frei geschrieben. Erst gliedern, dann freigeben'),
+        find.text(
+          'Frei geschrieben, nicht dabei. Erst gliedern, dann freigeben',
+        ),
         findsNWidgets(2),
       );
       await tap(tester, key('share-scenes-all'));
@@ -333,7 +336,10 @@ void main() {
       );
       await ways(tester);
       await tap(tester, scenes);
-      expect(find.textContaining('gerade frei geschrieben'), findsOneWidget);
+      expect(
+        find.textContaining('der freie Text ist nicht dabei'),
+        findsOneWidget,
+      );
       // There is nothing newer to give out.
       expect(key('share-changed'), findsNothing);
       await tap(tester, key('share-scene-s2'));
@@ -362,7 +368,13 @@ void main() {
         find.text('Szenen 2, 4 sind noch frei geschrieben.'),
         findsOneWidget,
       );
-      expect(find.textContaining('Der Rest geht trotzdem.'), findsOneWidget);
+      expect(
+        find.text(
+          'Der freie Text geht nicht mit. Szene 2 erscheint mit dem letzten '
+          'gegliederten Stand. Szene 4 erscheint nur als Überschrift.',
+        ),
+        findsOneWidget,
+      );
       final button = find.descendant(
         of: find.byType(AlertDialog),
         matching: publish,
@@ -374,6 +386,33 @@ void main() {
       await tap(tester, whole);
       await tap(tester, button);
       expect(editor.isDraft, isFalse);
+      await close(tester);
+    }, variant: desktop);
+
+    testWidgets('hold it up while a line below them has nobody', (
+      tester,
+    ) async {
+      await open(
+        tester,
+        prepare: (editor) {
+          free(editor);
+          final line = editor.source.blocks.firstWhere(
+            (b) => b.sceneId == 's2' && b.kind == BlockKind.dialogue,
+          );
+          editor.updateBlock(line.id, roles: const []);
+        },
+      );
+      await ways(tester);
+      await tap(tester, whole);
+      expect(
+        find.text('In Szene 2 fehlt unter dem freien Text noch eine Rolle.'),
+        findsOneWidget,
+      );
+      final button = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: publish,
+      );
+      expect(tester.widget<FilledButton>(button).onPressed, isNull);
       await close(tester);
     }, variant: desktop);
 

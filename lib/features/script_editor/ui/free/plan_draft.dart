@@ -11,10 +11,12 @@ class PlanDraft extends ChangeNotifier {
     : _lines = [...plan.lines],
       _sure = plan.sure,
       _known = {for (final role in _roles) roleName(role.name): role.name} {
-    _open.addAll([
-      for (final (i, line) in _lines.indexed)
-        if (line.unclear || _speaksWithoutName(line)) i,
-    ]);
+    for (final (i, line) in _lines.indexed) {
+      if (line.kind == BlockKind.dialogue) {
+        _lines[i] = line.copyWith(role: _asWritten(line.role ?? ''));
+      }
+      if (line.unclear || _speaksWithoutName(_lines[i])) _open.add(i);
+    }
     _doubtful = {..._open};
     _first = _byLines();
   }
@@ -30,8 +32,15 @@ class PlanDraft extends ChangeNotifier {
   final _open = <int>{};
   late final Set<int> _doubtful;
 
-  static bool _speaksWithoutName(StructuredLine line) =>
-      line.kind == BlockKind.dialogue && (line.role ?? '').trim().isEmpty;
+  bool _speaksWithoutName(StructuredLine line) =>
+      line.kind == BlockKind.dialogue && _speakers(line.role).isEmpty;
+
+  /// The name or names in [role] as the script writes them, or will once they
+  /// are roles of it.
+  String _asWritten(String role) => {
+    for (final name in _speakers(role))
+      _known[roleName(name)] ?? roleName(name),
+  }.join(' & ');
 
   int get length => _lines.length;
   StructuredLine operator [](int i) => _lines[i];
@@ -56,8 +65,9 @@ class PlanDraft extends ChangeNotifier {
   }
 
   /// The people who speak in [role], one or several together.
-  List<String> _speakers(String? role) =>
-      role == null ? const [] : _people[role] ??= speakersNamed(role, _roles);
+  List<String> _speakers(String? role) => role == null || role.trim().isEmpty
+      ? const []
+      : _people[role] ??= speakersNamed(role, _roles);
   final _people = <String, List<String>>{};
 
   /// How many lines each has, in the order in which they first speak.
@@ -71,6 +81,13 @@ class PlanDraft extends ChangeNotifier {
     }
     return found;
   }
+
+  /// Who speaks the line [i].
+  List<String> speakersOf(int i) => _speakers(_lines[i].role);
+
+  /// Everybody there is to choose from, one by one.
+  List<String> get people =>
+      {for (final name in choices) ..._speakers(name)}.toList();
 
   bool isNew(String name) => !_known.containsKey(roleName(name));
 
@@ -91,7 +108,7 @@ class PlanDraft extends ChangeNotifier {
     };
     return {
       for (final name in _first)
-        if (now.contains(name) || !isNew(name)) name,
+        if (_speakers(name).every((n) => now.contains(n) || !isNew(n))) name,
       ...now,
       ..._known.values,
     }.toList();
@@ -120,10 +137,9 @@ class PlanDraft extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Gives the line [i] to [role], as the script writes it if it knows the
-  /// name.
+  /// Gives the line [i] to [role], or to several joined with ' & '.
   void speak(int i, String role) {
-    final name = _known[roleName(role)] ?? role.trim();
+    final name = _asWritten(role);
     if (name.isEmpty) return;
     _set(i, _lines[i].copyWith(kind: BlockKind.dialogue, role: name));
   }
@@ -154,8 +170,8 @@ class PlanDraft extends ChangeNotifier {
 
   /// [from] is another name for [into]: gives it all its lines.
   void rename(String from, String into) {
-    final name = _known[roleName(into)] ?? into.trim();
-    if (name.isEmpty || roleName(from) == roleName(name)) return;
+    final name = _asWritten(into);
+    if (name.isEmpty || from == name) return;
     _met(from);
     for (final (i, line) in _lines.indexed) {
       if (line.kind != BlockKind.dialogue) continue;

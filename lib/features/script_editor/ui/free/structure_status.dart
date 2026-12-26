@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../../app/theme/stage_tokens.dart';
@@ -5,7 +7,7 @@ import '../../state/scene_structure.dart';
 
 /// How far a free scene is on its way to being put in order, for its head:
 /// nothing at all unless something is going on.
-class StructureStatus extends StatelessWidget {
+class StructureStatus extends StatefulWidget {
   const StructureStatus({
     super.key,
     required this.structure,
@@ -21,9 +23,43 @@ class StructureStatus extends StatelessWidget {
   /// without asking anybody.
   final void Function({bool byHand}) onStructure;
 
+  /// After this one says that it may take a while.
+  static const patience = Duration(seconds: 30);
+
+  @override
+  State<StructureStatus> createState() => _StructureStatusState();
+}
+
+class _StructureStatusState extends State<StructureStatus> {
+  /// The runs that take long. The head of a scene comes and goes while one
+  /// scrolls, they do not.
+  static final _long = Expando<bool>();
+  Timer? _timer;
+  StructureRun? _timed;
+
+  String get sceneId => widget.sceneId;
+
+  void _time(StructureRun? run) {
+    final next = run?.state == StructureState.running ? run : null;
+    if (identical(next, _timed)) return;
+    _timer?.cancel();
+    _timed = next;
+    if (next == null || _long[next] == true) return;
+    _timer = Timer(StructureStatus.patience, () {
+      _long[next] = true;
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final structure = this.structure;
+    final structure = widget.structure;
     if (structure == null) return const SizedBox.shrink();
     return ListenableBuilder(
       listenable: Listenable.merge([
@@ -32,6 +68,7 @@ class StructureStatus extends StatelessWidget {
       ]),
       builder: (context, _) {
         final run = structure.run(sceneId);
+        _time(run);
         if (run == null) return const SizedBox.shrink();
         return _build(context, structure, run);
       },
@@ -52,12 +89,16 @@ class StructureStatus extends StatelessWidget {
       onPressed: onPressed,
       child: Text(label),
     );
+    final onStructure = widget.onStructure;
     final again = button('Noch einmal gliedern', onStructure);
     final byHand = button('Selbst zuordnen', () => onStructure(byHand: true));
     final running = run.state == StructureState.running;
     final (text, buttons) = switch (run) {
       _ when running => (
-        'Wird gegliedert',
+        _long[run] == true
+            ? 'Wird noch gegliedert. Lange Szenen dauern ein paar Minuten, '
+                  'schreib solange in einer anderen weiter.'
+            : 'Wird gegliedert',
         [button('Abbrechen', () => structure.cancel(sceneId))],
       ),
       StructureRun(state: StructureState.done)
@@ -96,7 +137,7 @@ class StructureStatus extends StatelessWidget {
           [byHand],
         ),
         StructureFailure.unavailable => (
-          'Codex ist gerade nicht erreichbar.',
+          'Codex hilft gerade nicht.',
           [again, byHand],
         ),
         StructureFailure.failed || null => (

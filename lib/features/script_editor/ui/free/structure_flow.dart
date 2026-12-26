@@ -105,7 +105,8 @@ Future<({StructurePlan plan, String? note})?> _planFor(
   }
   final alone = (
     plan: here,
-    note: 'Codex ist gerade nicht erreichbar. $_asDirection',
+    // Nobody there, or enough for today: the server says no more.
+    note: 'Codex hilft gerade nicht. $_asDirection',
   );
   if (!structure.available) return alone;
 

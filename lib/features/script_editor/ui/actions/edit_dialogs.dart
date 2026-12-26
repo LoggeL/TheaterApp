@@ -178,17 +178,59 @@ Future<void> pickSpeakers(
   WritingDesk desk,
   List<String> ids,
 ) async {
-  final roles = await showDialog<List<String>>(
-    context: context,
-    builder: (_) => _SpeakerDialog(desk: desk, ids: ids),
+  final sets = [for (final id in ids) desk.block(id)?.roles ?? const []];
+  final roles = await chooseSpeakers(
+    context,
+    title: ids.length == 1
+        ? 'Wer spricht?'
+        : 'Wer spricht diese ${ids.length} Zeilen?',
+    roles: [
+      for (final role in desk.roles)
+        (id: role.id, name: role.name, note: role.actor),
+    ],
+    // Different speakers so far: nobody is marked.
+    picked: sets.every((s) => s.join() == sets.first.join())
+        ? {...sets.first}
+        : {},
+    create: desk.editor.roleNamed,
+    touch: desk.touchKeyboard,
   );
   if (roles != null) desk.speakLines(ids, roles);
 }
 
+/// Asks for one of [roles], several together, or a name that is none yet and
+/// that [create] turns into an id; null when nothing is to change.
+Future<List<String>?> chooseSpeakers(
+  BuildContext context, {
+  required String title,
+  required List<({String id, String name, String note})> roles,
+  required Set<String> picked,
+  required String Function(String name) create,
+  required bool touch,
+}) => showDialog<List<String>>(
+  context: context,
+  builder: (_) => _SpeakerDialog(
+    title: title,
+    roles: roles,
+    picked: picked,
+    create: create,
+    touch: touch,
+  ),
+);
+
 class _SpeakerDialog extends StatefulWidget {
-  const _SpeakerDialog({required this.desk, required this.ids});
-  final WritingDesk desk;
-  final List<String> ids;
+  const _SpeakerDialog({
+    required this.title,
+    required this.roles,
+    required this.picked,
+    required this.create,
+    required this.touch,
+  });
+  final String title;
+  final List<({String id, String name, String note})> roles;
+  final Set<String> picked;
+  final String Function(String name) create;
+  final bool touch;
 
   @override
   State<_SpeakerDialog> createState() => _SpeakerDialogState();
@@ -196,20 +238,7 @@ class _SpeakerDialog extends StatefulWidget {
 
 class _SpeakerDialogState extends State<_SpeakerDialog> {
   final _search = TextEditingController();
-  late final Set<String> _picked, _before;
-
-  @override
-  void initState() {
-    super.initState();
-    final sets = [
-      for (final id in widget.ids) (widget.desk.block(id)?.roles ?? const []),
-    ];
-    // Different speakers so far: nobody is marked.
-    _picked = sets.every((s) => s.join() == sets.first.join())
-        ? {...sets.first}
-        : {};
-    _before = {..._picked};
-  }
+  late final Set<String> _picked = {...widget.picked};
 
   @override
   void dispose() {
@@ -224,18 +253,14 @@ class _SpeakerDialogState extends State<_SpeakerDialog> {
   Widget build(BuildContext context) {
     final query = _search.text.trim(), wanted = query.toLowerCase();
     final roles = [
-      for (final role in widget.desk.roles)
+      for (final role in widget.roles)
         if (role.name.toLowerCase().contains(wanted)) role,
     ];
     final exact = roles.any((r) => r.name.toLowerCase() == wanted);
     return DiscardGuard(
-      dirty: !setEquals(_picked, _before),
+      dirty: !setEquals(_picked, widget.picked),
       child: AlertDialog(
-        title: Text(
-          widget.ids.length == 1
-              ? 'Wer spricht?'
-              : 'Wer spricht diese ${widget.ids.length} Zeilen?',
-        ),
+        title: Text(widget.title),
         contentPadding: const EdgeInsets.fromLTRB(0, StageSpace.l, 0, 0),
         content: SizedBox(
           width: 380,
@@ -246,7 +271,7 @@ class _SpeakerDialogState extends State<_SpeakerDialog> {
                 padding: const EdgeInsets.symmetric(horizontal: StageSpace.xl),
                 child: TextField(
                   controller: _search,
-                  autofocus: !widget.desk.touchKeyboard,
+                  autofocus: !widget.touch,
                   textCapitalization: TextCapitalization.characters,
                   decoration: const InputDecoration(
                     hintText: 'Rolle suchen oder neu anlegen',
@@ -257,7 +282,7 @@ class _SpeakerDialogState extends State<_SpeakerDialog> {
                     if (roles.isNotEmpty && query.isNotEmpty) {
                       _done(roles.first.id);
                     } else if (query.isNotEmpty) {
-                      _done(widget.desk.editor.roleNamed(query));
+                      _done(widget.create(query));
                     } else {
                       _done();
                     }
@@ -276,7 +301,7 @@ class _SpeakerDialogState extends State<_SpeakerDialog> {
                           horizontal: StageSpace.l,
                         ),
                         title: Text(role.name, style: StageText.row),
-                        subtitle: role.actor.isEmpty ? null : Text(role.actor),
+                        subtitle: role.note.isEmpty ? null : Text(role.note),
                         onChanged: (on) => setState(() {
                           on! ? _picked.add(role.id) : _picked.remove(role.id);
                         }),
@@ -285,7 +310,7 @@ class _SpeakerDialogState extends State<_SpeakerDialog> {
                       ListTile(
                         leading: const Icon(Icons.person_add_alt_1_outlined),
                         title: Text('„$query“ anlegen', style: StageText.row),
-                        onTap: () => _done(widget.desk.editor.roleNamed(query)),
+                        onTap: () => _done(widget.create(query)),
                       ),
                   ],
                 ),

@@ -174,10 +174,7 @@ void main() {
     await start(tester);
     // No question for something that cannot happen.
     expect(question, findsNothing);
-    expect(
-      find.textContaining('Codex ist gerade nicht erreichbar.'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('Codex hilft gerade nicht.'), findsOneWidget);
     await tap(tester, 'Weiter frei schreiben');
 
     // Who may not use it hears nothing of it.
@@ -195,11 +192,23 @@ void main() {
     codex.fail('s2', StructureFailure.unavailable);
     await settle(tester);
     expect(preview, findsOneWidget);
-    expect(
-      find.textContaining('Codex ist gerade nicht erreichbar.'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('Codex hilft gerade nicht.'), findsOneWidget);
     expect(editor.draft('s2').value, kitchenText);
+    await close(tester);
+  }, variant: desktop);
+
+  testWidgets('says that a long scene takes a while', (tester) async {
+    await open(tester);
+    await start(tester);
+    expect(find.text('Wird gegliedert'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pump();
+    expect(find.textContaining('dauern ein paar Minuten'), findsOneWidget);
+    expect(find.text('Abbrechen'), findsOneWidget);
+    // The next one begins anew.
+    await tap(tester, 'Abbrechen');
+    await start(tester);
+    expect(find.text('Wird gegliedert'), findsOneWidget);
     await close(tester);
   }, variant: desktop);
 
@@ -491,6 +500,8 @@ void main() {
           await tester.ensureVisible(find.text('Einverstanden'));
           await tap(tester, 'Einverstanden');
           await check('running');
+          await tester.pump(const Duration(seconds: 30));
+          await check('running for long');
           for (final reason in StructureFailure.values) {
             if (reason == StructureFailure.unavailable) continue;
             codex.fail('s2', reason);

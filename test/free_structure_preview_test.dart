@@ -180,14 +180,63 @@ void main() {
     await open(tester);
     await tester.tap(line(2));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Andere Rolle …'));
+    await tester.tap(find.text('Andere oder mehrere …'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'nachbarin');
+    await tester.pumpAndSettle();
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
     expect(inLine(2, 'NACHBARIN'), findsOneWidget);
     expect(key('role-NACHBARIN'), findsOneWidget);
   }, variant: desktop);
+
+  for (final (name, size, variant) in [
+    ('wide', wide, desktop),
+    ('phone', small, phone),
+  ]) {
+    testWidgets('$name: several who speak together stay together', (
+      tester,
+    ) async {
+      const text = 'Clara & Tom: Kapitän!\n\nANNA: Wo?\n\nBENNO: Hier.';
+      await open(
+        tester,
+        size: size,
+        text: text,
+        plan: StructurePlan(
+          lines: [
+            says('Clara & Tom', 'Kapitän!'),
+            says('ANNA', 'Wo?'),
+            says('BENNO', 'Hier.'),
+          ],
+        ),
+      );
+      expect(inLine(0, 'CLARA & TOM'), findsOneWidget);
+      // Only one of them is new.
+      expect(key('role-TOM'), findsOneWidget);
+      expect(key('role-CLARA & TOM'), findsNothing);
+
+      // Given to somebody else it can be given back.
+      await tester.tap(line(0));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('ANNA').last);
+      await tester.pumpAndSettle();
+      await tester.tap(line(0));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Andere oder mehrere …'));
+      await tester.pumpAndSettle();
+      for (final name in ['CLARA', 'BENNO']) {
+        await tester.tap(find.widgetWithText(CheckboxListTile, name));
+      }
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Übernehmen').last);
+      await tester.pumpAndSettle();
+      expect(inLine(0, 'ANNA & CLARA & BENNO'), findsOneWidget);
+      await tester.tap(key('take'));
+      await tester.pumpAndSettle();
+      expect(taken()[0].role, 'ANNA & CLARA & BENNO');
+      expect(taken()[0].text, 'Kapitän!');
+    }, variant: variant);
+  }
 
   testWidgets('only with the keys', (tester) async {
     await open(tester);
@@ -204,7 +253,7 @@ void main() {
 
     // Or with the menu, which leaves the keys where they were.
     await press(tester, LogicalKeyboardKey.enter);
-    expect(find.text('Andere Rolle …'), findsOneWidget);
+    expect(find.text('Andere oder mehrere …'), findsOneWidget);
     await press(tester, LogicalKeyboardKey.arrowDown);
     await press(tester, LogicalKeyboardKey.enter);
     expect(inLine(3, 'CLARA'), findsOneWidget);
@@ -212,7 +261,7 @@ void main() {
     await press(tester, LogicalKeyboardKey.space);
     await press(tester, LogicalKeyboardKey.escape);
     expect(closed, isFalse, reason: 'only the menu closes');
-    expect(find.text('Andere Rolle …'), findsNothing);
+    expect(find.text('Andere oder mehrere …'), findsNothing);
 
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
@@ -389,6 +438,20 @@ void main() {
       final plan = draft()..speak(0, ' benno ');
       expect(plan[0].role, 'BENNO');
       expect(plan.newRoles.keys, ['TANTE LOTTE', 'BENNI']);
+    });
+
+    test('two together can have their line back', () {
+      final plan = draft(
+        StructurePlan(
+          lines: [says('Clara & Benno', 'Ja.'), says('ANNA', 'Nein.')],
+        ),
+      );
+      expect(plan[0].role, 'CLARA & BENNO');
+      plan.speak(0, 'ANNA');
+      expect(plan.choices, contains('CLARA & BENNO'));
+      expect(plan.people, ['CLARA', 'BENNO', 'ANNA']);
+      plan.speak(0, 'CLARA & BENNO');
+      expect(plan.speakersOf(0), ['CLARA', 'BENNO']);
     });
 
     test('knows two who speak together', () {

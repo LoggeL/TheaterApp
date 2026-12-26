@@ -16,6 +16,7 @@ import '../../domain/planning/scene_plan.dart' show sceneName;
 import '../../domain/script_editor.dart';
 import '../../domain/script_source.dart';
 import '../../domain/story/story_text.dart' show shortened;
+import '../actions/edit_dialogs.dart' show chooseSpeakers;
 import '../actions/line_actions.dart';
 import '../line_look.dart';
 import '../panels/panel_parts.dart';
@@ -173,16 +174,25 @@ class _PreviewState extends State<_Preview> {
           keys: hasKeyboard && n < 9 ? '${n + 1}' : null,
         ),
       DeskAction(
-        Icons.person_add_alt_1_outlined,
-        'Andere Rolle …',
-        () => _nameFor(i),
+        Icons.group_add_outlined,
+        'Andere oder mehrere …',
+        () => _askFor(i),
       ),
     ];
   }
 
-  Future<void> _nameFor(int i) async {
-    final name = await _askName(context, 'Wer spricht hier?');
-    if (name != null && mounted) _draft.speak(i, name);
+  Future<void> _askFor(int i) async {
+    final names = await chooseSpeakers(
+      context,
+      title: 'Wer spricht?',
+      roles: [
+        for (final name in _draft.people) (id: name, name: name, note: ''),
+      ],
+      picked: {..._draft.speakersOf(i)},
+      create: roleName,
+      touch: !hasKeyboard,
+    );
+    if (names != null && mounted) _draft.speak(i, names.join(' & '));
   }
 
   void _open(int i) {
@@ -303,7 +313,7 @@ class _PreviewState extends State<_Preview> {
           () => _draft.rename(name, other),
         ),
     DeskAction(Icons.edit_outlined, 'Anders nennen …', () async {
-      final other = await _askName(context, 'Wie heißt die Rolle?', name);
+      final other = await _askName(context, name);
       if (other != null && mounted) _draft.rename(name, other);
     }),
   ];
@@ -895,22 +905,18 @@ class _LineState extends State<_Line> {
 }
 
 /// Asks for the name of a role; null when nothing was written.
-Future<String?> _askName(
-  BuildContext context,
-  String title, [
-  String name = '',
-]) async {
+Future<String?> _askName(BuildContext context, String name) async {
   final written = await showDialog<String>(
     context: context,
-    builder: (_) => _NameDialog(title: title, name: name),
+    builder: (_) => _NameDialog(name: name),
   );
   final role = roleName(written ?? '');
   return role.isEmpty ? null : role;
 }
 
 class _NameDialog extends StatefulWidget {
-  const _NameDialog({required this.title, required this.name});
-  final String title, name;
+  const _NameDialog({required this.name});
+  final String name;
 
   @override
   State<_NameDialog> createState() => _NameDialogState();
@@ -931,7 +937,7 @@ class _NameDialogState extends State<_NameDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.title),
+    title: const Text('Wie heißt die Rolle?'),
     content: TextField(
       controller: _name,
       autofocus: true,

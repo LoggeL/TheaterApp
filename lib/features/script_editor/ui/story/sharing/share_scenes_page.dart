@@ -324,7 +324,8 @@ class _ShareScenesState extends State<_ShareScenes> with SharingPage {
         key: ValueKey('share-scene-${scene.id}'),
         leading: Icon(Icons.edit_note_rounded, color: scheme.onSurfaceVariant),
         title: sceneName(scene),
-        subtitle: 'Frei geschrieben. Erst gliedern, dann freigeben',
+        subtitle:
+            'Frei geschrieben, nicht dabei. Erst gliedern, dann freigeben',
         trailing: open == null
             ? const SizedBox.shrink()
             : Text(
@@ -353,7 +354,7 @@ class _ShareScenesState extends State<_ShareScenes> with SharingPage {
         final shared => [
           standText(shared.at),
           if (free)
-            'gerade frei geschrieben'
+            'der freie Text ist nicht dabei'
           else if (shared.changed)
             'seitdem geändert',
         ].join(', '),
