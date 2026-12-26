@@ -42,6 +42,10 @@ Future<ConsentAnswer?> askStructureConsent(BuildContext context) =>
     showDialog<ConsentAnswer>(
       context: context,
       builder: (context) => AlertDialog(
+        // Large letters need the room for whole words.
+        insetPadding: StageText.isLarge(context)
+            ? const EdgeInsets.all(StageSpace.l)
+            : null,
         title: const Text('Szene gliedern lassen?'),
         scrollable: true,
         content: ConstrainedBox(
@@ -77,7 +81,7 @@ Future<ConsentAnswer?> askStructureConsent(BuildContext context) =>
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, ConsentAnswer.agreed),
-            child: const Text('Zustimmen'),
+            child: const Text('Einverstanden'),
           ),
         ],
       ),

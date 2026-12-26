@@ -137,7 +137,7 @@ void main() {
     await start(tester);
     expect(question, findsOneWidget);
 
-    await tap(tester, 'Zustimmen');
+    await tap(tester, 'Einverstanden');
     expect(codex.sent, [kitchenText]);
     expect(find.text('Wird gegliedert'), findsOneWidget);
     codex.finish('s2', kitchenPlan);
@@ -381,8 +381,8 @@ void main() {
 
           await start(tester);
           await check('question');
-          await tester.ensureVisible(find.text('Zustimmen'));
-          await tap(tester, 'Zustimmen');
+          await tester.ensureVisible(find.text('Einverstanden'));
+          await tap(tester, 'Einverstanden');
           await check('running');
           for (final reason in StructureFailure.values) {
             if (reason == StructureFailure.unavailable) continue;
