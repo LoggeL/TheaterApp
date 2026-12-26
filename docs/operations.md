@@ -369,7 +369,7 @@ Ist er erreichbar, aber die Aufträge scheitern (im Log steht hinter der Kennung
 
 - **`failed` bei jedem Auftrag:** meistens die Anmeldung. `codex login status`, sonst `codex login --device-auth`. Den Grund nennt Codex im Terminal: `cd $(mktemp -d) && codex exec --ephemeral --skip-git-repo-check "Sag Hallo"`.
 - **`limit`:** Das Kontingent ist aufgebraucht. Warten, bis es sich erneuert.
-- **`timeout`:** Codex hat vier Minuten lang nicht geantwortet, meistens eine Störung bei OpenAI.
+- **`timeout`:** Codex hat sieben Minuten lang nicht geantwortet, meistens eine Störung bei OpenAI.
 - **„Codex lehnt das Modell … ab“:** Die Aufträge laufen mit der Vorgabe von Codex weiter, ihre Güte ist aber ungeprüft. Mit ein paar erfundenen Szenen ein neues Modell aussuchen, `THEATER_AI_MODEL` in `deploy/homebox/theater-ai.service` ändern und die neue Fassung installieren.
 - **„Diese Codex-Fassung kennt nicht: …“:** Nach einem Update heißt ein Schalter anders oder ist weg. Die Aufträge laufen weiter, aber ohne ihn. Steht dort `shell_tool`, `unified_exec` oder `code_mode_host`, in `codex features list` nachsehen, wie er jetzt heißt, `FEATURES` oder `SETTINGS` in `tool/ai_worker.py` anpassen und die neue Fassung installieren.
 

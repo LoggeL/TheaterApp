@@ -189,7 +189,7 @@ Eine Szene lässt sich ohne Rollenspalte herunterschreiben wie in einer Textvera
 `GET …/structure/:job` liefert `{ state: "waiting" }`, `{ state: "running" }`, `{ state: "done", lines: [{ kind, role, text }] }` oder `{ state: "failed", reason }`. `reason` ist `words` (die Antwort hielt die Wortgarantie zweimal nicht), `timeout` oder `failed`. `404 not_found` heißt: vergessen, abgebrochen, nach einem Neustart oder von jemand anderem.
 
 - `kind` ist `dialogue` oder `direction`. `role` steht so da, wie die Rolle im Stück heißt, sonst wie im Text, bei Regie `null`. Sprechen mehrere zusammen, steht „ & “ dazwischen. `text` kann Zeilenumbrüche enthalten und bei einem Namen, hinter dem noch nichts steht, leer sein.
-- Läufe stehen nur im Speicher. Sie dauern höchstens acht Minuten und sind zehn nach ihrem Beginn vergessen. Gemessen (26.12.2026, `low`): 7.000 Zeichen in 73 Sekunden, 14.000 in 142. Hochgerechnet reichen die vier Minuten, die der Dienst einem Auftrag gibt, bis etwa 23.000 Zeichen; längere Szenen enden mit `timeout`. Vom Text steht dabei nichts in der Datenbank, im Log oder in einer Fehlermeldung. Der Server ändert dabei nichts am Stück: Die App zeigt die Zeilen und sendet, was übernommen wird, als gewöhnliches Paket.
+- Läufe stehen nur im Speicher. Sie dauern höchstens 15 Minuten und sind 17 nach ihrem Beginn vergessen. Gemessen (26.12.2026, `low`): 7.000 Zeichen in 73 Sekunden, 14.000 in 142. Hochgerechnet braucht die größte erlaubte Szene (30.000 Zeichen) gut fünf Minuten; der Dienst gibt einem Auftrag sieben, danach endet er mit `timeout`. Vom Text steht dabei nichts in der Datenbank, im Log oder in einer Fehlermeldung. Der Server ändert dabei nichts am Stück: Die App zeigt die Zeilen und sendet, was übernommen wird, als gewöhnliches Paket.
 
 **Was hinausgeht.** Der Text der Szene und die Namen der Rollen, sonst nichts: weder Titel noch Szenentitel, Notizen, Karten, Besetzung oder andere Szenen. Steht im Text jemand aus dem Ensemble, geht ein Platzhalter hinaus („Person1“): bei vollem Namen immer, beim Vornamen, wenn ihn nur eine Person hat und keine Rolle so heißt. Klein geschrieben gilt ein Name als gewöhnliches Wort, außer als Sprecher. In den Zeilen steht wieder der richtige Name.
 
@@ -200,7 +200,7 @@ Eine Szene lässt sich ohne Rollenspalte herunterschreiben wie in einer Textvera
 - Steht mitten in einer Zeile noch ein „Name:“, hat das Modell einen Wechsel übersehen, und die Antwort gilt nicht. „LICHT: …“ und „TON: …“ bleiben als Regie mit ihrem Wort stehen; Cues macht daraus die App.
 - Eine Rolle, die weder das Stück noch der Text kennt, wird nicht erfunden: Die Zeile wird Regie. Ein vertippter Name bleibt, wie er dasteht, als neue Rolle.
 - Zum Schluss prüft eine zweite Rechnung, die von der Antwort nichts weiß, dass die Ausschnitte lückenlos sind. Im Zweifel ist ein abgelehnter Lauf richtig: Er kostet eine Minute, ein still verlorenes Wort bemerkt niemand.
-- Passt die Antwort nicht, folgt ein zweiter Versuch mit mehr Bedenkzeit, wenn dafür noch vier Minuten bleiben.
+- Passt die Antwort nicht, folgt ein zweiter Versuch mit mehr Bedenkzeit, wenn dafür noch sieben Minuten bleiben.
 
 **Der Auftragsordner** (`server/src/ai-desk.mjs`). Der Server hat keinen Zugang zu einem Modell. Er legt Aufträge neben die Datenbank, in `ai/` (im Container `/data/ai`), ein kleines Programm auf dem Rechner führt sie mit der Codex CLI aus. Alles entsteht unter anderem Namen und wird dann umbenannt; Ordner haben die Rechte 0700, Dateien 0600.
 
