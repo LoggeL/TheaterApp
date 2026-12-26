@@ -204,7 +204,7 @@ class ScriptSync {
 
   /// How far the script was known here when a scene was made free, until the
   /// server has its text: what others did to the lines since then, only the
-  /// server can put into it.
+  /// server can put into it. Goes on as long as they did nothing there.
   final _freed = <String, int>{};
 
   /// Who else changed or deleted an entry last, as far as this session saw.
@@ -765,9 +765,12 @@ class ScriptSync {
   /// what is stored only the last batch has to say it, or a long page would be
   /// written there a hundred times over.
   void _addToLog(JsonMap batch) {
-    for (final op in jsonList(batch['ops']).map(jsonMap)) {
-      final id = textValue(op['id']);
-      if (!_saysDraft(op, id)) continue;
+    // The server may add to a text in the batch that brought it.
+    final drafted = {
+      for (final op in jsonList(batch['ops']).map(jsonMap))
+        if (_saysDraft(op, textValue(op['id']))) textValue(op['id']),
+    };
+    for (final id in drafted) {
       if (_drafted[id] case final at?) {
         final old = _log[at];
         _log[at] = {
@@ -2226,6 +2229,12 @@ class ScriptSync {
         return false;
       }
       final foreign = !_batches.any((b) => b.id == batch['id']);
+      _freed.updateAll(
+        (scene, since) =>
+            since == _confirmed.seq && !(foreign && _changesLines(batch, scene))
+            ? seq
+            : since,
+      );
       final who = jsonMap(batch['by']);
       final by = (id: textValue(who['id']), name: textValue(who['name']));
       for (final raw in jsonList(batch['ops'])) {
@@ -2278,6 +2287,19 @@ class ScriptSync {
     }
     return true;
   }
+
+  /// Whether [batch] adds lines to [scene] or changes some there.
+  bool _changesLines(JsonMap batch, String scene) => jsonList(batch['ops'])
+      .map((op) => ScriptOp.fromJson(jsonMap(op)))
+      .any(
+        (op) => switch (op) {
+          BlockInsert(:final block) => block.sceneId == scene,
+          BlockMove(:final sceneId) => sceneId == scene,
+          UpdateOp(type: EntryType.block, :final id) =>
+            _confirmed.block(id)?.sceneId == scene,
+          _ => false,
+        },
+      );
 
   /// Somebody wrote in the entry just before the own [op] put it back as it
   /// was: that text follows.

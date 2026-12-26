@@ -179,9 +179,9 @@ export class ScriptDraft {
    * `memory` answers for entries that are no longer there: `deleted(type, id)` the last state of a
    * deleted entry, `before(type, id, sceneId)` `{ id }` of the entry it stood behind (`id` null:
    * it was the first), or null if nobody knows. `goneAt(type, id)` says with which change it went.
-   * `then(type, id)` answers for the moment the batch was written against: `{ text, changed }`, the
-   * free text of a scene or the text of a line, undefined if nobody knows, and whether somebody has
-   * written there since.
+   * `then(type, id)` answers for the moment the batch was written against: `{ changed, text }`, whether
+   * somebody has written in that line or in the free text of that scene since, and what stood there
+   * before; undefined if nobody knows.
    */
   constructor(source, { memory = null, author = null, at = null } = {}) {
     this.roles = source.roles; this.scenes = source.scenes; this.notes = source.notes ?? []; this.cards = source.cards ?? [];
@@ -270,8 +270,10 @@ export class ScriptDraft {
    * the device did not know, that is the newer one; what was new in `own` as well stands behind it.
    */
   newerText(type, id, field, own) {
-    const newer = this.deletedEntry(type, id)?.[field] ?? '', { text, changed } = this.memory?.then?.(type, id) ?? {};
-    if (!changed || !newer.trim() || newer === own) return own;
+    const newer = this.deletedEntry(type, id)?.[field] ?? '';
+    if (!newer.trim() || newer === own) return own;
+    const { text, changed } = this.memory?.then?.(type, id) ?? {};
+    if (!changed) return own;
     return text === own ? newer : bothTexts(newer, own, type === 'scene' ? '\n\n' : '\n');
   }
   /** Whether `set` meets a field somebody else changed since `rev`; changes of this batch never do. */
