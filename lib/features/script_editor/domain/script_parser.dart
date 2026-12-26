@@ -24,6 +24,61 @@ ParsedScript parseScript(String text, {Iterable<SourceRole> roles = const []}) {
   return result.build();
 }
 
+/// One passage of a text somebody writes freely, see [readFreely].
+typedef FreePassage = ({
+  bool spoken,
+
+  /// Who speaks, as the script writes them or as new names.
+  List<String> speakers,
+  String text,
+
+  /// The whole passage with the names before it, as it was written.
+  String written,
+
+  /// How it would read as a speech, for one that is not surely any.
+  ({List<String> speakers, String text})? maybe,
+  bool sure,
+});
+
+/// The speeches and directions of one scene somebody writes freely. The same
+/// signs count as in [parseScript], but every line is a paragraph, nothing is
+/// taken for a heading or a cast list, and what is not surely a speech becomes
+/// a direction that is not [FreePassage.sure].
+List<FreePassage> readFreely(
+  String text, {
+  Iterable<SourceRole> roles = const [],
+}) => _TextParser.free(
+  text
+      .replaceAll(_goesOn, '')
+      .replaceAll(RegExp(r'\r\n?|[\u2028\u2029\u0085\u000B\u000C]'), '\n')
+      .replaceAll('\n${ExportWords.goesOn}', '\n$_goesOn'),
+  _Result(_Names([for (final r in roles) r.name])),
+).readFreely();
+
+/// The roles [name] stands for, as [roles] writes them: more than one for
+/// 'ANNA & BENNO', none for [ExportWords.nobody].
+List<String> speakersNamed(String name, Iterable<SourceRole> roles) {
+  final names = _Names([for (final r in roles) r.name]);
+  return names.exactly(name) ?? names.split(name);
+}
+
+/// The heading [line] surely is, for a text that comes in several scenes.
+({String number, String title})? sureHeading(String line) {
+  final heading = _heading(line);
+  return heading == null || !heading.sure
+      ? null
+      : (number: heading.number, title: heading.title);
+}
+
+/// Without the brackets around the whole of it, or the word before it that
+/// says it is a direction.
+String bareDirection(String text) =>
+    _unwrapped(text) ??
+    switch (_direction.firstMatch(text)) {
+      final m? when m[1]!.trim().isNotEmpty => m[1]!.trim(),
+      _ => text,
+    };
+
 /// In place of [ExportWords.goesOn], which is a space like any other below.
 const _goesOn = '\u0001';
 
@@ -413,6 +468,22 @@ final _cue = RegExp(
   dotAll: true,
 );
 final _cueInCapitals = RegExp('^(${roleName(_anyCue)})(?:\\s+(.*))?\$');
+final _cueWithColon = RegExp(
+  '^(?:$_anyCue)\\s*(?:\\d+(?:[.,]\\d+)?)?\\s*:',
+  caseSensitive: false,
+);
+
+/// What an author says to himself in the middle of a text: nobody's name.
+final _remark = RegExp(
+  r'^(?:achtung|anmerkung|frage|hinweis|idee|merke|notiz|offen|ort|todo|to do|'
+  r'vorsicht|wichtig|zeit)$',
+  caseSensitive: false,
+);
+final _direction = RegExp(
+  '^(?:${_cueWords[BlockKind.direction]})\\s*:\\s*(.*)\$',
+  caseSensitive: false,
+  dotAll: true,
+);
 BlockKind _cueKind(String word) => _cueWords.entries
     .firstWhere(
       (e) => RegExp('^(?:${e.value})\$', caseSensitive: false).hasMatch(word),
@@ -617,6 +688,33 @@ class _Speaker {
   final _Case how;
 }
 
+/// A passage of a free text while it is put together.
+class _Passage {
+  _Passage(
+    this.text, {
+    required this.written,
+    this.spoken = false,
+    this.speakers = const [],
+    this.above = false,
+    this.maybe,
+    this.sure = true,
+  });
+  String text, written;
+  final bool spoken;
+  List<String> speakers;
+
+  /// The name stands in the line above.
+  final bool above;
+  final ({List<String> speakers, String text})? maybe;
+  bool sure;
+
+  /// Without a [joint] [line] was only broken where the paper ended.
+  void goOn(String line, String? joint) {
+    text = joint == null ? _TextParser._join(text, line) : '$text$joint$line';
+    written = '$written\n$line';
+  }
+}
+
 enum _LineKind {
   blank,
   heading,
@@ -642,6 +740,9 @@ class _Line {
       text = line.split('\n').first.trim(),
       more = line.contains('\n') ? line.substring(line.indexOf('\n')) : '';
   final String raw, text;
+
+  /// Of a free text, in which nothing is changed.
+  _Line.free(this.raw) : text = raw.trim();
 
   /// What else belongs to it, with the line breaks; most have nothing.
   String more = '';
@@ -677,6 +778,24 @@ class _TextParser {
 
   _TextParser.exported(ExportedText text, this.result) : exported = true {
     lines.addAll(text.lines.map(_Line.exact));
+  }
+  _TextParser.free(String text, this.result) : exported = false {
+    for (final raw in text.split('\n')) {
+      final line = _Line.free(raw.replaceFirst(_goesOn, ''));
+      final last = raw.startsWith(_goesOn)
+          ? lines.lastIndexWhere((l) => l.text.isNotEmpty)
+          : -1;
+      if (last < 0) {
+        lines.add(line);
+        continue;
+      }
+      lines[last].more += '\n' * (lines.length - last) + line.text;
+      lines.length = last + 1;
+    }
+    // Empty lines that go on with nothing.
+    for (final line in lines) {
+      line.more = line.more.trimRight();
+    }
   }
   final _Result result;
 
@@ -719,7 +838,7 @@ class _TextParser {
         : (number: found.number, title: found.title, sure: true);
   }
 
-  void run() {
+  void _countSpeakers() {
     for (final line in lines) {
       width = max(width, line.text.length);
       final found = _exact(line) ?? _speakerIn(line);
@@ -728,6 +847,10 @@ class _TextParser {
         counts[name] = (counts[name] ?? 0) + 1;
       }
     }
+  }
+
+  void run() {
+    _countSpeakers();
     for (var i = lines.length - 1; i >= 0; i--) {
       _classify(i);
     }
@@ -1164,14 +1287,188 @@ class _TextParser {
     close();
   }
 
-  /// A direction in brackets over several lines, from line [first].
-  ({String text, int last})? _openAside(int first) {
+  // ------------------------------------------------------------ Freely
+
+  List<FreePassage> readFreely() {
+    _countSpeakers();
+    for (var i = lines.length - 1; i >= 0; i--) {
+      _classifyFreely(i);
+    }
+    return _buildFreely();
+  }
+
+  /// Like [_classify], but only what leaves no doubt is a speech. What might
+  /// be one stays plain and keeps its [_Line.speaker].
+  void _classifyFreely(int index) {
+    final line = lines[index], text = line.text;
+    if (text.isEmpty) {
+      line.kind = _LineKind.blank;
+      return;
+    }
+    if (_exact(line) case final speaker?) {
+      line
+        ..kind = _LineKind.speaker
+        ..speaker = speaker;
+      return;
+    }
+    if (_unwrapped(line.whole) != null) {
+      line.kind = _LineKind.aside;
+      return;
+    }
+    final cue = _cue.firstMatch(line.whole);
+    if (cue != null && !_known(cue[1]!)) {
+      line
+        ..kind = _LineKind.cue
+        ..guessed = !_cueWithColon.hasMatch(text);
+      return;
+    }
+    final speaker = _speakerIn(line);
+    if (speaker == null) return;
+    final known = _known(speaker.name), often = _often(speaker.name);
+    final capitals = speaker.how == _Case.capitals;
+    final bool sure;
+    if (speaker.form == _Form.above) {
+      final below = index + 1 < lines.length ? lines[index + 1].kind : null;
+      sure =
+          capitals &&
+          (below == _LineKind.plain || below == _LineKind.aside) &&
+          (known || often && (index == 0 || lines[index - 1].text.isEmpty));
+      if (!sure) return;
+    } else {
+      sure = _colon.hasMatch(text) || _adverb.hasMatch(text)
+          ? known || often || capitals && !_remark.hasMatch(speaker.name)
+          : capitals && known && _column.hasMatch(line.raw.trim());
+    }
+    line.speaker = speaker;
+    if (sure) line.kind = _LineKind.speaker;
+  }
+
+  List<FreePassage> _buildFreely() {
+    final passages = <_Passage>[];
+    _Passage? open; // What a following line may belong to.
+    void add(_Passage passage, {bool stays = true}) {
+      passages.add(passage);
+      open = stays ? passage : null;
+    }
+
+    for (var i = 0; i < lines.length; i++) {
+      final line = lines[i], whole = line.whole, current = open;
+      final afterBlank = i > 0 && lines[i - 1].text.isEmpty;
+      final waiting = current != null && current.spoken && current.text.isEmpty;
+      switch (line.kind) {
+        case _LineKind.speaker:
+          final speaker = line.speaker!;
+          if (waiting && !afterBlank && speaker.form == _Form.above) {
+            // Two names above one text speak it together.
+            current
+              ..speakers = {...current.speakers, ..._rolesOf(speaker)}.toList()
+              ..written += '\n$whole'
+              ..sure = false;
+            break;
+          }
+          add(
+            _Passage(
+              '${speaker.text}${line.more}'.trim(),
+              written: whole,
+              spoken: true,
+              speakers: _rolesOf(speaker),
+              above: speaker.form == _Form.above,
+            ),
+          );
+        case _LineKind.aside when waiting && current.above && !afterBlank:
+          current
+            ..text = whole
+            ..written += '\n$whole';
+        case _LineKind.aside:
+          add(_Passage(_unwrapped(whole)!, written: whole), stays: false);
+        case _LineKind.cue:
+          add(
+            _Passage(bareDirection(whole), written: whole, sure: !line.guessed),
+          );
+        case _LineKind.plain:
+          final opening = waiting ? null : _openAside(i, breaks: true);
+          if (opening != null) {
+            add(
+              _Passage(
+                opening.text,
+                written: [
+                  for (var j = i; j <= opening.last; j++) lines[j].whole,
+                ].join('\n'),
+              ),
+              stays: false,
+            );
+            i = opening.last;
+            break;
+          }
+          if (waiting) {
+            current
+              ..text = whole
+              ..written += '${afterBlank ? '\n\n' : '\n'}$whole'
+              ..sure &= !afterBlank;
+            break;
+          }
+          final previous = i > 0 ? lines[i - 1].whole : '';
+          final below = current != null && !afterBlank;
+          if (below && current.above && _unwrapped(current.text) != null) {
+            // How it is said stands between the name and the speech.
+            current.goOn(whole, '\n');
+          } else if (below &&
+              _smallStart.hasMatch(whole) &&
+              !_sentenceEnd.hasMatch(previous) &&
+              !previous.endsWith(')')) {
+            // The sentence goes on.
+            current
+              ..goOn(whole, _short(previous) ? '\n' : null)
+              ..sure = false;
+          } else if (below &&
+              current.spoken &&
+              current.above &&
+              !_tells(whole)) {
+            current
+              ..goOn(whole, '\n')
+              ..sure = false;
+          } else {
+            add(
+              _Passage(
+                whole,
+                written: whole,
+                sure: false,
+                maybe: switch (line.speaker) {
+                  final speaker? => (
+                    speakers: _rolesOf(speaker),
+                    text: '${speaker.text}${line.more}'.trim(),
+                  ),
+                  null => null,
+                },
+              ),
+            );
+          }
+        default:
+      }
+    }
+    return [
+      for (final p in passages)
+        (
+          spoken: p.spoken,
+          speakers: p.speakers,
+          text: p.text,
+          written: p.written,
+          maybe: p.maybe,
+          // A name without a word is not finished.
+          sure: p.sure && p.text.isNotEmpty,
+        ),
+    ];
+  }
+
+  /// A direction in brackets over several lines, from line [first]; with
+  /// [breaks] they stay lines.
+  ({String text, int last})? _openAside(int first, {bool breaks = false}) {
     final start = lines[first].whole;
     if (!start.startsWith('(') && !start.startsWith('[')) return null;
     var text = start;
     for (var i = first + 1; i < lines.length && i < first + 15; i++) {
       if (lines[i].text.isEmpty) return null;
-      text = _join(text, lines[i].whole);
+      text = breaks ? '$text\n${lines[i].whole}' : _join(text, lines[i].whole);
       final inner = _unwrapped(text);
       if (inner != null) return (text: inner, last: i);
     }

@@ -125,7 +125,15 @@ class ScriptServer {
   void _check(JsonMap op) {
     const fields = {
       'block': {'text', 'kind', 'roles', 'microphone'},
-      'scene': {'number', 'title', 'summary', 'setting', 'status', 'parked'},
+      'scene': {
+        'number',
+        'title',
+        'summary',
+        'setting',
+        'status',
+        'parked',
+        'draft',
+      },
       'role': {'name', 'actor', 'microphone', 'description'},
       'note': {'text', 'done'},
     };
