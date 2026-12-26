@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:theater_app/features/script_editor/domain/free/free_text.dart';
 import 'package:theater_app/features/script_editor/domain/script_source.dart';
+import 'package:theater_app/features/script_editor/ui/free/plan_draft.dart';
 
 import 'script_editor_session_fixture.dart' show fingerprint;
 import 'script_editor_ui_memory.dart' show MemoryEditor;
@@ -126,6 +127,75 @@ void main() {
       expect(fingerprint(editor.source), first, reason: 'undo ${why()}');
     }
   });
+
+  test(
+    'put right in the preview, no word is lost',
+    () {
+      const cast = [
+        SourceRole(id: 'rolle0', name: 'ANNA'),
+        SourceRole(id: 'rolle1', name: 'EMMI'),
+        SourceRole(id: 'rolle2', name: 'MUTTER'),
+      ];
+      const source = ScriptSource(productionId: 'p', roles: cast);
+      for (final said in [
+        'Emmi – komm her!',
+        'Emmi. Komm her!',
+        'Emmi, komm her!',
+        'Emmi: komm her!',
+        'Mut: den braucht man hier.',
+        'Ja: das stimmt.',
+        'Geld – davon haben wir keins.',
+        'Mutter (leise) komm her!',
+        'Pause.',
+      ]) {
+        final text = 'ANNA: Nein.\n$said', plan = planLocally(text, source);
+        // A name that surely is one may go, one that perhaps is said may not.
+        for (final (line, now) in plan.lines.indexed) {
+          if (!now.unclear) continue;
+          for (final person in [
+            'ANNA',
+            'EMMI',
+            'MUTTER',
+            'ANNA & EMMI',
+            null,
+          ]) {
+            final draft = PlanDraft(plan, cast);
+            person == null ? draft.direct(line) : draft.speak(line, person);
+            expect(
+              _lost(text, draft.plan),
+              isEmpty,
+              reason: '"$said", line $line for $person:\n${_show(draft.plan)}',
+            );
+          }
+        }
+      }
+    },
+    skip: 'The name before a line goes, whoever is to speak it.',
+  );
+}
+
+final _words = RegExp(r'[\p{L}\p{N}]+', unicode: true);
+List<String> _wordsOf(String text) => [
+  for (final word in _words.allMatches(text)) word[0]!.toUpperCase(),
+];
+
+/// The words of [text] that neither stand in [plan] nor name who speaks the
+/// line behind them. Does not ask what the app takes for the same words.
+List<String> _lost(String text, StructurePlan plan) {
+  final all = _wordsOf(text), lost = <String>[];
+  var at = 0;
+  for (final line in plan.lines) {
+    final said = _wordsOf(line.text), names = _wordsOf(line.role ?? '');
+    while (at < all.length &&
+        !Iterable<int>.generate(
+          said.length,
+        ).every((i) => at + i < all.length && all[at + i] == said[i])) {
+      if (!names.any((name) => name.startsWith(all[at]))) lost.add(all[at]);
+      at++;
+    }
+    at += said.length;
+  }
+  return lost..addAll(all.skip(at));
 }
 
 bool isLine(SourceBlock b) =>
