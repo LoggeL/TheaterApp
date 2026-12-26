@@ -4,20 +4,55 @@ part of 'writing_desk.dart';
 extension DeskLines on WritingDesk {
   // ------------------------------------------------------------- History
 
-  void undo() => _travel(editor.undo);
-  void redo() => _travel(editor.redo);
+  void undo() => _travel(editor.undo, back: true);
+  void redo() => _travel(editor.redo, back: false);
 
-  void _travel(String? Function() step) {
+  void _travel(String? Function() step, {required bool back}) {
     final source = editor.source;
     final before = {for (final b in source.blocks) b.id: b.text};
+    final sheets = {
+      for (final s in source.scenes)
+        s.id: isSheet(s.id) ? _sheetText(s.id) : s.draft,
+    };
+    final pages = _sheets;
     _command = false;
     _proposedIn = null;
     _bracket = null;
     menu.value = null;
     final place = _place, at = text.extent;
+    _undoing = back;
     final id = step();
-    final now = id == null ? null : block(id);
+    _undoing = false;
+    // A page written freely may have changed on its own, or with it a line
+    // that is out of sight.
+    final kept = {for (final s in source.scenes) s.id: s.draft};
+    final written = [
+      for (final s in editor.source.scenes)
+        if (s.draft != (kept[s.id] ?? '')) s.id,
+    ];
+    final sheet = written.contains(place?.id)
+        ? place!.id
+        : written.firstOrNull ??
+              (id != null && isSheet(sceneOf(id) ?? '') ? sceneOf(id) : null);
+    final now = id == null || sheet != null && isSheet(sheet)
+        ? null
+        : block(id);
     void show() {
+      if (now == null && sheet != null) {
+        final said = isSheet(sheet) ? _sheetText(sheet) : '';
+        final change = textChange(sheets[sheet] ?? '', said);
+        final same = change.inserted.isEmpty && change.start == change.oldEnd;
+        // Put in order before, it is as it was left.
+        final left = pages.contains(sheet) ? null : _carets[sheet];
+        return write(
+          WritingPlace(sheet, LinePart.sheet),
+          offset: left != null && !same
+              ? math.min(left, said.length)
+              : same
+              ? (place?.id == sheet ? at : 0)
+              : change.start + change.inserted.length,
+        );
+      }
       if (now == null) {
         // The change was in no line, or took the line away.
         if (place != null && _place == place) {
@@ -41,7 +76,7 @@ extension DeskLines on WritingDesk {
       }
     }
 
-    if (onTravel?.call(source, now?.id, show) ?? false) return;
+    if (onTravel?.call(source, now?.id ?? sheet, show) ?? false) return;
     show();
   }
 
@@ -106,6 +141,11 @@ extension DeskLines on WritingDesk {
             at--;
           }
           return _put(ids, scene, at < 0 ? null : lines[at]);
+        // Lines have no place on a page written freely: on to the next scene.
+        case RowKind.scene when step > 0 && isSheet(row.id):
+          break;
+        case RowKind.scene when step < 0 && _rows[i - 1].kind == RowKind.sheet:
+          break;
         case RowKind.scene when step > 0:
           return _put(ids, row.id, null);
         case RowKind.scene when i > 1:
@@ -131,8 +171,16 @@ extension DeskLines on WritingDesk {
     view?.show(PageRow(RowKind.line, ids.last));
   }
 
+  /// Whether lines can be put below [row].
+  bool takesLines(PageRow row) => switch (row.kind) {
+    RowKind.vacant || RowKind.line => true,
+    RowKind.scene => !isSheet(row.id),
+    _ => false,
+  };
+
   /// Puts [ids] after the row [above], as dropped with the pointer.
   void dropLines(List<String> ids, PageRow above) {
+    if (!takesLines(above)) return;
     final moving = ids.toSet();
     final (scene, after) = switch (above.kind) {
       RowKind.scene || RowKind.vacant => (above.id, null),
@@ -243,14 +291,8 @@ extension DeskLines on WritingDesk {
       if (block == null) continue;
       if (several && block.sceneId != scene) {
         scene = block.sceneId;
-        final heading = _scenes[scene]!;
         if (out.isNotEmpty) out.writeln();
-        out.writeln(
-          [
-            'Szene ${heading.number}',
-            if (heading.title.isNotEmpty) heading.title,
-          ].join(' – '),
-        );
+        out.writeln(_headingOf(_scenes[scene]!));
       }
       out.writeln(switch (block.kind) {
         BlockKind.dialogue when block.roles.isEmpty => block.text,
@@ -265,16 +307,37 @@ extension DeskLines on WritingDesk {
   Future<void> copyLines() => _copy(subject);
 
   /// The whole play, for when it can no longer be saved.
-  Future<void> copyAll() =>
-      _copy([for (final scene in scenes) ...linesOf(scene.id)]);
+  Future<void> copyAll() {
+    if (_sheets.isEmpty) {
+      return _copy([for (final scene in scenes) ...linesOf(scene.id)]);
+    }
+    final parts = [
+      for (final scene in scenes)
+        [
+          _headingOf(scene),
+          isSheet(scene.id) ? _sheetText(scene.id) : asText(linesOf(scene.id)),
+        ].where((part) => part.isNotEmpty).join('\n\n'),
+    ];
+    return _copyText(parts.join('\n\n\n'), 'Alle Szenen kopiert');
+  }
+
+  static String _headingOf(SourceScene scene) => [
+    'Szene ${scene.number}',
+    if (scene.title.isNotEmpty) scene.title,
+  ].join(' – ');
 
   Future<void> _copy(List<String> ids) async {
     if (ids.isEmpty) return;
+    await _copyText(
+      asText(ids),
+      ids.length == 1 ? 'Zeile kopiert' : '${ids.length} Zeilen kopiert',
+    );
+  }
+
+  Future<void> _copyText(String all, String done) async {
     try {
-      await Clipboard.setData(ClipboardData(text: asText(ids)));
-      onNotice?.call(
-        ids.length == 1 ? 'Zeile kopiert' : '${ids.length} Zeilen kopiert',
-      );
+      await Clipboard.setData(ClipboardData(text: all));
+      onNotice?.call(done);
     } catch (_) {
       onNotice?.call('Der Browser erlaubt das Kopieren hier nicht.');
     }
@@ -288,6 +351,11 @@ extension DeskLines on WritingDesk {
       // Not allowed: the text can be pasted into the preview instead.
     }
     if (_disposed) return;
+    final last = _rows.where(canReach).lastOrNull;
+    if (_head == null && subject.isEmpty && last?.kind == RowKind.sheet) {
+      write(WritingDesk._placeOf(last!));
+      return insertText(pasted ?? '');
+    }
     final after = _head ?? subject.lastOrNull ?? _lastLine;
     final scene = after == null ? _sceneOrder.lastOrNull : sceneOf(after);
     if (scene == null) return;
@@ -307,6 +375,8 @@ extension DeskLines on WritingDesk {
           : _sceneAfter(head);
     } else if (place.part == LinePart.title) {
       id = editor.insertScene(after: place.id);
+    } else if (place.part == LinePart.sheet) {
+      id = _splitSheet();
     } else {
       final line = text.line, atStart = text.extent == 0;
       final lines = linesOf(sceneOf(place.id)!);
@@ -323,7 +393,7 @@ extension DeskLines on WritingDesk {
         id = _sceneAfter(place.id);
       }
     }
-    write(WritingPlace(id, LinePart.title));
+    _openNew(id);
   }
 
   String _sceneAfter(String blockId) {
@@ -342,12 +412,8 @@ extension DeskLines on WritingDesk {
     return null;
   }
 
-  void addScene({String? after}) => write(
-    WritingPlace(
-      editor.insertScene(after: after ?? _lastPlayed),
-      LinePart.title,
-    ),
-  );
+  void addScene({String? after}) =>
+      _openNew(editor.insertScene(after: after ?? _lastPlayed));
 
   /// Backspace before a title: without one the scene joins the one before.
   void _joinScene(String id) {
@@ -359,6 +425,7 @@ extension DeskLines on WritingDesk {
       return;
     }
     final before = _sceneOrder[at - 1], end = linesOf(before).lastOrNull;
+    if (isSheet(id) || isSheet(before)) return _joinSheet(id);
     final lines = linesOf(id);
     final scene = _scenes[id]!;
     if (_scenes[before]!.parked != scene.parked) return;

@@ -44,7 +44,7 @@ class StructureFailed extends StructureAnswer {
 /// Has the server put a scene in order that is written freely
 /// (docs/script-editor.md). It keeps the runs in memory only: one it does not
 /// know any more is answered with 404.
-extension SceneStructuring on AppController {
+extension FreeWriting on AppController {
   /// Scenes can be written freely.
   bool get writesFreely => supports('scriptDraft');
 

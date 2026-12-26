@@ -146,6 +146,16 @@ class _KeyboardBarState extends State<KeyboardBar> {
           ),
       ];
     }
+    if (place.part == LinePart.sheet) {
+      return [
+        _Chip(
+          icon: Icons.movie_creation_outlined,
+          label: 'Neue Szene',
+          chosen: false,
+          onTap: _desk.newScene,
+        ),
+      ];
+    }
     if (kind == null) return const [];
     if (kind != BlockKind.dialogue) {
       return [

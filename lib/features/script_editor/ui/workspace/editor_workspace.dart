@@ -703,7 +703,10 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     setState(() => _finding = true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      _findBar.currentState?.begin(text.isEmpty ? chosen : text, from: from);
+      _findBar.currentState?.begin(
+        text.isEmpty ? chosen : text,
+        from: from == null ? null : (id: from, offset: 0),
+      );
     });
   }
 
