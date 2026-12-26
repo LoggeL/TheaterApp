@@ -107,7 +107,7 @@ test('free text is nothing that waits to be published', t => {
   assert.ok(published.seq < source.seq);
   // Publishing leaves it where it is.
   assert.equal(sam.publish('Zweite').edition, edition + 1);
-  assert.equal(scene('s1').draft, free);
+  assert.equal(scene('s1').draft, free.replace('Kalt heute.', 'Kalt.'));
 });
 
 test('no reader gets free text, whether published, shared or read as cues', async t => {

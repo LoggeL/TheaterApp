@@ -221,21 +221,35 @@ export function followLines(text, { before, after, names, max = Infinity }) {
 
 // --- a batch of changes ---
 
-const spokenLines = (draft, sceneId) => draft.lists.get(sceneId).map(({ id, kind, roles, text }) => ({ id, kind, who: roles.map(r => draft.role(r)?.name).filter(Boolean), text }));
+const spokenLines = (draft, sceneId) => draft.lists.get(sceneId).map(({ id, kind, roles, text }) => ({ id, kind, who: namesOf(draft, roles), text }));
+const namesOf = (draft, roles) => roles.map(id => draft.role(draft.roleId(id))?.name).filter(Boolean);
+const isFree = text => (text ?? '').trim() !== '';
 /**
- * The scenes of a `ScriptDraft` that have a free text, and their lines before the batch `ops`, for
- * `followFree`. Without those whose free text the batch changes itself: an app that knows of it has put
- * both in order.
+ * The scenes of a `ScriptDraft` whose free text has to follow the batch `ops`, and how their lines were
+ * before it, for `followFree`:
+ *
+ * - One that is free already, with its lines as they are now. Not if the batch changes the free text
+ *   itself: an app that knows of it has put both in order.
+ * - One the batch makes free, perhaps on a device that was offline for long. Its text was made from the
+ *   lines at that time: `linesThen(sceneId, lines)` tells how they were. What does not fit into the text
+ *   any more makes the op invalid, so that nobody misses it.
  */
-export function freeScenes(draft, ops) {
-  const own = new Set(ops.filter(({ op, values }) => (op === 'scene.update' || op === 'scene.insert') && values.draft !== undefined).map(({ id }) => id));
-  return draft.scenes.filter(scene => scene.draft?.trim() && !own.has(scene.id)).map(scene => ({ id: scene.id, text: scene.draft, lines: spokenLines(draft, scene.id), names: draft.roles.map(r => r.name) }));
+export function freeScenes(draft, ops, linesThen) {
+  const own = new Map(ops.filter(({ op, values }) => (op === 'scene.update' || op === 'scene.insert') && values.draft !== undefined).map(op => [op.id, op])), names = draft.roles.map(r => r.name);
+  return draft.scenes.flatMap(({ id, draft: text }) => {
+    const op = own.get(id), begins = op && !isFree(text) && isFree(op.values.draft);
+    if (!begins) return !op && isFree(text) ? [{ id, text, before: spokenLines(draft, id), names }] : [];
+    const after = spokenLines(draft, id), before = linesThen(id, after).map(({ roles, who, ...line }) => ({ ...line, who: who ?? namesOf(draft, roles) }));
+    if (!op.invalid && followLines(op.values.draft, { before, after, names }).length > scriptLimits.draft) op.invalid = 'draft';
+    return [{ id, before, after, names }];
+  });
 }
-/** Takes along into the free texts what the batch has done to the lines beneath them: `[ops as they took effect]`. */
+/** Takes along into the free texts what the lines beneath them have become: `[ops as they took effect]`. */
 export function followFree(draft, scenes) {
-  return scenes.flatMap(({ id, text, lines, names }) => {
-    if (draft.scene(id)?.draft !== text) return [];
-    const next = followLines(text, { before: lines, after: spokenLines(draft, id), names: [...names, ...draft.roles.map(r => r.name)], max: scriptLimits.draft });
-    return next === text ? [] : draft.apply({ op: 'scene.update', id, rev: Number.MAX_SAFE_INTEGER, values: { draft: next } }).applied;
+  return scenes.flatMap(({ id, text, before, after, names }) => {
+    const now = draft.scene(id)?.draft;
+    if (!isFree(now) || (text !== undefined && now !== text)) return [];
+    const next = followLines(now, { before, after: after ?? spokenLines(draft, id), names: [...names, ...draft.roles.map(r => r.name)], max: scriptLimits.draft });
+    return next === now ? [] : draft.apply({ op: 'scene.update', id, rev: Number.MAX_SAFE_INTEGER, values: { draft: next } }).applied;
   });
 }
