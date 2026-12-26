@@ -115,8 +115,6 @@ class SceneStructure extends ChangeNotifier {
       return;
     }
     notifyListeners();
-    // The server has to know the scene.
-    await editor.flush();
     await _begin(go);
   }
 
