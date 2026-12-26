@@ -20,7 +20,7 @@ const cardKinds = ['concept', 'page', 'figure', 'scene', 'strand', 'beat', 'act'
 /** What the reader can do to a published script. */
 const liveOps = ['block.insert', 'block.update', 'block.delete'];
 /** Sizes far beyond a real play (the largest has about 1,000 lines); they only stop runaways. */
-export const scriptLimits = Object.freeze({ ops: 10000, blocks: 10000, scenes: 500, roles: 500, notes: 5000, cards: 5000, rolesPerLine: 50, merged: 2000 });
+export const scriptLimits = Object.freeze({ ops: 10000, blocks: 10000, scenes: 500, roles: 500, notes: 5000, cards: 5000, rolesPerLine: 50, merged: 2000, draft: 60000 });
 // `line` fields hold one line. A value that is too long or not allowed rejects its op as `invalid`,
 // a wrong type the whole batch: that is a broken client, not something a person wrote.
 const [asText, asLine, asChoice, asFlag, asIds] = [{ max: 5000 }, { max: 300, line: true }, { max: 200 }, { flag: true }, { ids: 200 }];
@@ -28,7 +28,7 @@ const fieldRules = Object.freeze({
   block: { kind: { oneOf: blockKinds }, roles: { ids: scriptLimits.rolesPerLine }, text: { max: 20000 }, microphone: { max: 100, line: true } },
   // `draft` is the scene as its author writes it down, before it is put into lines. As long as there is
   // any, the lines of the scene are only the last state that was.
-  scene: { number: { max: 20, line: true }, title: { max: 300, line: true }, summary: { max: 5000 }, setting: { max: 500 }, status: { oneOf: sceneStates }, parked: { flag: true }, draft: { max: 60000 } },
+  scene: { number: { max: 20, line: true }, title: { max: 300, line: true }, summary: { max: 5000 }, setting: { max: 500 }, status: { oneOf: sceneStates }, parked: { flag: true }, draft: { max: scriptLimits.draft } },
   role: { name: { max: 120, line: true, needed: true }, actor: { max: 200, line: true }, microphone: { max: 100, line: true }, description: { max: 5000 } },
   note: { text: { max: 5000 }, done: { flag: true } },
   // The same as `cardFields` in lib/features/script_editor/domain/story/story_card.dart. Which kind of

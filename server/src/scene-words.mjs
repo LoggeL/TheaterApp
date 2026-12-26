@@ -63,7 +63,7 @@ export function disguise(text, people, roles = []) {
 // --- who speaks ---
 
 // "LICHT: Blau" is no speech of somebody called LICHT; the app makes a cue of it.
-const cueWords = new Set(['licht', 'beleuchtung', 'lichtwechsel', 'lichtstimmung', 'ton', 'sound', 'musik', 'einspieler', 'einspielung', 'toneinspieler', 'audio', 'geräusch', 'geräusche', 'technik', 'bühnentechnik', 'bühne', 'umbau', 'nebel', 'video', 'beamer', 'requisite', 'requisiten', 'mikro', 'mikros', 'mikrofon', 'mikrofone', 'mikrophon', 'anweisung', 'regie', 'regieanweisung']);
+export const cueWords = new Set(['licht', 'beleuchtung', 'lichtwechsel', 'lichtstimmung', 'ton', 'sound', 'musik', 'einspieler', 'einspielung', 'toneinspieler', 'audio', 'geräusch', 'geräusche', 'technik', 'bühnentechnik', 'bühne', 'umbau', 'nebel', 'video', 'beamer', 'requisite', 'requisiten', 'mikro', 'mikros', 'mikrofon', 'mikrofone', 'mikrophon', 'anweisung', 'regie', 'regieanweisung']);
 // Short words a speech begins with. "So - das war's" is said by Sophie, not a speech of "So".
 const smallWords = new Set('aber ach äh ah aha ähm alle alles als also am an auf aus bei bin bis bitte brr da danke dann das dass dem den denn der des die doch du ein eine er es ganz geh gern gut ha hab halt he hey hier hm hmm hör ich ihr im in is ist ja jetzt jo joa kein komm los mal man mann mei mein mit na ne nee nein no nu nun nur ob och oh ok okay oder pf pst psst sag schau schon sehr sie so tja tz um un und uns vor was weg weil wem wen wenn wer wie wir wo zu zum'.split(' '));
 const articles = new Set(['der', 'die', 'das']);
