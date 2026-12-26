@@ -464,16 +464,20 @@ final _isDirection = RegExp(
 );
 final _nameEnd = RegExp(r'[^\p{L}\p{M}\p{N}]*$', unicode: true);
 final _setOff = RegExp(r'[^\p{L}\p{M}\p{N} ,]|  ', unicode: true);
+final _lineBegins = RegExp(r'(?:^|\n)[^\p{L}\p{M}\p{N}\n]*$', unicode: true);
 final _smallLetter = RegExp(r'\p{Ll}', unicode: true);
 final _adverb = RegExp(r'\p{Ll}[^\n:.!?„“"]{0,40}:', unicode: true);
 
 /// Whether [before], up to [at] in [text], ends like a name before a speech:
-/// 'IDA:', 'Ida –', 'IDA' in the line above, 'Ida leise:'. "Otto kommt." does
-/// not.
+/// 'IDA:', 'Ida –', 'IDA' in the line above, 'Ida leise:', and 'Ida' alone in
+/// the last line, with nothing to say yet. "Otto kommt." does not.
 bool _isSetOff(String before, String text, int at) {
   final name = before.replaceFirst(_nameEnd, '');
   final end = before.substring(name.length);
-  if (end.isEmpty) return false;
+  if (end.isEmpty) {
+    return at == text.length &&
+        _lineBegins.hasMatch(text.substring(0, at - before.length));
+  }
   return _setOff.hasMatch(end) ||
       _adverb.matchAsPrefix(text, at) != null ||
       // "ANNA Guten Morgen", but not "ANNA geht ab".
