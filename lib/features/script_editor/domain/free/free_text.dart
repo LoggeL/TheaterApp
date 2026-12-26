@@ -1,8 +1,8 @@
 import '../export/exported_text.dart';
-import '../script_checks.dart' show letterDistance;
 import '../script_parser.dart';
 import '../script_source.dart';
 import '../story/story_text.dart';
+import 'speaker_label.dart';
 
 export 'apply_structure.dart' show applyStructure;
 
@@ -67,8 +67,9 @@ String firstWords(String text, {int most = 40}) {
   );
 }
 
-/// How a passage reads as a speech and as a direction: what [name] says, and
-/// all of it as it stands in the text.
+/// A passage with a name before it: what [name] says, and all of it as it
+/// stands in the text. The name is [_direction] where it only says that it is
+/// a direction, and empty where the app wrote that nobody has it yet.
 typedef SpeechReading = ({String name, String said, String written});
 
 /// One line a free text is to become.
@@ -78,6 +79,7 @@ class StructuredLine {
     this.role,
     required this.text,
     this.speech,
+    this.meant,
     this.unclear = false,
   });
 
@@ -90,42 +92,81 @@ class StructuredLine {
   final String? role;
   final String text;
 
-  /// Both readings of the passage, when a name stands before it. [copyWith]
-  /// goes from one to the other without losing the name.
+  /// The passage with the name before it, if one stands there. [copyWith]
+  /// takes the name for a label only where it is that of who speaks: in
+  /// "Emmi – komm her!" it is one for EMMI, and a word when ANNA says it.
   final SpeechReading? speech;
+
+  /// Who the name before the passage is, once somebody has said that it is
+  /// another one for a role: 'BENNO' where 'Benni' stands.
+  final String? meant;
 
   /// Worth a look: a guess of this device; from Codex the first line of a new
   /// role whose name does not surely stand there, or one this device was sure
   /// about and reads differently.
   final bool unclear;
 
-  /// With another [kind] or [role]. A speech that turns out to be a direction
-  /// has the name before it back, and the other way round.
+  /// Whether the name before the passage is not in [text], but became [role].
+  bool get dropsName =>
+      kind == BlockKind.dialogue &&
+      speech != null &&
+      text == speech!.said &&
+      text != speech!.written;
+
+  /// With another [kind] or [role]. The name before the passage goes when it
+  /// is who speaks, and is there again for anybody else and in a direction.
   StructuredLine copyWith({
     BlockKind? kind,
     String? role,
     String? text,
+    String? meant,
     bool? unclear,
   }) {
     final next = kind ?? this.kind, spoken = next == BlockKind.dialogue;
-    final turned = next != this.kind, speech = this.speech;
+    final who = !spoken
+        ? null
+        : role ??
+              this.role ??
+              switch (speech?.name) {
+                null || '' || _direction => null,
+                final name => name,
+              };
     return StructuredLine(
       kind: next,
-      role: spoken ? role ?? this.role ?? speech?.name : null,
+      role: who,
       text:
           text ??
-          (speech == null || !turned
-              ? this.text
-              : spoken && this.text == speech.written
-              ? speech.said
-              : !spoken && this.text == speech.said
-              ? speech.written
+          (this.text == _reading(this.kind, this.role, this.meant)
+              ? _reading(next, who, meant ?? this.meant)
               : this.text),
       speech: speech,
+      meant: meant ?? this.meant,
       unclear: unclear ?? this.unclear,
     );
   }
+
+  String _reading(BlockKind kind, String? role, String? meant) =>
+      switch (speech) {
+        null => text,
+        final speech =>
+          _isLabel(speech, kind, role, meant) ? speech.said : speech.written,
+      };
+
+  static bool _isLabel(
+    SpeechReading speech,
+    BlockKind kind,
+    String? role,
+    String? meant,
+  ) => kind == BlockKind.dialogue
+      ? speech.name.isEmpty ||
+            samePeople(speech.name, role) ||
+            meant != null && samePeople(meant, role)
+      : speech.name == _direction;
 }
+
+/// In place of a name, where 'Regie:' stands before a passage. With the colon
+/// it is no role, not even one of that name.
+const _direction = 'REGIE:';
 
 /// How a free text is to be put in order, to look through first.
 class StructurePlan {
@@ -188,7 +229,7 @@ StructurePlan planLocally(String text, ScriptSource source) {
               text: p.text,
               speech: switch (p.maybe) {
                 final maybe? => reading(maybe.speakers, maybe.text, p.written),
-                null => null,
+                null => _asDirection(p.text, p.written),
               },
               unclear: !p.sure,
             ),
@@ -204,8 +245,16 @@ StructurePlan planLocally(String text, ScriptSource source) {
   );
 }
 
-/// Whether [plan] says what [text] says, but for the names of the speakers:
-/// every word and every full stop, in the same order.
+/// How a direction reads that has lost the word before it; null if it has not.
+SpeechReading? _asDirection(String text, String written) =>
+    _Signs(text).length == _Signs(written).length
+    ? null
+    : (name: _direction, said: text, written: written);
+
+/// Whether [plan] says what [text] says, but for the names before the
+/// speeches: every word and every full stop, in the same order. A name may
+/// only be missing where it is the one of who speaks there, or was said to be
+/// ([StructuredLine.meant]).
 bool sameWords(String text, StructurePlan plan) =>
     _placesIn(text, plan.lines) != null;
 
@@ -256,6 +305,7 @@ StructurePlan? planFrom(
       continue;
     }
     final names = speakers(line), here = sureAt(place);
+    final written = plain(text.substring(place.start, place.end));
     final named = {for (final line in here) ...speakers(line)};
     final unclear =
         here.any(
@@ -272,15 +322,16 @@ StructurePlan? planFrom(
               role: line.role,
               text: said,
               speech: (
-                name: line.role ?? '',
+                name: speakersNamed(line.role ?? '', source.roles).join(' & '),
                 said: said,
-                written: plain(text.substring(place.start, place.end)),
+                written: written,
               ),
               unclear: unclear,
             )
           : StructuredLine(
               kind: BlockKind.direction,
               text: bareDirection(said),
+              speech: _asDirection(bareDirection(said), written),
               unclear: unclear,
             ),
     );
@@ -369,16 +420,37 @@ List<int> _beginnings(
   _Signs text,
   int from,
 ) {
-  final spoken = line.kind == BlockKind.dialogue, start = text.placeOf(from);
   final found = [if (text.has(wanted, from)) from];
+  final start = text.placeOf(from);
+  if (line.speech case final speech? when line.dropsName) {
+    // The name counts only for those it was read for.
+    final written = _Signs(speech.written);
+    final begin = from + written.length - wanted.length;
+    if (begin > from &&
+        StructuredLine._isLabel(speech, line.kind, line.role, line.meant) &&
+        text.has(written, from) &&
+        text.has(wanted, begin) &&
+        labelNames(
+          text.text.substring(start, text.placeOf(begin)),
+          speech.name,
+        )) {
+      found.add(begin);
+    }
+    return found;
+  }
+  final spoken = line.kind == BlockKind.dialogue;
+  if (spoken && line.speech != null) return found;
   for (
     var i = from + 1;
     i <= text.length && text.placeOf(i) - start <= 160;
     i++
   ) {
     if (!text.has(wanted, i)) continue;
-    final before = text.text.substring(start, text.placeOf(i));
-    if (spoken ? _isName(before, line) : _isDirection.hasMatch(before)) {
+    final at = text.placeOf(i), before = text.text.substring(start, at);
+    if (spoken
+        ? _isSetOff(before, text.text, at) &&
+              labelNames(before, line.role ?? '')
+        : _isDirection.hasMatch(before)) {
       found.add(i);
     }
   }
@@ -390,45 +462,24 @@ final _isDirection = RegExp(
   caseSensitive: false,
   unicode: true,
 );
-final _nameEnd = RegExp(r'[^\p{L}\p{N}]+$', unicode: true);
-final _name = RegExp(
-  r"^[^\p{L}\p{N}]*[\p{L}\p{N}][\p{L}\p{N}\s.,'’&+/\-–()]*$",
-  unicode: true,
-);
-final _letters = RegExp(r'[\p{L}\p{N}]+', unicode: true);
-final _setOff = RegExp(r'[^\p{L}\p{N} ]|  ', unicode: true);
+final _nameEnd = RegExp(r'[^\p{L}\p{M}\p{N}]*$', unicode: true);
+final _setOff = RegExp(r'[^\p{L}\p{M}\p{N} ,]|  ', unicode: true);
+final _smallLetter = RegExp(r'\p{Ll}', unicode: true);
+final _adverb = RegExp(r'\p{Ll}[^\n:.!?„“"]{0,40}:', unicode: true);
 
-/// Whether [before] is only the name of who speaks [line], and what sets it
-/// off: 'IDA:', 'Ida –', 'IDA' in the line above, 'I.' for short.
-bool _isName(String before, StructuredLine line) {
+/// Whether [before], up to [at] in [text], ends like a name before a speech:
+/// 'IDA:', 'Ida –', 'IDA' in the line above, 'Ida leise:'. "Otto kommt." does
+/// not.
+bool _isSetOff(String before, String text, int at) {
   final name = before.replaceFirst(_nameEnd, '');
-  if (!_name.hasMatch(name)) return false;
-  final end = before.substring(name.length), here = _nameWords(name);
-  final who = _nameWords('${line.role ?? ''} ${line.speech?.name ?? ''}');
-  final capitals = name == roleName(name);
-  if (here.any((word) => who.any((other) => _isShortFor(word, other)))) {
-    // What stands in brackets behind it is said.
-    return (capitals && end.isNotEmpty || _setOff.hasMatch(end)) &&
-        (!name.contains('(') || here.every(who.contains));
-  }
-  // Somebody else has it now.
-  return capitals && end.contains(':') && !name.contains('(');
-}
-
-Set<String> _nameWords(String text) => {
-  for (final m in _letters.allMatches(roleName(text))) m[0]!,
-};
-
-/// 'KL' and 'KLR' are KLARA, and 'KLRAA' is only written in a hurry.
-bool _isShortFor(String word, String name) {
-  if (name.startsWith(word)) return true;
-  if (word[0] != name[0]) return false;
-  var at = 0;
-  for (final letter in word.split('')) {
-    at = name.indexOf(letter, at) + 1;
-    if (at == 0) return word.length > 3 && letterDistance(word, name) <= 2;
-  }
-  return true;
+  final end = before.substring(name.length);
+  if (end.isEmpty) return false;
+  return _setOff.hasMatch(end) ||
+      _adverb.matchAsPrefix(text, at) != null ||
+      // "ANNA Guten Morgen", but not "ANNA geht ab".
+      !end.contains(',') &&
+          name == roleName(name) &&
+          _smallLetter.matchAsPrefix(text, at) == null;
 }
 
 /// The signs of a text that count as its words: no blanks, and nothing that
@@ -438,6 +489,8 @@ class _Signs {
     for (var i = 0; i < text.length; i++) {
       final unit = text.codeUnitAt(i);
       if (_isSilent(unit)) continue;
+      // "(Er geht ab)." is closed by both, and both go.
+      if (unit == 0x2e && i > 0 && ')]'.contains(text[i - 1])) continue;
       _units.add(unit);
       _places.add(i);
     }

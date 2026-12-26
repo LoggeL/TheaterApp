@@ -13,16 +13,18 @@ import 'free_text.dart';
 /// that says what the lines say changes none of them. Roles the script does
 /// not have yet are added, and what is too long for one line becomes several.
 ///
-/// Whether the plan keeps every word of the free text is for the caller to
-/// know ([sameWords]). One without a line changes nothing.
-void applyStructure(ScriptEditor editor, String sceneId, StructurePlan plan) {
+/// Changes nothing and returns false when the plan does not say what the free
+/// text says by now ([sameWords]), or has no line.
+bool applyStructure(ScriptEditor editor, String sceneId, StructurePlan plan) {
   final source = editor.source;
   final scene = source.scenes.where((s) => s.id == sceneId).firstOrNull;
-  if (scene == null || plan.lines.isEmpty) return;
+  if (scene == null || plan.lines.isEmpty) return false;
+  if (scene.isFree && !sameWords(scene.draft, plan)) return false;
   editor.together(() {
     _Weaver(editor, source, sceneId, plan).run();
     if (scene.draft.isNotEmpty) editor.updateScene(sceneId, draft: '');
   });
+  return true;
 }
 
 /// [text] in pieces that each fit into one line, cut where a paragraph ends, or
