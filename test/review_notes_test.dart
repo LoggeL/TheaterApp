@@ -4,11 +4,11 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:theater_app/core/app_controller.dart';
 import 'package:theater_app/features/script_editor/domain/script_source.dart';
 import 'package:theater_app/features/script_editor/ui/manuscript/manuscript_view.dart';
-import 'package:theater_app/features/script_editor/ui/panels/panel_parts.dart';
 import 'package:theater_app/features/script_editor/ui/panels/scene_rail.dart';
 import 'package:theater_app/features/script_editor/ui/panels/side_column.dart';
 import 'package:theater_app/features/script_editor/ui/planning/planning.dart';
 import 'package:theater_app/features/script_editor/ui/workspace/editor_workspace.dart';
+import 'package:theater_app/features/script_editor/ui/workspace/share_button.dart';
 import 'package:theater_app/features/script_editor/ui/workspace/tab_line.dart';
 import 'package:theater_app/features/script_editor/ui/workspace/top_bar.dart';
 import 'package:theater_app/features/script_editor/ui/workspace/view_tabs.dart';
@@ -271,16 +271,16 @@ void main() {
     await close(tester);
   }, variant: desktop);
 
-  testWidgets('the menu of the editor leads to all shares', (tester) async {
+  testWidgets('the button of the editor leads to all shares', (tester) async {
     await open(tester);
     await tap(
       tester,
       find.descendant(
         of: find.byType(TopBar),
-        matching: find.byType(MoreButton),
+        matching: find.byType(ShareButton),
       ),
     );
-    await tap(tester, find.text('Freigeben …'));
+    await tap(tester, find.text('Szenen freigeben …'));
     expect(key('share-changed'), findsOneWidget);
     await close(tester);
   }, variant: desktop);

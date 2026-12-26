@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../../core/app_controller.dart';
 import '../../../../../shared/widgets.dart';
 import '../../../../../shared/widgets/one_line_segmented_button.dart';
+import '../../../domain/free/free_text.dart' show isFree;
 import '../../../domain/planning/scene_plan.dart' show sceneName;
 import '../../../domain/script_source.dart';
 import '../../../state/scene_sharing.dart';
@@ -13,13 +14,15 @@ import 'sharing_frame.dart';
 
 /// Lets the owner of a play choose who reads its scenes: a sheet on phones, a
 /// dialog on wider windows. Everything goes to the server at once. Completes
-/// when it is closed. [sceneId] is chosen from the start.
+/// when it is closed. [sceneId] is chosen from the start. A scene that is
+/// written freely has to be put in order first: [onOpen] leads there.
 Future<void> showSharing(
   BuildContext context,
   AppController controller, {
   required SceneSharing sharing,
   required String title,
   String? sceneId,
+  ValueChanged<String>? onOpen,
 }) => openSharing(
   context,
   _ShareScenes(
@@ -27,6 +30,7 @@ Future<void> showSharing(
     sharing: sharing,
     title: title,
     sceneId: sceneId,
+    onOpen: onOpen,
   ),
 );
 
@@ -36,11 +40,13 @@ class _ShareScenes extends StatefulWidget {
     required this.sharing,
     required this.title,
     required this.sceneId,
+    required this.onOpen,
   });
   final AppController controller;
   final SceneSharing sharing;
   final String title;
   final String? sceneId;
+  final ValueChanged<String>? onOpen;
 
   @override
   State<_ShareScenes> createState() => _ShareScenesState();
@@ -95,9 +101,14 @@ class _ShareScenesState extends State<_ShareScenes> with SharingPage {
       for (final scene in widget.sharing.editor.source.scenes)
         if (!scene.parked || shares.scenes.containsKey(scene.id)) scene,
     ];
-    final there = {for (final scene in _scenes) scene.id};
+    final there = {for (final scene in _choosable) scene.id};
     _chosen.removeWhere((id) => !there.contains(id));
   }
+
+  /// What is written freely has no lines to read yet. What was shared before
+  /// can still be taken back.
+  Iterable<SourceScene> get _choosable =>
+      _scenes.where((s) => !isFree(s) || _shares!.scenes.containsKey(s.id));
 
   /// The server knows better by now what there is.
   @override
@@ -112,7 +123,7 @@ class _ShareScenesState extends State<_ShareScenes> with SharingPage {
   /// Whether its readers see something else than what is written now. After
   /// the play was published nobody knows that of a single scene.
   bool _isBehind(SourceScene scene) => switch (_shares!.scenes[scene.id]) {
-    _ when scene.parked => false,
+    _ when scene.parked || isFree(scene) => false,
     null => false,
     final shared =>
       shared.changed ||
@@ -138,7 +149,9 @@ class _ShareScenesState extends State<_ShareScenes> with SharingPage {
         for (final scene in chosen)
           if (same
               ? _isBehind(scene)
-              : !scene.parked && _shares!.scenes.containsKey(scene.id))
+              : !scene.parked &&
+                    !isFree(scene) &&
+                    _shares!.scenes.containsKey(scene.id))
             scene.id,
     };
     final shares = await widget.sharing.share({
@@ -279,10 +292,11 @@ class _ShareScenesState extends State<_ShareScenes> with SharingPage {
     if (_scenes.isEmpty) {
       return const EmptyRow('Noch keine Szene, die du freigeben kannst.');
     }
-    final all = _chosen.length == _scenes.length;
+    final choosable = [for (final scene in _choosable) scene.id];
+    final all = _chosen.length == choosable.length;
     return RowSheet(
       children: [
-        if (_scenes.length > 1)
+        if (choosable.length > 1)
           SheetRow(
             key: const ValueKey('share-scenes-all'),
             leading: _Tick(_chosen.isEmpty ? false : (all ? true : null)),
@@ -290,9 +304,7 @@ class _ShareScenesState extends State<_ShareScenes> with SharingPage {
             titleStyle: StageText.rowStrong,
             trailing: const SizedBox.shrink(),
             checked: all,
-            onTap: busy
-                ? null
-                : () => _choose([for (final s in _scenes) s.id], !all),
+            onTap: busy ? null : () => _choose(choosable, !all),
           ),
         for (final scene in _scenes)
           KeyedSubtree(
@@ -305,6 +317,31 @@ class _ShareScenesState extends State<_ShareScenes> with SharingPage {
 
   Widget _scene(BuildContext context, SourceScene scene, StoryShares shares) {
     final scheme = Theme.of(context).colorScheme;
+    final free = isFree(scene);
+    if (free && !shares.scenes.containsKey(scene.id)) {
+      final open = widget.onOpen;
+      return SheetRow(
+        key: ValueKey('share-scene-${scene.id}'),
+        leading: Icon(Icons.edit_note_rounded, color: scheme.onSurfaceVariant),
+        title: sceneName(scene),
+        subtitle:
+            'Frei geschrieben, nicht dabei. Erst gliedern, dann freigeben',
+        trailing: open == null
+            ? const SizedBox.shrink()
+            : Text(
+                'Zur Szene',
+                textAlign: TextAlign.end,
+                style: StageText.chip.copyWith(color: scheme.primary),
+              ),
+        stackTrailing: true,
+        onTap: busy || open == null
+            ? null
+            : () {
+                Navigator.pop(context);
+                open(scene.id);
+              },
+      );
+    }
     final chosen = _chosen.contains(scene.id);
     final readers = shares.readersOf(scene.id);
     return SheetRow(
@@ -316,7 +353,10 @@ class _ShareScenesState extends State<_ShareScenes> with SharingPage {
         _ when scene.parked => 'Liegt in der Ablage, gerade liest sie niemand',
         final shared => [
           standText(shared.at),
-          if (shared.changed) 'seitdem geändert',
+          if (free)
+            'der freie Text ist nicht dabei'
+          else if (shared.changed)
+            'seitdem geändert',
         ].join(', '),
       },
       trailing: Text(
@@ -412,6 +452,16 @@ class _ShareScenesState extends State<_ShareScenes> with SharingPage {
     final aside = _scenes
         .where((s) => _chosen.contains(s.id))
         .every((s) => s.parked);
+    // They have no other text to read than they had when last in order.
+    if (readers != null &&
+        readers != SceneReaders.author &&
+        _scenes.any((s) => _chosen.contains(s.id) && isFree(s))) {
+      return _chosen.length == 1
+          ? 'Man liest den letzten gegliederten Stand, bis du die Szene '
+                'gliederst und neu freigibst.'
+          : 'Von frei geschriebenen Szenen liest man den letzten gegliederten '
+                'Stand, von den anderen den Text von jetzt.';
+    }
     return switch (readers) {
       null => 'Bisher verschieden freigegeben. Wer soll sie lesen?',
       != SceneReaders.author when aside =>
