@@ -578,6 +578,19 @@ function shortenHistory(s, productionId, { seq, personId, applied }) {
   if (before && typing(JSON.parse(before.ops)) === now) s.db.prepare("UPDATE script_batches SET ops='[]' WHERE production_id=? AND seq=?").run(productionId, seq - 1);
 }
 
+/** Lets nobody pass whose free text this is not: only who owns the story may hand it to a model (scene-structure.mjs). */
+export function mayStructure(theater, uid, productionId) {
+  const a = theater.permitted(uid, 'script');
+  scriptProduction(theater, a, productionId);
+  if (!ownsStory(theater.store, a, productionId)) fail(403, 'Gliedern kann eine Szene nur, wem die Story des Stücks gehört.');
+}
+/** The names of all roles, first those who speak in the scene. It may be one the server has not heard of yet. */
+export function sceneRoles(theater, uid, productionId, sceneId) {
+  mayStructure(theater, uid, productionId);
+  const { roles, blocks } = load(theater.store, productionId).source, here = new Set(blocks.filter(b => b.sceneId === sceneId).flatMap(b => b.roles));
+  return [...roles.filter(r => here.has(r.id)), ...roles.filter(r => !here.has(r.id))].map(r => r.name);
+}
+
 /** What others changed after `since`, and where they are; says where the caller is. */
 export function scriptChanges(theater, uid, productionId, { since, editing }) {
   const a = theater.permitted(uid, 'script'), s = theater.store;

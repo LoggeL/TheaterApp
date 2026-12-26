@@ -383,11 +383,11 @@ function spelling({ text, words, places }, path) {
     const key = keys.join('');
     if (name) return name;
     if (!found.has(key)) {
-      const inText = (places.get(keys[0]) ?? []).filter(i => keys.every((k, n) => words[i + n]?.key === k)).map(i => slice(i, i + keys.length));
+      const inText = (places.get(keys[0]) ?? []).filter(i => keys.every((k, n) => words[i + n]?.key === k)).map(i => slice(i, i + keys.length)).filter(x => x.length <= 120);
       const all = [...full.get(key) ?? [], ...inText, ...short.get(key) ?? []];
       found.set(key, all.find(x => /^\p{Lu}/u.test(x)) ?? all[0] ?? null);
     }
     return found.get(key);
   };
-  return who => { const names = who.map(written); return names.length && names.every(Boolean) ? [...new Set(names)].join(' & ').slice(0, 120) : null; };
+  return who => { const names = who.map(written); return names.length && names.every(Boolean) ? [...new Set(names)].join(' & ') : null; };
 }
