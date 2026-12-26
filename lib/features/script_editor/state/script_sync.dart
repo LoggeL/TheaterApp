@@ -124,6 +124,7 @@ class _Removed {
   _Removed({
     required JsonMap base,
     required this.since,
+    required this.known,
     this.deleted = false,
     JsonMap theirs = const {},
   }) : base = {...base},
@@ -131,15 +132,24 @@ class _Removed {
   factory _Removed.fromJson(JsonMap json) => _Removed(
     base: jsonMap(json['base']),
     since: intValue(json['since']),
+    known: intValue(json['known'] ?? json['since']),
     theirs: jsonMap(json['theirs']),
   );
-  JsonMap toJson() => {'base': base, 'since': since, 'theirs': theirs};
+  JsonMap toJson() => {
+    'base': base,
+    'since': since,
+    'known': known,
+    'theirs': theirs,
+  };
 
   /// As the server had it then, with what was still to come from here.
   final JsonMap base;
 
   /// The state up to which [theirs] is complete.
   int since;
+
+  /// How far the script was known when it was deleted.
+  final int known;
 
   /// Whoever deleted it gave up what they wrote there.
   final bool deleted;
@@ -215,6 +225,11 @@ class ScriptSync {
   final _texts = <_Text>[];
 
   final _removed = <(EntryType, String), _Removed>{};
+
+  /// By scene, the lines that went when it was deleted here, although nobody
+  /// here had seen them: somebody else had just written them. They come back
+  /// with it.
+  final _swept = <String, List<BlockInsert>>{};
 
   /// How far the script was known here when a scene was made free, until the
   /// server has its text: what others did to the lines since then, only the
@@ -969,6 +984,7 @@ class ScriptSync {
           _removed[key] = _Removed(
             base: open ? last.base : _confirmed.entry(type, key.$2) ?? const {},
             since: open ? last.since : _confirmed.seq,
+            known: open ? last.known : _confirmed.seq,
             theirs: open ? last.theirs : const {},
             deleted: done is! RoleMerge,
           );
@@ -1028,17 +1044,13 @@ class ScriptSync {
     final _Removed(:base, :theirs) = _removed[key]!;
     final newer = {
       for (final e in theirs.entries)
-        if (!sameField(e.value, mine[e.key]) &&
-            // Somebody put the page into lines, and those went with the
-            // scene: the own one is all there is left of it.
-            !(e.key == 'draft' && '${e.value}'.trim().isEmpty))
-          e.key: e.value,
+        if (!sameField(e.value, mine[e.key])) e.key: e.value,
     };
     final again = _comesAgain(key, later);
     if (!again) theirs.clear();
     for (final field in newer.keys) {
       final own = mine[field];
-      if (sameField(own, base[field])) continue;
+      if (sameField(own, base[field]) || _isEmptied(newer, field)) continue;
       if (type == EntryType.block) {
         _hold(id, {field: own}, SourceBlock.fromJson(mine));
       } else {
@@ -1047,6 +1059,23 @@ class ScriptSync {
     }
     if (!again) base.addAll(newer);
     return newer;
+  }
+
+  /// Whether somebody put the free text into lines, or away. That takes
+  /// nothing from the own one, which was there when the scene was deleted.
+  static bool _isEmptied(JsonMap newer, String field) =>
+      field == 'draft' && '${newer[field] ?? 'nothing'}'.trim().isEmpty;
+
+  /// Notes the lines that [op] took with its scene unseen; [result] says how
+  /// they were.
+  void _sweep(ScriptOp op, OpResult result) {
+    if (op is! SceneDelete) return;
+    _swept[op.id] = [
+      for (final back in result.undo)
+        if (back is BlockInsert &&
+            !_removed.containsKey((EntryType.block, back.block.id)))
+          back,
+    ];
   }
 
   static ScriptOp _insertWith(ScriptOp op, JsonMap set) {
@@ -1451,9 +1480,43 @@ class ScriptSync {
       }
     }
     final pending = <ScriptOp>[];
+    // The scene whose lines are just coming back, and its free text, if
+    // somebody has put that into lines meanwhile.
+    String? back, page;
+    void finish() {
+      final id = back;
+      if (id == null) return;
+      final more = <ScriptOp>[
+        for (final line in _swept.remove(id) ?? const <BlockInsert>[])
+          if (model.block(line.block.id) == null) line,
+        // After all of its lines, and as old as it is: what is new in them
+        // the server puts into it.
+        if (page case final text?)
+          UpdateOp(
+            EntryType.scene,
+            id,
+            set: {'draft': text},
+            was: {'draft': ''},
+          ),
+      ];
+      back = page = null;
+      for (final op in more) {
+        final done = model.apply(mapped(op, model)).op;
+        if (done != null) pending.add(done);
+        _storeSoon();
+      }
+    }
+
     // Begun and deleted again, while somebody else had begun the same.
     final theirs = <String>{};
     for (final (index, original) in _pending.indexed) {
+      if (!switch (original) {
+        BlockInsert(:final block) => block.sceneId == back,
+        SceneMove(:final id) => id == back,
+        _ => false,
+      }) {
+        finish();
+      }
       if (_cardOf(original) case final id? when theirs.contains(id)) {
         if (original is CardDelete) theirs.remove(id);
         continue;
@@ -1464,11 +1527,24 @@ class ScriptSync {
         theirs.add(id);
         continue;
       }
-      final newer = _writtenSince(original, _pending.skip(index + 1));
+      final later = _pending.skip(index + 1);
+      final newer = _writtenSince(original, later);
       final op = mapped(_insertWith(original, newer), model);
       final result = model.apply(op);
       if (result.op != null) pending.add(result.op!);
-      if (result.reason == null) continue;
+      if (result.op case SceneInsert(scene: SourceScene(:final id))) {
+        back = id;
+        final key = (EntryType.scene, id);
+        if (_isEmptied(newer, 'draft') && !_comesAgain(key, later)) {
+          page = (original as SceneInsert).scene.draft;
+          final known = _removed[key]!.known;
+          _freed[id] = min(known, _freed[id] ?? known);
+        }
+      }
+      if (result.reason == null) {
+        _sweep(op, result);
+        continue;
+      }
       for (final other in _refuse(
         result.conflict ?? op,
         result.reason!,
@@ -1479,6 +1555,7 @@ class ScriptSync {
       }
       _storeSoon();
     }
+    finish();
     _pending = pending;
 
     for (final MapEntry(key: id, value: held) in [..._held.entries]) {
@@ -2302,6 +2379,7 @@ class ScriptSync {
           _stale = true;
           return false;
         }
+        if (!foreign) _sweep(op, result);
         final entries = [
           if (op case UpdateOp(:final type, :final id)) (type, id),
           if (_inserted(op) case (final type, final entry))
@@ -2349,6 +2427,16 @@ class ScriptSync {
         if (_isPublished(op)) _relevantSeq = seq;
       }
       _confirmed.seq = seq;
+      if (!foreign) {
+        final unseen = [
+          for (final id in [..._swept.keys])
+            if (_confirmed.scene(id) != null)
+              for (final line in _swept.remove(id)!)
+                if (_confirmed.block(line.block.id) == null) line,
+        ];
+        _pending.insertAll(0, unseen);
+        _due |= unseen.isNotEmpty;
+      }
       _addToLog(batch);
     }
     return true;
@@ -2390,6 +2478,7 @@ class ScriptSync {
   /// was: that text follows.
   void _giveBack(ScriptOp op) {
     final newer = _writtenSince(op);
+    if (_isEmptied(newer, 'draft')) newer.remove('draft');
     if (newer.isEmpty) return;
     final (type, mine) = _inserted(op)!;
     _pending.insert(
