@@ -46,10 +46,10 @@ function play(t, { begun = false } = {}) {
 /** Everything somebody can write into a script without publishing it. */
 function secrets({ sam }) {
   const { rejected } = sam.save([
-    { op: 'block.update', id: 'l1', rev: 1, set: { text: `${secret} statt Wetter` } }, { op: 'scene.update', id: 's1', rev: 1, set: { title: `${secret} am Ufer`, summary: `${secret} Plan`, setting: `${secret} Ort` } },
+    { op: 'block.update', id: 'l1', rev: 1, set: { text: `${secret} statt Wetter` } }, { op: 'scene.update', id: 's1', rev: 1, set: { title: `${secret} am Ufer`, summary: `${secret} Plan`, setting: `${secret} Ort`, draft: `mia: ${secret} frei geschrieben` } },
     { op: 'role.insert', id: 'geist', name: `${secret} Geist`, description: `${secret} Vater` }, { op: 'role.update', id: 'tom', rev: 1, set: { name: `${secret} Tom` } },
     { op: 'scene.insert', id: 's3', after: 's2', number: '3', title: `${secret} Szene` }, line('g1', null, `${secret} Satz`, { sceneId: 's3', roles: ['geist'] }),
-    { op: 'scene.insert', id: 's4', after: 's3', number: '', title: `${secret} Ablage`, parked: true }, line('g2', null, `${secret} gestrichen`, { sceneId: 's4', kind: 'direction', roles: [] }),
+    { op: 'scene.insert', id: 's4', after: 's3', number: '', title: `${secret} Ablage`, parked: true, draft: `${secret} abgelegt` }, line('g2', null, `${secret} gestrichen`, { sceneId: 's4', kind: 'direction', roles: [] }),
     { op: 'note.insert', id: 'n1', on: 'block', target: 'l2', text: `${secret} Randnotiz` }, { op: 'card.insert', id: 'c1', kind: 'page', title: `${secret} Karte` },
     { op: 'block.delete', ids: ['l3'] },
   ]);
