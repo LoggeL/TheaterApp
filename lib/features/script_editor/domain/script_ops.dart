@@ -158,6 +158,8 @@ class SceneInsert extends ScriptOp {
     'title': scene.title,
     'summary': scene.summary,
     'setting': scene.setting,
+    // An older server does not know it.
+    if (scene.draft.isNotEmpty) 'draft': scene.draft,
     'status': scene.status.toJson(),
     'parked': scene.parked,
   };

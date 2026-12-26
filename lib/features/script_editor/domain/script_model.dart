@@ -26,6 +26,7 @@ class OpResult {
     this.undo = const [],
     this.blocks = const [],
     this.structure = false,
+    this.drafts = const [],
     this.notes = false,
     this.cards = false,
   });
@@ -54,8 +55,11 @@ class OpResult {
   final List<String> blocks;
 
   /// Whether the order of anything, a kind, a speaker, a scene or a role
-  /// changed.
+  /// changed. Of the free text of a scene only that it is there or not.
   final bool structure;
+
+  /// The scenes whose free text changed.
+  final List<String> drafts;
 
   /// Whether a note changed.
   final bool notes;
@@ -327,8 +331,14 @@ class ScriptModel {
         EntryType.block =>
           changed.containsKey('kind') || changed.containsKey('roles'),
         EntryType.note || EntryType.card => false,
-        _ => true,
+        // Typing on a free page changes nothing around it.
+        EntryType.scene =>
+          changed.length > 1 ||
+              !changed.containsKey('draft') ||
+              _scenes[op.id]!.isFree != ('${was['draft']}'.trim() != ''),
+        EntryType.role => true,
       },
+      drafts: changed.containsKey('draft') ? [op.id] : const [],
       notes: op.type == EntryType.note,
       cards: op.type == EntryType.card,
     );
@@ -645,6 +655,7 @@ class ScriptModel {
       ),
       undo: [SceneDelete(scene.id)],
       structure: true,
+      drafts: [if (scene.draft.isNotEmpty) scene.id],
     );
   }
 
@@ -689,7 +700,13 @@ class ScriptModel {
     _sceneOrder.removeAt(index);
     _drop(EntryType.scene, op.id);
     _gone[_place(null, op.id)] = before;
-    return OpResult(op: op, undo: undo, blocks: lines, structure: true);
+    return OpResult(
+      op: op,
+      undo: undo,
+      blocks: lines,
+      structure: true,
+      drafts: [if (scene.draft.isNotEmpty) scene.id],
+    );
   }
 
   OpResult _renumber(OpCheck check) {

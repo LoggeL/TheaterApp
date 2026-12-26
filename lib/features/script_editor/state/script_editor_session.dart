@@ -187,7 +187,9 @@ class ScriptEditorSession extends ChangeNotifier
   // ------------------------------------------------------------ Listening
 
   final _structure = _Signal(), _notes = _Signal(), _cards = _Signal();
+  final _drafts = _Signal();
   final _lines = <String, _Line>{};
+  final _pages = <String, _Page>{};
   ScriptSource? _source;
 
   @override
@@ -205,6 +207,11 @@ class ScriptEditorSession extends ChangeNotifier
   @override
   ValueListenable<SourceBlock?> block(String id) =>
       _lines[id] ??= _Line(this, id);
+  @override
+  ValueListenable<String> draft(String sceneId) =>
+      _pages[sceneId] ??= _Page(this, sceneId);
+  @override
+  Listenable get drafts => _drafts;
   @override
   ScriptSource get source => _source ??= _model.source;
 
@@ -331,7 +338,7 @@ class ScriptEditorSession extends ChangeNotifier
   List<ScriptOp>? _step;
   String? _stepBlock;
   bool _stepScenes = false;
-  final _toldLines = <String>{};
+  final _toldLines = <String>{}, _toldDrafts = <String>{};
   bool _toldStructure = false, _toldNotes = false, _toldCards = false;
 
   /// Applies [op]; only within [_edit].
@@ -341,6 +348,7 @@ class ScriptEditorSession extends ChangeNotifier
       _source = null;
       _step!.insertAll(0, result.undo);
       _toldLines.addAll(result.blocks);
+      _toldDrafts.addAll(result.drafts);
       _toldStructure |= result.structure;
       _toldNotes |= result.notes;
       _toldCards |= result.cards;
@@ -382,13 +390,18 @@ class ScriptEditorSession extends ChangeNotifier
 
   void _tell() {
     if (_toldStructure) _speakers = null;
-    final lines = [..._toldLines];
+    final lines = [..._toldLines], drafts = [..._toldDrafts];
     final structure = _toldStructure, notes = _toldNotes, cards = _toldCards;
     _toldLines.clear();
+    _toldDrafts.clear();
     _toldStructure = _toldNotes = _toldCards = false;
     for (final id in lines) {
       _lines[id]?.tell();
     }
+    for (final id in drafts) {
+      _pages[id]?.tell();
+    }
+    if (drafts.isNotEmpty) _drafts.tell();
     if (structure) _structure.tell();
     if (notes) _notes.tell();
     if (cards) _cards.tell();
@@ -748,13 +761,19 @@ class ScriptEditorSession extends ChangeNotifier
   }
 
   @override
-  String insertScene({String? after, String title = '', String summary = ''}) {
+  String insertScene({
+    String? after,
+    String title = '',
+    String summary = '',
+    String draft = '',
+  }) {
     final id = _newScene();
     final scene = SourceScene(
       id: id,
       number: _numberAfter(after),
       title: plainText(title, line: true),
       summary: plainText(summary),
+      draft: plainText(draft),
     );
     _edit(() => _do(SceneInsert(scene, after)));
     return id;
@@ -788,12 +807,14 @@ class ScriptEditorSession extends ChangeNotifier
     String? title,
     String? summary,
     String? setting,
+    String? draft,
     SceneStatus? status,
   }) => _update(EntryType.scene, id, {
     'number': number == null ? null : plainText(number, line: true),
     'title': title == null ? null : plainText(title, line: true),
     'summary': summary == null ? null : plainText(summary),
     'setting': setting == null ? null : plainText(setting),
+    'draft': draft == null ? null : plainText(draft),
     'status': status?.toJson(),
   });
 
@@ -1398,4 +1419,13 @@ class _Line extends _Signal implements ValueListenable<SourceBlock?> {
   final String id;
   @override
   SourceBlock? get value => _session._model.block(id);
+}
+
+/// The free text of a scene as its page sees it.
+class _Page extends _Signal implements ValueListenable<String> {
+  _Page(this._session, this.id);
+  final ScriptEditorSession _session;
+  final String id;
+  @override
+  String get value => _session._model.scene(id)?.draft ?? '';
 }
