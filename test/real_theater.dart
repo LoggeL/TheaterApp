@@ -211,12 +211,17 @@ class RealDevice {
 
   set offline(bool value) => _line.offline = value;
 
-  /// Opens the script in the editor, which saves at once here.
-  Future<ScriptEditorSession> write(String productionId) async {
+  /// Opens the script in the editor, which saves at once here. [clock] is for
+  /// what depends on how long somebody has paused.
+  Future<ScriptEditorSession> write(
+    String productionId, {
+    DateTime Function()? clock,
+  }) async {
     final session = await ScriptEditorSession.connect(
       backend: app.scriptBackend!,
       productionId: productionId,
       me: (id: '${app.user!.personId ?? ''}', name: app.user!.name),
+      clock: clock,
       timing: const ScriptTiming(
         save: Duration(milliseconds: 20),
         saveAtLatest: Duration(milliseconds: 60),
