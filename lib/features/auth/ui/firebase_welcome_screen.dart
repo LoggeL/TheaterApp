@@ -11,8 +11,15 @@ import 'bot_trap.dart';
 import 'sign_in_providers.dart';
 
 class FirebaseWelcomeScreen extends StatefulWidget {
-  const FirebaseWelcomeScreen({super.key, required this.controller});
+  const FirebaseWelcomeScreen({
+    super.key,
+    required this.controller,
+    this.notice,
+  });
   final AppController controller;
+
+  /// What the sign-in is for, when it is not for the app itself.
+  final Widget? notice;
   @override
   State<FirebaseWelcomeScreen> createState() => _FirebaseWelcomeScreenState();
 }
@@ -206,6 +213,11 @@ class _FirebaseWelcomeScreenState extends State<FirebaseWelcomeScreen>
                     ? 'Dein Zugang zum Kolpingtheater Ramsen.'
                     : 'Melde dich an. Dein Ensemble wartet auf dich.',
               ),
+              if (widget.notice case final notice?)
+                Padding(
+                  padding: const EdgeInsets.only(top: StageSpace.l),
+                  child: notice,
+                ),
               if (!_register &&
                   _lastProvider.isNotEmpty &&
                   providerNames.containsKey(_lastProvider))

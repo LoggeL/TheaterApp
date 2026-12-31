@@ -7,6 +7,9 @@ import '../features/auth/ui/bot_check_screen.dart';
 import '../features/auth/ui/firebase_welcome_screen.dart';
 import '../features/auth/ui/password_screen.dart';
 import '../features/auth/ui/welcome_screen.dart';
+import '../features/oauth/state/oauth_sign_in.dart';
+import '../features/oauth/ui/oauth_consent_screen.dart';
+import '../features/oauth/ui/oauth_notices.dart';
 import '../shared/widgets/brand_logo.dart';
 import '../shared/widgets/empty_state.dart';
 import 'brand.dart';
@@ -24,6 +27,7 @@ class SessionGate extends StatelessWidget {
     required this.onRetry,
     required this.promptForPush,
     this.beforePushPrompt,
+    this.oauth,
   });
   final AppController controller;
   final DeviceServices devices;
@@ -37,6 +41,10 @@ class SessionGate extends StatelessWidget {
   /// Resolves once other startup dialogs (the update check) are done.
   final Future<void> Function()? beforePushPrompt;
 
+  /// A sign-in at another site that brought the member here; it takes the
+  /// place of the app until they have decided.
+  final OAuthSignIn? oauth;
+
   @override
   Widget build(BuildContext context) {
     if (starting) return const _StartupProgress();
@@ -48,6 +56,7 @@ class SessionGate extends StatelessWidget {
       devices: devices,
       promptForPush: promptForPush,
       beforePushPrompt: beforePushPrompt,
+      oauth: oauth,
     );
   }
 }
@@ -70,11 +79,13 @@ class _SessionPage extends StatefulWidget {
     required this.devices,
     required this.promptForPush,
     required this.beforePushPrompt,
+    required this.oauth,
   });
   final AppController controller;
   final DeviceServices devices;
   final bool promptForPush;
   final Future<void> Function()? beforePushPrompt;
+  final OAuthSignIn? oauth;
 
   @override
   State<_SessionPage> createState() => _SessionPageState();
@@ -126,22 +137,28 @@ class _SessionPageState extends State<_SessionPage> {
   @override
   Widget build(BuildContext context) {
     final controller = widget.controller, gate = _shown = _gate;
+    final oauth = widget.oauth;
     if (!gate.signedIn) {
+      final notice = oauth == null ? null : OAuthSignInNotice(oauth);
       return gate.usesFirebase
           // The bot check comes before the first sign-in on a device.
           ? gate.needsBotCheck
-                ? BotCheckScreen(controller: controller)
-                : FirebaseWelcomeScreen(controller: controller)
+                ? BotCheckScreen(controller: controller, notice: notice)
+                : FirebaseWelcomeScreen(controller: controller, notice: notice)
           : WelcomeScreen(controller: controller);
     }
     if (!gate.hasAccess) {
       return ApprovalPendingScreen(
         controller: controller,
         devices: widget.devices,
+        notice: oauth == null ? null : OAuthWaitingNotice(oauth),
       );
     }
     if (gate.mustChangePassword) {
       return PasswordScreen(controller: controller, requiredChange: true);
+    }
+    if (oauth != null && !controller.isDemo) {
+      return OAuthConsentScreen(signIn: oauth);
     }
     return AppShell(
       controller: controller,

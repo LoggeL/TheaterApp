@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import '../core/app_controller.dart';
 import '../core/device_services.dart';
 import '../core/telemetry/perf_telemetry.dart';
+import '../features/oauth/domain/oauth_request.dart';
+import '../features/oauth/state/oauth_sign_in.dart';
 import '../features/scripts/ui/open_editor.dart';
 import '../shared/feedback.dart';
 import 'background_sync.dart';
@@ -12,6 +14,7 @@ import 'brand.dart';
 import 'deep_links.dart';
 import 'german_localizations.dart';
 import 'platform/app_update.dart';
+import 'platform/oauth_page.dart';
 import 'script_delivery.dart';
 import 'session_gate.dart';
 import 'shell/app_navigation.dart';
@@ -23,9 +26,13 @@ class TheaterApp extends StatefulWidget {
     super.key,
     required this.controller,
     this.enableDeviceServices = true,
+    this.oauthPage,
   });
   final AppController controller;
   final bool enableDeviceServices;
+
+  /// The page of the browser; tests bring their own.
+  final OAuthPage? oauthPage;
   @override
   State<TheaterApp> createState() => _TheaterAppState();
 }
@@ -42,6 +49,10 @@ class _TheaterAppState extends State<TheaterApp> with WidgetsBindingObserver {
   late final DeepLinkRouter _deepLinks;
   late final BackgroundSync _sync;
   late final ScriptDelivery _scripts;
+
+  /// The sign-in at another site this page was opened for, until it is
+  /// decided (see docs/auth-and-approval.md).
+  OAuthSignIn? _oauth;
   final _updates = AppUpdateCheck();
   final _perf = PerfTelemetry.instance;
 
@@ -62,6 +73,15 @@ class _TheaterAppState extends State<TheaterApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    final page = widget.oauthPage ?? OAuthPage.create();
+    if (OAuthRequest.fromPage(page.path, page.query) case final request?) {
+      _oauth = OAuthSignIn(
+        controller: widget.controller,
+        request: request,
+        page: page,
+        onStay: _stay,
+      );
+    }
     _deepLinks = DeepLinkRouter(
       controller: widget.controller,
       navigator: _navigator,
@@ -97,6 +117,15 @@ class _TheaterAppState extends State<TheaterApp> with WidgetsBindingObserver {
       ..addListener(_perfRoot)
       ..addListener(_messages.pageChanged);
     _start();
+  }
+
+  /// The sign-in at another site is off, the page is the app again.
+  void _stay() {
+    final done = _oauth;
+    setState(() => _oauth = null);
+    _perfRoot();
+    // Its page listens until the next frame has replaced it.
+    WidgetsBinding.instance.addPostFrameCallback((_) => done?.dispose());
   }
 
   Future<void> _start() async {
@@ -175,7 +204,7 @@ class _TheaterAppState extends State<TheaterApp> with WidgetsBindingObserver {
 
   /// The screen the telemetry attributes frames to below opened pages.
   void _perfRoot() => _perf.setRoot(
-    widget.controller.hasAccess
+    widget.controller.hasAccess && _oauth == null
         ? AppSection.values[_navigationTab.value].name
         : 'gate',
   );
@@ -247,6 +276,7 @@ class _TheaterAppState extends State<TheaterApp> with WidgetsBindingObserver {
     _devices.dispose();
     _navigationTab.dispose();
     _rootState.dispose();
+    _oauth?.dispose();
     super.dispose();
   }
 
@@ -282,6 +312,7 @@ class _TheaterAppState extends State<TheaterApp> with WidgetsBindingObserver {
             onRetry: _start,
             promptForPush: widget.enableDeviceServices,
             beforePushPrompt: () => _updateCheck,
+            oauth: _oauth,
           ),
         ),
       );
