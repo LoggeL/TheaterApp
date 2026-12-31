@@ -159,6 +159,16 @@ cd server
 
 Ohne Emulator überspringt `npm test` diesen Test. Die regulären Protokolltests prüfen echte WebAuthn-Signaturen in `test/passkeys.test.mjs`; Flutter prüft Geräteabbruch, Kontowechsel und Verwaltung in `test/passkeys_test.dart`. Kein Test benötigt Produktionskonten oder versendet E-Mails.
 
+## Anmeldung für andere Seiten
+
+Was der Ablauf tut und wem er was gibt, steht in [auth-and-approval.md](auth-and-approval.md), „Anmeldung für andere Seiten“. In der Produktion ist nichts einzustellen: Kunde und Rücksprungadresse stehen im Server.
+
+- **Reihenfolge:** Zuerst die Theater-App ausliefern, dann die andere Seite. Prüfen: `curl -s https://app.kolpingtheater-ramsen.de/api/mobile/v1/config/` enthält `"oauth":{"authorizePath":"/oauth/authorize"}`, und `curl -sI https://app.kolpingtheater-ramsen.de/oauth/authorize` antwortet mit 200, `X-Frame-Options: DENY` und `Cache-Control: no-store`.
+- **Erster Aufruf nach dem Update:** Diese Adresse holt der Service Worker immer vom Server. Ein Browser, in dem noch der Worker einer Fassung davor arbeitet, zeigt beim ersten Aufruf die alte App: „Heute“ oder die normale Anmeldung. Sobald der neue Worker installiert ist, lädt er genau diese Seite einmal neu, dann erscheint die Bestätigung. Das dauert so lange wie das Laden der neuen App-Dateien. Wer die App seit dem Update einmal geöffnet hatte, merkt davon nichts.
+- **Weitere Rücksprungadressen** für eigene Prüfungen: `OAUTH_EXTRA_REDIRECT_URIS=theaterblatt=http://127.0.0.1:4173/`, mehrere mit Komma getrennt. `http` geht nur für den eigenen Rechner und nie mit `NODE_ENV=production`; der Server startet sonst nicht.
+- **Testserver** mit Speicherdatenbank und festen Test-Token, ohne Firebase: `node server/test/helpers/oauth-dev.mjs --port 8798 --redirect http://127.0.0.1:4173/`. Er steht nicht im Docker-Image und startet nicht mit `NODE_ENV=production`.
+- **Abschalten:** `oauth` in `server/src/index.mjs` nicht mehr übergeben und ausliefern. `/config` meldet den Ablauf dann nicht mehr, und die Pfade antworten mit 404.
+
 ## Backup und Wiederherstellung
 
 **Ohne den privaten Schlüssel lässt sich keine der verschlüsselten Sicherungen öffnen.** Er steht nur im Passwortmanager des Betreibers, nicht auf dem Server und nicht im Repository. Geht er verloren, sind alle Sicherungen wertlos, und niemand kann ihn wiederherstellen.
@@ -413,7 +423,7 @@ Beim Installieren einer neuen Version übernimmt der Worker Dateien mit Hash im 
 
 ### Start aus dem Cache
 
-- **Welche Seiten:** Adressen der App (`/`, `/events/123`) startet der Worker aus der `index.html` seiner Version. Eigene Dateien wie `/privacy.html` und `/shader-check.html` und der allererste Besuch kommen weiter vom Server, mit dem Cache als Rückfall nach 2 s oder bei 5xx.
+- **Welche Seiten:** Adressen der App (`/`, `/events/123`) startet der Worker aus der `index.html` seiner Version. Nur `/oauth/authorize` überlässt er dem Server (siehe „Anmeldung für andere Seiten“). Eigene Dateien wie `/privacy.html` und `/shader-check.html` und der allererste Besuch kommen weiter vom Server, mit dem Cache als Rückfall nach 2 s oder bei 5xx.
 - **Neue Version:** `pwa.js` registriert den Worker nach dem ersten Bild und fragt dabei nach einer neueren Fassung. Sie installiert sich im Hintergrund und gilt ab dem nächsten Start. Der Server muss deshalb immer auch mit der App-Version davor zurechtkommen.
 - **Noch offene Seite der alten Version:** Der Worker behält den Cache der Vorversion, solange beim Wechsel ein Fenster offen ist, und beantwortet daraus deren Dateien, die der Server nicht mehr hat. Für die erst bei Bedarf geladenen Bilder und Klänge unter `web-assets/<hash>/assets/assets/games/`, die nicht im Offline-Cache liegen, liefert der Server unter einer alten Adresse die heutige Datei (`no-store`). Antwortet der Server auf eine Datei mit Hash mit 404, holt der nächste Start die Seite vom Server.
 - **Rettungsweg gegen eine kaputte Auslieferung:** Bei jedem Start aus dem Cache legt der Worker eine Marke an (Cache `theater-app-shell-start-<Version>`), `pwa.js` löscht sie beim ersten Bild. Ist sie beim nächsten Start noch da, hat die Version hier kein Bild gezeigt (oder wurde vorher geschlossen), und die Seite kommt wieder zuerst vom Server. Eine reparierte oder zurückgenommene Version erscheint damit spätestens beim zweiten Start, auch wenn der kaputte Worker noch aktiv ist. Zusätzlich fragt der Browser selbst nach jeder Navigation nach einem neuen Worker; das hilft, wenn der Worker selbst defekt ist. Zu tun ist also nur: eine funktionierende Version ausliefern.
