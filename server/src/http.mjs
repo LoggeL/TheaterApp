@@ -13,6 +13,7 @@ import { formTemplates, messageForm, formSubmissions } from './forms.mjs';
 import { isTransientAuthError } from './auth-cache.mjs';
 import { createPasswordResetLink } from './password-reset.mjs';
 import { isScriptOps, scriptOpsMaxBytes, scriptRoute } from './script-routes.mjs';
+import { oauthAuthorizePath, oauthFields, oauthServerRoute } from './oauth.mjs';
 
 // Content-addressed web files from tool/version-web.mjs never change under their name.
 // Entry points (index.html, workers, manifests) and unhashed files must stay revalidated.
@@ -32,7 +33,8 @@ const onDemandFile = /^\/web-assets\/[a-f0-9]{16}\/(assets\/assets\/games\/[\w-]
 // /auth/session), sign-out, changing `/admin/*` calls and the account administration actions
 // (`account.*` via POST /actions). Errors marked `transient` (Google unreachable) become 503,
 // every other one 401.
-export function createHttpServer({ theater: defaultTheater, verifyToken, deleteIdentity = null, passwordResetAuth = null, passkeys = null, scriptService: defaultScriptService, focusBridge: defaultFocusBridge = null, media: defaultMedia = null, structure, review = null, backup = null, botCheck = null, clientIpHeader = '', allowedOrigins = [], authProviders = ['password', 'google.com'], webDir = null, appOrigin = null, calendarLimiter = new CalendarFeedLimiter(), perf = null }) {
+// `oauth` (oauth.mjs) signs people in to other sites; without it the app and those sites see no such way.
+export function createHttpServer({ theater: defaultTheater, verifyToken, deleteIdentity = null, passwordResetAuth = null, passkeys = null, oauth = null, scriptService: defaultScriptService, focusBridge: defaultFocusBridge = null, media: defaultMedia = null, structure, review = null, backup = null, botCheck = null, clientIpHeader = '', allowedOrigins = [], authProviders = ['password', 'google.com'], webDir = null, appOrigin = null, calendarLimiter = new CalendarFeedLimiter(), perf = null }) {
   const origins = new Set(allowedOrigins);
   const telemetry = perf ?? new PerfTelemetry(defaultTheater.store);
   // Serialised before the head, so Server-Timing's `app` includes it.
@@ -105,6 +107,8 @@ export function createHttpServer({ theater: defaultTheater, verifyToken, deleteI
           const content = await readFile(file);
           const manifest = /\/manifest(?:\.[a-f0-9]{16})?\.json$/.test(file);
           if (path === '/theater-service-worker.js') res.setHeader('Service-Worker-Allowed', '/');
+          // Whoever confirms a sign-in for another site must see that they do, not a page laid over it.
+          if (path === oauthAuthorizePath) { res.setHeader('X-Frame-Options', 'DENY'); res.setHeader('Content-Security-Policy', "frame-ancestors 'none'"); }
           const cache = file === requested && hashedWebFile.test(path) ? 'public, max-age=31536000, immutable' : (file !== requested && extname(path)) || ['.html', '.js', '.mjs', '.json'].includes(extname(file)) ? 'private, no-store, max-age=0, must-revalidate' : 'public, max-age=3600';
           res.writeHead(200, { 'Content-Type': manifest ? 'application/manifest+json; charset=utf-8' : types[extname(file)] ?? 'application/octet-stream', 'Content-Length': content.length, 'Cache-Control': cache }); res.end(req.method === 'HEAD' ? undefined : content); return;
         }
@@ -112,7 +116,7 @@ export function createHttpServer({ theater: defaultTheater, verifyToken, deleteI
       }
       if (origin && !origins.has(origin)) throw new AppError(403, 'Diese App-Adresse ist nicht freigegeben.');
       const route = path.slice('/api/mobile/v1'.length);
-      if (route === '/config' && req.method === 'GET') return json(res, 200, { authProviders, passkeys: passkeys?.configuration ?? { enabled: false }, pushConfigured: theater.pushEnabled, emailConfigured: theater.emailEnabled, scriptSourceConfigured: scriptService?.configured === true });
+      if (route === '/config' && req.method === 'GET') return json(res, 200, { authProviders, passkeys: passkeys?.configuration ?? { enabled: false }, ...(oauth ? { oauth: { authorizePath: oauthAuthorizePath } } : {}), pushConfigured: theater.pushEnabled, emailConfigured: theater.emailEnabled, scriptSourceConfigured: scriptService?.configured === true });
       // Public: asked before anyone signs in. The answers never leave the server.
       if (route === '/bot-check' && botCheck && req.method === 'GET') return json(res, 200, botCheck.question());
       if (route === '/bot-check' && botCheck && req.method === 'POST') { const { answer, botTrap } = await readBody(req, route); return json(res, 200, botCheck.attempt(clientAddress(req, clientIpHeader), answer, botTrap)); }
@@ -122,11 +126,13 @@ export function createHttpServer({ theater: defaultTheater, verifyToken, deleteI
         if (route === '/auth/passkeys/options') return json(res, 200, await passkeys.authenticationOptions(ip));
         if (route === '/auth/passkeys/verify') return json(res, 200, await passkeys.authenticate(data, ip));
       }
+      // Before the Firebase token is read: these take their own token, and it opens nothing below.
+      if (oauth && await oauthServerRoute(oauth, { req, res, route, address: clientAddress(req, clientIpHeader), media: defaultMedia })) return;
       const token = req.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
       if (!token || token.length > 12000) throw new AppError(401, 'Bitte zuerst anmelden.');
       // Where a revoked or deleted login must not slip through a cached check. Account
       // administration via /actions is only known after reading the body and checked again there.
-      const fresh = req.method !== 'GET' && (route === '/auth/session' || route === '/auth/logout' || route.startsWith('/admin/') || route.startsWith('/passkeys'));
+      const fresh = req.method !== 'GET' && (route === '/auth/session' || route === '/auth/logout' || route === '/oauth/authorize' || route.startsWith('/admin/') || route.startsWith('/passkeys'));
       const authenticate = async options => {
         const authStart = performance.now();
         try {
@@ -158,6 +164,8 @@ export function createHttpServer({ theater: defaultTheater, verifyToken, deleteI
         } catch (e) { if (!(e instanceof AppError)) console.error('Telemetry:', e.code ?? e.name, e.message); }
         res.writeHead(204, { 'Cache-Control': 'no-store' }); res.end(); return;
       }
+      // Asked also by accounts that still wait: the app tells them so and offers the way back.
+      if (oauth && route === '/oauth/authorize' && req.method === 'GET') return json(res, 200, oauth.check(oauthFields(requestUrl.searchParams)));
       if (!['/auth/session', '/auth/logout', '/devices'].includes(route)) theater.account(identity.uid);
       const body = ['POST', 'PUT', 'DELETE'].includes(req.method) ? await readBody(req, route) : {};
       // Approving accounts and changing roles or rights: rare, so worth Google's current answer.
@@ -173,6 +181,11 @@ export function createHttpServer({ theater: defaultTheater, verifyToken, deleteI
       // Waiting accounts may already register a device; pushes start with the approval.
       if (route === '/devices' && ['POST', 'DELETE'].includes(req.method)) return json(res, 200, theater.device(identity.uid, body.token, body.platform, req.method === 'DELETE', body.notificationActions));
       theater.account(identity.uid);
+      if (oauth && route === '/oauth/authorize' && req.method === 'POST') {
+        // The review account is nobody of the ensemble and exists only in its own database.
+        if (theater !== defaultTheater) throw new AppError(403, 'Mit diesem Konto ist keine Anmeldung bei anderen Seiten möglich.', 'access');
+        return json(res, 200, oauth.authorize(identity.uid, body));
+      }
       if (route === '/passkeys' || route.startsWith('/passkeys/')) {
         if (!passkeys || theater !== defaultTheater) throw new AppError(404, 'Passkeys sind für dieses Konto nicht eingerichtet.', 'passkey_unavailable');
         // The body and Firebase lookups may yield; membership is checked again

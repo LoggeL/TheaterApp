@@ -15,6 +15,9 @@ export class Store {
       CREATE INDEX IF NOT EXISTS passkeys_uid ON passkeys(uid);
       CREATE TABLE IF NOT EXISTS passkey_challenges(id TEXT PRIMARY KEY, uid TEXT REFERENCES accounts(uid) ON DELETE CASCADE, kind TEXT NOT NULL, expires_at INTEGER NOT NULL, data TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS passkey_challenges_expiry ON passkey_challenges(expires_at);
+      -- Codes and access tokens for other sites (oauth.mjs), only as hashes, for minutes.
+      CREATE TABLE IF NOT EXISTS oauth_codes(hash TEXT PRIMARY KEY, uid TEXT NOT NULL REFERENCES accounts(uid) ON DELETE CASCADE, client_id TEXT NOT NULL, redirect_uri TEXT NOT NULL, challenge TEXT NOT NULL, scope TEXT NOT NULL, used INTEGER NOT NULL DEFAULT 0, expires_at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS oauth_tokens(hash TEXT PRIMARY KEY, uid TEXT NOT NULL REFERENCES accounts(uid) ON DELETE CASCADE, client_id TEXT NOT NULL, scope TEXT NOT NULL, code_hash TEXT NOT NULL, expires_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS requests(uid TEXT NOT NULL, request_id TEXT NOT NULL, hash TEXT NOT NULL, result TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY(uid,request_id));
       CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY, actor TEXT NOT NULL, action TEXT NOT NULL, subject TEXT NOT NULL, created_at TEXT NOT NULL);
       -- Anonymous performance telemetry (perf-telemetry.mjs): grouping columns plus the trimmed report.
