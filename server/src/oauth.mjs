@@ -32,7 +32,7 @@ export class OAuthError extends Error {
   constructor(status, error, description) { super(description); this.status = status; this.error = error; }
 }
 const refuse = (error, description) => { throw new OAuthError(400, error, description); };
-const unknownClient = () => { throw new AppError(400, 'Diese Anmeldung kommt von einer Seite, die die TheaterApp nicht kennt. Es wurde nichts weitergegeben.', 'oauth_client'); };
+const unknownClient = () => { throw new AppError(400, 'Diese Anmeldung kommt von einer Seite, die die Theater-App nicht kennt. Es wurde nichts weitergegeben.', 'oauth_client'); };
 const badRequest = () => { throw new AppError(400, 'Diese Anmeldung ist unvollständig. Bitte starte sie auf der anderen Seite noch einmal.', 'oauth_request'); };
 
 /** The fields of a query or form; a repeated one makes the request ambiguous (RFC 6749, 3.1). */

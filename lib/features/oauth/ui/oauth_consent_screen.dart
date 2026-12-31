@@ -111,7 +111,7 @@ class _Question extends StatelessWidget {
         const SizedBox(height: StageSpace.s),
         Text(
           'Dazu kommt nur eine Kennung, an der dich ${question.name} '
-          'wiedererkennt. E-Mail-Adresse, Passwort und alles andere bleiben '
+          'wiedererkennt. Passwort, E-Mail-Adresse und alles andere bleiben '
           'hier.',
           style: StageText.note.copyWith(color: scheme.onSurfaceVariant),
         ),

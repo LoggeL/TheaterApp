@@ -12,8 +12,9 @@ class OAuthPage {
   String get path => '';
   String get query => '';
 
-  /// Opens [address] in place of this page, so that the browser's way back
-  /// does not lead to an answered question.
+  /// Opens [address] in place of this page. The browser's way back still leads
+  /// to the question, as Flutter keeps an entry of its own; it asks again, and
+  /// the other site refuses an answer to a request it has already closed.
   void leave(String address) {}
 
   /// Stays in the app: loading the page again must not ask again.

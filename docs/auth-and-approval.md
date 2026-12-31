@@ -29,7 +29,7 @@ Freigegebene Mitglieder können sich mit ihrem Theaterkonto auf einer anderen Se
 1. Die andere Seite öffnet `https://app.kolpingtheater-ramsen.de/oauth/authorize` mit `response_type=code`, `client_id`, `redirect_uri`, `scope`, `state`, `code_challenge` und `code_challenge_method=S256`. Das ist die Web-App. Die Anfrage bleibt in der Adresse stehen und übersteht dadurch Anmeldung, Registrierung und Neuladen.
 2. Wer nicht angemeldet ist, meldet sich zuerst wie gewohnt an. Wer auf die Freigabe wartet, erfährt das und kann zurückgehen.
 3. Die App lässt den Server die Anfrage prüfen (`GET /oauth/authorize`) und zeigt, wer sich wo anmeldet und was weitergegeben wird. Ohne ausdrückliche Bestätigung geht es nie weiter.
-4. „Weiter“ holt einen Code (`POST /oauth/authorize`) und ersetzt die Seite durch die Rücksprungadresse mit `code` und `state`. „Abbrechen“ führt mit `error=access_denied` und `state` zurück.
+4. „Weiter“ holt einen Code (`POST /oauth/authorize`) und ersetzt die Seite durch die Rücksprungadresse mit `code` und `state`. „Abbrechen“ führt mit `error=access_denied` und `state` zurück. Wer danach im Browser zurückgeht, wird erneut gefragt; die andere Seite muss einen `state`, der schon verbraucht ist, ablehnen.
 5. Der Server der anderen Seite tauscht den Code mit dem `code_verifier` gegen ein Zugriffstoken (`POST /oauth/token`) und liest damit `GET /oauth/userinfo` und `GET /oauth/picture`.
 
 Alle API-Pfade liegen unter `/api/mobile/v1`. Dass es den Ablauf gibt, meldet `/config` mit `oauth.authorizePath`.
