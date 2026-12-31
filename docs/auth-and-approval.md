@@ -22,6 +22,35 @@ Die Anmeldung beginnt ohne E-Mail-Eingabe über „Mit Passkey anmelden“. Nach
 
 Die SQLite-Tabellen `passkeys` und `passkey_users` enthalten öffentliche Schlüssel, Credential-ID, zufälligen User-Handle, Kontobindung, Namen, Zähler und Nutzungszeitpunkte. Sie werden bei Kontolöschung mitgelöscht. `passkey_challenges` enthält kurzfristige Anfragen, die bei Verwendung gelöscht werden; abgelaufene Einträge werden bei neuen Anfragen und beim täglichen Aufräumen entfernt. Das Audit hält Hinzufügen und Entfernen fest, keine Antworten, Custom Tokens oder privaten Schlüssel. Wiederherstellung aus einem älteren Datenbank-Backup kann einen seitdem entfernten Passkey wiederherstellen; vor Wiederinbetriebnahme müssen solche Entzüge erneut angewendet werden.
 
+## Anmeldung für andere Seiten
+
+Freigegebene Mitglieder können sich mit ihrem Theaterkonto auf einer anderen Seite anmelden. Einziger Kunde ist das Kartenspiel TheaterBlatt auf `https://blatt.logge.top/`. Der Ablauf ist OAuth 2.0 mit Authorization Code und PKCE (RFC 6749, 7636, 9700). Der Server steht in `server/src/oauth.mjs`, die App-Seite unter `lib/features/oauth`.
+
+1. Die andere Seite öffnet `https://app.kolpingtheater-ramsen.de/oauth/authorize` mit `response_type=code`, `client_id`, `redirect_uri`, `scope`, `state`, `code_challenge` und `code_challenge_method=S256`. Das ist die Web-App. Die Anfrage bleibt in der Adresse stehen und übersteht dadurch Anmeldung, Registrierung und Neuladen.
+2. Wer nicht angemeldet ist, meldet sich zuerst wie gewohnt an. Wer auf die Freigabe wartet, erfährt das und kann zurückgehen.
+3. Die App lässt den Server die Anfrage prüfen (`GET /oauth/authorize`) und zeigt, wer sich wo anmeldet und was weitergegeben wird. Ohne ausdrückliche Bestätigung geht es nie weiter.
+4. „Weiter“ holt einen Code (`POST /oauth/authorize`) und ersetzt die Seite durch die Rücksprungadresse mit `code` und `state`. „Abbrechen“ führt mit `error=access_denied` und `state` zurück. Wer danach im Browser zurückgeht, wird erneut gefragt; die andere Seite muss einen `state`, der schon verbraucht ist, ablehnen.
+5. Der Server der anderen Seite tauscht den Code mit dem `code_verifier` gegen ein Zugriffstoken (`POST /oauth/token`) und liest damit `GET /oauth/userinfo` und `GET /oauth/picture`.
+
+Alle API-Pfade liegen unter `/api/mobile/v1`. Dass es den Ablauf gibt, meldet `/config` mit `oauth.authorizePath`.
+
+| Umfang | Was die andere Seite bekommt |
+| --- | --- |
+| `profile` (Pflicht) | `sub` (Firebase-UID), Name, ob es ein Profilbild gibt, und das Bild selbst |
+| `runner` | freigeschaltete Figuren, Kulissen, Hindernisse und Effekte aus dem Bühnenlauf; leer, wenn die Person nie gespielt hat |
+
+Regeln:
+
+- **Kunden:** Kennung, Name und die genauen Rücksprungadressen stehen fest im Server. Bei einem unbekannten Kunden oder einer anderen Adresse zeigt die App den Fehler an und leitet nie dorthin weiter. Zusätzlich folgt sie einer Antwort des Servers nur, wenn sie mit der angefragten Adresse beginnt.
+- **Code:** 256 Bit Zufall, 60 Sekunden gültig, einmal einlösbar, gebunden an Konto, Kunde, Adresse, Challenge und Umfang. Auch ein Versuch mit falschem Verifier verbraucht ihn. Wird ein Code ein zweites Mal eingelöst, gilt auch das schon ausgegebene Token nicht mehr.
+- **Token:** 5 Minuten gültig, ohne lesbaren Inhalt, ohne Erneuerung. Es öffnet nur `userinfo` und `picture`; alle anderen Pfade lehnen es ab, und diese beiden nehmen kein Firebase-Token. Bei jedem Aufruf prüft der Server die Freigabe neu, eine Sperre wirkt also sofort.
+- **Speicherung:** Die Tabellen `oauth_codes` und `oauth_tokens` enthalten nur SHA-256-Werte von Code und Token. Kontolöschung räumt sie mit weg, Abgelaufenes verschwindet beim nächsten Vorgang und beim täglichen Aufräumen. Das Audit hält fest, wer sich bei welchem Kunden angemeldet hat, ohne Code und Token.
+- **Wer nicht darf:** Konten ohne Freigabe und das Prüfkonto der App-Stores bekommen keinen Code.
+- **Browser:** `token`, `userinfo` und `picture` sind für Server gedacht; Anfragen mit `Origin` werden abgelehnt. Die Bestätigungsseite lässt sich nicht in fremde Seiten einbetten (`X-Frame-Options: DENY`, `frame-ancestors 'none'`).
+- **Grenzen:** 30 Codes je Konto und 60 fehlgeschlagene Einlösungen je Adresse in 10 Minuten. Erfolgreiche Einlösungen zählen nicht, denn der Server der anderen Seite ruft immer von derselben Adresse aus auf.
+
+Eine weitere Seite braucht einen Eintrag in `oauthClients`, ihren Namen in `OAuthRequest` (für den Hinweis vor der Anmeldung) und bei neuen Daten einen eigenen Umfang samt Text auf der Bestätigungsseite.
+
 ## Konto und Person
 
 Die Firebase UID bezeichnet das Login-Konto. Die bestehende Personen-ID bezeichnet den Menschen im Ensemble und bleibt Bezug für Rollen, Termine und Anwesenheit. Personen können weiterhin ohne Login existieren.

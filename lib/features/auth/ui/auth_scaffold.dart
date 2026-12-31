@@ -7,8 +7,11 @@ import '../../../shared/widgets.dart';
 /// Shared, scrollable entry to the app, including verification and approval.
 /// Large text keeps the single-column layout even on a wide window.
 class AuthScaffold extends StatelessWidget {
-  const AuthScaffold({super.key, required this.child});
+  const AuthScaffold({super.key, required this.child, this.panel = true});
   final Widget child;
+
+  /// The welcome of the ensemble beside [child] on a wide window.
+  final bool panel;
 
   @override
   Widget build(BuildContext context) {
@@ -21,6 +24,7 @@ class AuthScaffold extends StatelessWidget {
         child: LayoutBuilder(
           builder: (context, constraints) {
             final wide =
+                panel &&
                 constraints.maxWidth >= 960 &&
                 MediaQuery.textScalerOf(context).scale(16) <= 22;
             final compact = constraints.maxWidth < 400;

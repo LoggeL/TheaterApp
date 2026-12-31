@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { perfTelemetry } from './perf-telemetry.mjs';
 import { missionLog, purgeMissionLog } from './runner-mission-log.mjs';
 import { purgeScriptChanges } from './script-source.mjs';
+import { purgeOAuth } from './oauth.mjs';
 import { forgetFormGenerations, forgetFormSubmissions, formSubmissionDays, submissionExpired } from './forms.mjs';
 
 const dayMs = 24 * 3600000;
@@ -31,6 +32,7 @@ export async function purgeExpired(theater, { now = new Date(), mediaDirectory =
   const counts = { requests: 0, pushJobs: 0, emailJobs: 0, reminderSent: 0, reasons: 0, absences: 0, profileImages: 0, rejectedAccounts: 0, perfReports: 0, missionLog: 0, formSubmissions: 0, scriptChanges: 0 };
   s.transaction(() => {
     s.db.prepare('DELETE FROM passkey_challenges WHERE expires_at <= ?').run(at);
+    purgeOAuth(s, at);
     // Stored idempotency results can contain decline reasons.
     counts.requests = Number(s.db.prepare('DELETE FROM requests WHERE created_at < ?').run(before(retention.requestDays)).changes);
     counts.perfReports = Number(s.db.prepare('DELETE FROM perf_reports WHERE created_at < ?').run(before(retention.perfReportDays)).changes);

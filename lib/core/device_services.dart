@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import '../data/api_client.dart';
+import '../features/oauth/domain/oauth_request.dart';
 import 'app_controller.dart';
 import '../app/brand.dart';
 import 'identity.dart';
@@ -101,6 +102,8 @@ class AppTarget {
   }
 
   static AppTarget? fromWebUri(Uri uri) {
+    // Another site wrote this address: it opens no page over its question.
+    if (uri.path == OAuthRequest.path) return null;
     try {
       final link = uri.queryParameters['target'];
       if (link == null) return null;

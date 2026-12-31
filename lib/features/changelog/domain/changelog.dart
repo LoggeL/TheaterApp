@@ -27,6 +27,14 @@ class ChangelogEntry {
 /// matches the app version.
 const changelog = [
   ChangelogEntry(
+    version: '0.25.0',
+    date: '31. Dezember 2026',
+    items: [
+      'Mit deinem Theater-Konto kannst du dich jetzt auch bei anderen Angeboten anmelden. Ein eigenes Passwort brauchst du dort nicht.',
+      'Vorher fragt dich die App und zeigt dir, was weitergegeben wird. Deine E-Mail-Adresse und dein Passwort bleiben immer hier.',
+    ],
+  ),
+  ChangelogEntry(
     version: '0.24.3',
     date: '27. Dezember 2026',
     items: [

@@ -12,8 +12,11 @@ import 'bot_trap.dart';
 /// A short knowledge question before the first sign-in or registration on a
 /// device. The server checks the answer; a correct one leads to the sign-in.
 class BotCheckScreen extends StatefulWidget {
-  const BotCheckScreen({super.key, required this.controller});
+  const BotCheckScreen({super.key, required this.controller, this.notice});
   final AppController controller;
+
+  /// What the sign-in is for, when it is not for the app itself.
+  final Widget? notice;
 
   /// Wrong answers before the screen asks for a short break.
   static const freeAttempts = 3;
@@ -241,6 +244,10 @@ class _BotCheckScreenState extends State<BotCheckScreen> {
                   'Bevor es losgeht',
                   'Kurze Frage, damit wir wissen, dass du kein Bot bist.',
                 ),
+                if (widget.notice case final notice?) ...[
+                  const SizedBox(height: StageSpace.l),
+                  notice,
+                ],
                 const SizedBox(height: StageSpace.xl),
                 ..._content(context),
                 const SizedBox(height: StageSpace.xl),

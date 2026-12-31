@@ -14,11 +14,15 @@ class ApprovalPendingScreen extends StatefulWidget {
     super.key,
     required this.controller,
     this.devices,
+    this.notice,
   });
   final AppController controller;
 
   /// Lets a waiting account turn on push, so the approval reaches it.
   final DeviceServices? devices;
+
+  /// What else waits for the approval, with the way back there.
+  final Widget? notice;
   @override
   State<ApprovalPendingScreen> createState() => _ApprovalPendingScreenState();
 }
@@ -274,6 +278,11 @@ class _ApprovalPendingScreenState extends State<ApprovalPendingScreen> {
           ),
           const SizedBox(height: StageSpace.l),
           AuthTitle(title, message),
+          if (widget.notice case final notice?)
+            Padding(
+              padding: const EdgeInsets.only(top: StageSpace.l),
+              child: notice,
+            ),
           const SizedBox(height: StageSpace.xl),
           RowSheet(
             color: scheme.surface,

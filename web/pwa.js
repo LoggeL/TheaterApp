@@ -70,6 +70,10 @@
     window.caches?.delete('theater-app-shell-start-' + version).catch(() => {});
   }, {once: true});
   if ('serviceWorker' in navigator && window.isSecureContext) {
+    // A new worker asks the pages at /oauth/authorize whether their version knows that address (see there).
+    navigator.serviceWorker.addEventListener('message', event => {
+      if (event.data?.type === 'theater-authorize-known') event.ports[0]?.postMessage(true);
+    });
     let registered = false;
     // The worker's precache must not compete with the app's own start for the connection,
     // so it starts after the first picture; a start that never gets there registers after 10 s.
