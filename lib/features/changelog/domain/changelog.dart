@@ -27,6 +27,14 @@ class ChangelogEntry {
 /// matches the app version.
 const changelog = [
   ChangelogEntry(
+    version: '0.25.0',
+    date: '31. Dezember 2026',
+    items: [
+      'Mit deinem Theater-Konto kannst du dich jetzt auch im Kartenspiel „TheaterBlatt“ anmelden. Ein eigenes Passwort brauchst du dort nicht.',
+      'Bevor es losgeht, fragt dich die App. TheaterBlatt bekommt nur deinen Namen, dein Profilbild und deine Sachen aus dem Bühnenlauf. Deine E-Mail-Adresse und dein Passwort bleiben hier.',
+    ],
+  ),
+  ChangelogEntry(
     version: '0.24.3',
     date: '27. Dezember 2026',
     items: [
