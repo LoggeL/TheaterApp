@@ -24,6 +24,11 @@ const STARTS = PREFIX + 'start-', START = STARTS + BUILD.version;
 // Then a slow server answer or a 5xx (a restart, an outage) gives way to the cached page after all;
 // the network answer still completes.
 const NAVIGATION_TIMEOUT_MS = 2000;
+// Here people confirm a sign-in for another site (server/src/oauth.mjs). It needs the server anyway, so the page
+// comes from there as well: always the current one, with the headers that keep it out of other pages' frames.
+const AUTHORIZE_PATH = '/oauth/authorize';
+// How long an open page may take to say that it knows this address.
+const ANSWER_TIMEOUT_MS = 1000;
 // Wardrobe pictures and music are private but content-addressed (`?v=<hash>`, `immutable`). This cache
 // is kept per account and outside PREFIX, so a new app version keeps it; logging out removes it.
 const SKINS = 'theater-skins-v1-';
@@ -106,8 +111,26 @@ self.addEventListener('activate', event => {
     // the preload, and the setting belongs to the registration.
     try { await self.registration?.navigationPreload?.disable(); } catch {}
     await self.clients.claim();
+    if (old.length) await reopenAuthorize(pages).catch(() => {});
   })());
 });
+/**
+ * A version from before AUTHORIZE_PATH has started its pages there from its cache, as if nobody had asked for
+ * anything: they open anew, now from the server. Later versions know the address, say so (pwa.js) and stay as they are.
+ */
+async function reopenAuthorize(pages) {
+  const asked = pages.filter(page => new URL(page.url).pathname === AUTHORIZE_PATH);
+  await Promise.all(asked.map(async page => {
+    const {port1, port2} = new MessageChannel();
+    const known = await new Promise(resolve => {
+      port1.onmessage = () => resolve(true);
+      setTimeout(resolve, ANSWER_TIMEOUT_MS, false);
+      page.postMessage({type: 'theater-authorize-known'}, [port2]);
+    }).finally(() => port1.close());
+    // Not waited for: the page arrives only once this worker is active, and that is after all this.
+    if (!known) page.navigate(page.url).catch(() => {});
+  }));
+}
 
 // The account (`sub`) of a Firebase ID token, only to separate the caches of accounts sharing a browser.
 // The server verifies every token; nothing here is trusted for access.
@@ -281,7 +304,9 @@ self.addEventListener('fetch', event => {
   // Authorized media and non-public requests always use the network.
   if (request.headers.has('Authorization')) return;
   if (request.mode === 'navigate' && sameOrigin) {
-    event.respondWith(navigation(event, request, new URL(rawUrl)));
+    const url = new URL(rawUrl);
+    if (url.pathname === AUTHORIZE_PATH) return;
+    event.respondWith(navigation(event, request, url));
     return;
   }
   const cleanHref = stripSearchAndHash(rawUrl), own = assets.has(cleanHref);

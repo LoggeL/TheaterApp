@@ -123,7 +123,7 @@ function workerRuntime({networkFails = false, installFails = false, userAgent = 
     };
   };
   const context = {
-    URL, Request, Response, Headers, WebAssembly, TextEncoder, TextDecoder, atob, crypto,
+    URL, Request, Response, Headers, MessageChannel, WebAssembly, TextEncoder, TextDecoder, atob, crypto,
     setTimeout: (callback, ms, ...args) => setTimeout(callback, timeoutMs ?? ms, ...args), clearTimeout,
     self: {location: {origin: ORIGIN}, navigator: {userAgent}, addEventListener: (name, handler) => { handlers[name] = handler; }, skipWaiting: async () => { skipped = true; }, clients: {claim: async () => { claimed = true; }, matchAll: async () => pages},
       registration: {navigationPreload: {enable: async () => { preload = true; }, disable: async () => { preload = false; }}}},
@@ -254,6 +254,41 @@ test('an installed app starts from its cache without asking the server, includin
   const first = await loadWorker();
   assert.equal(await open(first), 'current network app');
   assert(!first.stores.has(START));
+});
+test('the page that confirms a sign-in for another site always comes from the server', async () => {
+  const runtime = await loadWorker({seed: {'theater-app-shell-new': {'/index.html': pageOf('new')}}});
+  for (const path of ['/oauth/authorize', '/oauth/authorize?client_id=theaterblatt&state=x']) assert.equal(request(runtime, path, {mode: 'navigate'}), undefined, path);
+  // Only this address: the app does not know any other as that page.
+  for (const path of ['/oauth/authorize/', '/oauth', '/?next=/oauth/authorize']) {
+    assert.equal(await open(runtime, path), pageOf('new'), path);
+    firstPicture(runtime);
+  }
+});
+test('a version from before that page is made to open it anew, one that knows it stays', async () => {
+  const opened = [], asked = 'https://theater.example/oauth/authorize?state=x';
+  const page = (url, answers) => ({url, postMessage: (message, [port]) => { assert.deepEqual({...message}, {type: 'theater-authorize-known'}); if (answers) port.postMessage(true); }, navigate: async to => { opened.push(to); }});
+  const pages = [page(asked, false), page(`${asked}2`, true), page('https://theater.example/', false)];
+  const runtime = await loadWorker({pages, timeoutMs: 50, seed: {'theater-app-shell-old': {'/index.html': pageOf('old')}}});
+  await lifecycle(runtime, 'install'); await lifecycle(runtime, 'activate');
+  assert.deepEqual(opened, [asked]);
+  // The first worker on a device finds only pages that came from the server.
+  const first = await loadWorker({pages, timeoutMs: 50, stores: new Map()});
+  await lifecycle(first, 'install'); await lifecycle(first, 'activate');
+  assert.equal(opened.length, 1);
+  // A browser that cannot do it keeps the page, and the new version starts all the same.
+  const refusing = await loadWorker({pages: [{url: asked, postMessage: () => {}}], timeoutMs: 50, seed: {'theater-app-shell-old': {'/index.html': pageOf('old')}}});
+  await lifecycle(refusing, 'install'); await lifecycle(refusing, 'activate');
+  assert(refusing.claimed());
+});
+test('the page answers a new worker that it knows the address', async () => {
+  const page = pageRuntime(), answers = [];
+  runInNewContext(await readFile(source('pwa.js'), 'utf8'), {window: page.window, navigator: page.navigator});
+  const ports = [{postMessage: value => answers.push(value)}];
+  page.fire('worker message', {data: {isFirebaseMessaging: true}, ports});
+  page.fire('worker message', {data: null, ports});
+  assert.deepEqual(answers, []);
+  page.fire('worker message', {data: {type: 'theater-authorize-known'}, ports});
+  assert.deepEqual(answers, [true]);
 });
 test('pages that are files of their own still come from the server first', async () => {
   const runtime = await loadWorker();
@@ -588,8 +623,8 @@ function pageRuntime({secure = true, readyState = 'loading', idle = true} = {}) 
     ...(idle ? {requestIdleCallback: callback => callback()} : {}),
     document: {readyState, querySelector: () => ({content: 'abc123'}), getElementById: id => id === 'theater-splash' && splash ? {remove: () => { splash = false; }} : null},
   };
-  const navigator = {userAgent: 'Chrome', platform: 'Linux', maxTouchPoints: 0, serviceWorker: {register: async (url, options) => { registrations.push({url, options}); return {update: async () => {}}; }}};
-  const fire = name => { for (const handler of listeners[name] ?? []) handler(); };
+  const navigator = {userAgent: 'Chrome', platform: 'Linux', maxTouchPoints: 0, serviceWorker: {addEventListener: (name, handler) => { (listeners[`worker ${name}`] ??= []).push(handler); }, register: async (url, options) => { registrations.push({url, options}); return {update: async () => {}}; }}};
+  const fire = (name, event) => { for (const handler of listeners[name] ?? []) handler(event); };
   return {window, navigator, timers, registrations, fire, splash: () => splash};
 }
 
