@@ -27,6 +27,13 @@ class ChangelogEntry {
 /// matches the app version.
 const changelog = [
   ChangelogEntry(
+    version: '0.25.1',
+    date: '1. Januar 2027',
+    items: [
+      'Wenn du dich mit deinem Theater-Konto bei einem anderen Angebot anmeldest, siehst du vor der Bestätigung, welche Daten es später erneut abrufen darf und wie lange.',
+    ],
+  ),
+  ChangelogEntry(
     version: '0.25.0',
     date: '31. Dezember 2026',
     items: [
