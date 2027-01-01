@@ -116,7 +116,7 @@ export function createHttpServer({ theater: defaultTheater, verifyToken, deleteI
       }
       if (origin && !origins.has(origin)) throw new AppError(403, 'Diese App-Adresse ist nicht freigegeben.');
       const route = path.slice('/api/mobile/v1'.length);
-      if (route === '/config' && req.method === 'GET') return json(res, 200, { authProviders, passkeys: passkeys?.configuration ?? { enabled: false }, ...(oauth ? { oauth: { authorizePath: oauthAuthorizePath } } : {}), pushConfigured: theater.pushEnabled, emailConfigured: theater.emailEnabled, scriptSourceConfigured: scriptService?.configured === true });
+      if (route === '/config' && req.method === 'GET') return json(res, 200, { authProviders, passkeys: passkeys?.configuration ?? { enabled: false }, ...(oauth ? { oauth: { authorizePath: oauthAuthorizePath, runnerSync: true } } : {}), pushConfigured: theater.pushEnabled, emailConfigured: theater.emailEnabled, scriptSourceConfigured: scriptService?.configured === true });
       // Public: asked before anyone signs in. The answers never leave the server.
       if (route === '/bot-check' && botCheck && req.method === 'GET') return json(res, 200, botCheck.question());
       if (route === '/bot-check' && botCheck && req.method === 'POST') { const { answer, botTrap } = await readBody(req, route); return json(res, 200, botCheck.attempt(clientAddress(req, clientIpHeader), answer, botTrap)); }

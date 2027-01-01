@@ -259,6 +259,21 @@ void main() {
     await _close(tester, server);
   });
 
+  testWidgets('figure sync asks for continuing access to figures only', (
+    tester,
+  ) async {
+    final server = _Server()..scopes = ['profile', 'runner_sync'];
+    await server.controller.init();
+    await server.signIn();
+    final page = _Page(_address({'scope': 'profile runner_sync'}));
+    await _open(tester, server, page);
+    expect(find.textContaining('90 Tage'), findsOneWidget);
+    expect(find.textContaining('Kulissen'), findsNothing);
+    await _tap(tester, 'Weiter zu TheaterBlatt');
+    expect(jsonDecode(server.asked.last.body)['scope'], 'profile runner_sync');
+    await _close(tester, server);
+  });
+
   testWidgets('without the runner nothing is said about it', (tester) async {
     final server = _Server()..scopes = ['profile'];
     await server.controller.init();

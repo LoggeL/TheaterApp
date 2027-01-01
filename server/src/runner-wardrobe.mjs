@@ -704,6 +704,16 @@ const ownedIds = (t, p) => {
   const defaults = Object.values(c.defaults).filter(id => !gift || id !== c.defaults.character);
   return new Set([...defaults, ...list(p.owned).filter(id => c.byId.has(id)), ...ownedRewards(t, credit), ...ownedUniques(c, p), ...releasedFreeItems(t)]);
 };
+
+/** The same ids as the full wardrobe (roles and uniques), without building a catalog,
+ * leaderboard or offers on each sync. Only for a person who has already played. */
+export function wardrobeInventory(t, personId) {
+  return t.store.transaction(() => {
+    const owned = ownedIds(t, progressOf(t, personId));
+    return catalog(t).items.filter(item => owned.has(item.id)).map(item => item.id);
+  });
+}
+
 /** Read-only item ids [personId] owns without creating or mutating progress records. */
 export function ownedIdsReadOnly(t, personId) {
   const c = catalog(t);

@@ -102,7 +102,14 @@ class _Question extends StatelessWidget {
         SectionHead('Das erfährt ${question.name}', top: 0),
         const _Shared(Icons.badge_outlined, 'Deinen Namen'),
         const _Shared(Icons.account_circle_outlined, 'Dein Profilbild'),
-        if (question.scopes.contains('runner'))
+        if (question.scopes.contains('runner_sync'))
+          const _Shared(
+            Icons.directions_run,
+            'Deine Figuren aus dem Bühnenlauf',
+            'Das Spiel darf deine Figuren 90 Tage lang automatisch abgleichen. '
+                'Dein Name und dein Bild werden nur bei der Anmeldung abgerufen.',
+          )
+        else if (question.scopes.contains('runner'))
           const _Shared(
             Icons.directions_run,
             'Deine Figuren aus dem Bühnenlauf',

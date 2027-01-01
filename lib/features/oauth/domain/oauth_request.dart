@@ -70,6 +70,6 @@ class OAuthQuestion {
   final String name, host;
 
   /// What it gets: `profile` (name and picture), `runner` (the wardrobe of
-  /// the stage runner).
+  /// the stage runner) or `runner_sync` (ongoing access to figures only).
   final List<String> scopes;
 }

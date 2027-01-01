@@ -65,6 +65,56 @@ test('the whole way: confirm in the app, redeem with PKCE, read name, picture an
   assert.deepEqual(picture.bytes, own.bytes);
 });
 
+test('runner_sync: only figures, with consent, beyond the login and only while approved', async t => {
+  const { call, look, code, exchange, userinfo, rows, store, theater, advance } = await setup(t);
+  const fields = { ...asked, scope: 'profile runner_sync' };
+  assert.deepEqual((await look(fields)).body.scopes, ['profile', 'runner_sync']);
+  for (const scope of ['runner_sync', 'profile runner runner_sync']) assert.equal((await look({ ...asked, scope })).status, 400);
+  const plain = await exchange(await code());
+  assert.ok(!plain.body.runner_token);
+  const runner = token => call('GET', '/oauth/runner', { token });
+  const { body } = await exchange(await code(fields));
+  const { access_token: login, runner_token: sync } = body;
+  assert.equal(body.runner_expires_in, 90 * 86400);
+  assert.notEqual(login, sync);
+  assert.ok(!JSON.stringify(rows('oauth_tokens')).includes(sync));
+  for (const token of [login, plain.body.access_token, 'test-token', undefined]) assert.equal((await runner(token)).status, 401);
+  for (const path of ['/oauth/userinfo', '/oauth/picture', '/games/runner/wardrobe', '/snapshot']) assert.equal((await call('GET', path, { token: sync })).status, 401);
+  assert.equal((await call('GET', '/oauth/runner', { token: sync, headers: { Origin: site.slice(0, -1) } })).status, 403);
+  const figures = () => theater.runnerWardrobe('toni', { roles: true, unique: true }).owned.filter(id => id.startsWith('character.'));
+  const owned = figures();
+  assert.ok(owned.length > 0);
+  assert.deepEqual((await userinfo(login)).body.runner, { owned });
+  assert.deepEqual((await runner(sync)).body, { sub: 'toni', runner: { owned } });
+  advance(301_000);
+  assert.equal((await userinfo(login)).status, 401);
+  const account = store.account('toni'), progress = store.get('runnerProgress', account.personId);
+  const next = theater.runnerCatalog.items.find(i => i.kind === 'character' && !i.unique && !i.reward && !owned.includes(i.id));
+  store.put('runnerProgress', account.personId, { ...progress, owned: [...progress.owned, next.id] });
+  const after = await runner(sync);
+  assert.ok(after.body.runner.owned.includes(next.id));
+  assert.deepEqual(after.body.runner.owned, figures());
+  store.saveAccount({ ...account, status: 'suspended' });
+  assert.equal((await runner(sync)).status, 403);
+  store.saveAccount(account);
+  advance(oauthLimits.runnerMs - 301_001);
+  assert.equal((await runner(sync)).status, 200);
+  advance(1);
+  assert.equal((await runner(sync)).status, 401);
+});
+
+test('runner_sync: no first run, no enrollment; reused code also revokes sync', async t => {
+  const { call, code, exchange, store, advance } = await setup(t);
+  const once = await code({ ...asked, scope: 'profile runner_sync' }, 'test-token-neu');
+  const { body } = await exchange(once);
+  const read = () => call('GET', '/oauth/runner', { token: body.runner_token });
+  assert.deepEqual((await read()).body, { sub: 'nele', runner: { owned: [] } });
+  assert.equal(store.get('runnerProgress', store.account('nele').personId), null);
+  advance(600_000);
+  assert.equal((await exchange(once)).status, 400);
+  assert.equal((await read()).status, 401);
+});
+
 test('the token route takes a form as well as JSON', async t => {
   const { call, code } = await setup(t);
   const form = extra => new URLSearchParams([...Object.entries({ grant_type: 'authorization_code', redirect_uri: site, client_id: 'theaterblatt', code_verifier: verifier }), ...extra]);
@@ -364,7 +414,7 @@ test('browsers of other sites get nothing, and no frame can hold the page', asyn
 
 test('config tells other sites that there is a way, and only then', async t => {
   const { call } = await setup(t);
-  assert.deepEqual((await call('GET', '/config')).body.oauth, { authorizePath: '/oauth/authorize' });
+  assert.deepEqual((await call('GET', '/config')).body.oauth, { authorizePath: '/oauth/authorize', runnerSync: true });
   const store = new Store(); t.after(() => store.close());
   const server = createHttpServer({ theater: new Theater(store), verifyToken: async () => { throw new Error('no'); } });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve)); t.after(() => server.close());
