@@ -32,21 +32,23 @@ Freigegebene Mitglieder können sich mit ihrem Theaterkonto auf einer anderen Se
 4. „Weiter“ holt einen Code (`POST /oauth/authorize`) und ersetzt die Seite durch die Rücksprungadresse mit `code` und `state`. „Abbrechen“ führt mit `error=access_denied` und `state` zurück. Wer danach im Browser zurückgeht, wird erneut gefragt; die andere Seite muss einen `state`, der schon verbraucht ist, ablehnen.
 5. Der Server der anderen Seite tauscht den Code mit dem `code_verifier` gegen ein Zugriffstoken (`POST /oauth/token`) und liest damit `GET /oauth/userinfo` und `GET /oauth/picture`.
 
-Alle API-Pfade liegen unter `/api/mobile/v1`. Dass es den Ablauf gibt, meldet `/config` mit `oauth.authorizePath`.
+Alle API-Pfade liegen unter `/api/mobile/v1`. Dass es den Ablauf gibt, meldet `/config` mit `oauth.authorizePath`. `oauth.runnerSync: true` kündigt den separaten Figurenabgleich an.
 
 | Umfang | Was die andere Seite bekommt |
 | --- | --- |
 | `profile` (Pflicht) | `sub` (Firebase-UID), Name, ob es ein Profilbild gibt, und das Bild selbst |
 | `runner` | freigeschaltete Figuren, Kulissen, Hindernisse und Effekte aus dem Bühnenlauf; leer, wenn die Person nie gespielt hat |
+| `runner_sync` (statt `runner`, nur TheaterBlatt) | nur eigene Figuren einschließlich Kostümen und Unikaten, bei Anmeldung und für 90 Tage über einen eigenen Lesezugang |
 
 Regeln:
 
 - **Kunden:** Kennung, Name und die genauen Rücksprungadressen stehen fest im Server. Bei einem unbekannten Kunden oder einer anderen Adresse zeigt die App den Fehler an und leitet nie dorthin weiter. Zusätzlich folgt sie einer Antwort des Servers nur, wenn sie mit der angefragten Adresse beginnt.
-- **Code:** 256 Bit Zufall, 60 Sekunden gültig, einmal einlösbar, gebunden an Konto, Kunde, Adresse, Challenge und Umfang. Auch ein Versuch mit falschem Verifier verbraucht ihn. Wird ein Code ein zweites Mal eingelöst, gilt auch das schon ausgegebene Token nicht mehr.
-- **Token:** 5 Minuten gültig, ohne lesbaren Inhalt, ohne Erneuerung. Es öffnet nur `userinfo` und `picture`; alle anderen Pfade lehnen es ab, und diese beiden nehmen kein Firebase-Token. Bei jedem Aufruf prüft der Server die Freigabe neu, eine Sperre wirkt also sofort.
+- **Code:** 256 Bit Zufall, 60 Sekunden gültig, einmal einlösbar, gebunden an Konto, Kunde, Adresse, Challenge und Umfang. Auch ein Versuch mit falschem Verifier verbraucht ihn. Wird ein Code ein zweites Mal eingelöst, verfallen alle daraus ausgegebenen Token.
+- **Profil-Token:** 5 Minuten gültig, ohne lesbaren Inhalt, ohne Erneuerung. Es öffnet nur `userinfo` und `picture`; alle anderen Pfade lehnen es ab, und diese beiden nehmen kein Firebase-Token. Bei jedem Aufruf prüft der Server die Freigabe neu, eine Sperre wirkt also sofort.
+- **Figurenabgleich:** Nur bei `profile runner_sync` enthält die Antwort zusätzlich `runner_token` und `runner_expires_in` (Sekunden). Dieses Token gilt ausschließlich für `GET /oauth/runner`, auch hier nur bei weiter bestehender Kontofreigabe. Die Antwort enthält `sub` und `runner.owned` mit den Kennungen `character.*`. Wer nie gespielt hat, erhält eine leere Liste und keinen Ranglisteneintrag. Weder Profilbild noch Name noch andere Gegenstände können mit diesem Token gelesen werden. Nach 90 Tagen ist eine neue Zustimmung nötig.
 - **Speicherung:** Die Tabellen `oauth_codes` und `oauth_tokens` enthalten nur SHA-256-Werte von Code und Token. Kontolöschung räumt sie mit weg, Abgelaufenes verschwindet beim nächsten Vorgang und beim täglichen Aufräumen. Das Audit hält fest, wer sich bei welchem Kunden angemeldet hat, ohne Code und Token.
 - **Wer nicht darf:** Konten ohne Freigabe und das Prüfkonto der App-Stores bekommen keinen Code.
-- **Browser:** `token`, `userinfo` und `picture` sind für Server gedacht; Anfragen mit `Origin` werden abgelehnt. Die Bestätigungsseite lässt sich nicht in fremde Seiten einbetten (`X-Frame-Options: DENY`, `frame-ancestors 'none'`).
+- **Browser:** `token`, `userinfo`, `picture` und `runner` sind für Server gedacht; Anfragen mit `Origin` werden abgelehnt. Die Bestätigungsseite lässt sich nicht in fremde Seiten einbetten (`X-Frame-Options: DENY`, `frame-ancestors 'none'`).
 - **Grenzen:** 30 Codes je Konto und 60 fehlgeschlagene Einlösungen je Adresse in 10 Minuten. Erfolgreiche Einlösungen zählen nicht, denn der Server der anderen Seite ruft immer von derselben Adresse aus auf.
 
 Eine weitere Seite braucht einen Eintrag in `oauthClients`, ihren Namen in `OAuthRequest` (für den Hinweis vor der Anmeldung) und bei neuen Daten einen eigenen Umfang samt Text auf der Bestätigungsseite.

@@ -1,11 +1,13 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { AppError } from './theater.mjs';
+import { wardrobeInventory } from './runner-wardrobe.mjs';
 import { CalendarFeedLimiter } from './calendar-feed.mjs';
 
 // Sign-in for other sites: OAuth 2.0 authorization code with PKCE (docs/auth-and-approval.md,
 // "Anmeldung für andere Seiten"). The app shows the request and the person confirms it with their
 // Firebase session; the other site's server then redeems the code. What it gets is an opaque token
-// that opens `userinfo` and `picture` of this one person for five minutes, and nothing else here.
+// that opens `userinfo` and `picture` for five minutes. With separate consent a second token
+// allows syncing character ids only; it cannot read the profile or act as a member.
 
 /**
  * The sites that may ask, each with its exact return addresses. They are public clients: PKCE binds
@@ -16,11 +18,11 @@ export const oauthClients = Object.freeze([
 ]);
 export const oauthAuthorizePath = '/oauth/authorize';
 export const oauthLimits = Object.freeze({
-  codeMs: 60_000, tokenMs: 300_000, bodyBytes: 16 * 1024,
+  codeMs: 60_000, tokenMs: 300_000, runnerMs: 90 * 86_400_000, bodyBytes: 16 * 1024,
   // Per calendarFeedLimits.windowMs: codes for one account, and failed redemptions from one address.
   codes: 30, misses: 60,
 });
-const scopes = Object.freeze(['profile', 'runner']);
+const scopes = Object.freeze(['profile', 'runner', 'runner_sync']);
 
 const hash = secret => createHash('sha256').update(secret).digest('base64url');
 const secret = () => randomBytes(32).toString('base64url');
@@ -66,6 +68,7 @@ export class OAuth {
     if (type !== 'code' || method !== 'S256' || typeof challenge !== 'string' || !isSecret(challenge)) badRequest();
     if (typeof state !== 'string' || !/^[\x20-\x7e]{1,200}$/.test(state)) badRequest();
     if (!asked.includes('profile') || asked.some(x => !scopes.includes(x))) badRequest();
+    if (asked.includes('runner_sync') && (asked.includes('runner') || client.id !== 'theaterblatt')) badRequest();
     return { client: { id: client.id, name: client.name, host: new URL(uri).host }, scopes: scopes.filter(x => asked.includes(x)) };
   }
 
@@ -104,38 +107,55 @@ export class OAuth {
     if (typeof code !== 'string' || !code || typeof uri !== 'string' || !uri) refuse('invalid_request', 'code or redirect_uri is missing.');
     if (typeof verifier !== 'string' || !/^[A-Za-z0-9._~-]{43,128}$/.test(verifier)) refuse('invalid_request', 'code_verifier is missing or malformed.');
     const token = secret(), codeHash = hash(code);
-    const scope = this.store.transaction(() => {
+    const result = this.store.transaction(() => {
       this.purge();
       const row = this.store.db.prepare('SELECT * FROM oauth_codes WHERE hash=?').get(codeHash);
       if (!row) return null;
       // Somebody has this code who should not: whoever came first loses what they got (RFC 6749, 4.1.2).
       if (row.used) { this.store.db.prepare('DELETE FROM oauth_tokens WHERE code_hash=?').run(codeHash); return null; }
       // One attempt per code, also a wrong one. It is remembered for as long as its token lives.
-      const until = this.clock() + oauthLimits.tokenMs;
+      const now = this.clock(), sync = row.scope.split(' ').includes('runner_sync');
+      const valid = row.client_id === clientId && row.redirect_uri === uri && same(row.challenge, hash(verifier)) && this._approved(row.uid);
+      const until = now + (valid && sync ? oauthLimits.runnerMs : oauthLimits.tokenMs);
       this.store.db.prepare('UPDATE oauth_codes SET used=1, expires_at=? WHERE hash=?').run(until, codeHash);
-      if (row.client_id !== clientId || row.redirect_uri !== uri || !same(row.challenge, hash(verifier)) || !this._approved(row.uid)) return null;
-      this.store.db.prepare('INSERT INTO oauth_tokens(hash,uid,client_id,scope,code_hash,expires_at) VALUES(?,?,?,?,?,?)').run(hash(token), row.uid, clientId, row.scope, codeHash, until);
-      return row.scope;
+      if (!valid) return null;
+      const add = this.store.db.prepare('INSERT INTO oauth_tokens(hash,uid,client_id,scope,code_hash,expires_at) VALUES(?,?,?,?,?,?)');
+      add.run(hash(token), row.uid, clientId, row.scope, codeHash, now + oauthLimits.tokenMs);
+      const answer = { access_token: token, token_type: 'Bearer', expires_in: oauthLimits.tokenMs / 1000, scope: row.scope };
+      if (sync) {
+        answer.runner_token = secret();
+        answer.runner_expires_in = oauthLimits.runnerMs / 1000;
+        add.run(hash(answer.runner_token), row.uid, clientId, 'runner_sync', codeHash, until);
+      }
+      return answer;
     });
     // Thrown after the commit: a failed attempt must stay used.
-    if (scope === null) refuse('invalid_grant', 'The code is unknown, expired, already used or belongs to another request.');
-    return { access_token: token, token_type: 'Bearer', expires_in: oauthLimits.tokenMs / 1000, scope };
+    if (result === null) refuse('invalid_grant', 'The code is unknown, expired, already used or belongs to another request.');
+    return result;
   }
   _approved(uid) { try { this.theater.account(uid); return true; } catch (e) { if (e instanceof AppError) return false; throw e; } }
 
   /** Whose token this is. Approval is asked anew each time, like for every request of the app. */
-  _access(authorization) {
+  _access(authorization, runnerOnly = false) {
     const token = authorization?.match(/^Bearer +([\w-]+)$/i)?.[1];
     const row = token && isSecret(token) ? this.store.db.prepare('SELECT uid, scope FROM oauth_tokens WHERE hash=? AND expires_at>?').get(hash(token), this.clock()) : null;
-    if (!row) throw new OAuthError(401, 'invalid_token', 'The access token is missing, unknown or expired.');
+    // A login token always includes profile. The long-lived token has exactly one scope.
+    if (!row || (row.scope === 'runner_sync') !== runnerOnly) throw new OAuthError(401, 'invalid_token', 'The access token is missing, unknown or expired.');
     return { account: this.theater.account(row.uid), granted: row.scope.split(' ') };
   }
   userinfo(authorization) {
     const { account, granted } = this._access(authorization);
     return {
       sub: account.uid, name: this.theater.profile(account).displayName, picture: this._pictureId(account) !== null,
-      ...(granted.includes('runner') ? { runner: { owned: this._owned(account) } } : {}),
+      ...(granted.includes('runner_sync') ? this._characters(account) : granted.includes('runner') ? { runner: { owned: this._owned(account) } } : {}),
     };
+  }
+  _characters(account) {
+    return { runner: { owned: this._owned(account).filter(id => id.startsWith('character.')) } };
+  }
+  runner(authorization) {
+    const { account } = this._access(authorization, true);
+    return { sub: account.uid, ...this._characters(account) };
   }
   /** The person's own profile picture, as `GET /media/:id` gives it to the app. */
   async picture(authorization, media) {
@@ -156,9 +176,9 @@ export class OAuth {
    * record for whoever opens it, and with it a place in the Sammel-Rangliste; asking from outside
    * must not do that to somebody who never played.
    */
-  _owned({ uid, personId }) {
+  _owned({ personId }) {
     const played = this.store.get('runnerProgress', personId) || this.store.get('runnerScores', personId)?.rounds > 0;
-    return played ? this.theater.runnerWardrobe(uid, { roles: true, unique: true }).owned : [];
+    return played ? wardrobeInventory(this.theater, personId) : [];
   }
 
   purge() { purgeOAuth(this.store, this.clock()); }
@@ -171,16 +191,17 @@ export function purgeOAuth(store, at) {
 
 /**
  * The routes for the other site's server: `POST /oauth/token`, `GET /oauth/userinfo` and
- * `/oauth/picture`. They take no Firebase token, and no browser has a reason to call them.
+ * `/oauth/picture` and `/oauth/runner`. They take no Firebase token, and no browser has a reason to call them.
  * Returns false for every other route.
  */
 export async function oauthServerRoute(oauth, { req, res, route, address, media }) {
-  if (!['POST /oauth/token', 'GET /oauth/userinfo', 'GET /oauth/picture'].includes(`${req.method} ${route}`)) return false;
+  if (!['POST /oauth/token', 'GET /oauth/userinfo', 'GET /oauth/picture', 'GET /oauth/runner'].includes(`${req.method} ${route}`)) return false;
   const send = (status, value, headers = {}) => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', Pragma: 'no-cache', ...headers }); res.end(JSON.stringify(value)); };
   try {
     if (req.headers.origin) throw new AppError(403, 'Diese Adresse ist nur für Server gedacht.');
     if (route === '/oauth/token') send(200, oauth.token(await tokenRequest(req), address));
     else if (route === '/oauth/userinfo') send(200, oauth.userinfo(req.headers.authorization));
+    else if (route === '/oauth/runner') send(200, oauth.runner(req.headers.authorization));
     else {
       const { bytes, mime } = await oauth.picture(req.headers.authorization, media);
       res.writeHead(200, { 'Content-Type': mime, 'Content-Length': bytes.length, 'Cache-Control': 'private, no-store, max-age=0', Vary: 'Authorization' }); res.end(bytes);

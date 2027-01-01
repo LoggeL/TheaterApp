@@ -105,8 +105,13 @@ String? _button(WidgetTester tester) {
   return button.onPressed == null ? null : (button.child! as Text).data;
 }
 
-/// The page shows local time; the build server runs in UTC.
-final _sixOClock = DateTime(2026, 12, 20, 18).toUtc().toIso8601String();
+/// The page shows local time and omits the year only for the current year.
+final _sixOClock = DateTime(
+  DateTime.now().year,
+  12,
+  20,
+  18,
+).toUtc().toIso8601String();
 
 /// s1 is with the reviewers and was rewritten since, s3 with everybody.
 SharingServer _shared() => SharingServer()
