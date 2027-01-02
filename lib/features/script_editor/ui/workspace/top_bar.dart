@@ -186,11 +186,20 @@ class TopBar extends StatelessWidget {
                         const SizedBox(width: StageSpace.xs),
                         Expanded(
                           child: Watch(
-                            on: Listenable.merge([editor, bench.pages]),
+                            on: Listenable.merge([
+                              editor,
+                              editor.structure,
+                              bench.pages,
+                            ]),
                             what: () => [
                               editor.saveState,
                               editor.isDraft,
                               editor.hasUnpublished,
+                              editor.publishedEdition,
+                              editor.isPartiallyPublished,
+                              editor.publishedSceneCount,
+                              if (editor.isPartiallyPublished)
+                                editor.playableSceneCount,
                               editor.hasChoices,
                               bench.pages.count,
                             ],
@@ -440,11 +449,18 @@ class _Title extends StatelessWidget {
         ? scheme.error
         : scheme.onSurfaceVariant;
     final large = StageText.isLarge(context);
+    final partialCount = editor.isPartiallyPublished
+        ? (pub: editor.publishedSceneCount, total: editor.playableSceneCount)
+        : null;
     // In large type there is no room for it next to the buttons.
     final standing = large && MediaQuery.sizeOf(context).width < 600
         ? null
         : editor.isDraft
         ? 'Entwurf'
+        : partialCount != null &&
+              partialCount.pub > 0 &&
+              partialCount.pub < partialCount.total
+        ? '${partialCount.pub}/${partialCount.total} veröffentlicht'
         : editor.hasUnpublished
         ? 'nicht veröffentlicht'
         : null;

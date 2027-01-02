@@ -28,6 +28,8 @@ class _HistoryPanelState extends State<HistoryPanel> {
   List<ScriptBackup> _backups = const [];
   Object? _error;
   late bool _unpublished = _editor.hasUnpublished;
+  late int? _edition = _editor.publishedEdition;
+  late bool _partial = _editor.isPartiallyPublished;
 
   ScriptEditor get _editor => widget.bench.editor;
 
@@ -47,9 +49,19 @@ class _HistoryPanelState extends State<HistoryPanel> {
   /// Published meanwhile: there is one more.
   void _changed() {
     final now = _editor.hasUnpublished;
-    if (now == _unpublished) return;
-    setState(() => _unpublished = now);
-    if (!now) _load();
+    final edition = _editor.publishedEdition;
+    final partial = _editor.isPartiallyPublished;
+    final published =
+        (_unpublished && !now) || edition != _edition || partial != _partial;
+    if (now == _unpublished && edition == _edition && partial == _partial) {
+      return;
+    }
+    setState(() {
+      _unpublished = now;
+      _edition = edition;
+      _partial = partial;
+    });
+    if (published) _load();
   }
 
   Future<void> _load() async {
@@ -103,6 +115,12 @@ class _HistoryPanelState extends State<HistoryPanel> {
                           'du freigibst.'
                     : 'Noch nicht veröffentlicht: Nur wer Drehbücher '
                           'bearbeitet, sieht das Stück.'
+              : _editor.isPartiallyPublished &&
+                    _editor.publishedSceneCount > 0 &&
+                    _editor.publishedSceneCount < _editor.playableSceneCount
+              ? 'Veröffentlicht sind ${_editor.publishedSceneCount} von '
+                    '${_editor.playableSceneCount} Szenen. Die übrigen Szenen '
+                    'siehst nur du.'
               : _unpublished
               ? 'Die Arbeitsfassung ist neuer als das, was das Ensemble liest.'
               : 'Das Ensemble liest genau diese Fassung.',
@@ -128,6 +146,10 @@ class _HistoryPanelState extends State<HistoryPanel> {
           for (final (i, edition) in editions.indexed)
             _Row(
               past: PastScript.edition(_editor, edition),
+              about: edition.partial
+                  ? '${Fmt.count(edition.scenes, 'Szene', 'Szenen')} · '
+                        'Teilausgabe'
+                  : null,
               onOpen: ({bool compare = false}) => _open(
                 PastScript.edition(_editor, edition),
                 previous: i + 1 < editions.length

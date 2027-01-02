@@ -53,6 +53,8 @@ typedef Published = ({
   DateTime? at,
   String by,
   String note,
+  bool partial,
+  List<String>? sceneIds,
 });
 
 /// Changes on their way under a fixed id: sent again after a lost answer, the
@@ -349,6 +351,7 @@ class ScriptSync {
   bool get hasUnpublished {
     final edition = published;
     return edition == null ||
+        edition.partial ||
         _relevantSeq > edition.seq ||
         _batches.any((b) => b.ops.any(_isPublished)) ||
         _pending.any(_isPublished);
@@ -370,7 +373,7 @@ class ScriptSync {
 
   /// The working copy turned out to be what is published.
   void nothingUnpublished() {
-    if (hasUnsent) return;
+    if (hasUnsent || published?.partial == true) return;
     _relevantSeq = published?.seq ?? _relevantSeq;
     onStatus();
   }
@@ -598,12 +601,20 @@ class ScriptSync {
   Published? _readPublished(Object? value) {
     if (value is! Map) return null;
     final by = value['by'];
+    final partial = value['partial'] == true;
+    final sceneIds = partial && value['sceneIds'] is List
+        ? List<String>.unmodifiable([
+            for (final id in jsonList(value['sceneIds'])) textValue(id),
+          ])
+        : null;
     return (
       edition: intValue(value['edition']),
       seq: intValue(value['seq']),
       at: dateValue(value['at'])?.toLocal(),
       by: textValue(by is Map ? by['name'] : by),
       note: textValue(value['note']),
+      partial: partial,
+      sceneIds: sceneIds,
     );
   }
 
@@ -713,6 +724,9 @@ class ScriptSync {
   /// The script was published as [edition].
   void nowPublished(Published edition) {
     published = edition;
+    if (!edition.partial && _relevantSeq > edition.seq) {
+      _relevantSeq = edition.seq;
+    }
     _storeSource();
     onStatus();
   }
@@ -784,6 +798,9 @@ class ScriptSync {
                 'at': edition.at?.toUtc().toIso8601String(),
                 'by': edition.by,
                 'note': edition.note,
+                if (edition.partial) 'partial': true,
+                if (edition.partial && edition.sceneIds != null)
+                  'sceneIds': edition.sceneIds,
               },
         'relevant': relevant,
         'canDelete': mayDelete,

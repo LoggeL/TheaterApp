@@ -422,3 +422,89 @@ JsonMap _extra(JsonMap json, Set<String> known) => {
   for (final e in json.entries)
     if (!known.contains(e.key)) e.key: e.value,
 };
+
+/// Whether [id] is the synthetic pre-scene from a legacy table (`~0`), which
+/// travels with the first played scene when publishing.
+bool isPreSceneId(String id) => id == '~0';
+
+/// Groups legacy split scenes (`2`, `2~2`, `2~3`) under their shared key (`2`).
+String sceneGroupKey(String id) => id.contains('~') ? id.split('~').first : id;
+
+/// What the ensemble would read when only [updateSceneIds] are updated from
+/// this working copy and other already-published scenes are carried over
+/// from [previous] (unless parked or deleted here). Mirrors `publishScenes`.
+extension ScriptSourcePublishing on ScriptSource {
+  ScriptSource mixedForPublish(
+    ScriptSource? previous,
+    Set<String> updateSceneIds,
+  ) {
+    final now = played;
+    final selected = {...updateSceneIds};
+    final firstReal = now.scenes.where((s) => !isPreSceneId(s.id)).firstOrNull;
+    if (firstReal != null && selected.contains(firstReal.id)) {
+      for (final s in now.scenes) {
+        if (isPreSceneId(s.id)) selected.add(s.id);
+      }
+    }
+    final prev = previous?.played;
+    final prevScenes = {
+      for (final s in prev?.scenes ?? const <SourceScene>[]) s.id: s,
+    };
+    final prevBlocks = <String, List<SourceBlock>>{};
+    for (final b in prev?.blocks ?? const <SourceBlock>[]) {
+      (prevBlocks[b.sceneId] ??= []).add(b);
+    }
+    final nowBlocks = <String, List<SourceBlock>>{};
+    for (final b in now.blocks) {
+      (nowBlocks[b.sceneId] ??= []).add(b);
+    }
+    final nextScenes = <SourceScene>[];
+    final nextBlocks = <SourceBlock>[];
+    var allFromNow = true;
+    for (final s in now.scenes) {
+      if (selected.contains(s.id)) {
+        nextScenes.add(s);
+        nextBlocks.addAll(nowBlocks[s.id] ?? const []);
+      } else if (prevScenes[s.id] case final carried?) {
+        nextScenes.add(carried);
+        nextBlocks.addAll(prevBlocks[s.id] ?? const []);
+        allFromNow = false;
+      } else {
+        allFromNow = false;
+      }
+    }
+    if (allFromNow) {
+      return ScriptSource(
+        productionId: productionId,
+        seq: seq,
+        roles: now.roles,
+        scenes: nextScenes,
+        blocks: nextBlocks,
+      );
+    }
+    final spoken = {for (final b in nextBlocks) ...b.roles};
+    final workingSpoken = {for (final b in blocks) ...b.roles};
+    final prevRoleIds = {
+      for (final r in prev?.roles ?? const <SourceRole>[]) r.id,
+    };
+    final nextRoles = <SourceRole>[];
+    final seen = <String>{};
+    for (final r in now.roles) {
+      if (spoken.contains(r.id) ||
+          (prevRoleIds.contains(r.id) && !workingSpoken.contains(r.id))) {
+        nextRoles.add(r);
+        seen.add(r.id);
+      }
+    }
+    for (final r in prev?.roles ?? const <SourceRole>[]) {
+      if (spoken.contains(r.id) && seen.add(r.id)) nextRoles.add(r);
+    }
+    return ScriptSource(
+      productionId: productionId,
+      seq: seq,
+      roles: nextRoles,
+      scenes: nextScenes,
+      blocks: nextBlocks,
+    );
+  }
+}

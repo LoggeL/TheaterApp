@@ -48,10 +48,18 @@ class ScriptEdition {
     this.note = '',
     this.scenes = 0,
     this.blocks = 0,
+    this.partial = false,
+    this.sceneIds,
   });
   final int edition, scenes, blocks;
   final DateTime at;
   final String by, note;
+
+  /// Only a subset of scenes (or older states of some scenes) was published.
+  final bool partial;
+
+  /// Published scene ids for a partial edition; null for a full edition.
+  final List<String>? sceneIds;
 }
 
 /// What two states of a script differ in, for publishing and the history.
@@ -289,7 +297,7 @@ abstract interface class ScriptEditor implements Listenable {
 
   /// The working copy against what the ensemble reads.
   Future<ScriptDiff> unpublishedChanges();
-  Future<ScriptEdition> publish({String note = ''});
+  Future<ScriptEdition> publish({String note = '', List<String>? sceneIds});
   Future<List<ScriptEdition>> editions();
   Future<ScriptSource> edition(int edition);
   ScriptDiff compare(ScriptSource before, ScriptSource after);
@@ -356,6 +364,45 @@ extension ScriptEditorStructures on ScriptEditor {
     ScriptEditorStructuring(:final structuring) => structuring,
     _ => null,
   };
+}
+
+/// An editor that tracks which scenes are currently published.
+abstract interface class ScriptEditorPartial {
+  /// The latest published edition number; null while the script is a draft.
+  int? get publishedEdition;
+
+  /// The published scene ids while the latest edition is partial; null when
+  /// the script is a draft or fully published.
+  List<String>? get publishedSceneIds;
+}
+
+extension ScriptEditorPublishing on ScriptEditor {
+  /// See [ScriptEditorPartial.publishedEdition].
+  int? get publishedEdition => switch (this) {
+    ScriptEditorPartial(:final publishedEdition) => publishedEdition,
+    _ => null,
+  };
+
+  /// See [ScriptEditorPartial.publishedSceneIds].
+  List<String>? get publishedSceneIds => switch (this) {
+    ScriptEditorPartial(:final publishedSceneIds) => publishedSceneIds,
+    _ => null,
+  };
+
+  /// Whether the latest edition only covers part of the working copy.
+  bool get isPartiallyPublished => !isDraft && publishedSceneIds != null;
+
+  /// Distinct playable scenes in the latest partial edition (excluding `~0`).
+  int get publishedSceneCount => {
+    for (final id in publishedSceneIds ?? const <String>[])
+      if (!isPreSceneId(id)) sceneGroupKey(id),
+  }.length;
+
+  /// Distinct playable scenes in the working copy (excluding `~0`).
+  int get playableSceneCount => {
+    for (final s in source.played.scenes)
+      if (!isPreSceneId(s.id)) sceneGroupKey(s.id),
+  }.length;
 }
 
 /// An editor whose script others read scene by scene, and remark on.

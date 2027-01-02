@@ -305,10 +305,12 @@ export function sharedStory(theater, uid, productionId) {
   const s = theater.store, a = theater.account(uid), { p, scenes, reviewer, head } = present(s, a, productionId) ?? notShared();
   const play = playOf(s, p.id), document = sharedDocument(p.id, scenes.map(x => ({ ...x, stand: standOf(s, p.id, x.id) })));
   const cast = new Map(Object.entries(p.casting ?? {}).filter(([, x]) => x != null).map(([id, x]) => [play.roleNow(id), Number(x)]));
+  // Roles cast before a partial edition hid them stay recognized for their own player, never for others.
+  const ownFormer = new Set(Object.entries(play.formerCasting ?? {}).filter(([, x]) => Number(x) === a.personId).map(([id]) => play.roleNow(id)).filter(Boolean));
   // Who plays a part is known to whoever sees the production; from a secret draft one hears of oneself.
   const open = theater.seesProduction(a, p), listed = new Map(open ? (p.roles ?? []).map(r => [r.id, r.actor ?? '']) : []);
   const roles = document.roles.map(r => {
-    const now = play.roleNow(r.id), member = s.get('members', cast.get(now)), known = member && member.active !== false && (open || member.id === a.personId) ? member : null;
+    const now = play.roleNow(r.id), memberId = cast.get(now) ?? (ownFormer.has(now) ? a.personId : undefined), member = s.get('members', memberId), known = member && member.active !== false && (open || member.id === a.personId) ? member : null;
     return { ...r, personId: known?.id ?? null, actor: known?.name ?? (member ? '' : listed.get(now) ?? '') };
   });
   return { ...head, myRoleIds: roles.filter(r => r.personId === a.personId).map(r => r.id), script: { ...document, roles, fetchedAt: new Date(+theater.clock()).toISOString(), stale: false }, remarks: reviewer ? remarksBy(s, a, p.id, scenes) : [] };
