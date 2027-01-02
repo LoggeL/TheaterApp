@@ -1299,6 +1299,203 @@ void main() {
         expect(tester.takeException(), isNull);
       },
     );
+
+    testWidgets(
+      'version_conflict reloads person roles and memberVersion so second tap sends updated roleIds (B1a)',
+      (tester) async {
+        final pending = pendingAccount('Sam Vorhang');
+        final members = <JsonMap>[
+          {
+            'id': 1,
+            'name': 'Alex Bühnenfreund',
+            'roleIds': ['role-admin'],
+            'active': true,
+            'version': 2,
+          },
+          {
+            'id': 5,
+            'name': 'Sam Vorhang',
+            'roleIds': ['role-admin'],
+            'active': true,
+            'version': 4,
+          },
+        ];
+        final sent = <JsonMap>[];
+        final server = _unifiedServer(
+          members: members,
+          accounts: [
+            {'uid': 'admin-uid', 'personId': 1, 'status': 'approved', 'role': 'admin'},
+            pending,
+          ],
+          extraOverride: (request) {
+            if (request.url.path.endsWith('/actions') ||
+                request.url.path.endsWith('/actions/')) {
+              final body = jsonMap(jsonDecode(request.body));
+              if (body['action'] == 'account.approve') {
+                sent.add(body);
+                if (sent.length == 1) {
+                  // Another admin removed Admin from Sam (v4 -> v5).
+                  members[1]['roleIds'] = <String>[];
+                  members[1]['version'] = 5;
+                  return Future.value(
+                    jsonResponse({
+                      'error': 'Die Person wurde zwischenzeitlich geändert.',
+                      'code': 'version_conflict',
+                    }, 409),
+                  );
+                }
+                return Future.value(jsonResponse({'ok': true}));
+              }
+            }
+            return null;
+          },
+        );
+        await _pump(
+          tester,
+          server,
+          (c) => AccountApprovalScreen(
+            controller: c,
+            account: pending,
+            accounts: [
+              {'uid': 'admin-uid', 'personId': 1, 'status': 'approved'},
+              pending,
+            ],
+          ),
+        );
+        // Initially Admin is selected on Sam (v4).
+        expect(
+          tester
+              .widget<FilterChip>(
+                find.byKey(const ValueKey('role-chip-role-admin')),
+              )
+              .selected,
+          isTrue,
+        );
+        // First tap hits 409 version_conflict -> screen stays open and reloads roles!
+        await _tap(
+          tester,
+          find.widgetWithText(FilledButton, 'Verknüpfen & freigeben'),
+        );
+        await _tap(tester, find.widgetWithText(FilledButton, 'Freigeben'));
+        expect(sent, hasLength(1));
+        expect(sent.first['roleIds'], ['role-admin']);
+        expect(sent.first['memberVersion'], 4);
+        expect(find.byType(AccountApprovalScreen), findsOneWidget);
+        expect(
+          find.textContaining('aktuellen Rollen wurden neu geladen'),
+          findsOneWidget,
+        );
+        // Admin chip is now UNSELECTED after reload.
+        expect(
+          tester
+              .widget<FilterChip>(
+                find.byKey(const ValueKey('role-chip-role-admin')),
+              )
+              .selected,
+          isFalse,
+        );
+        // Clear the SnackBar before tapping the bottom action bar again.
+        ScaffoldMessenger.of(
+          tester.element(find.byType(AccountApprovalScreen)),
+        ).clearSnackBars();
+        await tester.pumpAndSettle();
+        // Second tap approves cleanly with the reloaded empty roleIds + v5 (no Admin dialog).
+        await _tap(
+          tester,
+          find.widgetWithText(FilledButton, 'Verknüpfen & freigeben'),
+        );
+        expect(sent, hasLength(2));
+        expect(sent.last['roleIds'], isEmpty);
+        expect(sent.last['memberVersion'], 5);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'background refresh never pairs stale _selectedRoleIds with newer memberVersion (B1b)',
+      (tester) async {
+        final pending = pendingAccount('Sam Vorhang');
+        final members = <JsonMap>[
+          {
+            'id': 1,
+            'name': 'Alex Bühnenfreund',
+            'roleIds': ['role-admin'],
+            'active': true,
+            'version': 2,
+          },
+          {
+            'id': 5,
+            'name': 'Sam Vorhang',
+            'roleIds': ['role-admin'],
+            'active': true,
+            'version': 4,
+          },
+        ];
+        final sent = <JsonMap>[];
+        final server = _unifiedServer(
+          members: members,
+          accounts: [
+            {'uid': 'admin-uid', 'personId': 1, 'status': 'approved', 'role': 'admin'},
+            pending,
+          ],
+          extraOverride: (request) {
+            if (request.url.path.endsWith('/actions') ||
+                request.url.path.endsWith('/actions/')) {
+              final body = jsonMap(jsonDecode(request.body));
+              if (body['action'] == 'account.approve') {
+                sent.add(body);
+                return Future.value(
+                  jsonResponse({
+                    'error': 'Die Person wurde zwischenzeitlich geändert.',
+                    'code': 'version_conflict',
+                  }, 409),
+                );
+              }
+            }
+            return null;
+          },
+        );
+        final controller = await _pump(
+          tester,
+          server,
+          (c) => AccountApprovalScreen(
+            controller: c,
+            account: pending,
+            accounts: [
+              {'uid': 'admin-uid', 'personId': 1, 'status': 'approved'},
+              pending,
+            ],
+          ),
+        );
+        // Simulate a 45s BackgroundSync updating Sam in memberRecords (Admin removed, v4 -> v5)
+        // while the approval screen is open.
+        members[1]['roleIds'] = <String>[];
+        members[1]['version'] = 5;
+        await controller.refresh(silent: true);
+        await tester.pumpAndSettle();
+
+        // Admin still sees the snapshotted Admin chip; submitting MUST send the
+        // snapshotted memberVersion (4), NEVER the background-refreshed v5!
+        await _tap(
+          tester,
+          find.widgetWithText(FilledButton, 'Verknüpfen & freigeben'),
+        );
+        await _tap(tester, find.widgetWithText(FilledButton, 'Freigeben'));
+        expect(sent, hasLength(1));
+        expect(sent.single['roleIds'], ['role-admin']);
+        expect(sent.single['memberVersion'], 4);
+        // After 409 reload, the screen updates to v5 + empty roleIds.
+        expect(
+          tester
+              .widget<FilterChip>(
+                find.byKey(const ValueKey('role-chip-role-admin')),
+              )
+              .selected,
+          isFalse,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 
   group('MembersScreen, AudiencePickerScreen & ManagementScreen', () {

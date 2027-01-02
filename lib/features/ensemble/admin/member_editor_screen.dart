@@ -529,9 +529,14 @@ class _MemberEditorScreenState extends State<MemberEditorScreen> {
           action: 'Rollen anpassen',
           onAction: () async {
             await openPage(context, RolesAdminScreen(controller: c));
-            if (mounted && member != null) {
-              setState(() => _accessReloadToken++);
-            }
+            if (!mounted) return;
+            final valid = {
+              for (final r in c.personRoles) textValue(r['id']),
+            };
+            setState(() {
+              _roles.retainWhere(valid.contains);
+              if (member != null) _accessReloadToken++;
+            });
           },
         ),
         RoleSelector(

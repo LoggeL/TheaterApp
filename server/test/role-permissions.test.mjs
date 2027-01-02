@@ -137,6 +137,33 @@ test('self-admin removal and last-admin removal are blocked in both member.save 
   assert.throws(() => action({ action: 'member.save', id: samId, version: store.get('members', samId).version, name: 'Sam', active: true, roleIds: [vorstandId] }, 'sam'), { status: 403 });
 });
 
+test('sole active admin can suspend, reject, demote, and delete an inactive ex-admin (B2)', async t => {
+  for (const op of ['suspend', 'reject', 'demote', 'delete']) {
+    const { store, app, action, addPerson } = setup(t);
+    const exId = addPerson('ex', 'Ex Admin', { roleIds: ['role-admin'] });
+    // Deactivate Ex Admin so `admin` is the SOLE active approved admin.
+    action({ action: 'member.save', id: exId, version: store.get('members', exId).version, name: 'Ex Admin', active: false, roleIds: ['role-admin'] });
+    assert.equal(store.account('ex').status, 'approved');
+    assert.equal(store.account('ex').role, 'admin');
+    assert.equal(store.get('members', exId).active, false);
+
+    if (op === 'suspend') {
+      action({ action: 'account.status', uid: 'ex', status: 'suspended', version: store.account('ex').version });
+      assert.equal(store.account('ex').status, 'suspended');
+    } else if (op === 'reject') {
+      action({ action: 'account.status', uid: 'ex', status: 'rejected', version: store.account('ex').version });
+      assert.equal(store.account('ex').status, 'rejected');
+    } else if (op === 'demote') {
+      action({ action: 'account.role', uid: 'ex', role: 'member', permissions: [], version: store.account('ex').version });
+      assert.equal(store.account('ex').role, 'member');
+    } else {
+      await app.deleteAccount('admin', 'ex', store.account('ex').version);
+      assert.equal(store.account('ex'), null);
+    }
+    assert.equal(store.account('admin').role, 'admin');
+  }
+});
+
 test('personRole.save normalizes permissions, propagates to holders, handles known/omitted, and cleans up on delete', t => {
   const { store, app, action, addPerson, clearPushes } = setup(t);
   const customId = action({ action: 'personRole.save', name: 'Regie-Team', permissions: ['author', 'script', 'cues', 'events'] }).id;

@@ -83,9 +83,12 @@ class _AccountApprovalScreenState extends State<AccountApprovalScreen> {
   int? _person;
   String _role = 'member';
 
-  /// Unified RBAC: selected roles for the chosen person, initialized from the
-  /// person's existing `roleIds` whenever the selection changes.
+  /// Unified RBAC: selected roles and the exact member version they were
+  /// snapshotted from, updated atomically whenever the person is selected or
+  /// reloaded so concurrent role edits can never be overwritten with a newer
+  /// version.
   Set<String> _selectedRoleIds = {};
+  int? _memberVersion;
 
   /// Guards against a late [_refreshPeople] overwriting user-toggled chips.
   bool _rolesEdited = false;
@@ -123,6 +126,13 @@ class _AccountApprovalScreenState extends State<AccountApprovalScreen> {
 
   String get _accountName => textValue(widget.account['name']);
 
+  int? _recordVersionFor(int id) {
+    final record = widget.controller.memberRecords
+        .where((m) => intValue(m['id']) == id)
+        .firstOrNull;
+    return record == null ? null : intValue(record['version'], 1);
+  }
+
   void _selectPerson(
     int? id, {
     bool recordChosen = false,
@@ -135,6 +145,7 @@ class _AccountApprovalScreenState extends State<AccountApprovalScreen> {
     if (changed || forceReloadRoles) {
       final member = widget.controller.memberById(id);
       _selectedRoleIds = {...?member?.roleIds};
+      _memberVersion = _recordVersionFor(id);
       _rolesEdited = false;
     }
   }
@@ -160,13 +171,23 @@ class _AccountApprovalScreenState extends State<AccountApprovalScreen> {
           _person = match.id;
           if (!_rolesEdited) {
             _selectedRoleIds = {...match.roleIds};
+            _memberVersion = _recordVersionFor(match.id);
+          }
+        } else if (_person != null && !_rolesEdited) {
+          final fresh = widget.controller.memberById(_person!);
+          if (fresh != null) {
+            _selectedRoleIds = {...fresh.roleIds};
+            _memberVersion = _recordVersionFor(_person!);
           }
         }
       });
     } else if (_person != null && !_rolesEdited) {
       final fresh = widget.controller.memberById(_person!);
       if (fresh != null) {
-        setState(() => _selectedRoleIds = {...fresh.roleIds});
+        setState(() {
+          _selectedRoleIds = {...fresh.roleIds};
+          _memberVersion = _recordVersionFor(_person!);
+        });
       }
     }
   }
@@ -254,16 +275,13 @@ class _AccountApprovalScreenState extends State<AccountApprovalScreen> {
       final messenger = ScaffoldMessenger.of(context);
       final ActionOutcome outcome;
       if (approve && _unified) {
-        final record = widget.controller.memberRecords
-            .where((m) => intValue(m['id']) == _person)
-            .firstOrNull;
         await widget.controller.performActionOnline({
           'action': 'account.approve',
           'uid': widget.account['uid'],
           'version': widget.account['version'],
           'personId': _person,
           'roleIds': _selectedRoleIds.toList(),
-          'memberVersion': intValue(record?['version'], 1),
+          'memberVersion': _memberVersion ?? 1,
         });
         await widget.controller.refresh(silent: true);
         outcome = ActionOutcome.synced;
@@ -312,13 +330,20 @@ class _AccountApprovalScreenState extends State<AccountApprovalScreen> {
             'offen. Der aktuelle Stand wird geladen.',
           );
         }
-      } else {
-        if (approve &&
-            _unified &&
-            e is ApiException &&
-            e.code == 'version_conflict') {
-          await widget.controller.refresh(silent: true);
+      } else if (approve &&
+          _unified &&
+          e is ApiException &&
+          e.code == 'version_conflict') {
+        await widget.controller.refresh(silent: true);
+        if (mounted) {
+          setState(() => _selectPerson(_person, forceReloadRoles: true));
+          showProblem(
+            context,
+            'Die Person oder Anfrage wurde inzwischen geändert. Die aktuellen '
+            'Rollen wurden neu geladen – bitte prüfe sie vor dem Freigeben.',
+          );
         }
+      } else {
         if (mounted) showProblem(context, e);
       }
     } finally {

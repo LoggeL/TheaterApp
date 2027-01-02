@@ -298,6 +298,9 @@ const attachProgressCalendar = (t, personId, progress) => {
   return extra.stageCalendar ? { ...progress, missions: { ...progress.missions, ...extra } } : progress;
 };
 
+const otherApprovedActiveAdmins = (store, excludeUid) =>
+  store.accounts().filter(x => x.uid !== excludeUid && x.status === 'approved' && x.role === 'admin' && store.get('members', x.personId)?.active !== false).length;
+
 export class Theater {
   // The next request after a launch instant sees the new catalog, without restarting the server.
   get runnerCatalog() {
@@ -750,7 +753,7 @@ export class Theater {
       const a = this.account(uid, true), target = this.store.account(targetUid);
       if (!target || target.version !== version) fail(409, 'Das Konto hat sich geändert. Bitte neu laden.', 'version_conflict');
       if (target.uid === a.uid) fail(409, 'Das eigene Konto hier nicht löschen.');
-      if (target.role === 'admin' && target.status === 'approved' && this.store.accounts().filter(x => x.status === 'approved' && x.role === 'admin' && this.store.get('members', x.personId)?.active !== false).length <= 1) fail(409, 'Der letzte Admin muss erhalten bleiben.', 'last_admin');
+      if (target.role === 'admin' && target.status === 'approved' && otherApprovedActiveAdmins(this.store, target.uid) < 1) fail(409, 'Der letzte Admin muss erhalten bleiben.', 'last_admin');
     };
     check();
     // Remove the login first: a failure leaves a complete, still deletable account.
@@ -954,7 +957,7 @@ export class Theater {
         if (target.uid === a.uid) fail(409, 'Den eigenen Zugang hier nicht sperren.');
         if (!['rejected', 'suspended', 'approved'].includes(b.status)) fail(400, 'Ungültiger Kontostatus.');
         if (b.status === 'approved' && (!target.personId || !target.identityReady)) fail(409, 'Das Konto benötigt erst eine bestätigte Identität und Personenzuordnung.');
-        if (target.role === 'admin' && target.status === 'approved' && b.status !== 'approved' && s.accounts().filter(x => x.status === 'approved' && x.role === 'admin' && s.get('members', x.personId)?.active !== false).length <= 1) fail(409, 'Der letzte Admin muss erhalten bleiben.', 'last_admin');
+        if (target.role === 'admin' && target.status === 'approved' && b.status !== 'approved' && otherApprovedActiveAdmins(s, target.uid) < 1) fail(409, 'Der letzte Admin muss erhalten bleiben.', 'last_admin');
         // Suspended accounts keep their rights (resting); rejected accounts drop them until re-approved,
         // and re-approving a linked account re-derives rights from the person's current roles.
         const member = target.personId == null ? null : s.get('members', target.personId);
@@ -981,7 +984,7 @@ export class Theater {
         // it; a demoted admin keeps only the rights sent along (older apps send none).
         const sent = b.permissions === undefined ? [] : permissionSet(b.permissions), author = staysAuthor(target.permissions, sent, b.known);
         const permissions = [...(b.role === 'admin' ? [] : sent.filter(p => p !== 'author')), ...(author ? ['author'] : [])].sort();
-        if (target.role === 'admin' && s.accounts().filter(x => x.status === 'approved' && x.role === 'admin' && s.get('members', x.personId)?.active !== false).length <= 1) fail(409, 'Der letzte Admin muss erhalten bleiben.', 'last_admin');
+        if (target.role === 'admin' && otherApprovedActiveAdmins(s, target.uid) < 1) fail(409, 'Der letzte Admin muss erhalten bleiben.', 'last_admin');
         // Like suspending or deleting: only another admin takes away one's own rights.
         if (target.uid === a.uid) fail(409, 'Die eigenen Admin-Rechte kann nur ein anderer Admin entziehen.', 'own_admin_protected');
         const member = s.get('members', target.personId);
