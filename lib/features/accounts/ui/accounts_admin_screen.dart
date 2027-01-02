@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/account_permissions.dart';
 import '../../../core/app_controller.dart';
 import '../../../core/models.dart';
 import '../../../shared/feedback.dart';
@@ -328,6 +329,7 @@ class _AccountsAdminScreenState extends State<AccountsAdminScreen> {
 
   Widget? _menu(AccessEntry e, AccountRoster roster) {
     final c = widget.controller;
+    final unified = c.supports(rolePermissionsFeature);
     final a = e.account, m = e.member, own = isOwnAccess(c, e);
     // The own access is changed by another admin; only the person remains.
     final items = <PopupMenuEntry<String>>[
@@ -342,7 +344,7 @@ class _AccountsAdminScreenState extends State<AccountsAdminScreen> {
           value: 'passwordReset',
           child: Text('Passwort-Link erzeugen…'),
         ),
-      if (!own && a != null && accountRightsEditable(c, a))
+      if (!unified && !own && a != null && accountRightsEditable(c, a))
         const PopupMenuItem(value: 'rights', child: Text('Rechte bearbeiten…')),
       if (!own && a?['status'] == 'approved')
         const PopupMenuItem(value: 'suspended', child: Text('Zugang sperren')),
@@ -352,7 +354,9 @@ class _AccountsAdminScreenState extends State<AccountsAdminScreen> {
         PopupMenuItem(
           key: ValueKey('account-person-edit-${m['id']}'),
           value: 'edit',
-          child: const Text('Person bearbeiten'),
+          child: Text(
+            unified ? 'Person & Rollen bearbeiten' : 'Person bearbeiten',
+          ),
         ),
       if (!own && a != null)
         const PopupMenuItem(value: 'delete', child: Text('Konto löschen')),

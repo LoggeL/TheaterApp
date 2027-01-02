@@ -22,6 +22,9 @@ const hopelessErrorCodes = {
   'version_conflict',
   'forbidden',
   'access',
+  'own_admin_protected',
+  'last_admin',
+  'role_managed',
 };
 
 class PendingAction {
@@ -66,6 +69,9 @@ class PendingAction {
     'slot.assign' => 'Terminfinder',
     'account.permissions' => 'Rechte',
     'account.role' => 'Admin-Rechte',
+    'personRole.save' => 'Rolle',
+    'personRole.delete' => 'Rolle entfernen',
+    'member.save' => 'Person',
     _ => 'Änderung',
   };
   PendingAction withStatus(

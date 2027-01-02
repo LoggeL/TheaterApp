@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/account_permissions.dart';
 import '../../../core/app_controller.dart';
 import '../../../shared/feedback.dart';
 import '../../../shared/layout/breakpoints.dart';
@@ -266,7 +267,9 @@ class ManagementScreen extends StatelessWidget {
           Icons.badge_outlined,
           'Rollen verwalten',
           RolesAdminScreen(controller: controller),
-          'Eigene Rollen und Mehrfachzuordnung',
+          controller.supports(rolePermissionsFeature)
+              ? 'Rollen und App-Rechte verwalten'
+              : 'Eigene Rollen und Mehrfachzuordnung',
         ),
       ],
       'Medien & Feedback': [
