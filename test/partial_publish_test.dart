@@ -6,6 +6,7 @@ import 'package:theater_app/data/api_client.dart';
 import 'package:theater_app/features/script_editor/domain/script_editor.dart';
 import 'package:theater_app/features/script_editor/domain/script_source.dart';
 import 'package:theater_app/features/script_editor/state/scene_sharing.dart';
+import 'package:theater_app/features/script_editor/state/story_ai.dart';
 import 'package:theater_app/features/script_editor/ui/dialogs/edition_screen.dart';
 import 'package:theater_app/features/script_editor/ui/story/sharing/share_scenes_page.dart';
 import 'package:theater_app/features/script_editor/ui/workspace/editor_workspace.dart';
@@ -15,6 +16,7 @@ import 'package:theater_app/shared/widgets.dart';
 import 'app_controller_test.dart' show signIn;
 import 'page_quality.dart';
 import 'script_editor_session_fixture.dart' as sess;
+import 'story_ai_state_test.dart' show AiMemoryEditor, StoryAiServer;
 import 'story_fixture.dart';
 import 'story_sharing_fixture.dart';
 
@@ -638,5 +640,97 @@ void main() {
         controller.dispose();
       },
     );
+  });
+
+  group('Partial publish + Story AI coexistence', () {
+    for (final (size, scale, brightness, platform, expectTopAi, wordedShare)
+        in [
+      (const Size(1440, 900), 1.0, Brightness.light, TargetPlatform.linux, true, true),
+      (const Size(700, 900), 1.0, Brightness.dark, TargetPlatform.android, true, true),
+      (const Size(390, 844), 1.0, Brightness.light, TargetPlatform.android, false, true),
+      (const Size(360, 740), 1.0, Brightness.dark, TargetPlatform.android, false, true),
+      (const Size(320, 640), 2.0, Brightness.light, TargetPlatform.android, false, false),
+    ]) {
+      testWidgets(
+        'TopBar shows partial publish status, KI icon and Freigeben cleanly at ${size.width.round()}@${scale}x (${brightness.name})',
+        (tester) async {
+          setDevice(tester, size, textScale: scale);
+          final server = StoryAiServer(feature: true, available: true);
+          final caps = Map<String, Object?>.from(
+            server.data['capabilities'] as Map,
+          );
+          caps['features'] = [
+            ...(caps['features'] as List),
+            'sceneShares',
+            'scriptDraft',
+            'partialPublish',
+          ];
+          server.data['capabilities'] = caps;
+          final controller = server.controller();
+          await signIn(controller);
+
+          final editor = AiMemoryEditor(
+            ReviewedEditor().source,
+            isDraft: true,
+            owner: true,
+          );
+          editor.storyAi.value = true;
+          await editor.publish(note: 'Vorab', sceneIds: ['s1']);
+          final ai = StoryAi(
+            controller,
+            editor,
+            poll: const Duration(milliseconds: 10),
+          );
+
+          final navigator = GlobalKey<NavigatorState>();
+          await tester.pumpWidget(
+            stageApp(
+              Navigator(
+                key: navigator,
+                onGenerateRoute: (_) =>
+                    MaterialPageRoute<void>(builder: (_) => const Scaffold()),
+              ),
+              brightness: brightness,
+            ),
+          );
+          navigator.currentState!.push(
+            MaterialPageRoute<void>(
+              builder: (_) => EditorWorkspace(
+                editor: editor,
+                title: 'Am See',
+                controller: controller,
+                storyAi: ai,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(
+            find.byKey(const ValueKey('top-bar-ai')),
+            expectTopAi ? findsOneWidget : findsNothing,
+          );
+          expect(
+            wordedShare
+                ? find.text('Freigeben').hitTestable()
+                : find.byTooltip('Freigeben').hitTestable(),
+            findsOneWidget,
+          );
+          if (size.width >= 700) {
+            expect(find.textContaining('1/3 veröffentlicht'), findsOneWidget);
+          }
+          if (scale == 1) {
+            final touch = platform == TargetPlatform.android;
+            expect(await pageProblems(tester, targets: touch), isEmpty);
+          }
+
+          await tester.pumpWidget(const SizedBox());
+          await tester.pump(const Duration(seconds: 6));
+          ai.dispose();
+          editor.dispose();
+          controller.dispose();
+        },
+        variant: TargetPlatformVariant.only(platform),
+      );
+    }
   });
 }

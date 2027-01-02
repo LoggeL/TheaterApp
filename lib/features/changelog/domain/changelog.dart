@@ -27,6 +27,15 @@ class ChangelogEntry {
 /// matches the app version.
 const changelog = [
   ChangelogEntry(
+    version: '0.26.0',
+    date: '2. Januar 2027',
+    items: [
+      'Für alle, die Stücke schreiben: Du kannst jetzt auch einzelne Szenen als reguläre Ausgabe veröffentlichen und weitere Szenen später nachreichen. Unveröffentlichte Szenen bleiben dabei ganz in deiner Arbeitsfassung.',
+      'Für alle: Auch teilweise veröffentlichte Stücke erscheinen wie gewohnt als Drehbuch – mit „Text lernen“, Besetzung und Cues für die veröffentlichten Szenen. „Text lernen“ holt neu erschienene Szenen automatisch nach, ohne einen laufenden Durchgang zu unterbrechen.',
+      'Für Autoren: In deinen eigenen Stücken gibt es jetzt auf Abruf die KI-Hilfe – für Lektorat, Logik & Vergessenes, Steckbrief-Vorschläge, Zeitleiste & Stränge sowie Zusammenfassungen. Nichts wird automatisch geändert; du wählst einzeln aus, was du übernimmst. Für die Prüfung geht der Text des Stücks ohne Namen des Ensembles an OpenAI.',
+    ],
+  ),
+  ChangelogEntry(
     version: '0.25.1',
     date: '1. Januar 2027',
     items: [
