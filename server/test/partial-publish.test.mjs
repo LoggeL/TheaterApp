@@ -404,3 +404,58 @@ test('legacy split scenes (`legacy.part`) must be published together and carry p
   const doc = store.get('scripts', 'garten');
   assert.ok(doc.cues.some(c => c.text === 'Der Vorhang ist zu.'), 'pre-scene line ~0 stays with scene 1');
 });
+
+test('carrying over an auto-numbered (number: "") scene from a full edition keeps its number and promotes cleanly, and idempotent publishScenes clears stale stands', t => {
+  const all = writers(t), { theater, store, action, people } = all;
+  people.rita = action({ action: 'member.save', name: 'Rita' }).id;
+  theater.session({ uid: 'rita', name: 'Rita', email: 'rita@example.com', email_verified: true });
+  action({ action: 'account.approve', uid: 'rita', personId: people.rita, version: 1, role: 'member', permissions: [] });
+  author(all, 'sam');
+  const { id } = createScript(theater, 'sam', { title: 'Auto-Nummern', requestId: 'auto-1' });
+  const sam = desk(theater, 'sam', id);
+  sam.save([
+    { op: 'role.insert', id: 'r1', name: 'Mina' },
+    { op: 'scene.insert', id: 's1', after: null, number: '', title: '' },
+    line('b1', 's1', null, 'Erster Satz.', { roles: ['r1'] }),
+    { op: 'scene.insert', id: 's2', after: 's1', number: '', title: 'Zweite' },
+    line('b2', 's2', null, 'Zweiter Satz.', { roles: ['r1'] }),
+  ]);
+
+  // Full edition 1: publishScript omits numbers in published meta; s1 is auto-numbered '1'.
+  const ed1 = publishScript(theater, 'sam', id, { seq: sam.read().source.seq, note: 'Voll 1' });
+  assert.equal(ed1.edition, 1);
+  assert.equal(store.get('scripts', id).scenes[0].number, '1');
+  assert.equal(store.get('scripts', id).scenes[0].title, 'Szene 1');
+
+  // Edit only s2 and publish only s2 via publishScenes -> s1 is carried over from full Ed 1.
+  sam.save({ op: 'block.update', id: 'b2', rev: 1, set: { text: 'Zweiter Satz neu.' } });
+  const ed2 = publishScenes(theater, 'sam', id, { seq: sam.read().source.seq, note: 'Szene 2', sceneIds: ['s2'] });
+  assert.equal(ed2.edition, 2);
+  // Both s1 (carried over with computed number '1') and s2 match working copy -> auto-promotes to full!
+  assert.equal(ed2.partial, undefined);
+  assert.equal(sam.read().published.partial, undefined);
+  const doc2 = store.get('scripts', id);
+  assert.deepEqual(doc2.scenes.map(s => [s.id, s.number, s.title]), [
+    ['s1', '1', 'Szene 1'],
+    ['s2', '2', 'Zweite'],
+  ]);
+
+  // Add unpublished s3 so partial stays partial, share s1 with a review stand, revert s1 to match edition,
+  // and explicitly re-publish s1 (idempotent early return) -> stale review stand on s1 must be cleared!
+  sam.save([
+    { op: 'scene.insert', id: 's3', after: 's2', number: '', title: 'Dritte' },
+    line('b3', 's3', null, 'Geheim.', { roles: ['r1'] }),
+    { op: 'block.update', id: 'b1', rev: 1, set: { text: 'Vorübergehend geändert.' } },
+  ]);
+  shareStory(theater, 'sam', id, {
+    scenes: [{ id: 's1', readers: 'review' }],
+    reviewers: [{ id: people.rita, reviews: true }],
+    release: ['s1'],
+    seq: sam.read().source.seq,
+  });
+  assert.ok(storyShares(theater, 'sam', id).scenes.find(x => x.id === 's1').at !== null);
+  sam.save({ op: 'block.update', id: 'b1', rev: 2, set: { text: 'Erster Satz.' } });
+  const edSame = publishScenes(theater, 'sam', id, { seq: sam.read().source.seq, sceneIds: ['s1'] });
+  assert.equal(edSame.edition, 2);
+  assert.equal(storyShares(theater, 'sam', id).scenes.find(x => x.id === 's1').at, null);
+});

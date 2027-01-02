@@ -811,6 +811,7 @@ export function publishScenes(theater, uid, productionId, { seq, note, sceneIds 
     const { map: flatMerged, resolve: resolveRole } = flattenMerged(source.merged, workingRoleIds);
     const workingRoles = new Map(source.roles.map(r => [r.id, r]));
     const remapRoles = ids => [...new Set((ids ?? []).map(resolveRole))];
+    const lastNumbers = lastMeta.numbers ? new Map(Object.entries(lastMeta.numbers)) : lastSource ? sceneNumbers(lastSource) : new Map();
     const fullNumbers = sceneNumbers(source);
     const workingBlocks = new Map(source.scenes.map(x => [x.id, []]));
     for (const b of source.blocks) workingBlocks.get(b.sceneId).push(b);
@@ -831,7 +832,7 @@ export function publishScenes(theater, uid, productionId, { seq, note, sceneIds 
           roles: remapRoles(b.roles),
           ...(b.legacy?.roles ? { legacy: { ...b.legacy, roles: remapRoles(b.legacy.roles) } } : {}),
         }));
-        const prevNum = lastMeta.numbers?.[sc.id] ?? prev.number ?? '';
+        const prevNum = lastNumbers.get(sc.id) ?? prev.number ?? '';
         scenes.push(carriedScene);
         blocks.push(...carriedBlocks);
         numbers.set(sc.id, prevNum);
@@ -879,6 +880,7 @@ export function publishScenes(theater, uid, productionId, { seq, note, sceneIds 
         forgetStands(s, productionId);
         return { edition: last.edition, revision: p.revision };
       }
+      forgetStands(s, productionId, [...selected]);
       return { edition: last.edition, revision: p.revision, ...(lastIsPartial ? { partial: true, sceneIds: Array.isArray(lastMeta.scenes) ? lastMeta.scenes : scenes.filter(x => x.parked !== true).map(x => x.id) } : {}) };
     }
     const publishedMeta = isPartial

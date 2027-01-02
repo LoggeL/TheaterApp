@@ -555,10 +555,24 @@ void main() {
         // s1 is published -> "Wie veröffentlicht"; s3 is NOT -> "Noch kein Stand freigegeben".
         expect(find.text('Wie veröffentlicht'), findsOneWidget);
         expect(find.text('Noch kein Stand freigegeben'), findsOneWidget);
+        expect(
+          find.text('Eine freigegebene Szene hat noch keinen Stand.'),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining('liest man gerade wie veröffentlicht'),
+          findsNothing,
+        );
 
-        // Selecting unpublished s3 -> "Nur du" says only author sees it.
+        // Selecting unpublished s3 with at == null under its existing reader group
+        // enables "Neuen Stand freigeben" and releases its stand.
         await tester.tap(find.byKey(const ValueKey('share-scene-s3')));
         await tester.pumpAndSettle();
+        final saveButton = find.byKey(const ValueKey('share-save'));
+        expect(tester.widget<FilledButton>(saveButton).onPressed, isNotNull);
+        expect(find.text('Neuen Stand freigeben'), findsOneWidget);
+
+        // Switching to "Nur du" says only author sees it.
         await tester.tap(find.byKey(const ValueKey('share-to-author')));
         await tester.pumpAndSettle();
         expect(
@@ -581,6 +595,16 @@ void main() {
           tester.widget<WholeText>(find.byKey(const ValueKey('share-effect'))).text,
           'Alle lesen dann nur die veröffentlichte Ausgabe.',
         );
+
+        // Actually release a stand for s3 under its existing Reviewer group.
+        await tester.tap(find.byKey(const ValueKey('share-scene-s1')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('share-scene-s3')));
+        await tester.pumpAndSettle();
+        await tester.tap(saveButton);
+        await tester.pumpAndSettle();
+        expect(server.changes.last['release'], ['s3']);
+        expect(server.shown['s3']!['at'], isNotNull);
 
         await tester.pumpWidget(const SizedBox());
         sharing.dispose();

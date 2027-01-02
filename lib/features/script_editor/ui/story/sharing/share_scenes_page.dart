@@ -141,8 +141,9 @@ class _ShareScenesState extends State<_ShareScenes> with SharingPage {
     final shared =>
       shared.changed ||
           shared.at == null &&
-              shared.published == null &&
-              widget.sharing.editor.hasUnpublished,
+              (shared.published == false ||
+                  shared.published == null &&
+                      widget.sharing.editor.hasUnpublished),
   };
 
   /// Who reads all the chosen scenes now, if that is the same for them.
@@ -282,12 +283,25 @@ class _ShareScenesState extends State<_ShareScenes> with SharingPage {
     ];
     if (behind.isEmpty) return const [];
     final changed = behind.where((id) => shares.scenes[id]!.changed).length;
+    final withoutStand = behind
+        .where(
+          (id) =>
+              !shares.scenes[id]!.changed &&
+              shares.scenes[id]!.at == null &&
+              shares.scenes[id]!.published == false,
+        )
+        .length;
     return [
       NoticeBar(
-        switch (changed) {
-          0 => 'Freigegebene Szenen liest man gerade wie veröffentlicht.',
-          1 => 'Eine freigegebene Szene hat sich geändert.',
-          _ => '$changed freigegebene Szenen haben sich geändert.',
+        switch ((changed, withoutStand)) {
+          (0, 0) => 'Freigegebene Szenen liest man gerade wie veröffentlicht.',
+          (0, 1) => 'Eine freigegebene Szene hat noch keinen Stand.',
+          (0, final count) => '$count freigegebene Szenen haben noch keinen Stand.',
+          (1, 0) => 'Eine freigegebene Szene hat sich geändert.',
+          (final count, 0) => '$count freigegebene Szenen haben sich geändert.',
+          _ =>
+            '${behind.length} freigegebene Szenen haben noch nicht den '
+                'aktuellen Stand.',
         },
         key: const ValueKey('share-changed'),
         icon: Icons.history_edu_outlined,
