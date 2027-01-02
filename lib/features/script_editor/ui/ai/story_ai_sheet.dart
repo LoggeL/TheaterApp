@@ -108,11 +108,9 @@ class _StoryAiDialogBodyState extends State<_StoryAiDialogBody> {
     return played.first.id;
   }
 
-  /// Tracks the previous running state so we transition smoothly to the new
-  /// result when a job finishes while this dialog is open.
-  bool _wasRunning = false;
-  StoryAiAction? _runningAction;
-  String? _runningSceneId;
+  /// Tracks the latest completion sequence seen by this dialog so we transition
+  /// strictly on genuine job completions (never on cancel or job 404).
+  int _seenCompletedSeq = 0;
 
   @override
   void initState() {
@@ -121,9 +119,7 @@ class _StoryAiDialogBodyState extends State<_StoryAiDialogBody> {
     _proofreadSceneId = _resolveProofreadScene(
       widget.initialRun?.sceneId ?? widget.initialSceneId,
     );
-    _wasRunning = _ai.isRunning;
-    _runningAction = _ai.activeAction;
-    _runningSceneId = _ai.activeSceneId;
+    _seenCompletedSeq = _ai.completedSeq;
     _syncPatience();
     _ai.addListener(_onAiChanged);
   }
@@ -138,28 +134,15 @@ class _StoryAiDialogBodyState extends State<_StoryAiDialogBody> {
   void _onAiChanged() {
     if (!mounted) return;
     _syncPatience();
-    final nowRunning = _ai.isRunning;
-    if (_wasRunning && !nowRunning && _ai.error == null) {
-      final finishedAction = _runningAction;
-      final finishedScene = _runningSceneId;
-      if (finishedAction != null) {
-        final done = _ai.cachedRun(finishedAction, sceneId: finishedScene);
-        if (done != null) {
-          _viewing = done;
-          if (done.sceneId != null) {
-            _proofreadSceneId = _resolveProofreadScene(done.sceneId);
-          }
-          _loadingResult = false;
+    if (_ai.completedSeq != _seenCompletedSeq) {
+      _seenCompletedSeq = _ai.completedSeq;
+      if (_ai.lastCompleted case final done?) {
+        _viewing = done;
+        if (done.sceneId != null) {
+          _proofreadSceneId = _resolveProofreadScene(done.sceneId);
         }
+        _loadingResult = false;
       }
-    }
-    _wasRunning = nowRunning;
-    if (nowRunning) {
-      _runningAction = _ai.activeAction;
-      _runningSceneId = _ai.activeSceneId;
-    } else {
-      _runningAction = null;
-      _runningSceneId = null;
     }
     setState(() {});
   }
@@ -193,7 +176,7 @@ class _StoryAiDialogBodyState extends State<_StoryAiDialogBody> {
     if (!_ai.editor.canUndo) return;
     widget.onUndo();
     if (_viewing case final run? when run.action == StoryAiAction.proofread) {
-      _ai.clearProofreadTracking(run);
+      _ai.popLastProofreadStep(run);
     }
     setState(() {
       _feedback = (message: 'Rückgängig gemacht', undoable: false);

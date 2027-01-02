@@ -106,11 +106,13 @@ class StoryAi extends ChangeNotifier {
 
   final _runs = <_RunKey, StoryAiRunSummary>{};
   final _cache = <_RunKey, StoryAiRun>{};
+  int _completedSeq = 0;
+  StoryAiRun? _lastCompleted;
 
   // Session-local UI tracking keyed by run identity (never persisted).
   final _dismissed = <String, Set<String>>{};
-  final _appliedProofread = <String, Set<String>>{};
-  final _proofreadDeltas = <String, Map<String, List<ProofreadDelta>>>{};
+  final _proofreadSteps =
+      <String, List<({Set<String> findingIds, Map<String, List<ProofreadDelta>> deltas})>>{};
   final _adoptedStrands = <String, Map<String, String>>{};
   final _adoptedBeats = <String, Map<String, String>>{};
   final _adoptedEvents = <String, Map<String, String>>{};
@@ -130,6 +132,13 @@ class StoryAi extends ChangeNotifier {
   String? get activeSceneId => _active?.sceneId ?? _startingSceneId;
   StoryAiError? get error => _error;
   String? get overviewProblem => _overviewProblem;
+
+  /// Monotonic counter incremented strictly on genuine `StoryAiJobDone`
+  /// completions (never on cancel, failure, or job-404 reload).
+  int get completedSeq => _completedSeq;
+
+  /// The run produced by the most recent `StoryAiJobDone` completion.
+  StoryAiRun? get lastCompleted => _lastCompleted;
 
   /// All known last-run summaries, newest first.
   List<StoryAiRunSummary> get runs {
@@ -191,9 +200,9 @@ class StoryAi extends ChangeNotifier {
     _missed = 0;
     _runs.clear();
     _cache.clear();
+    _lastCompleted = null;
     _dismissed.clear();
-    _appliedProofread.clear();
-    _proofreadDeltas.clear();
+    _proofreadSteps.clear();
     _adoptedStrands.clear();
     _adoptedBeats.clear();
     _adoptedEvents.clear();
@@ -541,6 +550,8 @@ class StoryAi extends ChangeNotifier {
           _error = null;
           running.value = false;
           _storeRun(run);
+          _completedSeq++;
+          _lastCompleted = run;
           notifyListeners();
           onRunCompleted?.call(run);
         case StoryAiJobFailed(:final reason):
@@ -656,18 +667,35 @@ class StoryAi extends ChangeNotifier {
   }
 
   bool isProofreadApplied(StoryAiRun run, String findingId) =>
-      _appliedProofread[runIdOf(run)]?.contains(findingId) ?? false;
+      _proofreadSteps[runIdOf(run)]?.any(
+        (step) => step.findingIds.contains(findingId),
+      ) ??
+      false;
 
   List<ProofreadDelta> proofreadDeltasFor(
     StoryAiRun run,
     ProofreadResult result,
     ProofreadFinding finding,
-  ) =>
-      _proofreadDeltas[runIdOf(run)]?[proofreadTargetKey(result, finding)] ??
-      const [];
+  ) {
+    final steps = _proofreadSteps[runIdOf(run)];
+    if (steps == null || steps.isEmpty) return const [];
+    final key = proofreadTargetKey(result, finding);
+    return [
+      for (final step in steps) ...?step.deltas[key],
+    ];
+  }
 
-  Map<String, List<ProofreadDelta>> allProofreadDeltas(StoryAiRun run) =>
-      _proofreadDeltas[runIdOf(run)] ?? const {};
+  Map<String, List<ProofreadDelta>> allProofreadDeltas(StoryAiRun run) {
+    final steps = _proofreadSteps[runIdOf(run)];
+    if (steps == null || steps.isEmpty) return const {};
+    final merged = <String, List<ProofreadDelta>>{};
+    for (final step in steps) {
+      for (final MapEntry(:key, :value) in step.deltas.entries) {
+        (merged[key] ??= []).addAll(value);
+      }
+    }
+    return merged;
+  }
 
   void recordProofreadApplied(
     StoryAiRun run,
@@ -676,9 +704,12 @@ class StoryAi extends ChangeNotifier {
     ProofreadDelta delta,
   ) {
     final id = runIdOf(run);
-    (_appliedProofread[id] ??= {}).add(finding.id);
-    final byTarget = _proofreadDeltas[id] ??= {};
-    (byTarget[proofreadTargetKey(result, finding)] ??= []).add(delta);
+    (_proofreadSteps[id] ??= []).add((
+      findingIds: {finding.id},
+      deltas: {
+        proofreadTargetKey(result, finding): [delta],
+      },
+    ));
     notifyListeners();
   }
 
@@ -688,22 +719,23 @@ class StoryAi extends ChangeNotifier {
     Map<String, List<ProofreadDelta>> deltas,
   ) {
     final id = runIdOf(run);
-    (_appliedProofread[id] ??= {}).addAll(findingIds);
-    final byTarget = _proofreadDeltas[id] ??= {};
-    for (final MapEntry(:key, :value) in deltas.entries) {
-      (byTarget[key] ??= []).addAll(value);
-    }
+    (_proofreadSteps[id] ??= []).add((
+      findingIds: {...findingIds},
+      deltas: {
+        for (final MapEntry(:key, :value) in deltas.entries) key: [...value],
+      },
+    ));
     notifyListeners();
   }
 
-  /// Clears proofread applied/delta tracking for a run after an undo so
-  /// undone findings become cleanly applicable again.
-  void clearProofreadTracking(StoryAiRun run) {
-    final id = runIdOf(run);
-    final had =
-        _appliedProofread.remove(id) != null ||
-        _proofreadDeltas.remove(id) != null;
-    if (had) notifyListeners();
+  /// Pops only the most recent applied proofread step (preserving earlier
+  /// applied findings and their UTF-16 offset deltas).
+  void popLastProofreadStep(StoryAiRun run) {
+    final steps = _proofreadSteps[runIdOf(run)];
+    if (steps == null || steps.isEmpty) return;
+    steps.removeLast();
+    if (steps.isEmpty) _proofreadSteps.remove(runIdOf(run));
+    notifyListeners();
   }
 
   String? adoptedStrandCardId(StoryAiRun run, String strandProposalId) {

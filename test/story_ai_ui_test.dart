@@ -284,6 +284,50 @@ void main() {
       await close(tester);
     }, variant: desktop);
 
+    testWidgets('cancelling a rerun with a cached prior run stays on overview', (
+      tester,
+    ) async {
+      await open(
+        tester,
+        prepare: (server, _) {
+          server.setLast(
+            'logic',
+            at: '2026-12-26T10:15:00.000Z',
+            count: 1,
+            result: {
+              'findings': [
+                {
+                  'id': 'l1',
+                  'kind': 'stage',
+                  'title': 'Alter Befund',
+                  'detail': 'Aus dem früheren Lauf.',
+                  'places': [
+                    {'sceneId': 's1', 'blockId': 'b4', 'quote': 'Komm rein'},
+                  ],
+                },
+              ],
+            },
+          );
+        },
+      );
+
+      // View & cache the prior run first, then go back to overview.
+      await tap(tester, key('top-bar-ai'));
+      await tap(tester, key('ai-view-logic'));
+      expect(find.text('Alter Befund'), findsOneWidget);
+      await tap(tester, key('ai-back'));
+
+      // Start "Neu prüfen", then cancel -> must stay on overview, NOT open old result!
+      await tapNoSettle(tester, key('ai-run-logic'));
+      expect(key('ai-running-card'), findsOneWidget);
+      await tapNoSettle(tester, key('ai-cancel-run'));
+      await tester.pumpAndSettle();
+      expect(key('ai-running-card'), findsNothing);
+      expect(find.text('Alter Befund'), findsNothing);
+      expect(key('ai-action-logic'), findsOneWidget);
+      await close(tester);
+    }, variant: desktop);
+
     testWidgets('losing ownership closes an open AI dialog immediately', (
       tester,
     ) async {
@@ -465,6 +509,98 @@ void main() {
       expect(
         editor.block('b4').value!.text,
         'Dsa hast du vor zehn Steinen ahc gesagt.',
+      );
+      await close(tester);
+    }, variant: desktop);
+
+    testWidgets('1c. Lektorat: 2 sequential fixes then 1 Undo preserves fix 1 state & delta', (
+      tester,
+    ) async {
+      await open(
+        tester,
+        prepare: (server, editor) {
+          // "ahc" appears TWICE so f2 relies on exact start..end + f1's length delta!
+          editor.updateBlock('b4', text: 'Dsa sagte er ahc und ahc nochmal.');
+          server.setLast(
+            'proofread',
+            sceneId: 's1',
+            at: '2026-12-26T11:06:00.000Z',
+            count: 2,
+            result: {
+              'sceneId': 's1',
+              'inDraft': false,
+              'findings': [
+                {
+                  'id': 'seq1',
+                  'sceneId': 's1',
+                  'blockId': 'b4',
+                  'category': 'spelling',
+                  'quote': 'Dsa',
+                  'start': 0,
+                  'end': 3,
+                  'replacement': 'Das da', // +3 chars delta
+                  'explanation': 'Tippfehler.',
+                  'ambiguous': false,
+                },
+                {
+                  'id': 'seq2',
+                  'sceneId': 's1',
+                  'blockId': 'b4',
+                  'category': 'spelling',
+                  'quote': 'ahc',
+                  'start': 21, // second "ahc" in original string
+                  'end': 24,
+                  'replacement': 'auch',
+                  'explanation': 'Tippfehler.',
+                  'ambiguous': false,
+                },
+              ],
+            },
+          );
+        },
+      );
+
+      await tap(tester, key('top-bar-ai'));
+      await tap(tester, key('ai-view-proofread'));
+
+      // Apply fix 1 (+3 length delta), then fix 2.
+      await tap(tester, key('ai-proofread-apply-seq1'));
+      expect(
+        editor.block('b4').value!.text,
+        'Das da sagte er ahc und ahc nochmal.',
+      );
+      await tap(tester, key('ai-proofread-apply-seq2'));
+      expect(
+        editor.block('b4').value!.text,
+        'Das da sagte er ahc und auch nochmal.',
+      );
+
+      // Single Undo reverts ONLY fix 2; fix 1 stays "Übernommen" with its delta!
+      await tap(
+        tester,
+        find.descendant(
+          of: key('ai-inline-feedback'),
+          matching: find.text('Rückgängig'),
+        ),
+      );
+      expect(
+        editor.block('b4').value!.text,
+        'Das da sagte er ahc und ahc nochmal.',
+      );
+      expect(key('ai-proofread-apply-seq1'), findsNothing);
+      expect(
+        find.descendant(
+          of: key('ai-proofread-seq1'),
+          matching: find.text('Übernommen'),
+        ),
+        findsOneWidget,
+      );
+      // Fix 2 can still be cleanly re-applied using fix 1's preserved +3 delta!
+      expect(key('ai-proofread-apply-seq2'), findsOneWidget);
+      await tap(tester, key('ai-proofread-apply-seq2'));
+      expect(
+        editor.block('b4').value!.text,
+        'Das da sagte er ahc und auch nochmal.',
       );
       await close(tester);
     }, variant: desktop);
