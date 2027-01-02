@@ -14,7 +14,10 @@ import { CalendarFeedLimiter } from './calendar-feed.mjs';
  * a code to the browser that asked, there is no secret to keep.
  */
 export const oauthClients = Object.freeze([
-  Object.freeze({ id: 'theaterblatt', name: 'TheaterBlatt', redirectUris: Object.freeze(['https://blatt.logge.top/']) }),
+  Object.freeze({
+    id: 'theaterblatt', name: 'Curtainfall',
+    redirectUris: Object.freeze(['https://curtainfall.logge.top/', 'https://blatt.logge.top/']),
+  }),
 ]);
 export const oauthAuthorizePath = '/oauth/authorize';
 export const oauthLimits = Object.freeze({
