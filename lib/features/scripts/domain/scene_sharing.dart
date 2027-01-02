@@ -20,8 +20,13 @@ enum SceneReaders {
 
 /// A scene others read besides its author. They see the text held on to at
 /// [at]; [changed]: it reads differently by now. Without [at] it reads as it
-/// was published.
-typedef SharedScene = ({SceneReaders readers, DateTime? at, bool changed});
+/// was published when [published] is not false.
+typedef SharedScene = ({
+  SceneReaders readers,
+  DateTime? at,
+  bool changed,
+  bool? published,
+});
 
 /// What a reviewer remarked on a line, or without a [blockId] on the scene.
 @immutable

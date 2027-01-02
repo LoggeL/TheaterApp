@@ -33,7 +33,8 @@ class LineLearningScreen extends StatefulWidget {
 }
 
 class _LineLearningScreenState extends State<LineLearningScreen> {
-  ScriptDocument? _document;
+  ScriptDocument? _document, _pendingDocument;
+  String? _stamp, _readerId;
   bool _loading = false;
   String? _loadError;
   Set<String> _roles = {};
@@ -46,6 +47,7 @@ class _LineLearningScreenState extends State<LineLearningScreen> {
   LearnHint _hint = LearnHint.hidden;
 
   AppController get _controller => widget.controller;
+  bool get _sameMember => _controller.user?.id == _readerId;
 
   String get _title =>
       _controller.productions
@@ -57,11 +59,33 @@ class _LineLearningScreenState extends State<LineLearningScreen> {
   @override
   void initState() {
     super.initState();
+    _readerId = _controller.user?.id;
+    _stamp = _controller.scriptStamp(widget.productionId);
+    _controller.addListener(_stampChanged);
     _document = _controller.scripts[widget.productionId];
     _readPreferences();
     if (_document == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _checkForUpdate();
+      });
     }
+  }
+
+  @override
+  void dispose() {
+    _controller.removeListener(_stampChanged);
+    super.dispose();
+  }
+
+  /// Drops scenes that are no longer in [doc] from an explicit selection, only
+  /// in memory. Keeps `{}` ("Keine") empty and `null` ("Alle") intact.
+  Set<String>? _sanitizeScenes(Set<String>? scenes, ScriptDocument? doc) {
+    if (scenes == null || scenes.isEmpty || doc == null) return scenes;
+    final known = {for (final s in doc.scenes) s.id};
+    final kept = scenes.where(known.contains).toSet();
+    return kept.isEmpty ? null : kept;
   }
 
   void _readPreferences() {
@@ -75,7 +99,7 @@ class _LineLearningScreenState extends State<LineLearningScreen> {
       personId: _controller.user?.personId,
     );
     _roles = saved.roles;
-    _scenes = saved.scenes;
+    _scenes = _sanitizeScenes(saved.scenes, _document);
     _order = saved.order;
     _skipMastered = saved.skipMastered;
     _groups = saved.groups;
@@ -85,6 +109,42 @@ class _LineLearningScreenState extends State<LineLearningScreen> {
       _controller.preferences,
       widget.productionId,
     ).fontScale;
+  }
+
+  void _stampChanged() {
+    if (!mounted || !_sameMember) return;
+    final loaded = _controller.scripts[widget.productionId];
+    if (loaded != null && !identical(loaded, _document)) {
+      _adoptDocument(loaded);
+    }
+    final stamp = _controller.scriptStamp(widget.productionId);
+    if (stamp == null || stamp == _stamp) return;
+    _stamp = stamp;
+    if (_document != null) _checkForUpdate();
+  }
+
+  Future<void> _checkForUpdate() async {
+    try {
+      await _controller.loadScript(widget.productionId, ifChanged: true);
+    } catch (_) {
+      return;
+    }
+    if (!mounted || !_sameMember) return;
+    _adoptDocument(_controller.scripts[widget.productionId]);
+  }
+
+  void _adoptDocument(ScriptDocument? loaded) {
+    if (loaded == null || identical(loaded, _document)) return;
+    if (_session != null) {
+      _pendingDocument = loaded;
+      return;
+    }
+    setState(() {
+      _pendingDocument = null;
+      _document = loaded;
+      _lines = null;
+      _readPreferences();
+    });
   }
 
   /// Loads the script once when it is not on the device yet.
@@ -100,7 +160,9 @@ class _LineLearningScreenState extends State<LineLearningScreen> {
     if (!mounted) return;
     setState(() {
       _loading = false;
+      _stamp = _controller.scriptStamp(widget.productionId);
       _document = _controller.scripts[widget.productionId];
+      _lines = null;
       if (_document == null) {
         _loadError =
             _controller.error ?? 'Das Drehbuch konnte nicht geladen werden.';
@@ -181,7 +243,15 @@ class _LineLearningScreenState extends State<LineLearningScreen> {
     });
   }
 
-  void _stop() => setState(() => _session = null);
+  void _stop() => setState(() {
+    _session = null;
+    if (_pendingDocument case final next?) {
+      _pendingDocument = null;
+      _document = next;
+      _lines = null;
+      _readPreferences();
+    }
+  });
 
   void _showMore() {
     if (_session?.current == null) return;

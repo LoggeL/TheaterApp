@@ -3,7 +3,7 @@ import { AppError, can, mayDeleteScript, ownsScript } from './theater.mjs';
 import { followFree, freeScenes, keepText } from './free-text.mjs';
 import { ScriptServiceError, toScriptDocument } from './mobile-scripts.mjs';
 import { ScriptDraft, cueKinds, emptySource, isTyped, nameKey, publicEntry, readOps, scriptLimits } from './script-ops.mjs';
-import { linesWithoutRole, playedScenes, publishedDocument, publishedRoles, sourceFromRows } from './script-document.mjs';
+import { linesWithoutRole, playedScenes, publishedDocument, publishedRoles, sceneNumbers, sourceFromRows } from './script-document.mjs';
 import { assignStories, beginSecret, beginWithCard, claimDrafts, createStoryTables, forgetStory, isLeft, isPrivate, keepCopy, mayWriteCard, openCopy, ownsStory, publicAccess, seesScript, storyAccess, storyOwner, takeOverAccess, visibleCard, visibleOps } from './story-access.mjs';
 import { createSceneTables, forgetRemarkAuthor, forgetScene, forgetStands, remarkCount, tidyScenes } from './scene-shares.mjs';
 
@@ -142,8 +142,10 @@ function remember(s, productionId, gone, seq, of = '') {
   for (const x of gone) put.run(productionId, of + x.type, x.id, x.sceneId, x.prev, x.entry ? JSON.stringify(x.entry) : null, seq);
 }
 
-const editionFields = 'edition, seq, person_id, at, note, scenes, blocks';
+const editionFields = 'edition, seq, person_id, at, note, scenes, blocks, published';
 const lastEdition = (s, productionId) => s.db.prepare(`SELECT ${editionFields} FROM script_editions WHERE production_id=? ORDER BY edition DESC LIMIT 1`).get(productionId) ?? null;
+const editionMeta = e => e?.published ? JSON.parse(e.published) : {};
+const isPartialEdition = (e, meta = editionMeta(e)) => Boolean(e && (e.seq === 0 || meta.partial === true));
 /** A copy keeps no notes and no cards: they are thoughts on the work and stay with it. */
 const withoutPlans = source => ({ ...source, notes: [], cards: [] });
 /** What was published has no free text either: that is still being written. */
@@ -163,7 +165,14 @@ const remarks = (s, a, productionId) => ownsStory(s, a, productionId) ? { remark
 const person = s => id => { const m = id == null ? null : s.get('members', id); return m ? { id: m.id, name: m.name } : { id: null, name: 'Ehemaliges Mitglied' }; };
 /** `access` says which cards; without it there are none. */
 const publicSource = (s, productionId, seq, source, access = null) => ({ productionId, seq, ...Object.fromEntries([['role', 'roles'], ['scene', 'scenes'], ['block', 'blocks'], ['note', 'notes']].map(([type, list]) => [list, (source[list] ?? []).map(x => publicEntry(type, x, person(s)))])), cards: access ? (source.cards ?? []).map(x => visibleCard(access, publicEntry('card', x))).filter(Boolean) : [] });
-const publicEdition = (s, e) => e && { edition: e.edition, seq: e.seq, at: e.at, by: person(s)(e.person_id), note: e.note };
+const publicEdition = (s, e, productionId = null) => {
+  if (!e) return null;
+  const meta = editionMeta(e), partial = isPartialEdition(e, meta);
+  const sceneIds = !partial ? null
+    : Array.isArray(meta.scenes) ? meta.scenes
+    : productionId ? JSON.parse(s.db.prepare('SELECT source FROM script_editions WHERE production_id=? AND edition=?').get(productionId, e.edition)?.source ?? '{"scenes":[]}').scenes.filter(x => x.parked !== true).map(x => x.id) : [];
+  return { edition: e.edition, seq: e.seq, at: e.at, by: person(s)(e.person_id), note: e.note, ...(partial ? { partial: true, sceneIds } : {}) };
+};
 const publicBatch = (s, row, ops) => ({ id: row.batch_id, seq: row.seq, at: row.at, by: person(s)(row.person_id), ops: ops.map(op => op.op === 'note.insert' ? { ...op, by: person(s)(op.by) } : op) });
 /** All changes after `since` as `access` allows, or null when a device has to start again from the whole script. */
 function batchesSince(s, productionId, { seq, reset_seq: resetSeq }, since, access) {
@@ -234,19 +243,45 @@ function editors(theater, a, p, blockId) {
 
 // --- the published version ---
 
+/** Flattens transitive role merge chains (`A -> B -> C` becomes `A -> C`), cycle-safe. */
+function flattenMerged(entries, stopAt = null) {
+  const raw = new Map(entries ?? []), map = new Map();
+  const resolve = id => {
+    let cur = id;
+    for (const seen = new Set(); !seen.has(cur);) {
+      if (stopAt?.has(cur)) return cur;
+      seen.add(cur);
+      const next = raw.get(cur);
+      if (next === undefined) return cur;
+      cur = next;
+    }
+    return cur;
+  };
+  for (const from of raw.keys()) {
+    const target = resolve(from);
+    if (target !== from) map.set(from, target);
+  }
+  return { map, resolve };
+}
+
 /**
  * The casting after roles were merged or left the play. Whoever belonged to the ensemble by such a
  * role alone leaves it without a word, as after `production.cast`. A role that comes back gets its
  * person again (`former`).
  */
-function recast(s, p, source, former) {
-  const roles = new Set(source.roles.map(r => r.id)), merged = new Map(source.merged), casting = { ...p.casting }, kept = { ...former };
-  const now = id => { for (const seen = new Set(); !seen.has(id); id = merged.get(id)) { if (roles.has(id)) return id; seen.add(id); } return null; };
+function recast(s, p, source, former, mergedEntries = source.merged) {
+  const roles = new Set(source.roles.map(r => r.id)), { resolve } = flattenMerged(mergedEntries, roles), casting = { ...p.casting }, kept = {};
+  for (const [id, personId] of Object.entries(former ?? {})) {
+    if (personId == null) continue;
+    const target = resolve(id);
+    if (kept[target] == null) kept[target] = personId;
+  }
   for (const [id, personId] of Object.entries(p.casting ?? {})) {
     if (roles.has(id)) continue;
     delete casting[id];
-    const into = now(id);
-    if (into === null) { if (personId != null) kept[id] = personId; } else casting[into] ??= personId;
+    const target = resolve(id);
+    if (roles.has(target)) { if (personId != null) casting[target] ??= personId; }
+    else if (personId != null) kept[target] ??= personId;
   }
   for (const id of roles) if (kept[id] != null) { if (casting[id] == null && s.get('members', kept[id])?.active) casting[id] = kept[id]; delete kept[id]; }
   const changed = JSON.stringify(casting) !== JSON.stringify(p.casting ?? {});
@@ -538,7 +573,7 @@ export function deleteScriptDraft(theater, uid, productionId, { seq }) {
 export function scriptSource(theater, uid, productionId) {
   const a = theater.permitted(uid, 'script'), s = theater.store, p = scriptProduction(theater, a, productionId);
   const { seq, source } = load(s, productionId), last = lastEdition(s, productionId), access = storyAccess(s, a, productionId);
-  return { source: publicSource(s, productionId, seq, source, access), story: publicAccess(access), ...remarks(s, a, productionId), status: last ? 'published' : 'draft', canDelete: !last && mayDeleteScript(s, a, productionId), published: publicEdition(s, last), editors: editors(theater, a, p) };
+  return { source: publicSource(s, productionId, seq, source, access), story: publicAccess(access), ...remarks(s, a, productionId), status: last ? 'published' : 'draft', canDelete: !last && mayDeleteScript(s, a, productionId), published: publicEdition(s, last, productionId), editors: editors(theater, a, p) };
 }
 
 /**
@@ -563,7 +598,7 @@ export function saveScriptOps(theater, uid, productionId, { batchId, base, ops, 
       const access = storyAccess(s, a, productionId);
       const now = s.db.prepare('SELECT seq, reset_seq FROM script_sources WHERE production_id=?').get(productionId), batches = batchesSince(s, productionId, now, base, access);
       const shown = (type, current) => { const entry = publicEntry(type, current, person(s)); return type === 'card' ? visibleCard(access, entry) : entry; };
-      return { seq: now.seq, story: publicAccess(access), ...(batches ? { batches } : { reset: true, batches: [] }), rejected: rejected.map(({ index, reason, type, current }) => ({ index, reason, current: shown(type, current) })), published: publicEdition(s, lastEdition(s, productionId)) };
+      return { seq: now.seq, story: publicAccess(access), ...(batches ? { batches } : { reset: true, batches: [] }), rejected: rejected.map(({ index, reason, type, current }) => ({ index, reason, current: shown(type, current) })), published: publicEdition(s, lastEdition(s, productionId), productionId) };
     };
     const known = s.db.prepare('SELECT hash, rejected FROM script_batches WHERE production_id=? AND batch_id=?').get(productionId, batchId);
     if (known) {
@@ -610,17 +645,18 @@ export function saveScriptOps(theater, uid, productionId, { batchId, base, ops, 
     if (applied.some(op => op.op === 'card.insert')) beginWithCard(s, a, p, at);
     shortenHistory(s, productionId, { seq, personId: a.personId, applied });
     if (shown?.changed) {
-      const { auto, origin } = JSON.parse(edition.published), next = shown.source, before = s.get('scripts', productionId), cues = new Map(before.cues.map(c => [c.id, c]));
+      const { auto, origin, partial, scenes: publishedScenes, numbers: storedNumbers } = JSON.parse(edition.published), next = shown.source, before = s.get('scripts', productionId), cues = new Map(before.cues.map(c => [c.id, c]));
       // A line that comes back is not marked as changed for it.
       const returned = read.filter(op => op.op === 'block.insert' && !cues.has(op.id)).map(op => shownMemory.deleted('cue', op.id)).filter(Boolean);
-      const result = publishedDocument(productionId, next, { edition: last.edition, previous: { ...before, cues: [...before.cues, ...returned] }, auto, origin, casting: p.casting, listed: before.roles.map(r => r.id), at });
+      const result = publishedDocument(productionId, next, { edition: last.edition, previous: { ...before, cues: [...before.cues, ...returned] }, auto, origin, casting: p.casting, listed: before.roles.map(r => r.id), ...(storedNumbers ? { numbers: new Map(Object.entries(storedNumbers)) } : {}), at });
       const gone = [...shown.gone.values()];
       remember(s, productionId, [...gone, ...gone.filter(x => cues.has(x.id)).map(x => ({ type: 'cue', id: x.id, sceneId: '', prev: null, entry: cues.get(x.id) }))], seq, 'shown-');
-      s.db.prepare('UPDATE script_editions SET source=?, published=?, scenes=?, blocks=? WHERE production_id=? AND edition=?').run(JSON.stringify(next), JSON.stringify({ auto: result.auto, origin }), playedScenes(next), playedBlocks(next), productionId, last.edition);
+      const nextMeta = { auto: result.auto, ...(origin ? { origin } : {}), ...(partial ? { partial: true, scenes: publishedScenes, ...(storedNumbers ? { numbers: storedNumbers } : {}) } : {}) };
+      s.db.prepare('UPDATE script_editions SET source=?, published=?, scenes=?, blocks=? WHERE production_id=? AND edition=?').run(JSON.stringify(next), JSON.stringify(nextMeta), playedScenes(next), playedBlocks(next), productionId, last.edition);
       release(s, p, result.document);
     }
     // Still the same as the published version: then it is up to date with this change as well.
-    if (last?.seq === script.seq && (shown ? samePlay(source, shown.source) : !draft.published)) s.db.prepare('UPDATE script_editions SET seq=? WHERE production_id=? AND edition=?').run(seq, productionId, last.edition);
+    if (last && !isPartialEdition(last) && last.seq === script.seq && (shown ? samePlay(source, shown.source) : !draft.published)) s.db.prepare('UPDATE script_editions SET seq=? WHERE production_id=? AND edition=?').run(seq, productionId, last.edition);
     return answer(rejected);
   });
 }
@@ -662,29 +698,50 @@ export function scriptChanges(theater, uid, productionId, { since, editing }) {
   const p = scriptProduction(theater, a, productionId);
   const access = storyAccess(s, a, productionId), now = s.db.prepare('SELECT seq, reset_seq FROM script_sources WHERE production_id=?').get(productionId), batches = batchesSince(s, productionId, now, from, access);
   const others = editors(theater, a, p, typeof editing === 'string' && editing && editing.length <= 200 ? editing : null);
-  return { ...(batches ? { seq: now.seq, batches } : { reset: true, seq: now.seq }), story: publicAccess(access), ...remarks(s, a, productionId), editors: others, published: publicEdition(s, lastEdition(s, productionId)) };
+  return { ...(batches ? { seq: now.seq, batches } : { reset: true, seq: now.seq }), story: publicAccess(access), ...remarks(s, a, productionId), editors: others, published: publicEdition(s, lastEdition(s, productionId), productionId) };
 }
+
+/** Everything the ensemble sees of a document, ignoring edition metadata and `changedIn`. */
+const documentKey = doc => JSON.stringify([doc.cues.map(({ changedIn, ...c }) => c), doc.roles, doc.scenes]);
+const sceneSnapshot = (scene, blocks, number) => JSON.stringify([
+  scene.id, number ?? scene.number ?? '', scene.title.trim(), scene.legacy ?? null,
+  blocks.map(b => [b.id, b.kind, b.roles, b.text.trim(), b.microphone.trim(), b.legacy ?? null]),
+]);
+const checkPublishInput = ({ seq, note }) => {
+  if (!isCount(seq)) fail(400, 'Ungültige Angabe des Stands (seq).');
+  if (note !== undefined && note !== null && typeof note !== 'string') fail(400, 'Ungültige Notiz.');
+  const text = (note ?? '').trim();
+  if (text.length > editionNoteMaxLength) fail(400, `Die Notiz darf höchstens ${editionNoteMaxLength} Zeichen haben.`);
+  return text;
+};
+const fullEditionMeta = (auto, origin) => ({ auto, ...(origin ? { origin } : {}) });
 
 /** Makes the working copy the next edition: `{ edition, revision }`. Repeated without a change it stays. */
 export function publishScript(theater, uid, productionId, { seq, note }) {
   const s = theater.store;
   theater.permitted(uid, 'script');
-  if (!isCount(seq)) fail(400, 'Ungültige Angabe des Stands (seq).');
-  if (note !== undefined && note !== null && typeof note !== 'string') fail(400, 'Ungültige Notiz.');
-  const text = (note ?? '').trim();
-  if (text.length > editionNoteMaxLength) fail(400, `Die Notiz darf höchstens ${editionNoteMaxLength} Zeichen haben.`);
+  const text = checkPublishInput({ seq, note });
   return s.transaction(() => {
     const a = theater.permitted(uid, 'script'), p = scriptProduction(theater, a, productionId), script = load(s, productionId), last = lastEdition(s, productionId);
     if (seq !== script.seq) fail(409, 'Das Drehbuch wurde inzwischen geändert. Bitte den neuen Stand ansehen und erneut veröffentlichen.', 'version_conflict');
-    if (last?.seq === script.seq) return { edition: last.edition, revision: p.revision };
+    const lastMeta = editionMeta(last), lastIsPartial = isPartialEdition(last, lastMeta);
+    if (last && !lastIsPartial && last.seq === script.seq) return { edition: last.edition, revision: p.revision };
     // From its second edition on, a play of the table counts for microphones like any other.
     const { jointMics, ...source } = script.source, silent = linesWithoutRole(source);
     if (!playedScenes(source)) fail(400, 'Das Drehbuch hat noch keine Szene.', 'empty_script');
     if (silent.length) throw Object.assign(new AppError(409, silent.length === 1 ? 'Bei einer Zeile Sprechtext fehlt die Rolle.' : `Bei ${silent.length} Zeilen Sprechtext fehlt die Rolle.`, 'missing_role'), { details: { blocks: silent } });
     const edition = (last?.edition ?? 0) + 1, at = new Date(+theater.clock()).toISOString();
-    const { auto = [] } = last ? JSON.parse(s.db.prepare('SELECT published FROM script_editions WHERE production_id=? AND edition=?').get(productionId, last.edition).published) : {};
+    const { auto = [], origin } = lastMeta;
     const cast = recast(s, p, source, script.formerCasting);
-    const result = publishedDocument(productionId, source, { edition, previous: last ? s.get('scripts', productionId) : null, auto, casting: cast.fields.casting ?? p.casting, at });
+    const beforeDoc = last ? s.get('scripts', productionId) : null;
+    const result = publishedDocument(productionId, source, { edition, previous: beforeDoc, auto, casting: cast.fields.casting ?? p.casting, at });
+    // Partial -> full with identical published content (e.g. remaining unpublished scenes were parked): flip marker to full.
+    if (last && lastIsPartial && beforeDoc && !jointMics && documentKey(result.document) === documentKey(beforeDoc)) {
+      s.db.prepare('UPDATE script_editions SET seq=?, published=? WHERE production_id=? AND edition=?').run(seq, JSON.stringify(fullEditionMeta(auto, origin)), productionId, last.edition);
+      if (JSON.stringify(cast.formerCasting) !== JSON.stringify(script.formerCasting)) save(s, productionId, { ...script, formerCasting: cast.formerCasting, source }, at);
+      forgetStands(s, productionId);
+      return { edition: last.edition, revision: p.revision };
+    }
     if (jointMics || JSON.stringify(cast.formerCasting) !== JSON.stringify(script.formerCasting)) save(s, productionId, { ...script, formerCasting: cast.formerCasting, source }, at);
     insertEdition(s, productionId, { edition, seq, personId: a.personId, at, note: text, source, published: { auto: result.auto } });
     release(s, p, result.document, cast.fields);
@@ -692,6 +749,150 @@ export function publishScript(theater, uid, productionId, { seq, note }) {
     forgetStands(s, productionId);
     s.audit(uid, 'script.publish', productionId);
     return { edition, revision: result.document.revision };
+  });
+}
+
+/**
+ * Publishes or updates only the chosen `sceneIds` to the current working copy: `{ edition, revision }`.
+ * Already-published scenes that are not named stay at their last published state (unless parked or
+ * deleted in the working copy); never-published scenes that are not named stay completely private.
+ */
+export function publishScenes(theater, uid, productionId, { seq, note, sceneIds }) {
+  const s = theater.store;
+  theater.permitted(uid, 'script');
+  const text = checkPublishInput({ seq, note });
+  if (!Array.isArray(sceneIds) || !sceneIds.every(x => typeof x === 'string' && x.length > 0)) fail(400, 'Ungültige Auswahl der Szenen.');
+  const requested = [...new Set(sceneIds)];
+  if (!requested.length) fail(400, 'Mindestens eine Szene muss veröffentlicht werden.', 'empty_script');
+  return s.transaction(() => {
+    const a = theater.permitted(uid, 'script'), p = scriptProduction(theater, a, productionId), script = load(s, productionId), last = lastEdition(s, productionId);
+    if (seq !== script.seq) fail(409, 'Das Drehbuch wurde inzwischen geändert. Bitte den neuen Stand ansehen und erneut veröffentlichen.', 'version_conflict');
+    const { jointMics, ...source } = script.source;
+    const byId = new Map(source.scenes.map(x => [x.id, x]));
+    for (const id of requested) {
+      const sc = byId.get(id);
+      if (!sc) fail(400, 'Eine der gewählten Szenen gibt es nicht mehr.', 'unknown_scene');
+      if (sc.parked === true) fail(400, 'Eine Szene in der Ablage lässt sich nicht veröffentlichen.', 'parked_scene');
+    }
+    const selected = new Set(requested);
+    // Split scenes from a legacy table (`legacy.part`) belong together as one scene.
+    const groups = new Map();
+    for (const sc of source.scenes) {
+      if (sc.parked === true || sc.legacy?.scene !== undefined) continue;
+      const key = sc.legacy?.part ?? sc.id;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(sc.id);
+    }
+    for (const members of groups.values()) {
+      if (members.length < 2) continue;
+      const chosen = members.filter(id => selected.has(id)).length;
+      if (chosen > 0 && chosen < members.length) fail(400, 'Geteilte Szenen lassen sich nur zusammen veröffentlichen.', 'split_scene');
+    }
+    const lastRow = last ? s.db.prepare('SELECT source, published FROM script_editions WHERE production_id=? AND edition=?').get(productionId, last.edition) : null;
+    const lastSource = lastRow ? JSON.parse(lastRow.source) : null;
+    const lastMeta = lastRow ? JSON.parse(lastRow.published) : {};
+    const lastIsPartial = isPartialEdition(last, lastMeta);
+    const lastScenes = new Map((lastSource?.scenes ?? []).filter(x => x.parked !== true).map(x => [x.id, x]));
+    const lastBlocks = new Map();
+    for (const b of lastSource?.blocks ?? []) {
+      if (!lastBlocks.has(b.sceneId)) lastBlocks.set(b.sceneId, []);
+      lastBlocks.get(b.sceneId).push(b);
+    }
+    const lastRoles = new Map((lastSource?.roles ?? []).map(r => [r.id, r]));
+    // Pre-scene lines (`~0`, `legacy.scene !== undefined`) travel with the first played scene.
+    const firstReal = source.scenes.find(x => x.parked !== true && x.legacy?.scene === undefined);
+    if (firstReal && selected.has(firstReal.id)) {
+      for (const sc of source.scenes) if (sc.parked !== true && sc.legacy?.scene !== undefined) selected.add(sc.id);
+    }
+    const silent = source.blocks.filter(b => selected.has(b.sceneId) && b.kind === 'dialogue' && !b.roles.length).map(b => b.id);
+    if (silent.length) throw Object.assign(new AppError(409, silent.length === 1 ? 'Bei einer Zeile Sprechtext fehlt die Rolle.' : `Bei ${silent.length} Zeilen Sprechtext fehlt die Rolle.`, 'missing_role'), { details: { blocks: silent } });
+
+    const workingRoleIds = new Set(source.roles.map(r => r.id));
+    const { map: flatMerged, resolve: resolveRole } = flattenMerged(source.merged, workingRoleIds);
+    const workingRoles = new Map(source.roles.map(r => [r.id, r]));
+    const remapRoles = ids => [...new Set((ids ?? []).map(resolveRole))];
+    const lastNumbers = lastMeta.numbers ? new Map(Object.entries(lastMeta.numbers)) : lastSource ? sceneNumbers(lastSource) : new Map();
+    const fullNumbers = sceneNumbers(source);
+    const workingBlocks = new Map(source.scenes.map(x => [x.id, []]));
+    for (const b of source.blocks) workingBlocks.get(b.sceneId).push(b);
+
+    const scenes = [], blocks = [], numbers = new Map();
+    let allUpToDate = true;
+    for (const sc of source.scenes) {
+      if (sc.parked === true) continue;
+      if (selected.has(sc.id)) {
+        scenes.push(sc);
+        blocks.push(...workingBlocks.get(sc.id));
+        numbers.set(sc.id, fullNumbers.get(sc.id) ?? '');
+      } else if (lastScenes.has(sc.id)) {
+        const prev = lastScenes.get(sc.id);
+        const carriedScene = prev.legacy?.roles ? { ...prev, legacy: { ...prev.legacy, roles: remapRoles(prev.legacy.roles) } } : prev;
+        const carriedBlocks = (lastBlocks.get(sc.id) ?? []).map(b => ({
+          ...b,
+          roles: remapRoles(b.roles),
+          ...(b.legacy?.roles ? { legacy: { ...b.legacy, roles: remapRoles(b.legacy.roles) } } : {}),
+        }));
+        const prevNum = lastNumbers.get(sc.id) ?? prev.number ?? '';
+        scenes.push(carriedScene);
+        blocks.push(...carriedBlocks);
+        numbers.set(sc.id, prevNum);
+        if (sceneSnapshot(carriedScene, carriedBlocks, prevNum) !== sceneSnapshot(sc, workingBlocks.get(sc.id), fullNumbers.get(sc.id) ?? '')) allUpToDate = false;
+      } else {
+        allUpToDate = false;
+      }
+    }
+    if (!playedScenes({ scenes })) fail(400, 'Das Drehbuch hat noch keine Szene.', 'empty_script');
+
+    const beforeDoc = last ? s.get('scripts', productionId) : null;
+    let isPartial = !allUpToDate, roles, merged;
+    if (!isPartial) {
+      roles = source.roles;
+      merged = source.merged ?? [];
+    } else {
+      const shownRoles = new Set([
+        ...scenes.flatMap(x => x.legacy?.roles ?? []),
+        ...blocks.flatMap(b => [...b.roles, ...b.legacy?.roles ?? []]),
+      ]);
+      // Keep truly silent roles already listed in the previous published document so full -> partial never drops their casting.
+      const workingSpoken = new Set(source.blocks.flatMap(b => [...b.roles, ...b.legacy?.roles ?? []]));
+      const beforeDocRoles = new Set((beforeDoc?.roles ?? []).map(r => r.id));
+      for (const id of beforeDocRoles) {
+        const current = resolveRole(id);
+        if (workingRoles.has(current) && !workingSpoken.has(current)) shownRoles.add(current);
+      }
+      roles = [];
+      const seen = new Set();
+      for (const r of source.roles) if (shownRoles.has(r.id)) { roles.push(r); seen.add(r.id); }
+      for (const id of shownRoles) if (!seen.has(id) && lastRoles.has(id)) { roles.push(lastRoles.get(id)); seen.add(id); }
+      const editionRoleIds = new Set(roles.map(r => r.id));
+      merged = [...flatMerged.entries()].filter(([from, into]) => editionRoleIds.has(into) && (lastRoles.has(from) || Object.hasOwn(p.casting ?? {}, from)));
+    }
+
+    const editionSource = { roles, scenes, notes: [], cards: [], merged, ...(source.byNumber ? { byNumber: true } : {}), blocks };
+    const edition = (last?.edition ?? 0) + 1, at = new Date(+theater.clock()).toISOString();
+    const { auto = [], origin } = lastMeta;
+    const cast = recast(s, p, editionSource, script.formerCasting, source.merged);
+    const result = publishedDocument(productionId, editionSource, { edition, previous: beforeDoc, auto, casting: cast.fields.casting ?? p.casting, numbers, at });
+    if (last && beforeDoc && !jointMics && documentKey(result.document) === documentKey(beforeDoc)) {
+      if (lastIsPartial && !isPartial) {
+        s.db.prepare('UPDATE script_editions SET seq=?, published=? WHERE production_id=? AND edition=?').run(seq, JSON.stringify(fullEditionMeta(auto, origin)), productionId, last.edition);
+        if (JSON.stringify(cast.formerCasting) !== JSON.stringify(script.formerCasting)) save(s, productionId, { ...script, formerCasting: cast.formerCasting, source }, at);
+        forgetStands(s, productionId);
+        return { edition: last.edition, revision: p.revision };
+      }
+      forgetStands(s, productionId, [...selected]);
+      return { edition: last.edition, revision: p.revision, ...(lastIsPartial ? { partial: true, sceneIds: Array.isArray(lastMeta.scenes) ? lastMeta.scenes : scenes.filter(x => x.parked !== true).map(x => x.id) } : {}) };
+    }
+    const publishedMeta = isPartial
+      ? { auto: result.auto, partial: true, scenes: scenes.filter(x => x.parked !== true).map(x => x.id), numbers: Object.fromEntries(numbers) }
+      : { auto: result.auto };
+    if (jointMics || JSON.stringify(cast.formerCasting) !== JSON.stringify(script.formerCasting)) save(s, productionId, { ...script, formerCasting: cast.formerCasting, source }, at);
+    insertEdition(s, productionId, { edition, seq: isPartial ? 0 : seq, personId: a.personId, at, note: text, source: editionSource, published: publishedMeta });
+    release(s, p, result.document, cast.fields);
+    // Clear review stands only for scenes actually updated to the current working copy (or all on full publish).
+    forgetStands(s, productionId, isPartial ? [...selected] : null);
+    s.audit(uid, 'script.publish', productionId);
+    return { edition, revision: result.document.revision, ...(isPartial ? { partial: true, sceneIds: publishedMeta.scenes } : {}) };
   });
 }
 const insertEdition = (s, productionId, { edition, seq, personId, at, note, source, published }) => s.db.prepare('INSERT INTO script_editions VALUES(?,?,?,?,?,?,?,?,?,?)').run(productionId, edition, seq, personId, at, note, playedScenes(source), playedBlocks(source), JSON.stringify(withoutDrafts(withoutPlans(source))), JSON.stringify(published));
@@ -703,13 +904,13 @@ export function scriptEditions(theater, uid, productionId) {
   const a = theater.permitted(uid, 'script'), s = theater.store;
   scriptProduction(theater, a, productionId);
   return {
-    editions: s.db.prepare(`SELECT ${editionFields} FROM script_editions WHERE production_id=? ORDER BY edition DESC`).all(productionId).map(e => ({ ...publicEdition(s, e), scenes: e.scenes, blocks: e.blocks })),
+    editions: s.db.prepare(`SELECT ${editionFields} FROM script_editions WHERE production_id=? ORDER BY edition DESC`).all(productionId).map(e => ({ ...publicEdition(s, e, productionId), scenes: e.scenes, blocks: e.blocks })),
     backups: s.db.prepare(`SELECT id, kind, person_id, at, json_extract(data, '$.scenes') AS scenes, json_extract(data, '$.blocks') AS blocks FROM script_backups WHERE production_id=? AND kind IN (${backupKinds(s, a, productionId)}) ORDER BY id DESC`).all(productionId).map(b => ({ backup: b.id, at: b.at, by: person(s)(b.person_id), scenes: b.scenes, blocks: b.blocks, ...(b.kind === 'sealed' ? { sealed: true } : {}) })),
   };
 }
 const storedVersion = (s, a, productionId, { edition, backup: backupId }) => {
-  if (isCount(edition)) { const row = s.db.prepare('SELECT seq, source FROM script_editions WHERE production_id=? AND edition=?').get(productionId, edition); if (row) return { seq: row.seq, source: withoutDrafts(JSON.parse(row.source)) }; }
-  else if (isCount(backupId)) { const row = s.db.prepare(`SELECT data FROM script_backups WHERE production_id=? AND id=? AND kind IN (${backupKinds(s, a, productionId)})`).get(productionId, backupId); if (row) return JSON.parse(row.data); }
+  if (isCount(edition)) { const row = s.db.prepare('SELECT seq, source, published FROM script_editions WHERE production_id=? AND edition=?').get(productionId, edition); if (row) return { seq: row.seq, partial: isPartialEdition(row), source: withoutDrafts(JSON.parse(row.source)) }; }
+  else if (isCount(backupId)) { const row = s.db.prepare(`SELECT data FROM script_backups WHERE production_id=? AND id=? AND kind IN (${backupKinds(s, a, productionId)})`).get(productionId, backupId); if (row) return { partial: false, ...JSON.parse(row.data) }; }
   return fail(404, 'Diese Ausgabe gibt es nicht.');
 };
 /** One of them in the form of the working copy, without notes and cards. */
@@ -727,7 +928,7 @@ function putAside(scene) {
   return { ...entry, number: '', parked: true, rev, fields: { ...scene.fields, number: rev, parked: rev }, ...(Object.keys(legacy).length ? { legacy } : {}) };
 }
 /** The older version `old` in place of the working copy `now`; `memory` knows what was deleted since. */
-function restoredSource(old, now, memory) {
+function restoredSource(old, now, memory, { partial = false } = {}) {
   // An entry that differs from the present one was changed like by any other edit: its rev goes on.
   const again = (type, before, after) => {
     const present = new Map(before.map(x => [x.id, x]));
@@ -742,17 +943,40 @@ function restoredSource(old, now, memory) {
   // Free text stays where it is, unless the older version has its own.
   const written = new Map(now.scenes.filter(x => x.draft).map(x => [x.id, x.draft])), drafted = old.scenes.map(x => x.draft || !written.has(x.id) ? x : { ...x, draft: written.get(x.id) });
   const roles = again('role', now.roles, old.roles), scenes = again('scene', now.scenes, drafted), blocks = again('block', now.blocks, old.blocks);
-  // Parked scenes the older version does not know stay parked, with their roles. Those with free text
-  // are put there, because it stands nowhere else.
-  const known = new Set(scenes.map(x => x.id)), lines = new Set(blocks.map(b => b.id)), parked = now.scenes.filter(x => (x.parked === true || x.draft) && !known.has(x.id)).map(putAside);
-  const aside = now.blocks.filter(b => parked.some(x => x.id === b.sceneId) && !lines.has(b.id)), alias = new Map();
-  for (const id of new Set(aside.flatMap(b => b.roles))) {
-    if (roles.some(r => r.id === id)) continue;
-    const role = now.roles.find(r => r.id === id), named = roles.find(r => nameKey(r.name) === nameKey(role.name));
-    if (named) alias.set(id, named.id); else roles.push(role);
+  // Restoring a partial edition keeps unpublished scenes of the working copy in place, plus all working roles.
+  // Otherwise, parked scenes and free-text scenes the older version does not know stay in Ablage.
+  const known = new Set(scenes.map(x => x.id)), lines = new Set(blocks.map(b => b.id));
+  const mergedPlayed = [...scenes];
+  if (partial) {
+    const nowPlayed = now.scenes.filter(x => x.parked !== true);
+    for (const extra of nowPlayed) {
+      if (known.has(extra.id)) continue;
+      const idx = nowPlayed.indexOf(extra);
+      let at = 0;
+      for (let k = idx - 1; k >= 0; k--) {
+        const pos = mergedPlayed.findIndex(x => x.id === nowPlayed[k].id);
+        if (pos >= 0) { at = pos + 1; break; }
+      }
+      mergedPlayed.splice(at, 0, extra);
+    }
+  }
+  const parked = partial
+    ? now.scenes.filter(x => x.parked === true && !known.has(x.id))
+    : now.scenes.filter(x => (x.parked === true || x.draft) && !known.has(x.id)).map(putAside);
+  const preservedIds = new Set([...(partial ? mergedPlayed.filter(x => !known.has(x.id)) : []), ...parked].map(x => x.id));
+  const aside = now.blocks.filter(b => preservedIds.has(b.sceneId) && !lines.has(b.id)), alias = new Map();
+  const keptRoles = partial ? now.roles : [...new Set(aside.flatMap(b => b.roles))].map(id => now.roles.find(r => r.id === id)).filter(Boolean);
+  for (const role of keptRoles) {
+    if (roles.some(r => r.id === role.id)) continue;
+    const named = roles.find(r => nameKey(r.name) === nameKey(role.name));
+    if (named) alias.set(role.id, named.id); else roles.push(role);
   }
   const merged = [...new Map([...now.merged ?? [], ...old.merged ?? [], ...alias].filter(([from]) => !roles.some(r => r.id === from)))];
-  const source = { ...old, roles, scenes: [...scenes, ...parked], notes: [...now.notes, ...old.notes.filter(n => !now.notes.some(x => x.id === n.id))], cards: now.cards, merged, blocks: [...blocks, ...aside.map(b => b.roles.some(id => alias.has(id)) ? { ...b, roles: [...new Set(b.roles.map(id => alias.get(id) ?? id))] } : b)] };
+  const finalScenes = [...mergedPlayed, ...parked];
+  const byScene = new Map(finalScenes.map(x => [x.id, []]));
+  for (const b of blocks) byScene.get(b.sceneId)?.push(b);
+  for (const b of aside) byScene.get(b.sceneId)?.push(b.roles.some(id => alias.has(id)) ? { ...b, roles: [...new Set(b.roles.map(id => alias.get(id) ?? id))] } : b);
+  const source = { ...old, roles, scenes: finalScenes, notes: [...now.notes, ...old.notes.filter(n => !now.notes.some(x => x.id === n.id))], cards: now.cards, merged, blocks: finalScenes.flatMap(x => byScene.get(x.id)) };
   // What the story says about somebody goes to the role that has the name now.
   const draft = new ScriptDraft(source);
   for (const role of now.roles) {
@@ -770,9 +994,9 @@ export function restoreScript(theater, uid, productionId, { edition, backup: bac
   s.transaction(() => {
     const a = theater.permitted(uid, 'script'), p = scriptProduction(theater, a, productionId), script = load(s, productionId);
     if (seq !== script.seq) fail(409, 'Das Drehbuch wurde inzwischen geändert. Bitte den neuen Stand ansehen und erneut versuchen.', 'version_conflict');
-    const { source: old } = storedVersion(s, a, productionId, { edition, backup: backupId }), { source: now } = script, at = new Date(+theater.clock()).toISOString();
+    const { source: old, partial } = storedVersion(s, a, productionId, { edition, backup: backupId }), { source: now } = script, at = new Date(+theater.clock()).toISOString();
     backup(s, productionId, 'restore', a.personId, at, { seq, scenes: playedScenes(now), blocks: playedBlocks(now), source: withoutPlans(now) });
-    const source = restoredSource(old, now, memoryOf(s, productionId));
+    const source = restoredSource(old, now, memoryOf(s, productionId), { partial });
     const gone = [], left = Object.fromEntries(['blocks', 'scenes', 'roles'].map(list => [list, new Set(source[list].map(x => x.id))]));
     now.blocks.forEach((b, i) => { if (!left.blocks.has(b.id)) gone.push({ type: 'block', id: b.id, sceneId: b.sceneId, prev: now.blocks[i - 1]?.sceneId === b.sceneId ? now.blocks[i - 1].id : null, entry: b }); });
     now.scenes.forEach((x, i) => { if (!left.scenes.has(x.id)) gone.push({ type: 'scene', id: x.id, sceneId: '', prev: now.scenes[i - 1]?.id ?? null, entry: x }); });
@@ -782,8 +1006,16 @@ export function restoreScript(theater, uid, productionId, { edition, backup: bac
     if (p.scriptDraft) { const cast = recast(s, p, source, formerCasting); formerCasting = cast.formerCasting; s.put('productions', p.id, { ...p, roles: publishedRoles(source), sceneCount: playedScenes(source), ...cast.fields }); }
     // Everybody starts again from here instead of receiving a change per line.
     save(s, productionId, { ...script, seq: seq + 1, resetSeq: seq + 1, formerCasting, source }, at);
-    // Back at what is published: there is nothing to publish.
-    if (edition === lastEdition(s, productionId)?.edition) s.db.prepare('UPDATE script_editions SET seq=? WHERE production_id=? AND edition=?').run(seq + 1, productionId, edition);
+    // Back at what is published: only when the entire played working copy matches the last edition.
+    const last = lastEdition(s, productionId);
+    if (edition === last?.edition) {
+      const oldPlayed = old.scenes.filter(x => x.parked !== true), nowPlayed = source.scenes.filter(x => x.parked !== true);
+      const matchesAll = !partial || (nowPlayed.length === oldPlayed.length && nowPlayed.every((x, i) => x.id === oldPlayed[i].id) && source.roles.length === old.roles.length);
+      if (matchesAll) {
+        const meta = editionMeta(last);
+        s.db.prepare('UPDATE script_editions SET seq=?, published=? WHERE production_id=? AND edition=?').run(seq + 1, JSON.stringify(fullEditionMeta(meta.auto ?? [], meta.origin)), productionId, edition);
+      }
+    }
     s.audit(uid, 'script.restore', productionId);
   });
   return scriptSource(theater, uid, productionId);
@@ -801,14 +1033,15 @@ export function reopenScript(theater, uid, productionId) {
     if (p.scriptSource !== 'app' || !p.scriptEdition) fail(404, 'Für dieses Stück gibt es kein Drehbuch.', 'no_script');
     if (!isPrivate(s, p)) return { ok: true };
     if (!isLeft(s, p)) privateScript();
-    const script = load(s, p.id), { edition } = lastEdition(s, p.id), { source: old } = storedVersion(s, a, p.id, { edition }), { source: now } = script, seq = script.seq + 1, at = new Date(+theater.clock()).toISOString();
+    const script = load(s, p.id), last = lastEdition(s, p.id), { edition } = last, { source: old } = storedVersion(s, a, p.id, { edition }), { source: now } = script, seq = script.seq + 1, at = new Date(+theater.clock()).toISOString();
     s.db.prepare("UPDATE script_backups SET kind='sealed' WHERE production_id=? AND kind='restore'").run(p.id);
     backup(s, p.id, 'sealed', a.personId, at, { seq: script.seq, scenes: playedScenes(now), blocks: playedBlocks(now), source: { ...now, cards: [] } });
     // An insert under the id of something deleted would bring back what it was. The cards stay where they are, closed.
     s.db.prepare("DELETE FROM script_gone WHERE production_id=? AND type IN ('block','scene','role','note')").run(p.id);
     // Nobody can ask for the changes from before `resetSeq`.
     save(s, p.id, { ...script, seq, resetSeq: seq, source: { ...old, cards: now.cards } }, at);
-    s.db.prepare('UPDATE script_editions SET seq=? WHERE production_id=? AND edition=?').run(seq, p.id, edition);
+    const meta = editionMeta(last);
+    s.db.prepare('UPDATE script_editions SET seq=?, published=? WHERE production_id=? AND edition=?').run(seq, JSON.stringify(fullEditionMeta(meta.auto ?? [], meta.origin)), p.id, edition);
     openCopy(s, p.id);
     s.audit(uid, 'script.reopen', p.id);
     return { ok: true };

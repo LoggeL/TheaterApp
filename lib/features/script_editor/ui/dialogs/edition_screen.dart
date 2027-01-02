@@ -19,6 +19,7 @@ class PastScript {
       at = edition.at,
       by = edition.by,
       note = edition.note,
+      partial = edition.partial,
       load = (() => editor.edition(edition.edition)),
       restore = (() => editor.restore(edition.edition));
 
@@ -27,11 +28,13 @@ class PastScript {
       at = backup.at,
       by = backup.by,
       note = '',
+      partial = false,
       load = (() => history.backup(backup.backup)),
       restore = (() => history.restoreBackup(backup.backup));
 
   final String title, by, note;
   final DateTime at;
+  final bool partial;
   final Future<ScriptSource> Function() load;
   final Future<void> Function() restore;
 }
@@ -91,10 +94,15 @@ class _EditionScreenState extends State<EditionScreen> {
     final yes = await confirmAction(
       context,
       title: 'In die Arbeitsfassung holen?',
-      message:
-          'Ihr schreibt dann an diesem Stand weiter. Die jetzige '
-          'Arbeitsfassung bleibt als Sicherung im Verlauf. Das Ensemble '
-          'merkt davon nichts, bis du veröffentlichst.',
+      message: widget.past.partial
+          ? 'Die veröffentlichten Szenen werden auf diesen Stand '
+                'zurückgesetzt. Unveröffentlichte Szenen, Ablage und Notizen '
+                'bleiben erhalten, und die jetzige Arbeitsfassung bleibt als '
+                'Sicherung im Verlauf. Das Ensemble merkt davon nichts, bis '
+                'du veröffentlichst.'
+          : 'Ihr schreibt dann an diesem Stand weiter. Die jetzige '
+                'Arbeitsfassung bleibt als Sicherung im Verlauf. Das Ensemble '
+                'merkt davon nichts, bis du veröffentlichst.',
       confirmLabel: 'Holen',
     );
     if (!yes || !mounted) return;
@@ -116,6 +124,7 @@ class _EditionScreenState extends State<EditionScreen> {
     final about = [
       Fmt.dayMonthTime.format(past.at.toLocal()),
       if (past.by.isNotEmpty) past.by,
+      if (past.partial) 'Teilausgabe',
     ].join(' · ');
     return Scaffold(
       appBar: AppBar(title: Text(past.title)),

@@ -20,6 +20,8 @@ class SceneSharing extends ChangeNotifier {
   }) {
     _savedAt = editor.savedAt;
     _unpublished = editor.hasUnpublished;
+    _edition = editor.publishedEdition;
+    _partial = editor.isPartiallyPublished;
     editor.access.addListener(_accessChanged);
     editor.addListener(_saved);
     editor.structure.addListener(_arranged);
@@ -43,6 +45,8 @@ class SceneSharing extends ChangeNotifier {
   StoryShares? _shares;
   DateTime? _savedAt;
   late bool _unpublished;
+  int? _edition;
+  bool _partial = false;
   Timer? _look;
 
   /// Whether the member decides who reads the scenes.
@@ -125,8 +129,13 @@ class SceneSharing extends ChangeNotifier {
   }
 
   void _saved() {
-    final published = _unpublished && !editor.hasUnpublished;
+    final published =
+        (_unpublished && !editor.hasUnpublished) ||
+        editor.publishedEdition != _edition ||
+        editor.isPartiallyPublished != _partial;
     _unpublished = editor.hasUnpublished;
+    _edition = editor.publishedEdition;
+    _partial = editor.isPartiallyPublished;
     // Then everybody reads the edition, and nothing is held on to.
     if (published && _shares != null) {
       _look ??= Timer(Duration.zero, _refresh);

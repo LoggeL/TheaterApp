@@ -11,6 +11,7 @@ import '../../../../shared/format.dart';
 import '../../../../shared/layout/breakpoints.dart';
 import '../../../../shared/navigation.dart';
 import '../../../../shared/widgets/notice_bar.dart';
+import '../../../scripts/data/script_writing.dart' show ScriptWriting;
 import '../../../scripts/ui/writing_actions.dart' show deleteDraft;
 import '../../data/scene_structuring.dart';
 import '../../domain/planning/scene_plan.dart' show sceneLabel, sceneNumbers;
@@ -1095,13 +1096,27 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
           ),
           DeskAction(
             Icons.publish_rounded,
-            'Ganzes Stück veröffentlichen …',
+            controller.canPublishPartial
+                ? 'Veröffentlichen …'
+                : 'Ganzes Stück veröffentlichen …',
             editor.publishable && !_empty ? _publish : null,
             note: _empty
                 ? 'Dafür braucht es zuerst eine Szene.'
-                : editor.publishable
+                : !editor.publishable
+                ? _published
+                : !controller.canPublishPartial
                 ? 'Alle in der App lesen danach das ganze Stück.'
-                : _published,
+                : editor.isDraft
+                ? 'Das Ensemble liest ausgewählte Szenen oder das ganze '
+                      'Stück als Drehbuch – inkl. Text lernen und Besetzung.'
+                : editor.isPartiallyPublished &&
+                      editor.publishedSceneCount > 0 &&
+                      editor.publishedSceneCount < editor.playableSceneCount
+                ? '${editor.publishedSceneCount} von '
+                      '${editor.playableSceneCount} Szenen veröffentlicht. '
+                      'Weitere Szenen oder Änderungen veröffentlichen.'
+                : 'Änderungen oder weitere Szenen für das Ensemble '
+                      'veröffentlichen.',
           ),
         ],
         _ => null,

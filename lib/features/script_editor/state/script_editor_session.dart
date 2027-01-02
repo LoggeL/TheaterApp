@@ -30,7 +30,8 @@ class ScriptEditorSession extends ChangeNotifier
         ScriptEditorProblems,
         ScriptEditorHistory,
         ScriptEditorRemarks,
-        ScriptEditorStructuring {
+        ScriptEditorStructuring,
+        ScriptEditorPartial {
   ScriptEditorSession._(
     this._backend,
     this.productionId,
@@ -221,6 +222,11 @@ class ScriptEditorSession extends ChangeNotifier
   @override
   bool get isDraft => _sync.published == null;
   @override
+  int? get publishedEdition => _sync.published?.edition;
+  @override
+  List<String>? get publishedSceneIds =>
+      _sync.published?.partial == true ? _sync.published?.sceneIds : null;
+  @override
   bool get hasUnpublished => _sync.hasUnpublished;
   @override
   SaveState get saveState => _sync.state;
@@ -242,6 +248,9 @@ class ScriptEditorSession extends ChangeNotifier
     saveState,
     savedAt,
     isDraft,
+    publishedEdition,
+    isPartiallyPublished,
+    publishedSceneIds?.join('\u0000'),
     isDeleted,
     canDelete,
     hasUnpublished,
@@ -1306,9 +1315,13 @@ class ScriptEditorSession extends ChangeNotifier
   }
 
   @override
-  Future<ScriptEdition> publish({String note = ''}) async {
+  Future<ScriptEdition> publish({
+    String note = '',
+    List<String>? sceneIds,
+  }) async {
     await _settle();
-    final silent = linesWithoutRole(source).length;
+    final selected = sceneIds?.toSet();
+    final silent = linesWithoutRole(source, sceneIds: selected).length;
     if (silent > 0) {
       throw ApiException(
         silent == 1
@@ -1319,22 +1332,53 @@ class ScriptEditorSession extends ChangeNotifier
       );
     }
     final seq = _sync.seq, played = source.played;
-    final answer = await _post('publish', {'seq': seq, 'note': note.trim()});
+    final trimmed = note.trim();
+    final answer = sceneIds == null
+        ? await _post('publish', {'seq': seq, 'note': trimmed})
+        : await _post('publishscenes', {
+            'seq': seq,
+            'note': trimmed,
+            'sceneIds': sceneIds,
+          });
+    final partial = answer['partial'] == true;
+    final publishedIds = partial && answer['sceneIds'] is List
+        ? List<String>.unmodifiable([
+            for (final id in jsonList(answer['sceneIds'])) textValue(id),
+          ])
+        : null;
+    final publishedScenes = publishedIds == null
+        ? played.scenes.length
+        : {
+            for (final id in publishedIds)
+              if (!isPreSceneId(id)) sceneGroupKey(id),
+          }.length;
+    final publishedBlocks = publishedIds == null
+        ? played.blocks.length
+        : played.blocks
+              .where((b) => publishedIds.contains(b.sceneId))
+              .length;
     final edition = ScriptEdition(
       edition: intValue(answer['edition']),
       at: _clock(),
       by: _me.name,
-      note: note.trim(),
-      scenes: played.scenes.length,
-      blocks: played.blocks.length,
+      note: trimmed,
+      scenes: publishedScenes,
+      blocks: publishedBlocks,
+      partial: partial,
+      sceneIds: publishedIds,
     );
-    if (edition.edition != _sync.published?.edition) {
+    final before = _sync.published;
+    if (edition.edition != before?.edition ||
+        partial != (before?.partial ?? false) ||
+        !listEquals(publishedIds, before?.sceneIds)) {
       _sync.nowPublished((
         edition: edition.edition,
-        seq: seq,
+        seq: partial ? 0 : seq,
         at: edition.at,
         by: edition.by,
         note: edition.note,
+        partial: partial,
+        sceneIds: publishedIds,
       ));
     }
     _onPublished?.call();
@@ -1353,6 +1397,12 @@ class ScriptEditorSession extends ChangeNotifier
           note: textValue(e['note']),
           scenes: intValue(e['scenes']),
           blocks: intValue(e['blocks']),
+          partial: e['partial'] == true,
+          sceneIds: e['sceneIds'] is List
+              ? List<String>.unmodifiable([
+                  for (final id in jsonList(e['sceneIds'])) textValue(id),
+                ])
+              : null,
         ),
     ];
   }

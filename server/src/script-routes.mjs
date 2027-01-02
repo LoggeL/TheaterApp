@@ -1,4 +1,4 @@
-import { createScript, deleteScriptDraft, publishScript, renameScript, reopenScript, restoreScript, saveScriptOps, scriptChanges, scriptEditions, scriptSource, scriptVersion, startScript, takeOverScript } from './script-source.mjs';
+import { createScript, deleteScriptDraft, publishScenes, publishScript, renameScript, reopenScript, restoreScript, saveScriptOps, scriptChanges, scriptEditions, scriptSource, scriptVersion, startScript, takeOverScript } from './script-source.mjs';
 import { notShared, shareStory, sharedStories, sharedStory, storyShares } from './story-access.mjs';
 import { SceneStructure } from './scene-structure.mjs';
 import { finishRemark, removeRemark, storyRemarks, writeRemark } from './story-remarks.mjs';
@@ -52,6 +52,7 @@ export async function scriptRoute({ theater, scriptService, structure = nobody, 
     case 'GET changes': return told(scriptChanges(theater, uid, id, { since: query.get('since'), editing: query.get('editing') }));
     case 'POST structure': return structure.begin(theater, uid, id, body);
     case 'POST publish': return publishScript(theater, uid, id, body);
+    case 'POST publishscenes': return publishScenes(theater, uid, id, body);
     case 'GET editions': return scriptEditions(theater, uid, id);
     case 'POST restore': return told(restoreScript(theater, uid, id, body));
     case 'POST reopen': return reopenScript(theater, uid, id);

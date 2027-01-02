@@ -33,6 +33,9 @@ extension ScriptWriting on AppController {
   bool get canEditScripts =>
       supports('scriptEditor') && user?.can(scriptPermission) == true;
 
+  /// The server can publish a subset of scenes as a regular edition.
+  bool get canPublishPartial => supports('partialPublish');
+
   /// A script begun by the member is theirs alone until it is published.
   bool get writesInSecret =>
       canEditScripts &&

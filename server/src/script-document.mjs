@@ -143,11 +143,12 @@ export function publishedDocument(productionId, source, { edition = 1, previous 
   const ordered = [...scenes.values()];
   if (source.byNumber) ordered.sort((a, b) => compareSceneIds(a.id, b.id));
   const before = new Map((previous?.cues ?? []).map(c => [c.id, c]));
+  const previousScenes = new Set((previous?.scenes ?? []).map(s => s.id));
   const document = {
     productionId, edition,
     cues: cues.map(({ id, ...cue }, ordinal) => {
       const old = before.get(id), now = { id, ordinal, ...cue };
-      if (!previous || cue.isAutoMic) return now;
+      if (!previous || cue.isAutoMic || (cue.sceneId && cue.sceneId !== '0' && !previousScenes.has(cue.sceneId))) return now;
       const changed = !old || speakerKey(old) !== speakerKey(now) || (old.text !== now.text && !(plainHeading(old) && plainHeading(now)));
       const changedIn = changed ? edition : old.changedIn;
       return changedIn === undefined ? now : { ...now, changedIn };
