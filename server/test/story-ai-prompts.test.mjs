@@ -460,3 +460,62 @@ test('proofread blocks a direction fix that would shift an automatic microphone 
   assert.equal(parsed.findings[0].replacement, null);
   assert.equal(parsed.findings[1].replacement, 'faellt');
 });
+
+test('locateSpan drops placeholder-only quotes even when the placeholder repeats in the same line', () => {
+  const masked = maskSegments(['Jana ruft Jana und Jana Beispiel lacht.'], ['Jana Beispiel'], ['Anna']);
+  assert.equal(masked.sent[0], 'Person1 ruft Person1 und Person1 lacht.');
+  assert.equal(masked.locateSpan(0, 'Person1', null, 'Janna'), null);
+  assert.equal(masked.locateSpan(0, 'Person1', 'ruft Person1 und', 'Janna'), null);
+  // Multi-word quote containing a placeholder alongside a real typo still works.
+  const ok = masked.locateSpan(0, 'ruft Person1 und', null, 'fragt Person1 und');
+  assert.deepEqual(ok, { ambiguous: false, quote: 'ruft Jana und', start: 5, end: 18, replacement: 'fragt Jana und' });
+});
+
+test('resolvePlace preserves per-line surface name forms across scenes and drops hallucinated draft quotes', () => {
+  const src = {
+    roles: [{ id: 'anna', name: 'Anna', actor: '', microphone: '1', description: '', rev: 1 }],
+    scenes: [
+      { id: 's1', number: '1', title: 'Am Bahnhof', setting: '', summary: '', status: '', parked: false, draft: '', rev: 1 },
+      { id: 's2', number: '2', title: 'Im Garten', setting: '', summary: '', status: '', parked: false, draft: '', rev: 1 },
+      { id: 's3', number: '3', title: 'Freie Szene', setting: '', summary: '', status: '', parked: false, draft: 'Anna: Hast du Jana gesehen?', rev: 1 },
+    ],
+    blocks: [
+      { id: 'b1', sceneId: 's1', kind: 'dialogue', roles: ['anna'], text: 'Das ist ein Brief von Jana Beispiel.', microphone: '', rev: 1 },
+      { id: 'b2', sceneId: 's2', kind: 'dialogue', roles: ['anna'], text: 'Wo bleibt denn Jana heute?', microphone: '', rev: 1 },
+    ],
+    notes: [],
+    cards: [],
+  };
+  const job = buildAiJob(src, 'logic', null, ['Jana Beispiel']);
+  assert.ok(!job.prompt.includes('Jana'));
+
+  const parsed = job.parse({
+    befunde: [
+      {
+        art: 'faden',
+        titel: 'Person1 bleibt offen',
+        beschreibung: 'Person1 wird erwähnt, taucht aber nicht auf.',
+        stellen: [
+          // Structured scene with zeile: null where surface form is "Jana" (NOT canonical "Jana Beispiel")!
+          { szene: 'S2', zeile: null, zitat: 'Wo bleibt denn Person1 heute?' },
+          // Draft scene where surface form is "Jana" (NOT "Jana Beispiel") -> jump-to-quote matches draft verbatim!
+          { szene: 'S3', zeile: null, zitat: 'Hast du Person1 gesehen?' },
+        ],
+      },
+      // Pure hallucination in draft scene -> dropped!
+      {
+        art: 'widerspruch',
+        titel: 'Fantasie-Beleg im Freitext',
+        beschreibung: 'Steht gar nicht im Freitext.',
+        stellen: [{ szene: 'S3', zeile: null, zitat: 'Der König trägt eine goldene Krone.' }],
+      },
+    ],
+  });
+
+  assert.equal(parsed.findings.length, 1);
+  assert.deepEqual(parsed.findings[0].places, [
+    { sceneId: 's2', blockId: 'b2', quote: 'Wo bleibt denn Jana heute?' },
+    { sceneId: 's3', blockId: null, quote: 'Hast du Jana gesehen?' },
+  ]);
+  assert.ok(src.scenes[2].draft.includes(parsed.findings[0].places[1].quote));
+});

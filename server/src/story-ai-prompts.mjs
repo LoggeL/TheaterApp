@@ -37,7 +37,6 @@ function clean(value, { line = false, max = 5000 } = {}) {
   return clip(text, max);
 }
 const compactQuote = value => clean(value, { line: true, max: 300 });
-const normText = value => clean(value, { line: true, max: 5000 }).toLowerCase().replace(/\s+/g, ' ');
 const wordKeyList = text => wordsOf(text).map(w => w.key);
 
 // --- OpenAI strict JSON schemas (additionalProperties: false, every property required) ---
@@ -359,8 +358,9 @@ export function maskSegments(segments, memberNames, roleNames) {
     const hits = occurrencesOf(sentQuote);
     if (!hits.length) return null;
 
-    // Never allow a finding whose quote is solely a disguised ensemble placeholder.
-    if (seg.spans.some(sp => hits.length === 1 && sp.sentFrom === hits[0] && sp.sentTo === hits[0] + sentQuote.length)) return null;
+    // Never allow a finding whose quote is solely a disguised ensemble placeholder (even when repeated in the line).
+    const isPlaceholderOnly = (from, to) => seg.spans.some(sp => sp.sentFrom === from && sp.sentTo === to);
+    if (hits.every(h => isPlaceholderOnly(h, h + sentQuote.length))) return null;
 
     let matchStart = null;
     if (hits.length === 1) {
@@ -384,6 +384,7 @@ export function maskSegments(segments, memberNames, roleNames) {
     }
 
     const matchEnd = matchStart + sentQuote.length;
+    if (isPlaceholderOnly(matchStart, matchEnd)) return null;
     const sentToOrig = pos => {
       let delta = 0;
       for (const sp of seg.spans) if (sp.sentTo <= pos) delta += sp.orig.length - sp.mask.length;
@@ -430,12 +431,97 @@ export function maskSegments(segments, memberNames, roleNames) {
     return { ambiguous: false, quote: origQuote, start: origStart, end: origEnd, replacement: origReplacement };
   }
 
+  /**
+   * Matches a model-returned (still masked) quote against segment `segIndex` and extracts the exact
+   * surface substring from `seg.orig` so per-line name forms (e.g. "Jana" vs "Jana Beispiel") stay
+   * faithful and hallucinated quotes in draft or structured scenes are rejected.
+   */
+  function matchQuote(segIndex, rawQuote) {
+    const seg = outSegments[segIndex];
+    if (!seg || typeof rawQuote !== 'string') return null;
+    const trimmed = rawQuote.trim();
+    if (!trimmed) return null;
+    if (unmaskProse(trimmed) === null) return null;
+
+    const splitsSpan = (from, to) => seg.spans.some(sp => (from > sp.sentFrom && from < sp.sentTo) || (to > sp.sentFrom && to < sp.sentTo));
+    const sentToOrig = pos => {
+      let delta = 0;
+      for (const sp of seg.spans) if (sp.sentTo <= pos) delta += sp.orig.length - sp.mask.length;
+      return pos + delta;
+    };
+
+    // 1. Exact substring match in disguised segment text -> exact surface slice from original text.
+    for (let pos = seg.sent.indexOf(trimmed, 0); pos !== -1; pos = seg.sent.indexOf(trimmed, pos + 1)) {
+      if (!splitsSpan(pos, pos + trimmed.length)) {
+        const quote = compactQuote(seg.orig.slice(sentToOrig(pos), sentToOrig(pos + trimmed.length)));
+        if (quote) return { kind: 'exact', quote };
+      }
+    }
+
+    // 2. Contiguous word-key match (handles punctuation/case/newline normalization) -> exact surface slice.
+    const qWords = wordsOf(trimmed), sWords = wordsOf(seg.sent);
+    if (qWords.length) {
+      for (let i = 0; i + qWords.length <= sWords.length; i++) {
+        if (!qWords.every((w, k) => sWords[i + k].key === w.key)) continue;
+        const from = sWords[i].from, to = sWords[i + qWords.length - 1].to;
+        if (!splitsSpan(from, to)) {
+          const quote = compactQuote(seg.orig.slice(sentToOrig(from), sentToOrig(to)));
+          if (quote) return { kind: 'exact', quote };
+        }
+      }
+    }
+
+    // 3. Abbreviated quote with `…` / `...` or substantial word overlap -> unmask preferring this segment's forms.
+    const unmaskForSegment = text => {
+      if (!hasMasks) return text;
+      const localForms = new Map();
+      for (const sp of seg.spans) {
+        const set = localForms.get(sp.mask) ?? new Set();
+        set.add(sp.orig);
+        localForms.set(sp.mask, set);
+      }
+      return text.replace(placeholderRegex, (full, num, gen) => {
+        const forms = localForms.get(full);
+        if (forms?.size === 1) return [...forms][0];
+        const base = `${stem}${num}`;
+        return gen ? canonicalGenitive.get(base) : canonicalBase.get(base);
+      });
+    };
+
+    const chunks = trimmed.split(/…|\.\.\./).map(part => wordsOf(part)).filter(list => list.length > 0);
+    if (chunks.length >= 2) {
+      let at = 0, ok = true;
+      for (const chunk of chunks) {
+        let found = -1;
+        for (let i = at; i + chunk.length <= sWords.length; i++) {
+          if (chunk.every((w, k) => sWords[i + k].key === w.key)) { found = i; break; }
+        }
+        if (found === -1) { ok = false; break; }
+        at = found + chunk.length;
+      }
+      if (ok) {
+        const quote = compactQuote(unmaskForSegment(trimmed));
+        if (quote) return { kind: 'overlap', quote };
+      }
+    }
+    if (qWords.length >= 2) {
+      const sKeys = new Set(sWords.map(w => w.key));
+      const matchedKeys = qWords.filter(w => sKeys.has(w.key)).length;
+      if (matchedKeys >= Math.ceil(qWords.length * 0.6)) {
+        const quote = compactQuote(unmaskForSegment(trimmed));
+        if (quote) return { kind: 'overlap', quote };
+      }
+    }
+    return null;
+  }
+
   return {
     sent: outSegments.map(s => s.sent),
     segments: outSegments,
     hasMasks,
     unmaskProse,
     locateSpan,
+    matchQuote,
   };
 }
 
@@ -769,35 +855,51 @@ function prepareWholeScript(source, action, memberNames) {
   /**
    * Resolves a model `{ szene, zeile, zitat }` reference strictly:
    * - `sceneId` must be a valid analyzed scene.
-   * - For draft scenes (`inDraft`), `blockId` is strictly `null`.
-   * - For structured scenes, `blockId` must resolve to an existing block in that scene (by `zeile`,
-   *   falling back to exact/normalized quote match in that scene's blocks); otherwise rejected.
+   * - Matches `raw.zitat` against masked segment text FIRST so exact surface forms (e.g. "Jana" vs
+   *   "Jana Beispiel") are preserved for jump-to-quote and `zeile: null` lookup.
+   * - For draft scenes (`inDraft`), `blockId` is strictly `null` and quotes must match the draft/title/setting.
+   * - For structured scenes, `blockId` must resolve to an existing block in that scene whose text matches
+   *   `raw.zitat` (by `zeile`, falling back to matching blocks in the scene); hallucinations are dropped.
    */
   function resolvePlace(raw) {
-    if (!raw || typeof raw !== 'object') return null;
+    if (!raw || typeof raw !== 'object' || typeof raw.zitat !== 'string') return null;
     const scene = sceneByRef.get(raw.szene);
     if (!scene) return null;
-    const unmasked = masked.unmaskProse(raw.zitat ?? '');
-    if (unmasked === null) return null;
-    const quote = compactQuote(unmasked);
-    if (!quote) return null;
+    const rawQuote = clean(raw.zitat, { line: true, max: 300 });
+    if (!rawQuote) return null;
+    if (masked.unmaskProse(rawQuote) === null) return null;
 
     if (scene.inDraft) {
-      return { sceneId: scene.sceneId, blockId: null, quote };
+      const segs = [scene.draftSeg, scene.titleSeg, scene.settingSeg].filter(i => i !== null);
+      let overlap = null;
+      for (const segIdx of segs) {
+        const matched = masked.matchQuote(segIdx, rawQuote);
+        if (matched?.kind === 'exact') return { sceneId: scene.sceneId, blockId: null, quote: matched.quote };
+        if (matched && !overlap) overlap = matched;
+      }
+      return overlap ? { sceneId: scene.sceneId, blockId: null, quote: overlap.quote } : null;
     }
-    const needle = normText(quote);
-    const matchesBlock = b => b.orig.includes(quote) || (needle.length > 0 && normText(b.orig).includes(needle));
+
+    const findInBlocks = (blocks, wantedKind) => {
+      for (const b of blocks) {
+        const matched = masked.matchQuote(b.segIndex, rawQuote);
+        if (matched && matched.kind === wantedKind) return { sceneId: scene.sceneId, blockId: b.blockId, quote: matched.quote };
+      }
+      return null;
+    };
+
     if (typeof raw.zeile === 'string') {
       const block = blockByRef.get(raw.zeile);
       if (block && block.sceneId === scene.sceneId) {
-        if (matchesBlock(block)) return { sceneId: scene.sceneId, blockId: block.blockId, quote };
-        const better = scene.blocks.find(matchesBlock);
-        return { sceneId: scene.sceneId, blockId: (better ?? block).blockId, quote };
+        const direct = masked.matchQuote(block.segIndex, rawQuote);
+        if (direct?.kind === 'exact') return { sceneId: scene.sceneId, blockId: block.blockId, quote: direct.quote };
+        const better = findInBlocks(scene.blocks, 'exact');
+        if (better) return better;
+        if (direct) return { sceneId: scene.sceneId, blockId: block.blockId, quote: direct.quote };
+        return findInBlocks(scene.blocks, 'overlap');
       }
     }
-    // Fallback: locate the quote inside the structured scene's blocks so `blockId` is never null for non-draft scenes.
-    const exact = scene.blocks.find(matchesBlock);
-    return exact ? { sceneId: scene.sceneId, blockId: exact.blockId, quote } : null;
+    return findInBlocks(scene.blocks, 'exact') ?? findInBlocks(scene.blocks, 'overlap');
   }
 
   return { sceneEntries, sceneByRef, blockByRef, roleByRef, roleByKey, roleNames, masked, fullPlainText, formatted: lines.join('\n').trimEnd(), resolvePlace };
