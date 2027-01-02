@@ -88,6 +88,15 @@ test('admin can toggle own Autor role on and off without self-push, claiming dra
   assert.throws(() => desk(app, 'admin', adminDraft).read(), { status: 404 });
   assert.equal(store.get('members', samId).roleIds.includes('role-author'), true);
   assert.ok(afterClaimSeq > draftSeq);
+
+  // Assigning Autor + Technik together to another member sends a concise single-right push ("Du bist jetzt Autor") and vice versa on removal.
+  const leaId = addPerson('lea', 'Lea', { roleIds: ['role-1'] });
+  clearPushes();
+  action({ action: 'member.save', id: leaId, version: store.get('members', leaId).version, name: 'Lea', active: true, roleIds: ['role-author', 'role-3'] });
+  assert.deepEqual(store.all('pushJobs').map(j => j.title), ['Du bist jetzt Autor']);
+  clearPushes();
+  action({ action: 'member.save', id: leaId, version: store.get('members', leaId).version, name: 'Lea', active: true, roleIds: ['role-1'] });
+  assert.deepEqual(store.all('pushJobs').map(j => j.title), ['Autor-Rolle entzogen']);
 });
 
 test('self-admin removal and last-admin removal are blocked in both member.save and personRole.save', t => {

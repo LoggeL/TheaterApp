@@ -110,9 +110,10 @@ const minimalDisplayPermissions = permissions => {
   const present = list(permissions);
   return accountPermissions.filter(p => present.includes(p) && !(includedIn[p] ?? []).some(parent => present.includes(parent)));
 };
-/** The push after a change of rights (over effective privileges): the text of the single right, or one list for several. */
+/** The push after a change of rights (over minimal effective privileges): the text of the single right, or one list for several. */
 const permissionNotice = (beforeAccount, afterAccount) => {
-  const before = list(beforeAccount?.permissions), after = list(afterAccount?.permissions);
+  const before = minimalDisplayPermissions(beforeAccount?.permissions);
+  const after = minimalDisplayPermissions(afterAccount?.permissions);
   const gained = after.filter(p => !can(beforeAccount, p) && permissionTexts[p]?.gained);
   const lost = before.filter(p => !can(afterAccount, p) && permissionTexts[p]?.lost);
   if (gained.length + lost.length === 0) return null;

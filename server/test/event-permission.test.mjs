@@ -116,7 +116,7 @@ test('only admins grant and revoke; pushes tell the person, repeating is a no-op
   assert.deepEqual(pushed(), ['Technik-Recht entzogen', 'Du kannst keine Cues mehr eintragen oder ändern.']);
   // With another right that includes it there is nothing to tell about this one.
   cues(['cues', 'script']);
-  assert.deepEqual(pushed(), ['Deine Rechte wurden geändert', 'Neu: „Technik“ und „Drehbuch bearbeiten“.']);
+  assert.deepEqual(pushed(), ['Drehbuch bearbeiten freigeschaltet', 'Du kannst jetzt Drehbücher schreiben und Zeilen und Cues ändern.']);
   cues(['script']);
   assert.deepEqual(store.all('pushJobs'), []);
   grant('leo', ['script', 'events']);
