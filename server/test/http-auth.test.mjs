@@ -138,9 +138,9 @@ test('registration, sign-out and admin changes ask for a fresh check; reads may 
   assert.deepEqual(calls.map(c => c.options), [true, true, true, true, false, false, false, false].map(fresh => ({ fresh })));
 });
 
-test('account administration via /actions is checked again without the cache', async t => {
+test('account and role administration via /actions is checked again without the cache', async t => {
   const { request, calls } = await serve(t, fakeVerify);
-  for (const action of ['account.approve', 'account.status', 'account.role', 'account.permissions', 'account.reconsider']) {
+  for (const action of ['account.approve', 'account.status', 'account.role', 'account.permissions', 'account.reconsider', 'member.save', 'personRole.save', 'personRole.delete']) {
     calls.length = 0;
     await request('POST', '/actions', 'admin', {}, { action, uid: 'nobody', version: 0 });
     assert.deepEqual(calls.map(c => c.options), [{ fresh: false }, { fresh: true }], action);
@@ -150,15 +150,22 @@ test('account administration via /actions is checked again without the cache', a
   assert.deepEqual(calls.map(c => c.options), [{ fresh: false }]);
 });
 
-test('a login revoked meanwhile cannot change accounts, even with a cached check', async t => {
+test('a login revoked meanwhile cannot change accounts or roles, even with a cached check', async t => {
   let revoked = false;
   const { request, app } = await serve(t, async (token, { fresh }) => {
     if (fresh && revoked) throw firebaseError('auth/id-token-revoked');
     return fakeVerify(token);
   });
   revoked = true;
-  const response = await request('POST', '/actions', 'admin', {}, { action: 'account.role', uid: 'admin', role: 'member', version: 1 });
-  assert.equal(response.status, 401);
+  for (const body of [
+    { action: 'account.role', uid: 'admin', role: 'member', version: 1 },
+    { action: 'member.save', name: 'Neu', roleIds: ['role-admin'] },
+    { action: 'personRole.save', name: 'Test', permissions: ['admin'] },
+    { action: 'personRole.delete', id: 'role-1', version: 1 },
+  ]) {
+    const response = await request('POST', '/actions', 'admin', {}, body);
+    assert.equal(response.status, 401, body.action);
+  }
   assert.equal(app.store.account('admin').role, 'admin');
   assert.equal((await request('GET', '/snapshot', 'admin')).status, 200);
 });

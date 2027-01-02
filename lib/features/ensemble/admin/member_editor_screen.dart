@@ -1,14 +1,18 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/account_permissions.dart';
 import '../../../core/app_controller.dart';
 import '../../../core/models.dart';
+import '../../../data/api_client.dart';
 import '../../../shared/feedback.dart';
 import '../../../shared/navigation.dart';
 import '../../../shared/widgets.dart';
 import '../../accounts/data/accounts_api.dart';
+import '../../accounts/domain/account_roster.dart';
 import '../../accounts/ui/person_access_section.dart';
 import '../../casting/domain/casting.dart';
 import '../../casting/ui/person_productions.dart';
+import 'role_selector.dart';
 import 'roles_admin_screen.dart';
 import 'website_profile_link.dart';
 
@@ -34,15 +38,32 @@ class _MemberEditorScreenState extends State<MemberEditorScreen> {
   late final TextEditingController _name;
   late bool _active;
   late Set<String> _roles;
-  late final String _initialName;
-  late final bool _initialActive;
-  late final Set<String> _initialRoles;
+  late String _initialName;
+  late bool _initialActive;
+  late Set<String> _initialRoles;
+  late int _version;
   final _nameField = GlobalKey();
   final _nameFocus = FocusNode();
-  bool _busy = false, _saving = false, _saved = false, _touched = false;
+  late final Listenable _barListenable = Listenable.merge([
+    _name,
+    widget.controller,
+  ]);
+  bool _busy = false,
+      _saving = false,
+      _saved = false,
+      _touched = false,
+      _conflict = false;
 
   /// Why the server refused to save; shown in the bar until the next try.
   String? _error;
+
+  /// Bumped whenever the access section should reload (e.g. after editing
+  /// roles in [RolesAdminScreen] or saving in-place).
+  int _accessReloadToken = 0;
+
+  /// Last loaded access entry from [PersonAccessSection], used to qualify
+  /// whether role-derived App-Rechte are active, pending or resting.
+  AccessEntry? _accessEntry;
 
   /// The person's productions, read once per data version.
   List<ProductionCredit> _credits = const [];
@@ -61,7 +82,10 @@ class _MemberEditorScreenState extends State<MemberEditorScreen> {
       widget.member?['roleIds'],
     ).map((r) => r.toString()).toSet();
     _roles = {..._initialRoles};
+    _version = intValue(widget.member?['version'], 1);
   }
+
+  bool get _unified => widget.controller.supports(rolePermissionsFeature);
 
   bool get _nameMissing => _name.text.trim().isEmpty;
 
@@ -72,6 +96,29 @@ class _MemberEditorScreenState extends State<MemberEditorScreen> {
           _roles.length != _initialRoles.length ||
           !_roles.containsAll(_initialRoles));
 
+  EffectiveRoleRights get _beforeRights =>
+      effectiveRoleRights(_initialRoles, widget.controller.personRoles);
+
+  EffectiveRoleRights get _afterRights =>
+      effectiveRoleRights(_roles, widget.controller.personRoles);
+
+  bool get _rightsChanged =>
+      _unified &&
+      widget.member != null &&
+      !sameEffectiveRights(_beforeRights, _afterRights);
+
+  RoleRightsState get _rightsState {
+    if (widget.member == null) return RoleRightsState.pendingApproval;
+    if (!_active) return RoleRightsState.inactive;
+    final entry = _accessEntry;
+    if (entry == null) return RoleRightsState.neutral;
+    return switch (accessStatus(entry)) {
+      'approved' => RoleRightsState.active,
+      'suspended' => RoleRightsState.resting,
+      _ => RoleRightsState.pendingApproval,
+    };
+  }
+
   @override
   void dispose() {
     _name.dispose();
@@ -79,24 +126,72 @@ class _MemberEditorScreenState extends State<MemberEditorScreen> {
     super.dispose();
   }
 
-  Future<void> _save() async {
-    if (_nameMissing || _busy) return;
+  JsonMap? _latestMemberRecord([AccountRoster? roster]) {
+    final id = widget.member == null ? null : intValue(widget.member!['id']);
+    if (id == null) return null;
+    return widget.controller.memberRecords
+            .where((m) => intValue(m['id']) == id)
+            .firstOrNull ??
+        roster?.memberFor(id);
+  }
+
+  void _applyMemberRecord(JsonMap record) {
+    final name = textValue(record['name']);
+    final active = record['active'] != false;
+    final roles = jsonList(record['roleIds']).map((r) => r.toString()).toSet();
+    _version = intValue(record['version'], _version);
+    _initialName = name;
+    _initialActive = active;
+    _initialRoles = {...roles};
+    _name.text = name;
+    _active = active;
+    _roles = {...roles};
+    _touched = false;
+    _conflict = false;
+    _error = null;
+  }
+
+  Future<bool> _save({bool popAfter = true, bool showSnackBar = true}) async {
+    if (_nameMissing || _busy) return false;
+    final rightsChanged = _rightsChanged;
+    if (rightsChanged && widget.controller.isOffline) return false;
+
+    if (rightsChanged) {
+      final confirmed = await confirmRoleRightsChange(
+        context,
+        name: _name.text.trim(),
+        before: _beforeRights,
+        after: _afterRights,
+      );
+      if (!confirmed || !mounted) return false;
+    }
+
     final messenger = ScaffoldMessenger.of(context);
     final known = widget.controller.members.map((m) => m.id).toSet();
     setState(() {
       _busy = _saving = true;
       _error = null;
+      _conflict = false;
     });
+    final payload = {
+      'action': 'member.save',
+      'id': widget.member?['id'],
+      'version': _version,
+      'name': _name.text,
+      'active': _active,
+      'roleIds': _roles.toList(),
+    };
     try {
-      final outcome = await widget.controller.performAction({
-        'action': 'member.save',
-        'id': widget.member?['id'],
-        'version': widget.member?['version'] ?? 1,
-        'name': _name.text,
-        'active': _active,
-        'roleIds': _roles.toList(),
-      });
-      if (!mounted) return;
+      final ActionOutcome outcome;
+      if (rightsChanged) {
+        // Rights-changing role edits never wait unseen in the offline outbox.
+        await widget.controller.performActionOnline(payload);
+        await widget.controller.refresh(silent: true);
+        outcome = ActionOutcome.synced;
+      } else {
+        outcome = await widget.controller.performAction(payload);
+      }
+      if (!mounted) return true;
       // A new person has an id once the server took it and the list reloaded.
       final created = widget.member != null
           ? null
@@ -106,24 +201,145 @@ class _MemberEditorScreenState extends State<MemberEditorScreen> {
                 )
                 .map((m) => m.id)
                 .singleOrNull;
-      setState(() => _saved = true);
-      Navigator.pop(context, created);
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            outcomeText(
-              outcome,
-              done: 'Person gespeichert.',
-              queued:
-                  'Person vorgemerkt – wird übertragen, sobald die Verbindung steht.',
+      if (popAfter) {
+        setState(() => _saved = true);
+        Navigator.pop(context, created);
+      } else {
+        final fresh = _latestMemberRecord();
+        setState(() {
+          if (fresh != null) {
+            _applyMemberRecord(fresh);
+          } else {
+            _version++;
+            _initialName = _name.text.trim();
+            _initialActive = _active;
+            _initialRoles = {..._roles};
+          }
+          _accessReloadToken++;
+        });
+      }
+      if (showSnackBar) {
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              outcomeText(
+                outcome,
+                done: 'Person gespeichert.',
+                queued:
+                    'Person vorgemerkt – wird übertragen, sobald die Verbindung steht.',
+              ),
             ),
           ),
-        ),
-      );
+        );
+      }
+      return true;
+    } catch (e) {
+      if (rightsChanged && e is ApiException && e.retryable) {
+        await widget.controller.refresh(silent: true);
+        if (mounted) {
+          setState(() {
+            _conflict = true;
+            _error =
+                'Keine Antwort vom Server – ob die Änderungen übernommen '
+                'wurden, ist offen. Der aktuelle Stand kann neu geladen werden.';
+            _accessReloadToken++;
+          });
+        }
+      } else if (mounted) {
+        setState(() {
+          _conflict = e is ApiException && e.code == 'version_conflict';
+          _error = userMessage(e);
+        });
+      }
+      return false;
+    } finally {
+      if (mounted) setState(() => _busy = _saving = false);
+    }
+  }
+
+  Future<void> _reloadCurrent() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.controller.refresh();
+      JsonMap? fresh = _latestMemberRecord();
+      if (fresh == null && widget.member != null) {
+        try {
+          fresh = (await fetchRoster(
+            widget.controller,
+          )).memberFor(intValue(widget.member!['id']));
+        } catch (_) {}
+      }
+      if (!mounted) return;
+      setState(() {
+        if (fresh != null) {
+          _applyMemberRecord(fresh);
+        } else {
+          _conflict = false;
+        }
+        _accessReloadToken++;
+      });
     } catch (e) {
       if (mounted) setState(() => _error = userMessage(e));
     } finally {
-      if (mounted) setState(() => _busy = _saving = false);
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// Prompts to save or discard unsaved edits before opening account approval
+  /// so approval does not overwrite or conflict with unsaved role chips.
+  Future<bool> _beforeOpenApproval() async {
+    if (!_dirty) return true;
+    final canSaveNow =
+        !_nameMissing && !(_rightsChanged && widget.controller.isOffline);
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Änderungen zuerst speichern?'),
+        content: const Text(
+          'Du hast Angaben oder Rollen dieser Person geändert. Speichere oder '
+          'verwirf die Änderungen, bevor du das Konto verknüpfst.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Abbrechen'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, 'discard'),
+            child: const Text('Verwerfen'),
+          ),
+          FilledButton(
+            onPressed: canSaveNow ? () => Navigator.pop(context, 'save') : null,
+            child: const Text('Speichern'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || choice == null) return false;
+    if (choice == 'discard') {
+      setState(() {
+        _name.text = _initialName;
+        _active = _initialActive;
+        _roles = {..._initialRoles};
+        _touched = false;
+        _error = null;
+        _conflict = false;
+      });
+      return true;
+    }
+    return _save(popAfter: false, showSnackBar: false);
+  }
+
+  Future<void> _onApprovalClosed(AccountRoster? roster) async {
+    await widget.controller.refresh(silent: true);
+    if (!mounted) return;
+    final fresh = _latestMemberRecord(roster);
+    if (fresh != null) {
+      setState(() => _applyMemberRecord(fresh));
     }
   }
 
@@ -179,7 +395,7 @@ class _MemberEditorScreenState extends State<MemberEditorScreen> {
       await widget.controller.performAction({
         'action': 'member.delete',
         'id': personId,
-        'version': member['version'] ?? 1,
+        'version': _version,
       });
       final queued = widget.controller.outbox.any(
         (a) => !a.failed && a.payload['action'] == 'member.delete',
@@ -264,7 +480,7 @@ class _MemberEditorScreenState extends State<MemberEditorScreen> {
     return EditorPage(
       controller: c,
       title: member == null ? 'Person anlegen' : 'Person bearbeiten',
-      listenable: _name,
+      listenable: _barListenable,
       status: () => EditorStatus(
         dirty: _dirty && !_busy,
         isNew: member == null,
@@ -272,11 +488,27 @@ class _MemberEditorScreenState extends State<MemberEditorScreen> {
         missing: _nameMissing
             ? EditorGap('Name', field: _nameField, focus: _nameFocus)
             : null,
+        problem: _rightsChanged && c.isOffline
+            ? const EditorGap(
+                'App-Rechte lassen sich nur mit Verbindung ändern.',
+              )
+            : null,
         error: _error,
       ),
       saveLabel: 'Speichern',
       onSave: _save,
       children: (context) => [
+        if (_conflict) ...[
+          NoticeBar(
+            _error ?? 'Die Person wurde inzwischen geändert.',
+            key: const ValueKey('member-editor-conflict'),
+            icon: Icons.error_outline,
+            tone: NoticeTone.error,
+            actionLabel: _busy ? 'Wird geladen …' : 'Aktuellen Stand laden',
+            onAction: _busy ? null : _reloadCurrent,
+          ),
+          const SizedBox(height: StageSpace.l),
+        ],
         ListenableBuilder(
           key: _nameField,
           listenable: _name,
@@ -295,27 +527,31 @@ class _MemberEditorScreenState extends State<MemberEditorScreen> {
         SectionHead(
           'Rollen',
           action: 'Rollen anpassen',
-          onAction: () => openPage(context, RolesAdminScreen(controller: c)),
+          onAction: () async {
+            await openPage(context, RolesAdminScreen(controller: c));
+            if (!mounted) return;
+            final valid = {
+              for (final r in c.personRoles) textValue(r['id']),
+            };
+            setState(() {
+              _roles.retainWhere(valid.contains);
+              if (member != null) _accessReloadToken++;
+            });
+          },
         ),
-        Wrap(
-          spacing: StageSpace.s,
-          runSpacing: StageSpace.xs,
-          children: [
-            for (final r in c.personRoles)
-              FilterChip(
-                label: Text(textValue(r['name'])),
-                selected: _roles.contains(r['id']),
-                onSelected: _busy
-                    ? null
-                    : (selected) => setState(() {
-                        if (selected) {
-                          _roles.add(textValue(r['id']));
-                        } else {
-                          _roles.remove(r['id']);
-                        }
-                      }),
-              ),
-          ],
+        RoleSelector(
+          controller: c,
+          selectedRoleIds: _roles,
+          memberId: member == null ? null : intValue(member['id']),
+          enabled: !_busy,
+          rightsState: _rightsState,
+          onToggle: (id, selected) => setState(() {
+            if (selected) {
+              _roles.add(id);
+            } else {
+              _roles.remove(id);
+            }
+          }),
         ),
         const SizedBox(height: StageSpace.l),
         RowSheet(
@@ -334,7 +570,16 @@ class _MemberEditorScreenState extends State<MemberEditorScreen> {
         ),
         // Everything about the person's app access in one place.
         if (member != null && c.user?.isAdmin == true)
-          PersonAccessSection(controller: c, member: member),
+          PersonAccessSection(
+            controller: c,
+            member: member,
+            reloadToken: _accessReloadToken,
+            beforeOpenApproval: _beforeOpenApproval,
+            onApprovalClosed: _onApprovalClosed,
+            onEntryLoaded: (entry) {
+              if (mounted) setState(() => _accessEntry = entry);
+            },
+          ),
         if (member != null) ...[
           EditorDetails(children: [_productions(intValue(member['id']))]),
           WebsiteProfileLink(controller: c, personId: intValue(member['id'])),

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/account_permissions.dart';
 import '../../../core/app_controller.dart';
 import '../../../core/models.dart';
+import '../../../data/api_client.dart';
 import '../../../shared/feedback.dart';
 import '../../../shared/layout/breakpoints.dart';
 import '../../../shared/navigation.dart';
@@ -10,6 +11,7 @@ import '../../../shared/widgets.dart';
 import '../../auth/ui/sign_in_providers.dart';
 import '../../casting/domain/casting.dart';
 import '../../ensemble/admin/member_editor_screen.dart';
+import '../../ensemble/admin/role_selector.dart';
 import '../domain/account_roster.dart';
 import 'access_row.dart';
 import 'access_widgets.dart';
@@ -58,8 +60,9 @@ String _botTrapNotice(JsonMap a) =>
     'Push-Nachricht. Bitte prüfe die Anfrage besonders sorgfältig.';
 
 /// Links a registration to a person and lets it in: who it is and what to
-/// watch out for first, then the people with a matching name, then the
-/// rights. The bar at the bottom says who gets which rights.
+/// watch out for first, then the people with a matching name, then their
+/// roles (or legacy rights on older servers). The bar at the bottom says who
+/// gets which rights.
 class AccountApprovalScreen extends StatefulWidget {
   const AccountApprovalScreen({
     super.key,
@@ -80,9 +83,21 @@ class _AccountApprovalScreenState extends State<AccountApprovalScreen> {
   int? _person;
   String _role = 'member';
 
+  /// Unified RBAC: selected roles and the exact member version they were
+  /// snapshotted from, updated atomically whenever the person is selected or
+  /// reloaded so concurrent role edits can never be overwritten with a newer
+  /// version.
+  Set<String> _selectedRoleIds = {};
+  int? _memberVersion;
+
+  /// Guards against a late [_refreshPeople] overwriting user-toggled chips.
+  bool _rolesEdited = false;
+
   /// People chosen without a matching name; they stay on offer.
   final _chosen = <int>{};
   bool _showLinked = false;
+
+  bool get _unified => widget.controller.supports(rolePermissionsFeature);
 
   /// The rights on offer (none on older servers), and the ones switched on;
   /// admins have all but that of an author anyway.
@@ -103,19 +118,36 @@ class _AccountApprovalScreenState extends State<AccountApprovalScreen> {
   @override
   void initState() {
     super.initState();
-    _person = widget.initialPersonId;
+    _selectPerson(widget.initialPersonId, recordChosen: true);
     _suggested = _person != null;
-    _choose(_person);
     // Refreshing notifies listeners, which must not happen during build.
     WidgetsBinding.instance.addPostFrameCallback((_) => _refreshPeople());
   }
 
   String get _accountName => textValue(widget.account['name']);
 
-  void _choose(int? id) {
+  int? _recordVersionFor(int id) {
+    final record = widget.controller.memberRecords
+        .where((m) => intValue(m['id']) == id)
+        .firstOrNull;
+    return record == null ? null : intValue(record['version'], 1);
+  }
+
+  void _selectPerson(
+    int? id, {
+    bool recordChosen = false,
+    bool forceReloadRoles = false,
+  }) {
     if (id == null) return;
+    final changed = _person != id;
     _person = id;
-    _chosen.add(id);
+    if (recordChosen) _chosen.add(id);
+    if (changed || forceReloadRoles) {
+      final member = widget.controller.memberById(id);
+      _selectedRoleIds = {...?member?.roleIds};
+      _memberVersion = _recordVersionFor(id);
+      _rolesEdited = false;
+    }
   }
 
   Set<int> get _linked => widget.accounts
@@ -130,12 +162,34 @@ class _AccountApprovalScreenState extends State<AccountApprovalScreen> {
     } catch (_) {
       // The cached list stays usable; refresh errors show in the banner.
     }
-    if (!mounted || _suggested) return;
-    final match = _suggestion;
-    setState(() {
-      _suggested = true;
-      _person ??= match?.id;
-    });
+    if (!mounted) return;
+    if (!_suggested) {
+      final match = _suggestion;
+      setState(() {
+        _suggested = true;
+        if (_person == null && match != null) {
+          _person = match.id;
+          if (!_rolesEdited) {
+            _selectedRoleIds = {...match.roleIds};
+            _memberVersion = _recordVersionFor(match.id);
+          }
+        } else if (_person != null && !_rolesEdited) {
+          final fresh = widget.controller.memberById(_person!);
+          if (fresh != null) {
+            _selectedRoleIds = {...fresh.roleIds};
+            _memberVersion = _recordVersionFor(_person!);
+          }
+        }
+      });
+    } else if (_person != null && !_rolesEdited) {
+      final fresh = widget.controller.memberById(_person!);
+      if (fresh != null) {
+        setState(() {
+          _selectedRoleIds = {...fresh.roleIds};
+          _memberVersion = _recordVersionFor(_person!);
+        });
+      }
+    }
   }
 
   TheaterMember? get _suggestion => uniqueExactMatch(
@@ -152,7 +206,9 @@ class _AccountApprovalScreenState extends State<AccountApprovalScreen> {
       ),
     );
     if (!mounted) return;
-    setState(() => _choose(id));
+    setState(
+      () => _selectPerson(id, recordChosen: true, forceReloadRoles: true),
+    );
   }
 
   /// Everyone who has no account yet, best name match first.
@@ -174,11 +230,18 @@ class _AccountApprovalScreenState extends State<AccountApprovalScreen> {
       },
     );
     if (!mounted) return;
-    setState(() => _choose(person?.id));
+    setState(() => _selectPerson(person?.id, recordChosen: true));
   }
 
   Future<void> _save(bool approve) async {
     if (_busy) return;
+    if (approve && _unified && widget.controller.isOffline) {
+      showProblem(
+        context,
+        'Nur mit Verbindung: Freigabe mit Rollen benötigt eine Verbindung.',
+      );
+      return;
+    }
     setState(() => _busy = true);
     try {
       if (!approve) {
@@ -194,26 +257,53 @@ class _AccountApprovalScreenState extends State<AccountApprovalScreen> {
           scrollable: true,
         );
         if (!confirmed || !mounted) return;
+      } else if (_unified) {
+        final personName =
+            widget.controller.memberById(_person!)?.name ?? _accountName;
+        final effective = effectiveRoleRights(
+          _selectedRoleIds,
+          widget.controller.personRoles,
+        );
+        final confirmed = await confirmApprovalRoleRights(
+          context,
+          name: personName,
+          rights: effective,
+        );
+        if (!confirmed || !mounted) return;
       }
       // The route pops before the confirmation shows.
       final messenger = ScaffoldMessenger.of(context);
-      final outcome = await widget.controller.performAction(
-        approve
-            ? {
-                'action': 'account.approve',
-                'uid': widget.account['uid'],
-                'version': widget.account['version'],
-                'personId': _person,
-                'role': _role,
-                if (_grantable.isNotEmpty) 'permissions': _granted,
-              }
-            : {
-                'action': 'account.status',
-                'uid': widget.account['uid'],
-                'version': widget.account['version'],
-                'status': 'rejected',
-              },
-      );
+      final ActionOutcome outcome;
+      if (approve && _unified) {
+        await widget.controller.performActionOnline({
+          'action': 'account.approve',
+          'uid': widget.account['uid'],
+          'version': widget.account['version'],
+          'personId': _person,
+          'roleIds': _selectedRoleIds.toList(),
+          'memberVersion': _memberVersion ?? 1,
+        });
+        await widget.controller.refresh(silent: true);
+        outcome = ActionOutcome.synced;
+      } else {
+        outcome = await widget.controller.performAction(
+          approve
+              ? {
+                  'action': 'account.approve',
+                  'uid': widget.account['uid'],
+                  'version': widget.account['version'],
+                  'personId': _person,
+                  'role': _role,
+                  if (_grantable.isNotEmpty) 'permissions': _granted,
+                }
+              : {
+                  'action': 'account.status',
+                  'uid': widget.account['uid'],
+                  'version': widget.account['version'],
+                  'status': 'rejected',
+                },
+        );
+      }
       if (!mounted) return;
       Navigator.pop(context);
       final done = approve
@@ -231,7 +321,31 @@ class _AccountApprovalScreenState extends State<AccountApprovalScreen> {
         ),
       );
     } catch (e) {
-      if (mounted) showProblem(context, e);
+      if (approve && _unified && e is ApiException && e.retryable) {
+        await widget.controller.refresh(silent: true);
+        if (mounted) {
+          showProblem(
+            context,
+            'Keine Antwort vom Server – ob das Konto freigegeben wurde, ist '
+            'offen. Der aktuelle Stand wird geladen.',
+          );
+        }
+      } else if (approve &&
+          _unified &&
+          e is ApiException &&
+          e.code == 'version_conflict') {
+        await widget.controller.refresh(silent: true);
+        if (mounted) {
+          setState(() => _selectPerson(_person, forceReloadRoles: true));
+          showProblem(
+            context,
+            'Die Person oder Anfrage wurde inzwischen geändert. Die aktuellen '
+            'Rollen wurden neu geladen – bitte prüfe sie vor dem Freigeben.',
+          );
+        }
+      } else {
+        if (mounted) showProblem(context, e);
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -322,7 +436,7 @@ class _AccountApprovalScreenState extends State<AccountApprovalScreen> {
     return RadioGroup<int>(
       groupValue: _person,
       onChanged: (id) {
-        if (!_busy) setState(() => _person = id);
+        if (!_busy) setState(() => _selectPerson(id));
       },
       child: RowSheet(
         children: [
@@ -380,29 +494,47 @@ class _AccountApprovalScreenState extends State<AccountApprovalScreen> {
 
   Widget _bar() {
     final ready = widget.account['identityReady'] == true;
+    final offline = _unified && widget.controller.isOffline;
     final person = _person == null
         ? null
         : widget.controller.memberById(_person!);
-    final rights = [
-      _role == 'admin' ? 'Admin' : 'Mitglied',
-      for (final p in _granted) accountPermissionLabels[p]!.$1,
-    ].join(' · ');
+    final String rights;
+    if (_unified) {
+      final effective = effectiveRoleRights(
+        _selectedRoleIds,
+        widget.controller.personRoles,
+      );
+      rights = [
+        if (effective.admin) 'Admin',
+        for (final p in effective.permissions) rolePermissionLabels[p]!.$1,
+        if (!effective.admin && effective.permissions.isEmpty) 'Mitglied',
+      ].join(' · ');
+    } else {
+      rights = [
+        _role == 'admin' ? 'Admin' : 'Mitglied',
+        for (final p in _granted) accountPermissionLabels[p]!.$1,
+      ].join(' · ');
+    }
     return BottomActionBar(
       message: _busy
           ? 'Wird gesendet …'
           : !ready
           ? 'E-Mail-Adresse noch nicht bestätigt'
+          : offline
+          ? 'Nur mit Verbindung'
           : _person == null
           ? 'Noch fehlt: Person'
           : person?.name ?? 'Person gewählt',
-      detail: _busy || !ready
+      detail: _busy || !ready || offline
           ? null
           : _person == null
           ? 'Antippen öffnet die Auswahl'
           : rights,
-      onMessageTap: _busy || !ready || _person != null ? null : _pickPerson,
+      onMessageTap: _busy || !ready || offline || _person != null
+          ? null
+          : _pickPerson,
       action: FilledButton(
-        onPressed: _busy || _person == null || !ready
+        onPressed: _busy || _person == null || !ready || offline
             ? null
             : () => _save(true),
         child: const Text('Verknüpfen & freigeben'),
@@ -448,38 +580,62 @@ class _AccountApprovalScreenState extends State<AccountApprovalScreen> {
                       const SizedBox(height: StageSpace.m),
                       linked,
                     ],
-                    const SectionHead('Zugriff'),
-                    DropdownButtonFormField<String>(
-                      initialValue: _role,
-                      isExpanded: true,
-                      decoration: const InputDecoration(labelText: 'Rechte'),
-                      items: const [
-                        DropdownMenuItem(
-                          value: 'member',
-                          child: Text('Mitglied'),
-                        ),
-                        DropdownMenuItem(value: 'admin', child: Text('Admin')),
-                      ],
-                      onChanged: (s) => setState(() => _role = s!),
-                    ),
-                    for (final p in _grantable)
-                      if (includedNote(p, _granted) case final included)
-                        SwitchListTile(
-                          key: ValueKey('approval-permission-$p'),
-                          contentPadding: EdgeInsets.zero,
-                          value: included != null || _permissions.contains(p),
-                          onChanged: _busy || included != null
-                              ? null
-                              : (v) => setState(
-                                  () => v
-                                      ? _permissions.add(p)
-                                      : _permissions.remove(p),
-                                ),
-                          title: Text(accountPermissionLabels[p]!.$1),
-                          subtitle: Text(
-                            included ?? accountPermissionLabels[p]!.$2,
+                    if (_unified) ...[
+                      const SectionHead('Rollen'),
+                      RoleSelector(
+                        controller: widget.controller,
+                        selectedRoleIds: _selectedRoleIds,
+                        enabled: !_busy && _person != null,
+                        rightsState: RoleRightsState.pendingApproval,
+                        disabledHint:
+                            'Wähle zuerst eine Person, um ihre Rollen zu '
+                            'prüfen.',
+                        onToggle: (id, selected) => setState(() {
+                          if (selected) {
+                            _selectedRoleIds.add(id);
+                          } else {
+                            _selectedRoleIds.remove(id);
+                          }
+                          _rolesEdited = true;
+                        }),
+                      ),
+                    ] else ...[
+                      const SectionHead('Zugriff'),
+                      DropdownButtonFormField<String>(
+                        initialValue: _role,
+                        isExpanded: true,
+                        decoration: const InputDecoration(labelText: 'Rechte'),
+                        items: const [
+                          DropdownMenuItem(
+                            value: 'member',
+                            child: Text('Mitglied'),
                           ),
-                        ),
+                          DropdownMenuItem(
+                            value: 'admin',
+                            child: Text('Admin'),
+                          ),
+                        ],
+                        onChanged: (s) => setState(() => _role = s!),
+                      ),
+                      for (final p in _grantable)
+                        if (includedNote(p, _granted) case final included)
+                          SwitchListTile(
+                            key: ValueKey('approval-permission-$p'),
+                            contentPadding: EdgeInsets.zero,
+                            value: included != null || _permissions.contains(p),
+                            onChanged: _busy || included != null
+                                ? null
+                                : (v) => setState(
+                                    () => v
+                                        ? _permissions.add(p)
+                                        : _permissions.remove(p),
+                                  ),
+                            title: Text(accountPermissionLabels[p]!.$1),
+                            subtitle: Text(
+                              included ?? accountPermissionLabels[p]!.$2,
+                            ),
+                          ),
+                    ],
                     const SizedBox(height: StageSpace.xl),
                     Center(
                       child: TextButton(

@@ -169,7 +169,7 @@ export function createHttpServer({ theater: defaultTheater, verifyToken, deleteI
       if (!['/auth/session', '/auth/logout', '/devices'].includes(route)) theater.account(identity.uid);
       const body = ['POST', 'PUT', 'DELETE'].includes(req.method) ? await readBody(req, route) : {};
       // Approving accounts and changing roles or rights: rare, so worth Google's current answer.
-      if (route === '/actions' && !fresh && typeof body.action === 'string' && body.action.startsWith('account.')) {
+      if (route === '/actions' && !fresh && typeof body.action === 'string' && (body.action.startsWith('account.') || ['member.save', 'personRole.save', 'personRole.delete'].includes(body.action))) {
         identity = await authenticate({ fresh: true });
         if (!identity?.uid) throw new AppError(401, 'Ungültige Anmeldung.');
       }

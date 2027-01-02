@@ -27,6 +27,14 @@ class ChangelogEntry {
 /// matches the app version.
 const changelog = [
   ChangelogEntry(
+    version: '0.27.0',
+    date: '2. Januar 2027',
+    items: [
+      'Für Technik und Autoren: Deine Vereinsrollen wie „Technik“ oder „Autor“ bringen die passenden App-Rechte jetzt direkt mit – etwa Cues im Drehbuch eintragen oder eigene Stücke schreiben.',
+      'Für die Theaterleitung: Rollen und App-Rechte liegen jetzt an genau einem Ort. Unter „Rollen verwalten“ legst du fest, welche App-Rechte an einer Rolle hängen (einschließlich „Admin“), und unter „Person bearbeiten“ sowie bei der Kontofreigabe weist du Rollen gesammelt zu – auch „Autor“ für dich selbst, während dein eigenes Admin-Recht geschützt bleibt. Ältere App-Versionen können Personen mit bestehender Admin-Rolle erst nach dem Update freigeben.',
+    ],
+  ),
+  ChangelogEntry(
     version: '0.26.0',
     date: '2. Januar 2027',
     items: [

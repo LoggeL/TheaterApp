@@ -48,11 +48,34 @@ String rightsSummary(AccessRights rights) {
 }
 
 const _permissionIcons = {
+  adminPermission: Icons.admin_panel_settings_outlined,
   eventsPermission: Icons.edit_calendar_outlined,
   cuesPermission: Icons.tune_rounded,
   scriptPermission: Icons.history_edu_outlined,
   authorPermission: Icons.auto_stories_outlined,
 };
+
+/// Pills for a role's attached App-Rechte (`admin`, `events`, `cues`,
+/// `script`, `author`), using the same colours and icons as [RightsPills].
+List<Widget> rolePermissionPills(
+  BuildContext context,
+  Iterable<String> permissions, {
+  bool muted = false,
+}) {
+  final mutedColor = Theme.of(context).colorScheme.onSurfaceVariant;
+  return [
+    for (final p in normalizeRolePermissions(permissions))
+      StatePill(
+        rolePermissionLabels[p]?.$1 ?? p,
+        color: muted
+            ? mutedColor
+            : p == adminPermission
+            ? StageTheme.violet
+            : StageTheme.green,
+        icon: _permissionIcons[p],
+      ),
+  ];
+}
 
 /// The rights of an entry as pills: "Admin", each granted right, "Regie:
 /// Stück" and "Mitglied" when there is nothing else. Rights of a suspended

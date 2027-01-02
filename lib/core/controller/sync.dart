@@ -33,8 +33,17 @@ extension SyncController on AppController {
   /// rights). Throws when the server refused it or could not be reached;
   /// after an [ApiException.retryable] error it is open whether the change
   /// arrived.
-  Future<JsonMap> performActionOnline(JsonMap body) =>
-      remote('/actions', method: 'POST', body: body, idempotencyKey: _uuid());
+  Future<JsonMap> performActionOnline(JsonMap body) async {
+    _mutationVersion++;
+    final result = await remote(
+      '/actions',
+      method: 'POST',
+      body: body,
+      idempotencyKey: _uuid(),
+    );
+    _mutationVersion++;
+    return result;
+  }
 
   /// The result of the outbox entry [id] right after it was handed over:
   /// throws its rejection, else reports whether it is still queued.

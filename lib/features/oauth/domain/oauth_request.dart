@@ -17,7 +17,7 @@ class OAuthRequest {
   ];
 
   /// Known before anyone has signed in and the server can be asked.
-  static const _siteNames = {'theaterblatt': 'TheaterBlatt'};
+  static const _siteNames = {'theaterblatt': 'Curtainfall'};
 
   /// The request a page at [path] and [query] stands for; null for every
   /// other page of the app.

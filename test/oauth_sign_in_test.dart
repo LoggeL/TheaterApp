@@ -23,7 +23,7 @@ import 'firebase_access_test.dart' show FakeIdentity;
 import 'page_quality.dart';
 import 'probentag_fixture.dart' show loadRoboto, setDevice, stageApp;
 
-const _site = 'https://blatt.logge.top/';
+const _site = 'https://curtainfall.logge.top/';
 const _state = 'a b+c&d=%?/ü';
 
 Uri _address([Map<String, String?> changes = const {}]) => Uri(
@@ -112,8 +112,8 @@ class _Server {
           : {
               'client': {
                 'id': 'theaterblatt',
-                'name': 'TheaterBlatt',
-                'host': 'blatt.logge.top',
+                'name': 'Curtainfall',
+                'host': 'curtainfall.logge.top',
               },
               'scopes': scopes,
             },
@@ -183,7 +183,7 @@ void main() {
       }
       final request = _request(_address())!;
       expect(request.fields, _address().queryParameters);
-      expect(request.siteName, 'TheaterBlatt');
+      expect(request.siteName, 'Curtainfall');
       expect(request.refusal, _refusal);
     });
 
@@ -206,9 +206,10 @@ void main() {
       for (final other in [
         '',
         _site,
-        'https://blatt.logge.top.example.invalid/?code=abc',
-        'https://blatt.logge.top/other?code=abc',
-        'http://blatt.logge.top/?code=abc',
+        'https://blatt.logge.top/?code=abc',
+        'https://curtainfall.logge.top.example.invalid/?code=abc',
+        'https://curtainfall.logge.top/other?code=abc',
+        'http://curtainfall.logge.top/?code=abc',
         'javascript:alert(1)//$_site?',
       ]) {
         expect(request.accepts(other), isFalse, reason: other);
@@ -232,8 +233,8 @@ void main() {
     await server.controller.init();
     await server.signIn();
     await _open(tester, server, page);
-    expect(find.text('Weiter zu TheaterBlatt?'), findsOneWidget);
-    expect(find.textContaining('blatt.logge.top'), findsOneWidget);
+    expect(find.text('Weiter zu Curtainfall?'), findsOneWidget);
+    expect(find.textContaining('curtainfall.logge.top'), findsOneWidget);
     expect(find.text('Test Person'), findsOneWidget);
     expect(find.text('person@example.invalid'), findsOneWidget);
     expect(find.text('Deine Figuren aus dem Bühnenlauf'), findsOneWidget);
@@ -246,7 +247,7 @@ void main() {
     await tester.pump(const Duration(minutes: 2));
     expect(page.left, isEmpty);
 
-    await _tap(tester, 'Weiter zu TheaterBlatt');
+    await _tap(tester, 'Weiter zu Curtainfall');
     expect(server.asked.last.method, 'POST');
     expect(jsonDecode(server.asked.last.body), page.address.queryParameters);
     expect(page.left, [server.answer]);
@@ -269,7 +270,7 @@ void main() {
     await _open(tester, server, page);
     expect(find.textContaining('90 Tage'), findsOneWidget);
     expect(find.textContaining('Kulissen'), findsNothing);
-    await _tap(tester, 'Weiter zu TheaterBlatt');
+    await _tap(tester, 'Weiter zu Curtainfall');
     expect(jsonDecode(server.asked.last.body)['scope'], 'profile runner_sync');
     await _close(tester, server);
   });
@@ -300,13 +301,13 @@ void main() {
     await server.controller.init();
     await _open(tester, server, page);
     expect(find.byType(OAuthSignInNotice), findsOneWidget);
-    expect(find.text('Damit geht es weiter zu TheaterBlatt.'), findsOneWidget);
+    expect(find.text('Damit geht es weiter zu Curtainfall.'), findsOneWidget);
     expect(server.asked, isEmpty);
     await server.signIn();
     await tester.pumpAndSettle();
     expect(find.byType(OAuthConsentScreen), findsOneWidget);
     expect(page.left, isEmpty);
-    await _tap(tester, 'Weiter zu TheaterBlatt');
+    await _tap(tester, 'Weiter zu Curtainfall');
     expect(page.left, [server.answer]);
     await _close(tester, server);
   });
@@ -336,7 +337,7 @@ void main() {
     await _open(tester, server, page);
     expect(find.byType(ApprovalPendingScreen), findsOneWidget);
     expect(find.textContaining('erst mit einem freigegebenen'), findsOneWidget);
-    await _tap(tester, 'Zurück zu TheaterBlatt');
+    await _tap(tester, 'Zurück zu Curtainfall');
     expect(page.left, [_refusal]);
     expect(server.asked.single.method, 'GET');
     await _close(tester, server);
@@ -400,16 +401,16 @@ void main() {
     await server.controller.init();
     await server.signIn();
     await _open(tester, server, page);
-    expect(find.text('Weiter zu TheaterBlatt'), findsNothing);
+    expect(find.text('Weiter zu Curtainfall'), findsNothing);
     server.offline = false;
     await _tap(tester, 'Erneut versuchen');
     // The same while confirming: the question stays with the reason.
     server.offline = true;
-    await _tap(tester, 'Weiter zu TheaterBlatt');
+    await _tap(tester, 'Weiter zu Curtainfall');
     expect(page.left, isEmpty);
     expect(find.byType(AuthNotice), findsOneWidget);
     server.offline = false;
-    await _tap(tester, 'Weiter zu TheaterBlatt');
+    await _tap(tester, 'Weiter zu Curtainfall');
     expect(page.left, [server.answer]);
     await _close(tester, server);
   });
@@ -420,7 +421,7 @@ void main() {
     await server.controller.init();
     await server.signIn();
     await _open(tester, server, page);
-    await _tap(tester, 'Weiter zu TheaterBlatt');
+    await _tap(tester, 'Weiter zu Curtainfall');
     expect(page.left, isEmpty);
     expect(find.textContaining('passt nicht zu dieser'), findsOneWidget);
     await _close(tester, server);
@@ -438,7 +439,7 @@ void main() {
       error: 'Dein Zugang ist noch nicht freigegeben.',
       code: 'access',
     );
-    await _tap(tester, 'Weiter zu TheaterBlatt');
+    await _tap(tester, 'Weiter zu Curtainfall');
     expect(page.left, isEmpty);
     expect(
       find.text('Dein Zugang ist noch nicht freigegeben.'),
@@ -461,7 +462,7 @@ void main() {
       error: 'Bitte neu anmelden.',
       code: 'unauthorized',
     );
-    await _tap(tester, 'Weiter zu TheaterBlatt');
+    await _tap(tester, 'Weiter zu Curtainfall');
     expect(find.byType(OAuthSignInNotice), findsOneWidget);
     server.refuses = null;
     await server.signIn();
@@ -510,7 +511,7 @@ void main() {
     }
     expect(order, [
       'Anderes Konto verwenden',
-      'Weiter zu TheaterBlatt',
+      'Weiter zu Curtainfall',
       'Abbrechen',
     ]);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);

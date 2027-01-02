@@ -116,7 +116,7 @@ test('only admins grant and revoke; pushes tell the person, repeating is a no-op
   assert.deepEqual(pushed(), ['Technik-Recht entzogen', 'Du kannst keine Cues mehr eintragen oder ändern.']);
   // With another right that includes it there is nothing to tell about this one.
   cues(['cues', 'script']);
-  assert.deepEqual(pushed(), ['Deine Rechte wurden geändert', 'Neu: „Technik“ und „Drehbuch bearbeiten“.']);
+  assert.deepEqual(pushed(), ['Drehbuch bearbeiten freigeschaltet', 'Du kannst jetzt Drehbücher schreiben und Zeilen und Cues ändern.']);
   cues(['script']);
   assert.deepEqual(store.all('pushJobs'), []);
   grant('leo', ['script', 'events']);
@@ -152,9 +152,9 @@ test('rights need a linked account; suspended accounts keep them and can lose th
   action({ action: 'account.status', uid: 'leo', status: 'rejected', version: store.account('leo').version });
   assert.deepEqual(store.account('leo').permissions, []);
   assert.throws(() => grant('leo', ['events']), { status: 409 });
-  // Rejected with a person, it can come back; without its old rights.
+  // Under unified role-based permissions, re-approving a linked account derives its rights from the person's current roles.
   action({ action: 'account.status', uid: 'leo', status: 'approved', version: store.account('leo').version });
-  assert.deepEqual(app.snapshot('leo').user.permissions, []);
+  assert.deepEqual(app.snapshot('leo').user.permissions, ['events']);
 });
 
 test('approval, role changes and reconsidering set or reset the rights', t => {

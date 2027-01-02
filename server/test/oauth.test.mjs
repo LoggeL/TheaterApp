@@ -8,7 +8,7 @@ import { createHttpServer } from '../src/http.mjs';
 import { Store } from '../src/store.mjs';
 import { Theater } from '../src/theater.mjs';
 
-const site = 'https://blatt.logge.top/', local = 'http://127.0.0.1:4173/';
+const site = 'https://curtainfall.logge.top/', previousSite = 'https://blatt.logge.top/', local = 'http://127.0.0.1:4173/';
 const verifier = randomBytes(32).toString('base64url'), challenge = createHash('sha256').update(verifier).digest('base64url');
 const asked = { response_type: 'code', client_id: 'theaterblatt', redirect_uri: site, scope: 'profile runner', state: 'zustand-1', code_challenge: challenge, code_challenge_method: 'S256' };
 
@@ -34,13 +34,13 @@ test('the whole way: confirm in the app, redeem with PKCE, read name, picture an
   const { call, look, confirm, exchange, userinfo, theater } = await setup(t);
   const shown = await look();
   assert.equal(shown.status, 200);
-  assert.deepEqual(shown.body, { client: { id: 'theaterblatt', name: 'TheaterBlatt', host: 'blatt.logge.top' }, scopes: ['profile', 'runner'] });
+  assert.deepEqual(shown.body, { client: { id: 'theaterblatt', name: 'Curtainfall', host: 'curtainfall.logge.top' }, scopes: ['profile', 'runner'] });
   assert.equal(shown.headers.get('cache-control'), 'no-store');
   const state = 'a b+c&d=%?';
   const yes = await confirm({ ...asked, state });
   assert.equal(yes.status, 200);
   assert.deepEqual(Object.keys(yes.body), ['redirectUri']);
-  assert.match(yes.body.redirectUri, /^https:\/\/blatt\.logge\.top\/\?code=[\w-]{43}&state=/);
+  assert.match(yes.body.redirectUri, /^https:\/\/curtainfall\.logge\.top\/\?code=[\w-]{43}&state=/);
   const back = new URL(yes.body.redirectUri);
   assert.deepEqual([...back.searchParams.keys()], ['code', 'state']);
   assert.equal(back.searchParams.get('state'), state);
@@ -63,6 +63,13 @@ test('the whole way: confirm in the app, redeem with PKCE, read name, picture an
   assert.match(picture.headers.get('cache-control'), /no-store/);
   const own = await call('GET', `/media/${theater.profile(theater.account('toni')).avatarId}`, { token: 'test-token' });
   assert.deepEqual(picture.bytes, own.bytes);
+});
+
+test('the previous Curtainfall address is still a valid, distinct return address', async t => {
+  const { look, signIn, userinfo } = await setup(t);
+  const fields = { ...asked, redirect_uri: previousSite };
+  assert.equal((await look(fields)).body.client.host, 'blatt.logge.top');
+  assert.equal((await userinfo(await signIn(fields))).status, 200);
 });
 
 test('runner_sync: only figures, with consent, beyond the login and only while approved', async t => {
@@ -135,7 +142,7 @@ test('an unknown client or return address is named as such and gets no code', as
   const { look, confirm, rows, call } = await setup(t);
   const wrong = [
     { client_id: 'fremd' }, { client_id: '' }, { client_id: '__proto__' }, { redirect_uri: '' },
-    ...['https://blatt.logge.top', 'https://blatt.logge.top/x', 'https://blatt.logge.top/?a=1', 'https://blatt.logge.top/#a', 'http://blatt.logge.top/', 'https://BLATT.logge.top/', 'https://blatt.logge.top.evil.example/', 'https://blatt.logge.top@evil.example/', 'https://evil.example/?https://blatt.logge.top/', 'javascript:alert(1)', 'http://127.0.0.1:9999/'].map(redirect_uri => ({ redirect_uri })),
+    ...['https://curtainfall.logge.top', 'https://curtainfall.logge.top/x', 'https://curtainfall.logge.top/?a=1', 'https://curtainfall.logge.top/#a', 'http://curtainfall.logge.top/', 'https://CURTAINFALL.logge.top/', 'https://curtainfall.logge.top.evil.example/', 'https://curtainfall.logge.top@evil.example/', 'https://evil.example/?https://curtainfall.logge.top/', 'javascript:alert(1)', 'http://127.0.0.1:9999/'].map(redirect_uri => ({ redirect_uri })),
   ];
   for (const change of wrong) for (const send of [look, confirm]) {
     const { status, body } = await send({ ...asked, ...change });
@@ -245,7 +252,7 @@ test('redeemed twice at once, no token survives', async t => {
 
 test('a code belongs to its verifier, return address and client, and one attempt uses it up', async t => {
   const { code, exchange, rows } = await setup(t);
-  for (const changes of [{ code_verifier: randomBytes(32).toString('base64url') }, { code_verifier: challenge }, { redirect_uri: local }, { redirect_uri: 'https://blatt.logge.top' }]) {
+  for (const changes of [{ code_verifier: randomBytes(32).toString('base64url') }, { code_verifier: challenge }, { redirect_uri: local }, { redirect_uri: previousSite }, { redirect_uri: 'https://curtainfall.logge.top' }]) {
     const once = await code(), { status, body } = await exchange(once, changes);
     assert.deepEqual([status, body.error], [400, 'invalid_grant'], JSON.stringify(changes));
     assert.equal((await exchange(once)).body.error, 'invalid_grant', 'the right answer comes too late');
@@ -390,14 +397,14 @@ test('nothing of a code, token or request reaches the log', async t => {
 
 test('browsers of other sites get nothing, and no frame can hold the page', async t => {
   const { origin, call, code, signIn } = await setup(t), token = await signIn(), once = await code();
-  for (const from of ['https://blatt.logge.top', 'null', origin]) {
+  for (const from of ['https://curtainfall.logge.top', 'null', origin]) {
     const redeem = await call('POST', '/oauth/token', { headers: { Origin: from }, body: { grant_type: 'authorization_code', code: once, redirect_uri: site, client_id: 'theaterblatt', code_verifier: verifier } });
     assert.equal(redeem.status, 403, from);
     const read = await call('GET', '/oauth/userinfo', { token, headers: { Origin: from } });
     assert.equal(read.status, 403, from);
     if (from !== origin) assert.equal(read.headers.get('access-control-allow-origin'), null);
   }
-  assert.equal((await call('OPTIONS', '/oauth/userinfo', { headers: { Origin: 'https://blatt.logge.top' } })).status, 403);
+  assert.equal((await call('OPTIONS', '/oauth/userinfo', { headers: { Origin: 'https://curtainfall.logge.top' } })).status, 403);
   for (const path of ['/oauth/authorize', `/oauth/authorize?${new URLSearchParams(asked)}`, '/oauth/authorize/', '/oauth%2Fauthorize']) {
     const page = await fetch(origin + path);
     assert.equal(page.status, 200, path);
@@ -427,9 +434,9 @@ test('config tells other sites that there is a way, and only then', async t => {
 test('local return addresses come only from the environment, never into production', t => {
   const store = new Store(); t.after(() => store.close());
   const theater = new Theater(store), uris = env => oauthFromEnvironment(theater, env).clients.get('theaterblatt').redirectUris;
-  assert.deepEqual(uris({}), [site]);
-  assert.deepEqual(uris({ OAUTH_EXTRA_REDIRECT_URIS: `theaterblatt=${local}, theaterblatt=http://localhost:5000/` }), [site, local, 'http://localhost:5000/']);
-  assert.deepEqual(uris({ NODE_ENV: 'production' }), [site]);
+  assert.deepEqual(uris({}), [site, previousSite]);
+  assert.deepEqual(uris({ OAUTH_EXTRA_REDIRECT_URIS: `theaterblatt=${local}, theaterblatt=http://localhost:5000/` }), [site, previousSite, local, 'http://localhost:5000/']);
+  assert.deepEqual(uris({ NODE_ENV: 'production' }), [site, previousSite]);
   for (const env of [{ OAUTH_EXTRA_REDIRECT_URIS: `theaterblatt=${local}`, NODE_ENV: 'production' }, ...['fremd=https://x.example/', 'https://x.example/', 'theaterblatt=http://x.example/', 'theaterblatt=https://x.example', 'theaterblatt=https://x.example/?a=1', 'theaterblatt=https://x.example/#a', 'theaterblatt=javascript:alert(1)'].map(OAUTH_EXTRA_REDIRECT_URIS => ({ OAUTH_EXTRA_REDIRECT_URIS }))]) assert.throws(() => uris(env), JSON.stringify(env));
   assert.deepEqual(oauthClients.flatMap(client => client.redirectUris).filter(uri => !uri.startsWith('https:')), []);
 });
