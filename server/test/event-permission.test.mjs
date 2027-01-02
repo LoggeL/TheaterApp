@@ -152,9 +152,9 @@ test('rights need a linked account; suspended accounts keep them and can lose th
   action({ action: 'account.status', uid: 'leo', status: 'rejected', version: store.account('leo').version });
   assert.deepEqual(store.account('leo').permissions, []);
   assert.throws(() => grant('leo', ['events']), { status: 409 });
-  // Rejected with a person, it can come back; without its old rights.
+  // Under unified role-based permissions, re-approving a linked account derives its rights from the person's current roles.
   action({ action: 'account.status', uid: 'leo', status: 'approved', version: store.account('leo').version });
-  assert.deepEqual(app.snapshot('leo').user.permissions, []);
+  assert.deepEqual(app.snapshot('leo').user.permissions, ['events']);
 });
 
 test('approval, role changes and reconsidering set or reset the rights', t => {
