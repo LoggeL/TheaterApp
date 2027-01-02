@@ -42,7 +42,7 @@ $('no').onclick = () => location.replace(query.get('redirect_uri') + '?error=acc
 
 const freePort = () => new Promise((done, failed) => { const probe = createServer(); probe.once('error', failed); probe.listen(0, '127.0.0.1', () => { const { port } = probe.address(); probe.close(() => done(port)); }); });
 
-/** Starts it. `redirectUris` are additional return addresses of TheaterBlatt; `close` ends it and removes its files. */
+/** Starts it. `redirectUris` are additional return addresses of Curtainfall; `close` ends it and removes its files. */
 export async function startOAuthDev({ port = 0, redirectUris = [], webDir = null, figures = 12, clock, log = () => {} } = {}) {
   if (process.env.NODE_ENV === 'production') throw new Error('This server accepts fixed tokens and is for tests only.');
   const home = mkdtempSync(join(tmpdir(), 'theater-oauth-'));
@@ -89,6 +89,6 @@ export async function startOAuthDev({ port = 0, redirectUris = [], webDir = null
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const { values } = parseArgs({ options: { port: { type: 'string', default: '8798' }, redirect: { type: 'string', multiple: true, default: [] }, web: { type: 'string' }, figures: { type: 'string', default: '12' } } });
   const dev = await startOAuthDev({ port: Number(values.port), redirectUris: values.redirect, webDir: values.web ? resolve(values.web) : null, figures: Number(values.figures), log: console.log });
-  console.log(`TheaterApp-Testserver: ${dev.origin}\nAnmeldeseite: ${dev.origin}/oauth/authorize\nFirebase-Bearer: test-token, test-token-neu, test-token-wartet, test-token-pruefung\nRückadressen: ${['https://blatt.logge.top/', ...values.redirect].join(', ')}`);
+  console.log(`TheaterApp-Testserver: ${dev.origin}\nAnmeldeseite: ${dev.origin}/oauth/authorize\nFirebase-Bearer: test-token, test-token-neu, test-token-wartet, test-token-pruefung\nRückadressen: ${dev.oauth.clients.get('theaterblatt').redirectUris.join(', ')}`);
   for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => dev.close().then(() => process.exit(0)));
 }

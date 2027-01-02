@@ -24,7 +24,7 @@ Die SQLite-Tabellen `passkeys` und `passkey_users` enthalten öffentliche Schlü
 
 ## Anmeldung für andere Seiten
 
-Freigegebene Mitglieder können sich mit ihrem Theaterkonto auf einer anderen Seite anmelden. Einziger Kunde ist das Kartenspiel TheaterBlatt auf `https://blatt.logge.top/`. Der Ablauf ist OAuth 2.0 mit Authorization Code und PKCE (RFC 6749, 7636, 9700). Der Server steht in `server/src/oauth.mjs`, die App-Seite unter `lib/features/oauth`.
+Freigegebene Mitglieder können sich mit ihrem Theaterkonto auf einer anderen Seite anmelden. Einziger Kunde ist das Kartenspiel Curtainfall auf `https://curtainfall.logge.top/`. Die Kennung `theaterblatt` bleibt bestehen. Auch die bisherige Rücksprungadresse `https://blatt.logge.top/` ist noch registriert. Beim Einlösen muss die Adresse exakt der aus der Anfrage entsprechen. Der Ablauf ist OAuth 2.0 mit Authorization Code und PKCE (RFC 6749, 7636, 9700). Der Server steht in `server/src/oauth.mjs`, die App-Seite unter `lib/features/oauth`.
 
 1. Die andere Seite öffnet `https://app.kolpingtheater-ramsen.de/oauth/authorize` mit `response_type=code`, `client_id`, `redirect_uri`, `scope`, `state`, `code_challenge` und `code_challenge_method=S256`. Das ist die Web-App. Die Anfrage bleibt in der Adresse stehen und übersteht dadurch Anmeldung, Registrierung und Neuladen.
 2. Wer nicht angemeldet ist, meldet sich zuerst wie gewohnt an. Wer auf die Freigabe wartet, erfährt das und kann zurückgehen.
@@ -38,7 +38,7 @@ Alle API-Pfade liegen unter `/api/mobile/v1`. Dass es den Ablauf gibt, meldet `/
 | --- | --- |
 | `profile` (Pflicht) | `sub` (Firebase-UID), Name, ob es ein Profilbild gibt, und das Bild selbst |
 | `runner` | freigeschaltete Figuren, Kulissen, Hindernisse und Effekte aus dem Bühnenlauf; leer, wenn die Person nie gespielt hat |
-| `runner_sync` (statt `runner`, nur TheaterBlatt) | nur eigene Figuren einschließlich Kostümen und Unikaten, bei Anmeldung und für 90 Tage über einen eigenen Lesezugang |
+| `runner_sync` (statt `runner`, nur Curtainfall) | nur eigene Figuren einschließlich Kostümen und Unikaten, bei Anmeldung und für 90 Tage über einen eigenen Lesezugang |
 
 Regeln:
 

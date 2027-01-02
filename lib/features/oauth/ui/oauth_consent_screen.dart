@@ -63,15 +63,17 @@ class _Question extends StatelessWidget {
     // Signed out a moment ago; the sign-in takes over with the next frame.
     if (user == null) return const SizedBox.shrink();
     final title = 'Weiter zu ${question.name}?';
+    final subtitle = 'Du bist danach auf ${question.host} angemeldet.';
+    final textTheme = Theme.of(context).textTheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         WholeWords(
-          texts: [(title, Theme.of(context).textTheme.headlineLarge!)],
-          child: AuthTitle(
-            title,
-            'Du bist danach auf ${question.host} angemeldet.',
-          ),
+          texts: [
+            (title, textTheme.headlineLarge!),
+            (subtitle, textTheme.bodyLarge!),
+          ],
+          child: AuthTitle(title, subtitle),
         ),
         const SizedBox(height: StageSpace.l),
         RowSheet(
