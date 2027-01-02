@@ -358,6 +358,21 @@ extension ScriptEditorStructures on ScriptEditor {
   };
 }
 
+/// An editor whose server offers on-demand AI assistance for the story owner.
+abstract interface class ScriptEditorAi {
+  /// Whether AI assistance is currently available; null for non-owners or
+  /// before the server has reported it.
+  ValueListenable<bool?> get storyAi;
+}
+
+extension ScriptEditorStoryAi on ScriptEditor {
+  /// See [ScriptEditorAi.storyAi]; null for other editors.
+  ValueListenable<bool?>? get storyAi => switch (this) {
+    ScriptEditorAi(:final storyAi) => storyAi,
+    _ => null,
+  };
+}
+
 /// An editor whose script others read scene by scene, and remark on.
 abstract interface class ScriptEditorRemarks {
   /// Another number after every change of their remarks; null as long as the

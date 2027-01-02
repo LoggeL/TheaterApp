@@ -278,6 +278,9 @@ class ScriptSync {
 
   /// See [ScriptEditorStructuring.structuring].
   final structuring = ValueNotifier<bool?>(null);
+
+  /// See [ScriptEditorAi.storyAi].
+  final ai = ValueNotifier<bool?>(null);
   bool _due = false, _pollDue = false, _visible = true, _closed = false;
   int _attempts = 0, _limit = _maxOps;
   bool _limitReached = false;
@@ -690,6 +693,11 @@ class ScriptSync {
       structuring.value = works;
     } else if (!access.value.isOwner) {
       structuring.value = null;
+    }
+    if (answer['ai'] case final bool works) {
+      ai.value = works;
+    } else if (!access.value.isOwner) {
+      ai.value = null;
     }
     final value = answer['editors'];
     if (value is! List) return;

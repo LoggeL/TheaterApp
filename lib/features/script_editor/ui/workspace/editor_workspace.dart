@@ -22,8 +22,10 @@ import '../../state/page_format_store.dart';
 import '../../state/page_marks_store.dart';
 import '../../state/scene_sharing.dart';
 import '../../state/scene_structure.dart';
+import '../../state/story_ai.dart';
 import '../actions/edit_dialogs.dart' as edit;
 import '../actions/line_actions.dart';
+import '../ai/story_ai_flow.dart';
 import '../dialogs/jump_palette.dart';
 import '../dialogs/keys_help.dart';
 import '../dialogs/overview_screen.dart';
@@ -77,6 +79,7 @@ class EditorWorkspace extends StatefulWidget {
     this.onSheet,
     this.area,
     this.onArea,
+    @visibleForTesting this.storyAi,
   });
   final ScriptEditor editor;
   final String title;
@@ -109,6 +112,9 @@ class EditorWorkspace extends StatefulWidget {
   /// change, to keep it.
   final StoryArea? area;
   final ValueChanged<StoryArea?>? onArea;
+
+  /// Injected in tests; in the app created when the server supports `storyAi`.
+  final StoryAi? storyAi;
 
   /// From here on the scenes stand beside the manuscript, and with [both] the
   /// column on the right as well.
@@ -150,6 +156,11 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
 
   /// Null where single scenes cannot be shared.
   SceneSharing? _sharing;
+
+  /// Null where the server does not support on-demand AI assistance.
+  StoryAi? _ai;
+  bool _ownsAi = false;
+  StoryAiFlow? _aiFlow;
 
   final _scope = FocusScopeNode(debugLabel: 'script editor');
   final _reading = ValueNotifier<String?>(null);
@@ -233,6 +244,24 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     if (controller case final controller? when controller.sharesScenes) {
       desk.sharing = _sharing = SceneSharing(controller, editor);
       _mayShare();
+    }
+    if (widget.storyAi case final injected?) {
+      _ai = injected;
+      _ownsAi = false;
+    } else if (controller case final controller? when controller.hasStoryAi) {
+      _ai = StoryAi(controller, editor);
+      _ownsAi = true;
+    }
+    if (_ai case final ai?) {
+      _aiFlow = StoryAiFlow(
+        page: context,
+        bench: this,
+        ai: ai,
+        openSheet: _openSheet,
+        isForeground: () =>
+            mounted && !_quiet && (ModalRoute.of(context)?.isCurrent ?? true),
+        onClosed: () => unawaited(_keepKeys()),
+      );
     }
     _wasEmpty = _empty;
     insight = ScriptInsight(editor)..addListener(_tellSheet);
@@ -368,6 +397,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     structuring.runs?.removeListener(_makeRoom);
     structuring.dispose();
     desk.dispose();
+    _aiFlow?.dispose();
+    if (_ownsAi) _ai?.dispose();
     _sharing?.dispose();
     _scope.dispose();
     _reading.dispose();
@@ -1049,6 +1080,12 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
   }
 
   /// A thought that belongs nowhere yet, with the scene one is in.
+  bool get _aiAllowed => _ai != null && _ai!.allowed;
+
+  Future<void> _openAi() async {
+    await _aiFlow?.open();
+  }
+
   Future<void> _capture() async {
     if (!_access.hasStory) return;
     await captureThought(
@@ -1237,6 +1274,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
           _capture,
           keys: '$commandKey+J',
         ),
+      if (_aiAllowed)
+        DeskAction(Icons.auto_awesome_outlined, 'KI-Hilfe …', _openAi),
       DeskAction(
         Icons.grid_on_rounded,
         'Übersicht',
@@ -1407,6 +1446,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
                 onSide: _toggleSide,
                 onFind: _find,
                 onCapture: _access.hasStory ? _capture : null,
+                onAi: _aiAllowed ? _openAi : null,
+                aiRunning: _aiAllowed ? _ai!.running : null,
                 onPublish: _empty ? null : _publish,
                 mayPublish: _mayPublish,
                 shareWays: _shareWays,
