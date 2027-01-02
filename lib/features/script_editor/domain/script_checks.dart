@@ -191,9 +191,13 @@ List<SourceScene> freeScenes(ScriptSource source) => [
 ];
 
 /// The played lines whose speaker is missing; publishing asks for one.
-List<String> linesWithoutRole(ScriptSource source) => [
+/// With [sceneIds], only lines in those scenes are checked.
+List<String> linesWithoutRole(ScriptSource source, {Set<String>? sceneIds}) => [
   for (final block in withoutHidden(source.played).blocks)
-    if (block.kind == BlockKind.dialogue && block.roles.isEmpty) block.id,
+    if ((sceneIds == null || sceneIds.contains(block.sceneId)) &&
+        block.kind == BlockKind.dialogue &&
+        block.roles.isEmpty)
+      block.id,
 ];
 
 /// What people call [scene]: 'Szene 3', or its title when it has no number.

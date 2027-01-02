@@ -2,6 +2,7 @@ import { berlinDateTime, customReminderMinutes, defaultReminders, eventNotificat
 import { berlinDay, berlinParts, fromBerlin, seriesExtension, seriesOccurrences, seriesRetime, seriesRhythm, seriesSummary, seriesUntil } from './event-series.mjs';
 import { compareProductionsNewestFirst } from './production-order.mjs';
 import { forgetScriptAuthor } from './script-source.mjs';
+import { forgetAiRunsOf } from './story-ai-store.mjs';
 import { authorChanged, claimDrafts, isLeft, isPrivate, ownsStory, seesScript, storiesOwned } from './story-access.mjs';
 import { forgetReviewer } from './scene-shares.mjs';
 import { leadPushKinds, memberPushKinds } from './push-kinds.mjs';
@@ -78,7 +79,7 @@ export const plannedReminderMinLeadMs = 2 * 60 * 60 * 1000;
 // An optional reason when an event is called off (`event.cancel`); shown in the app and in the push.
 export const cancelReasonMaxLength = 300;
 // Additive API features this server supports; clients only offer what is listed here.
-export const apiFeatures = Object.freeze(['addressedToMe', 'absenceOutcome', 'eventDetailsV2', 'pollPush', 'pollRemind', 'pollDelete', 'pollMultiSelect', 'nudges', 'errorCodes', 'slotNotices', 'lateDeclines', 'seriesEdit', 'feedback', 'feedbackTickets', 'productionScopeEvents', 'stageRunner', 'ensembleProfiles', 'pushSettings', 'accountRole', 'calendarFeed', 'autoAccept', 'accountPermissions', 'storyShares', 'sceneShares', 'seriesManage', 'runnerUnlocks', 'perfTelemetry', 'runnerDupes', 'runnerEnsemble', 'runnerDailyBonus', 'runnerMissions', 'runnerEventCrates', 'runnerRoleFigures', 'runnerUniqueFigures', 'runnerCratePoints', 'runnerCrateTargets', 'runnerPackGoals', 'runnerContentReleases', 'forms', 'runnerGiftFigure', 'runnerCollection', 'runnerMonthlyLeaderboard', 'runnerAdminCatalog', 'accountPasswordResetLink', 'runnerMonthlyGala', 'runnerGageCrates', 'eventCancel', 'runnerWeekly', 'runnerWeeklyRewards', 'runnerWeeklyResults', 'runnerReleaseSchedule', 'serverNotices', 'runnerCalendar', 'scriptEditor', 'cueEditing', 'scriptDraft']);
+export const apiFeatures = Object.freeze(['addressedToMe', 'absenceOutcome', 'eventDetailsV2', 'pollPush', 'pollRemind', 'pollDelete', 'pollMultiSelect', 'nudges', 'errorCodes', 'slotNotices', 'lateDeclines', 'seriesEdit', 'feedback', 'feedbackTickets', 'productionScopeEvents', 'stageRunner', 'ensembleProfiles', 'pushSettings', 'accountRole', 'calendarFeed', 'autoAccept', 'accountPermissions', 'storyShares', 'sceneShares', 'seriesManage', 'runnerUnlocks', 'perfTelemetry', 'runnerDupes', 'runnerEnsemble', 'runnerDailyBonus', 'runnerMissions', 'runnerEventCrates', 'runnerRoleFigures', 'runnerUniqueFigures', 'runnerCratePoints', 'runnerCrateTargets', 'runnerPackGoals', 'runnerContentReleases', 'forms', 'runnerGiftFigure', 'runnerCollection', 'runnerMonthlyLeaderboard', 'runnerAdminCatalog', 'accountPasswordResetLink', 'runnerMonthlyGala', 'runnerGageCrates', 'eventCancel', 'runnerWeekly', 'runnerWeeklyRewards', 'runnerWeeklyResults', 'runnerReleaseSchedule', 'serverNotices', 'runnerCalendar', 'scriptEditor', 'cueEditing', 'scriptDraft', 'partialPublish', 'storyAi']);
 // Rights an admin can give single member accounts on top of their role; admins have all of them.
 // `events` ("Termine verwalten") covers planning and running all events, series and Terminfinder,
 // `cues` ("Technik") the cues of published scripts and nothing else in them, `script` ("Drehbuch
@@ -744,6 +745,7 @@ export class Theater {
     forgetFeedbackAccount(this.store, targetUid);
     forgetFormSubmissions(this.store, submission => submission.accountUid === targetUid);
     forgetReviewer(this.store, targetUid);
+    forgetAiRunsOf(this.store, targetUid);
     this.store.deleteAccount(targetUid);
     this.store.audit(actor, 'account.delete', targetUid);
   }

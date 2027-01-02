@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:theater_app/core/json.dart';
 import 'package:theater_app/data/api_client.dart';
 import 'package:theater_app/features/script_editor/data/script_backend.dart';
+import 'package:theater_app/features/script_editor/domain/script_diff.dart';
 import 'package:theater_app/features/script_editor/domain/script_model.dart';
 import 'package:theater_app/features/script_editor/domain/script_ops.dart';
 import 'package:theater_app/features/script_editor/domain/script_source.dart';
@@ -92,23 +93,92 @@ class ScriptServer {
     if (_hides(member)) 'cards': <Object>[],
   };
 
-  JsonMap? get published => editions.isEmpty
-      ? null
-      : {
-          for (final key in ['edition', 'seq', 'at', 'by', 'note'])
-            key: editions.last[key],
-        };
+  JsonMap? get published {
+    if (editions.isEmpty) return null;
+    final last = editions.last;
+    return {
+      for (final key in ['edition', 'seq', 'at', 'by', 'note']) key: last[key],
+      if (last['partial'] == true) 'partial': true,
+      if (last['partial'] == true && last['sceneIds'] != null)
+        'sceneIds': last['sceneIds'],
+    };
+  }
 
-  void _publish(String note, String by) => editions.add({
-    'edition': editions.length + 1,
-    'seq': model.seq,
-    'at': now.toIso8601String(),
-    'by': {'id': 1, 'name': by},
-    'note': note,
-    'scenes': model.playedScenes.length,
-    'blocks': model.source.played.blocks.length,
-    'source': _withoutCards(),
-  });
+  void _publish(String note, String by) {
+    final played = model.source.played;
+    if (editions.isNotEmpty) {
+      final lastSource = ScriptSource.fromJson(jsonMap(editions.last['source']));
+      if (diffScripts(lastSource, played).isEmpty) {
+        if (editions.last['partial'] == true) {
+          editions.last['seq'] = model.seq;
+          editions.last.remove('partial');
+          editions.last.remove('sceneIds');
+        }
+        return;
+      }
+    }
+    editions.add({
+      'edition': editions.length + 1,
+      'seq': model.seq,
+      'at': now.toIso8601String(),
+      'by': {'id': 1, 'name': by},
+      'note': note,
+      'scenes': model.playedScenes.length,
+      'blocks': played.blocks.length,
+      'source': _withoutCards(),
+    });
+  }
+
+  JsonMap _publishScenes(String note, String by, List<String> sceneIds) {
+    final selected = sceneIds.toSet();
+    final previous = editions.isEmpty
+        ? null
+        : ScriptSource.fromJson(jsonMap(editions.last['source']));
+    final mixed = model.source.mixedForPublish(previous, selected);
+    final played = model.source.played;
+    final partial = !diffScripts(mixed, played).isEmpty;
+    final ids = [for (final s in mixed.scenes) s.id];
+    final stored = jsonDecode(jsonEncode({...mixed.toJson(), 'cards': const []}));
+    if (editions.isNotEmpty && previous != null && diffScripts(previous, mixed).isEmpty) {
+      if (editions.last['partial'] == true && !partial) {
+        editions.last['seq'] = model.seq;
+        editions.last.remove('partial');
+        editions.last.remove('sceneIds');
+        return {
+          'edition': editions.last['edition'],
+          'revision': 'r${editions.last['edition']}',
+        };
+      }
+      return {
+        'edition': editions.last['edition'],
+        'revision': 'r${editions.last['edition']}',
+        if (editions.last['partial'] == true) 'partial': true,
+        if (editions.last['partial'] == true)
+          'sceneIds': editions.last['sceneIds'],
+      };
+    }
+    editions.add({
+      'edition': editions.length + 1,
+      'seq': partial ? 0 : model.seq,
+      'at': now.toIso8601String(),
+      'by': {'id': 1, 'name': by},
+      'note': note,
+      'scenes': {
+        for (final s in mixed.scenes)
+          if (!isPreSceneId(s.id)) sceneGroupKey(s.id),
+      }.length,
+      'blocks': mixed.blocks.length,
+      if (partial) 'partial': true,
+      if (partial) 'sceneIds': ids,
+      'source': stored,
+    });
+    return {
+      'edition': editions.length,
+      'revision': 'r${editions.length}',
+      if (partial) 'partial': true,
+      if (partial) 'sceneIds': ids,
+    };
+  }
 
   /// Editions and backups know nothing of the story.
   Object? _withoutCards() =>
@@ -287,6 +357,15 @@ class ScriptServer {
         }
         _publish('${body['note']}', member);
         return {'edition': editions.length, 'revision': 'r${editions.length}'};
+      case 'POST publishscenes':
+        if (body!['seq'] != model.seq) {
+          _refuse(409, 'Inzwischen geändert.', 'version_conflict');
+        }
+        final ids = [for (final id in jsonList(body['sceneIds'])) textValue(id)];
+        if (ids.isEmpty) {
+          _refuse(400, 'Mindestens eine Szene muss veröffentlicht werden.', 'empty_script');
+        }
+        return _publishScenes('${body['note']}', member, ids);
       case 'GET editions':
         return {
           'editions': [

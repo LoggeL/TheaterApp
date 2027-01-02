@@ -19,15 +19,15 @@ class SharingServer extends ScriptServer {
     super.permissions,
     super.draft,
     bool sharing = true,
+    bool partialPublish = false,
   }) {
-    if (!sharing) return;
     final capabilities = jsonMap(data['capabilities']);
     data['capabilities'] = {
       ...capabilities,
       'features': [
         ...jsonList(capabilities['features']),
-        'storyShares',
-        'sceneShares',
+        if (sharing) ...['storyShares', 'sceneShares'],
+        if (partialPublish) 'partialPublish',
       ],
     };
   }
@@ -45,8 +45,18 @@ class SharingServer extends ScriptServer {
   final Set<int> reviewers = {};
   final Map<String, JsonMap> shown = {};
 
-  void show(String scene, String readers, {String? at, bool changed = false}) =>
-      shown[scene] = {'readers': readers, 'at': at, 'changed': changed};
+  void show(
+    String scene,
+    String readers, {
+    String? at,
+    bool changed = false,
+    bool? published,
+  }) => shown[scene] = {
+    'readers': readers,
+    'at': at,
+    'changed': changed,
+    'published': ?published,
+  };
 
   /// Every change that arrived.
   final List<JsonMap> changes = [];

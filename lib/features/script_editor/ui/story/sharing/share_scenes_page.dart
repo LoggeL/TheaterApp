@@ -5,6 +5,7 @@ import '../../../../../shared/widgets.dart';
 import '../../../../../shared/widgets/one_line_segmented_button.dart';
 import '../../../domain/free/free_text.dart' show isFree, sceneBeginnings;
 import '../../../domain/planning/scene_plan.dart' show sceneName;
+import '../../../domain/script_editor.dart';
 import '../../../domain/script_source.dart';
 import '../../../state/scene_sharing.dart';
 import '../wishes/person_label.dart' show PersonFace;
@@ -77,6 +78,12 @@ class _ShareScenesState extends State<_ShareScenes> with SharingPage {
   /// Everybody reads the edition of a play that was published.
   bool get _isPublished => !widget.sharing.editor.isDraft;
 
+  /// Whether [id] is part of the current published edition.
+  bool _isScenePublished(String id) =>
+      _shares?.scenes[id]?.published ??
+      widget.sharing.editor.publishedSceneIds?.contains(id) ??
+      _isPublished;
+
   @override
   void initState() {
     super.initState();
@@ -127,14 +134,16 @@ class _ShareScenesState extends State<_ShareScenes> with SharingPage {
     _done = null;
   });
 
-  /// Whether its readers see something else than what is written now. After
-  /// the play was published nobody knows that of a single scene.
+  /// Whether its readers see something else than what is written now.
   bool _isBehind(SourceScene scene) => switch (_shares!.scenes[scene.id]) {
     _ when scene.parked || isFree(scene) => false,
     null => false,
     final shared =>
       shared.changed ||
-          shared.at == null && widget.sharing.editor.hasUnpublished,
+          shared.at == null &&
+              (shared.published == false ||
+                  shared.published == null &&
+                      widget.sharing.editor.hasUnpublished),
   };
 
   /// Who reads all the chosen scenes now, if that is the same for them.
@@ -274,12 +283,25 @@ class _ShareScenesState extends State<_ShareScenes> with SharingPage {
     ];
     if (behind.isEmpty) return const [];
     final changed = behind.where((id) => shares.scenes[id]!.changed).length;
+    final withoutStand = behind
+        .where(
+          (id) =>
+              !shares.scenes[id]!.changed &&
+              shares.scenes[id]!.at == null &&
+              shares.scenes[id]!.published == false,
+        )
+        .length;
     return [
       NoticeBar(
-        switch (changed) {
-          0 => 'Freigegebene Szenen liest man gerade wie veröffentlicht.',
-          1 => 'Eine freigegebene Szene hat sich geändert.',
-          _ => '$changed freigegebene Szenen haben sich geändert.',
+        switch ((changed, withoutStand)) {
+          (0, 0) => 'Freigegebene Szenen liest man gerade wie veröffentlicht.',
+          (0, 1) => 'Eine freigegebene Szene hat noch keinen Stand.',
+          (0, final count) => '$count freigegebene Szenen haben noch keinen Stand.',
+          (1, 0) => 'Eine freigegebene Szene hat sich geändert.',
+          (final count, 0) => '$count freigegebene Szenen haben sich geändert.',
+          _ =>
+            '${behind.length} freigegebene Szenen haben noch nicht den '
+                'aktuellen Stand.',
         },
         key: const ValueKey('share-changed'),
         icon: Icons.history_edu_outlined,
@@ -359,7 +381,9 @@ class _ShareScenesState extends State<_ShareScenes> with SharingPage {
         null => null,
         _ when scene.parked => 'Liegt in der Ablage, gerade liest sie niemand',
         final shared => [
-          standText(shared.at),
+          shared.at == null && !_isScenePublished(scene.id)
+              ? 'Noch kein Stand freigegeben'
+              : standText(shared.at),
           if (free)
             'der freie Text ist nicht dabei'
           else if (shared.changed)
@@ -469,12 +493,18 @@ class _ShareScenesState extends State<_ShareScenes> with SharingPage {
           : 'Von frei geschriebenen Szenen liest man den letzten gegliederten '
                 'Stand, von den anderen den Text von jetzt.';
     }
+    final allChosenPublished =
+        _chosen.isNotEmpty && _chosen.every(_isScenePublished);
+    final anyChosenPublished = _chosen.any(_isScenePublished);
     return switch (readers) {
       null => 'Bisher verschieden freigegeben. Wer soll sie lesen?',
       != SceneReaders.author when aside =>
         'Was in der Ablage liegt, liest gerade niemand.',
-      SceneReaders.author when _isPublished =>
+      SceneReaders.author when allChosenPublished =>
         'Alle lesen${changes ? ' dann' : ''} nur die veröffentlichte Ausgabe.',
+      SceneReaders.author when anyChosenPublished =>
+        'Veröffentlichte Szenen lesen alle${changes ? ' dann' : ''} in der '
+            'veröffentlichten Ausgabe, die übrigen siehst nur du.',
       SceneReaders.author =>
         changes ? 'Dann siehst nur noch du sie.' : 'Bisher siehst nur du sie.',
       SceneReaders.review when nobody =>

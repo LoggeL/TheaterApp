@@ -5,6 +5,9 @@ import 'package:theater_app/data/demo_data.dart';
 import 'package:theater_app/data/local_store.dart';
 import 'package:theater_app/features/scripts/scripts.dart';
 
+import 'app_controller_test.dart' show signIn;
+import 'script_server_fixture.dart' show ScriptServer, playId;
+
 ScriptCue _cue(
   String id,
   String scene,
@@ -442,5 +445,218 @@ void main() {
       expect(find.byType(LineLearningScreen), findsOneWidget);
       await close(tester, controller);
     });
+  });
+
+  group('partial and evolving editions', () {
+    ScriptServer serverWithScenes(int count) {
+      final server = ScriptServer()..edition = count;
+      server.published = count;
+      server.scenes = [
+        {'id': '1', 'number': '1', 'title': 'Am Steg', 'ordinal': 0},
+        if (count >= 2)
+          {'id': 's-2', 'number': '2', 'title': 'In der Küche', 'ordinal': 1},
+        if (count >= 3)
+          {'id': 's-3', 'number': '3', 'title': 'Am Bahnhof', 'ordinal': 2},
+      ];
+      server.lines = [
+        {
+          'id': 'lena-1',
+          'sceneId': '1',
+          'category': 'dialogue',
+          'roles': ['LENA'],
+          'text': 'Wo ist der Schlüssel?',
+        },
+        {
+          'id': 'oskar-1',
+          'sceneId': '1',
+          'category': 'dialogue',
+          'roles': ['r-2'],
+          'text': 'Unter der Matte.',
+        },
+        if (count >= 2)
+          {
+            'id': 'lena-2',
+            'sceneId': 's-2',
+            'category': 'dialogue',
+            'roles': ['LENA'],
+            'text': 'Da liegt kein Schlüssel.',
+          },
+        if (count >= 3)
+          {
+            'id': 'lena-3',
+            'sceneId': 's-3',
+            'category': 'dialogue',
+            'roles': ['LENA'],
+            'text': 'Der Zug fährt ab.',
+          },
+      ];
+      server.describe(playId, {
+        'scriptEdition': count,
+        'revision': 'script-v2-$count',
+      });
+      return server;
+    }
+
+    Future<AppController> signedInController(
+      WidgetTester tester,
+      ScriptServer server,
+    ) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final controller = server.controller();
+      await signIn(controller);
+      await controller.setPreference('learn.$playId.roles', ['LENA']);
+      return controller;
+    }
+
+    testWidgets(
+      'cached Edition 1 auto-fetches Edition 2 on open and reacts to scriptStamp updates',
+      (tester) async {
+        final server = serverWithScenes(1);
+        final controller = await signedInController(tester, server);
+        // Cache Edition 1 locally.
+        await controller.loadScript(playId);
+        expect(controller.scripts[playId]!.scenes.length, 1);
+
+        // Server advances to Edition 2 and snapshot refreshes before opening Lernmodus.
+        server
+          ..edition = 2
+          ..published = 2
+          ..scenes = serverWithScenes(2).scenes
+          ..lines = serverWithScenes(2).lines
+          ..describe(playId, {'scriptEdition': 2, 'revision': 'script-v2-2'});
+        await controller.refresh(silent: true);
+
+        // Cached script still has only scene 1 until LineLearningScreen checks for updates.
+        expect(controller.scripts[playId]!.scenes.length, 1);
+        await tester.pumpWidget(
+          MaterialApp(
+            home: LineLearningScreen(
+              controller: controller,
+              productionId: playId,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('learn-scene-1')), findsOneWidget);
+        expect(find.byKey(const ValueKey('learn-scene-s-2')), findsOneWidget);
+
+        // While open on setup, Edition 3 arrives via snapshot refresh.
+        server
+          ..edition = 3
+          ..published = 3
+          ..scenes = serverWithScenes(3).scenes
+          ..lines = serverWithScenes(3).lines
+          ..describe(playId, {'scriptEdition': 3, 'revision': 'script-v2-3'});
+        await controller.refresh(silent: true);
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('learn-scene-s-3')), findsOneWidget);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        controller.dispose();
+      },
+    );
+
+    testWidgets(
+      'mid-drill script update is deferred until the drill finishes and keeps existing progress',
+      (tester) async {
+        final server = serverWithScenes(1);
+        final controller = await signedInController(tester, server);
+        await controller.loadScript(playId);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: LineLearningScreen(
+              controller: controller,
+              productionId: playId,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Start drill on Edition 1 (1 card for Lena).
+        await tester.tap(find.byKey(const ValueKey('learn-start')));
+        await tester.pumpAndSettle();
+        expect(find.text('1 / 1'), findsOneWidget);
+
+        // While drilling, Edition 2 arrives on the server and snapshot refreshes.
+        server
+          ..edition = 2
+          ..published = 2
+          ..scenes = serverWithScenes(2).scenes
+          ..lines = serverWithScenes(2).lines
+          ..describe(playId, {'scriptEdition': 2, 'revision': 'script-v2-2'});
+        await controller.refresh(silent: true);
+        await tester.pumpAndSettle();
+
+        // Active drill stays intact (still 1 / 1 on scene 1).
+        expect(find.text('1 / 1'), findsOneWidget);
+        await tester.tap(find.byKey(const ValueKey('learn-reveal')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('learn-known')));
+        await tester.pumpAndSettle();
+        expect(find.text('Durchgang geschafft.'), findsOneWidget);
+
+        // Returning to overview applies Edition 2 and keeps scene 1 progress.
+        await tester.tap(find.byKey(const ValueKey('learn-overview')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('learn-scene-1')), findsOneWidget);
+        expect(find.byKey(const ValueKey('learn-scene-s-2')), findsOneWidget);
+        final progress = LearnProgress.fromJson(
+          controller.preferences['learn.$playId.progress'],
+        );
+        final doc = controller.scripts[playId]!;
+        final lena1 = doc.cues.firstWhere((c) => c.id == 'lena-1');
+        final lena2 = doc.cues.firstWhere((c) => c.id == 'lena-2');
+        expect(progress.of(lena1).box, 1);
+        expect(progress.of(lena2).isNew, isTrue);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        controller.dispose();
+      },
+    );
+
+    testWidgets(
+      'stale scene filter falls back to all scenes in memory without overwriting preference, while empty stays empty',
+      (tester) async {
+        final server = serverWithScenes(2);
+        final controller = await signedInController(tester, server);
+        await controller.loadScript(playId);
+
+        // Stale selection: points only to a dropped scene.
+        await controller.setPreference('learn.$playId.scenes', ['dropped']);
+        await tester.pumpWidget(
+          MaterialApp(
+            home: LineLearningScreen(
+              controller: controller,
+              productionId: playId,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        // Falls back to all scenes in memory (2 Lena lines) without touching stored pref.
+        expect(find.text('2 Repliken'), findsOneWidget);
+        expect(controller.preferences['learn.$playId.scenes'], ['dropped']);
+
+        // Explicit empty selection ("Keine") must remain empty.
+        await tester.pumpWidget(const SizedBox.shrink());
+        await controller.setPreference('learn.$playId.scenes', <String>[]);
+        await tester.pumpWidget(
+          MaterialApp(
+            home: LineLearningScreen(
+              controller: controller,
+              productionId: playId,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Keine Repliken in dieser Auswahl'), findsOneWidget);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        controller.dispose();
+      },
+    );
   });
 }

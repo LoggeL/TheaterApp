@@ -34,7 +34,7 @@ const onDemandFile = /^\/web-assets\/[a-f0-9]{16}\/(assets\/assets\/games\/[\w-]
 // (`account.*` via POST /actions). Errors marked `transient` (Google unreachable) become 503,
 // every other one 401.
 // `oauth` (oauth.mjs) signs people in to other sites; without it the app and those sites see no such way.
-export function createHttpServer({ theater: defaultTheater, verifyToken, deleteIdentity = null, passwordResetAuth = null, passkeys = null, oauth = null, scriptService: defaultScriptService, focusBridge: defaultFocusBridge = null, media: defaultMedia = null, structure, review = null, backup = null, botCheck = null, clientIpHeader = '', allowedOrigins = [], authProviders = ['password', 'google.com'], webDir = null, appOrigin = null, calendarLimiter = new CalendarFeedLimiter(), perf = null }) {
+export function createHttpServer({ theater: defaultTheater, verifyToken, deleteIdentity = null, passwordResetAuth = null, passkeys = null, oauth = null, scriptService: defaultScriptService, focusBridge: defaultFocusBridge = null, media: defaultMedia = null, structure, storyAi, review = null, backup = null, botCheck = null, clientIpHeader = '', allowedOrigins = [], authProviders = ['password', 'google.com'], webDir = null, appOrigin = null, calendarLimiter = new CalendarFeedLimiter(), perf = null }) {
   const origins = new Set(allowedOrigins);
   const telemetry = perf ?? new PerfTelemetry(defaultTheater.store);
   // Serialised before the head, so Server-Timing's `app` includes it.
@@ -314,7 +314,7 @@ export function createHttpServer({ theater: defaultTheater, verifyToken, deleteI
       if (account && req.method === 'DELETE') return json(res, 200, await theater.deleteAccount(identity.uid, account[1], body.version, theater === defaultTheater ? deleteIdentity : null));
       const detail = route.match(/^\/admin\/events\/([^/]+)$/);
       if (detail && req.method === 'GET') return json(res, 200, theater.eventDetails(identity.uid, detail[1]));
-      const written = await scriptRoute({ theater, scriptService, structure: theater === defaultTheater ? structure : undefined, uid: identity.uid, method: req.method, route, query: requestUrl.searchParams, body });
+      const written = await scriptRoute({ theater, scriptService, structure: theater === defaultTheater ? structure : undefined, storyAi: theater === defaultTheater ? storyAi : undefined, uid: identity.uid, method: req.method, route, query: requestUrl.searchParams, body });
       if (written) return json(res, 200, written);
       const script = route.match(/^\/productions\/([^/]+)\/script$/);
       if (script && req.method === 'GET') return json(res, 200, theater.script(identity.uid, script[1]));

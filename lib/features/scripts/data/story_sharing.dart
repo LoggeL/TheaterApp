@@ -79,6 +79,7 @@ class StoryShares {
                 : SceneReaders.review,
             at: dateValue(s['at']),
             changed: s['changed'] == true,
+            published: s['published'] is bool ? s['published'] as bool : null,
           ),
       };
 

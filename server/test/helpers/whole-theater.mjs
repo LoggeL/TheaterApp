@@ -13,6 +13,7 @@ import { Theater } from '../../src/theater.mjs';
 import { createHttpServer } from '../../src/http.mjs';
 import { AiDesk } from '../../src/ai-desk.mjs';
 import { SceneStructure } from '../../src/scene-structure.mjs';
+import { StoryAi } from '../../src/story-ai.mjs';
 import { aiWorker } from './ai-worker.mjs';
 import { realWorker } from './real-worker.mjs';
 
@@ -35,9 +36,12 @@ for (const [uid, permissions] of [['sam', ['script', 'author']], ['rita', []], [
 // What the worker says next, the last one again and again.
 let answers = [{ reason: 'failed' }];
 const worker = aiWorker(directory, () => { const [next] = answers; if (answers.length > 1) answers.shift(); return next; });
-const structure = new SceneStructure({ desk: new AiDesk(directory) });
-const server = createHttpServer({ theater, structure, verifyToken: async uid => identity(uid) });
+const aiDesk = new AiDesk(directory);
+const structure = new SceneStructure({ desk: aiDesk });
+const storyAi = new StoryAi({ desk: aiDesk });
+const server = createHttpServer({ theater, structure, storyAi, verifyToken: async uid => identity(uid) });
 structure.start();
+storyAi.start();
 
 let service = null;
 const commands = {
@@ -60,7 +64,7 @@ const commands = {
   state: () => ({ orders: worker.orders, cancelled: worker.cancelled, tables: Object.fromEntries(store.db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map(({ name }) => [name, store.db.prepare(`SELECT * FROM "${name}"`).all()])) }),
 };
 const say = value => process.stdout.write(`${JSON.stringify(value)}\n`);
-const end = () => { worker.stop(); service?.stop(); structure.close(); server.closeAllConnections(); server.close(); store.close(); rmSync(home, { recursive: true, force: true }); process.exit(0); };
+const end = () => { worker.stop(); service?.stop(); structure.close(); storyAi.close(); server.closeAllConnections(); server.close(); store.close(); rmSync(home, { recursive: true, force: true }); process.exit(0); };
 createInterface({ input: process.stdin }).on('line', line => {
   const { id, ...command } = JSON.parse(line), [[name, value]] = Object.entries(command);
   try { say({ id, ...commands[name](value) }); } catch (error) { say({ id, error: String(error.stack) }); }

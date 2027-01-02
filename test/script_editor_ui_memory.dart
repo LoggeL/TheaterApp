@@ -44,7 +44,11 @@ typedef _Step = ({List<ScriptOp> ops, String? typedIn});
 /// A script held in memory, by the same rules as the one that is saved: for
 /// looking at the editor and testing its pages without a server.
 class MemoryEditor extends ChangeNotifier
-    implements ScriptEditor, ScriptEditorProblems, ScriptEditorHistory {
+    implements
+        ScriptEditor,
+        ScriptEditorProblems,
+        ScriptEditorHistory,
+        ScriptEditorPartial {
   MemoryEditor(ScriptSource source, {this.isDraft = false})
     : _model = ScriptModel.of(source) {
     if (!isDraft) {
@@ -76,8 +80,19 @@ class MemoryEditor extends ChangeNotifier
   int changes = 0;
   String? editing;
 
+  /// The sceneIds passed to the last [publish] call (null for full publish).
+  List<String>? lastPublishedSceneIds;
+
   @override
   bool isDraft;
+  @override
+  int? get publishedEdition =>
+      isDraft || _editions.isEmpty ? null : _editions.last.edition.edition;
+  @override
+  List<String>? get publishedSceneIds =>
+      isDraft || _editions.isEmpty || !_editions.last.edition.partial
+      ? null
+      : _editions.last.edition.sceneIds;
   @override
   bool hasUnpublished = false;
   @override
@@ -583,17 +598,36 @@ class MemoryEditor extends ChangeNotifier
     source,
   );
   @override
-  Future<ScriptEdition> publish({String note = ''}) async {
+  Future<ScriptEdition> publish({
+    String note = '',
+    List<String>? sceneIds,
+  }) async {
+    lastPublishedSceneIds = sceneIds == null ? null : [...sceneIds];
+    final previous = isDraft || _editions.isEmpty ? null : _editions.last.source;
+    final publishedSource = sceneIds == null
+        ? source.played
+        : source.mixedForPublish(previous, sceneIds.toSet());
+    final isPartial =
+        sceneIds != null && !compare(publishedSource, source.played).isEmpty;
+    final ids = isPartial
+        ? List<String>.unmodifiable([for (final s in publishedSource.scenes) s.id])
+        : null;
     final edition = ScriptEdition(
       edition: _editions.length + 1,
       at: DateTime(2026, 12, 23, 20),
       by: 'Sebastian',
       note: note,
-      scenes: source.played.scenes.length,
-      blocks: source.played.blocks.length,
+      scenes: {
+        for (final s in publishedSource.scenes)
+          if (!isPreSceneId(s.id)) sceneGroupKey(s.id),
+      }.length,
+      blocks: publishedSource.blocks.length,
+      partial: isPartial,
+      sceneIds: ids,
     );
-    _editions.add((edition: edition, source: source));
-    hasUnpublished = isDraft = false;
+    _editions.add((edition: edition, source: publishedSource));
+    isDraft = false;
+    hasUnpublished = isPartial;
     notifyListeners();
     return edition;
   }

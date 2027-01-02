@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
 import '../../../../app/theme/stage_tokens.dart';
@@ -30,6 +31,8 @@ class TopBar extends StatelessWidget {
     required this.onSide,
     required this.onFind,
     required this.onCapture,
+    this.onAi,
+    this.aiRunning,
     required this.onPublish,
     this.mayPublish = true,
     this.shareWays,
@@ -47,6 +50,12 @@ class TopBar extends StatelessWidget {
 
   /// Takes down a thought, from any view; null where none can be kept.
   final VoidCallback? onCapture;
+
+  /// Opens on-demand AI assistance; null for non-owners or unsupported servers.
+  final VoidCallback? onAi;
+
+  /// Whether an AI job is currently active in the background.
+  final ValueListenable<bool>? aiRunning;
 
   /// Null as long as there is nothing to publish.
   final VoidCallback? onPublish;
@@ -88,6 +97,8 @@ class TopBar extends StatelessWidget {
             final roomy = wide && width >= 1080 && !large;
             final tablet = width >= 600;
             final shares = shareWays != null;
+            final aiInBar = onAi != null && tablet && !large;
+            final extra = aiInBar ? 1 : 0;
             final tabs = TabLine.widthOf(
               context,
               ViewTabs.tabsFor(access),
@@ -98,9 +109,12 @@ class TopBar extends StatelessWidget {
             final beside =
                 !large &&
                 (wide
-                    ? width - tabs - 9 * _button - 176 >= 2 * 160
+                    ? width - tabs - (9 + extra) * _button - 176 >= 2 * 160
                     : !showViews &&
-                          width - tabs - (shares ? 9 : 7) * _button >= 112);
+                          width -
+                                  tabs -
+                                  ((shares ? 9 : 7) + extra) * _button >=
+                              112);
             final below = !beside && showViews;
             // The word needs room, but says more than any sign.
             final worded =
@@ -138,6 +152,27 @@ class TopBar extends StatelessWidget {
                     'Gedanke festhalten ($commandKey+J)',
                     Icons.lightbulb_outline_rounded,
                     onCapture,
+                  );
+            final ai = !aiInBar
+                ? const SizedBox.shrink()
+                : aiRunning == null
+                ? button('KI-Hilfe', Icons.auto_awesome_outlined, onAi)
+                : Watch(
+                    on: aiRunning!,
+                    what: () => [aiRunning!.value],
+                    builder: (context) => IconButton(
+                      key: const ValueKey('top-bar-ai'),
+                      tooltip: aiRunning!.value
+                          ? 'KI-Hilfe läuft …'
+                          : 'KI-Hilfe',
+                      onPressed: onAi,
+                      icon: aiRunning!.value
+                          ? const SizedBox.square(
+                              dimension: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.auto_awesome_outlined),
+                    ),
                   );
             final side = button(
               wide && sideOpen
@@ -186,11 +221,20 @@ class TopBar extends StatelessWidget {
                         const SizedBox(width: StageSpace.xs),
                         Expanded(
                           child: Watch(
-                            on: Listenable.merge([editor, bench.pages]),
+                            on: Listenable.merge([
+                              editor,
+                              editor.structure,
+                              bench.pages,
+                            ]),
                             what: () => [
                               editor.saveState,
                               editor.isDraft,
                               editor.hasUnpublished,
+                              editor.publishedEdition,
+                              editor.isPartiallyPublished,
+                              editor.publishedSceneCount,
+                              if (editor.isPartiallyPublished)
+                                editor.playableSceneCount,
                               editor.hasChoices,
                               bench.pages.count,
                             ],
@@ -249,6 +293,7 @@ class TopBar extends StatelessWidget {
                           side,
                         // A phone has no room for both; the menu knows it.
                         if (tablet || !shares) capture,
+                        if (aiInBar) ai,
                         MoreButton(
                           title: bench.title,
                           touch: bench.desk.touchKeyboard || !wide,
@@ -440,11 +485,18 @@ class _Title extends StatelessWidget {
         ? scheme.error
         : scheme.onSurfaceVariant;
     final large = StageText.isLarge(context);
+    final partialCount = editor.isPartiallyPublished
+        ? (pub: editor.publishedSceneCount, total: editor.playableSceneCount)
+        : null;
     // In large type there is no room for it next to the buttons.
     final standing = large && MediaQuery.sizeOf(context).width < 600
         ? null
         : editor.isDraft
         ? 'Entwurf'
+        : partialCount != null &&
+              partialCount.pub > 0 &&
+              partialCount.pub < partialCount.total
+        ? '${partialCount.pub}/${partialCount.total} veröffentlicht'
         : editor.hasUnpublished
         ? 'nicht veröffentlicht'
         : null;

@@ -31,9 +31,9 @@ export const sceneReaders = Object.freeze(['review', 'all']);
 export function playOf(s, productionId) {
   const row = s.db.prepare('SELECT seq, head FROM script_sources WHERE production_id=?').get(productionId);
   if (!row) return null;
-  const { scenes, roles, merged = [], byNumber } = JSON.parse(row.head), into = new Map(merged), known = new Set(roles.map(r => r.id));
+  const { scenes, roles, merged = [], byNumber, formerCasting = {} } = JSON.parse(row.head), into = new Map(merged), known = new Set(roles.map(r => r.id));
   return {
-    seq: row.seq, scenes: byNumber ? [...scenes].sort((a, b) => compareSceneIds(a.legacy?.part ?? a.id, b.legacy?.part ?? b.id)) : scenes, roles, numbers: sceneNumbers({ scenes }),
+    seq: row.seq, scenes: byNumber ? [...scenes].sort((a, b) => compareSceneIds(a.legacy?.part ?? a.id, b.legacy?.part ?? b.id)) : scenes, roles, numbers: sceneNumbers({ scenes }), formerCasting,
     /** The role `id` is now, after it was merged into another; undefined if it is gone. */
     roleNow(id) { for (const seen = new Set(); id !== undefined && !seen.has(id); id = into.get(id)) { if (known.has(id)) return id; seen.add(id); } return undefined; },
   };
@@ -73,10 +73,17 @@ export function keepStands(s, productionId, play, ids, at) {
  */
 export const shownTo = (s, productionId, play) => {
   const shown = shownScenes(s, productionId), kept = new Map(s.db.prepare('SELECT scene_id, at, stand FROM script_stands WHERE production_id=?').all(productionId).map(x => [x.scene_id, x]));
+  const lastRow = s.db.prepare('SELECT seq, source, published FROM script_editions WHERE production_id=? ORDER BY edition DESC LIMIT 1').get(productionId);
+  const lastSource = lastRow ? JSON.parse(lastRow.source) : null;
+  const isPartial = lastRow ? (lastRow.seq === 0 || JSON.parse(lastRow.published).partial === true) : false;
+  const publishedIds = new Set((lastSource?.scenes ?? []).filter(x => x.parked !== true).map(x => x.id));
   return play.scenes.filter(x => shown.has(x.id)).map(({ id }) => {
-    const stand = kept.get(id);
+    const stand = kept.get(id), inEdition = publishedIds.has(id);
     // One that was put aside cannot be released, so there is nothing to say about it.
-    return { id, readers: shown.get(id), at: stand?.at ?? null, changed: stand !== undefined && !isParked(play, id) && JSON.stringify(standNow(s, productionId, play, id)) !== stand.stand };
+    const changed = !isParked(play, id) && (stand !== undefined
+      ? JSON.stringify(standNow(s, productionId, play, id)) !== stand.stand
+      : inEdition && JSON.stringify(standNow(s, productionId, play, id)) !== JSON.stringify(sceneStand(lastSource, id)));
+    return { id, readers: shown.get(id), at: stand?.at ?? null, changed, ...(lastRow && (isPartial || !inEdition) ? { published: inEdition } : {}) };
   });
 };
 /** Those of the scenes `ids` somebody can read now, in playing order: `[{ id, number, at }]`. */
@@ -101,8 +108,12 @@ export const remarksChanged = (s, productionId) => s.db.prepare('INSERT INTO scr
 export function forgetScene(s, productionId, sceneId) {
   for (const table of ['script_stands', 'script_shown']) s.db.prepare(`DELETE FROM ${table} WHERE production_id=? AND scene_id=?`).run(productionId, sceneId);
 }
-/** Published, the play is read as an edition; who reads which scenes stays chosen for the next time. */
-export const forgetStands = (s, productionId) => s.db.prepare('DELETE FROM script_stands WHERE production_id=?').run(productionId);
+/** Published, those scenes are read as the edition; who reads which scenes stays chosen for the next time. */
+export function forgetStands(s, productionId, sceneIds = null) {
+  if (sceneIds === null) { s.db.prepare('DELETE FROM script_stands WHERE production_id=?').run(productionId); return; }
+  const del = s.db.prepare('DELETE FROM script_stands WHERE production_id=? AND scene_id=?');
+  for (const id of sceneIds) del.run(productionId, id);
+}
 export const forgetScenes = (s, productionId) => { for (const table of tables) s.db.prepare(`DELETE FROM ${table} WHERE production_id=?`).run(productionId); };
 /** A login was deleted: it is no reviewer any more, and nobody who gets it again finds the remarks. */
 export function forgetReviewer(s, uid) {
@@ -128,7 +139,9 @@ export function tidyScenes(s) {
     for (const table of dated) s.db.prepare(`DELETE FROM ${table} WHERE production_id=? AND at<?`).run(id, began);
     const there = new Set(play.scenes.map(x => x.id)), shown = shownScenes(s, id), kept = s.db.prepare('SELECT scene_id FROM script_stands WHERE production_id=?').all(id).map(x => x.scene_id);
     for (const scene of new Set([...shown.keys(), ...kept])) if (!there.has(scene) || !shown.has(scene)) forgetScene(s, id, scene);
-    s.db.prepare('DELETE FROM script_stands WHERE production_id=? AND at < (SELECT max(at) FROM script_editions WHERE production_id=?)').run(id, id);
+    const last = s.db.prepare('SELECT seq, at, published FROM script_editions WHERE production_id=? ORDER BY edition DESC LIMIT 1').get(id);
+    const partial = last ? (last.seq === 0 || JSON.parse(last.published).partial === true) : false;
+    if (last && !partial) s.db.prepare('DELETE FROM script_stands WHERE production_id=? AND at<?').run(id, last.at);
   }
   for (const { uid } of s.db.prepare("SELECT uid FROM script_reviewers UNION SELECT uid FROM script_remarks WHERE uid<>''").all()) if (!s.account(uid)) forgetReviewer(s, uid);
   for (const { person_id: id } of s.db.prepare('SELECT DISTINCT person_id FROM script_remarks WHERE person_id IS NOT NULL').all()) if (!s.get('members', id)) forgetRemarkAuthor(s, id);

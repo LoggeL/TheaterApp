@@ -1,6 +1,7 @@
 import { AppError, can } from './theater.mjs';
 import { forgetScenes, isParked, isReviewer, keepStands, playOf, playsReadBy, readableScenes, readsScenes, reviewersOf, sceneReaders, setReviewer, showScene, shownScenes, shownTo, standOf } from './scene-shares.mjs';
 import { sharedDocument } from './script-document.mjs';
+import { forgetAiRuns } from './story-ai-store.mjs';
 
 // Who gets to see what of a play that is being written (docs/story-writer.md). A story belongs to the
 // account that began it: its cards, and the working copy of the script. Nobody else sees any of it or
@@ -163,7 +164,7 @@ export function takeOverAccess(s) {
   for (const id of new Set(writers.map(x => x.id))) startAgain(s, id);
   for (const table of ['script_shares', 'script_readers']) if (has(table)) s.db.exec(`DROP TABLE ${table}`);
 }
-export const forgetStory = (s, productionId) => { for (const table of ['script_stories', 'script_secrets', 'script_copies']) s.db.prepare(`DELETE FROM ${table} WHERE production_id=?`).run(productionId); forgetScenes(s, productionId); };
+export const forgetStory = (s, productionId) => { for (const table of ['script_stories', 'script_secrets', 'script_copies']) s.db.prepare(`DELETE FROM ${table} WHERE production_id=?`).run(productionId); forgetScenes(s, productionId); forgetAiRuns(s, productionId); };
 export const storiesOwned = (s, uid) => s.db.prepare('SELECT count(*) AS n FROM script_stories WHERE owner_uid=?').get(uid).n;
 /** Whether taking over the login would open somebody's story. */
 export const guardsStory = (s, a) => can(a, 'author') || storiesOwned(s, a.uid) > 0 || readsScenes(s, a.uid);
@@ -305,10 +306,12 @@ export function sharedStory(theater, uid, productionId) {
   const s = theater.store, a = theater.account(uid), { p, scenes, reviewer, head } = present(s, a, productionId) ?? notShared();
   const play = playOf(s, p.id), document = sharedDocument(p.id, scenes.map(x => ({ ...x, stand: standOf(s, p.id, x.id) })));
   const cast = new Map(Object.entries(p.casting ?? {}).filter(([, x]) => x != null).map(([id, x]) => [play.roleNow(id), Number(x)]));
+  // Roles cast before a partial edition hid them stay recognized for their own player, never for others.
+  const ownFormer = new Set(Object.entries(play.formerCasting ?? {}).filter(([, x]) => Number(x) === a.personId).map(([id]) => play.roleNow(id)).filter(Boolean));
   // Who plays a part is known to whoever sees the production; from a secret draft one hears of oneself.
   const open = theater.seesProduction(a, p), listed = new Map(open ? (p.roles ?? []).map(r => [r.id, r.actor ?? '']) : []);
   const roles = document.roles.map(r => {
-    const now = play.roleNow(r.id), member = s.get('members', cast.get(now)), known = member && member.active !== false && (open || member.id === a.personId) ? member : null;
+    const now = play.roleNow(r.id), memberId = cast.get(now) ?? (ownFormer.has(now) ? a.personId : undefined), member = s.get('members', memberId), known = member && member.active !== false && (open || member.id === a.personId) ? member : null;
     return { ...r, personId: known?.id ?? null, actor: known?.name ?? (member ? '' : listed.get(now) ?? '') };
   });
   return { ...head, myRoleIds: roles.filter(r => r.personId === a.personId).map(r => r.id), script: { ...document, roles, fetchedAt: new Date(+theater.clock()).toISOString(), stale: false }, remarks: reviewer ? remarksBy(s, a, p.id, scenes) : [] };
