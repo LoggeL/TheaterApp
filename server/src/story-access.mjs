@@ -1,6 +1,7 @@
 import { AppError, can } from './theater.mjs';
 import { forgetScenes, isParked, isReviewer, keepStands, playOf, playsReadBy, readableScenes, readsScenes, reviewersOf, sceneReaders, setReviewer, showScene, shownScenes, shownTo, standOf } from './scene-shares.mjs';
 import { sharedDocument } from './script-document.mjs';
+import { forgetAiRuns } from './story-ai-store.mjs';
 
 // Who gets to see what of a play that is being written (docs/story-writer.md). A story belongs to the
 // account that began it: its cards, and the working copy of the script. Nobody else sees any of it or
@@ -163,7 +164,7 @@ export function takeOverAccess(s) {
   for (const id of new Set(writers.map(x => x.id))) startAgain(s, id);
   for (const table of ['script_shares', 'script_readers']) if (has(table)) s.db.exec(`DROP TABLE ${table}`);
 }
-export const forgetStory = (s, productionId) => { for (const table of ['script_stories', 'script_secrets', 'script_copies']) s.db.prepare(`DELETE FROM ${table} WHERE production_id=?`).run(productionId); forgetScenes(s, productionId); };
+export const forgetStory = (s, productionId) => { for (const table of ['script_stories', 'script_secrets', 'script_copies']) s.db.prepare(`DELETE FROM ${table} WHERE production_id=?`).run(productionId); forgetScenes(s, productionId); forgetAiRuns(s, productionId); };
 export const storiesOwned = (s, uid) => s.db.prepare('SELECT count(*) AS n FROM script_stories WHERE owner_uid=?').get(uid).n;
 /** Whether taking over the login would open somebody's story. */
 export const guardsStory = (s, a) => can(a, 'author') || storiesOwned(s, a.uid) > 0 || readsScenes(s, a.uid);

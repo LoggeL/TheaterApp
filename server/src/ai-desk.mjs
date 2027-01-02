@@ -22,13 +22,19 @@ const answerMaxBytes = 4 * 1024 * 1024;
 
 export class AiDesk {
   /** `folder` lies beside the database; both sides create what is missing of it. */
-  constructor(folder, { now = Date.now } = {}) { this.folder = folder; this.now = now; }
+  constructor(folder, { now = Date.now } = {}) {
+    this.folder = folder; this.now = now;
+    this.opened = false; this.pausedUntil = 0;
+    this.active = new Set(); this.watchers = new Set(); this.idleListeners = new Set();
+  }
   path(kind, id) { return join(this.folder, kind, kind === 'cancel' ? id : `${id}.json`); }
   ids(kind) { return readdirSync(join(this.folder, kind)).map(name => kind === 'cancel' ? name : name.replace(/\.json$/, '')).filter(id => isId(id)); }
   age(path) { return this.now() - lstatSync(path).mtimeMs; }
 
   /** Makes the folder ready when the server starts. What it finds there belongs to runs nobody remembers. */
   open() {
+    if (this.opened) return;
+    this.opened = true;
     try {
       this.prepare();
       for (const path of ['', ...folders]) chmodSync(join(this.folder, path), 0o700);
@@ -43,6 +49,20 @@ export class AiDesk {
 
   /** Whether somebody is there who takes orders. */
   get alive() { try { return Math.abs(this.age(join(this.folder, 'alive'))) <= aliveMs; } catch { return false; } }
+  /** Whether an order can be sent right now (worker alive and not paused after a quota limit). */
+  get available() { return this.alive && this.now() >= this.pausedUntil; }
+  /** Pauses all consumers on this desk after Codex reports a quota limit. */
+  pause(ms) { this.pausedUntil = Math.max(this.pausedUntil, this.now() + ms); }
+  /** Whether an order sent through this desk is still in flight. */
+  get busy() { return this.active.size > 0; }
+  /** Registers a provider of active order ids so shared sweeps never delete another consumer's answers. */
+  watch(fn) { this.watchers.add(fn); return () => this.watchers.delete(fn); }
+  /** Notified via microtask when the desk becomes idle (so synchronous retries take priority). */
+  onIdle(fn) { this.idleListeners.add(fn); return () => this.idleListeners.delete(fn); }
+  notifyIdle() {
+    if (this.active.size || !this.idleListeners.size) return;
+    queueMicrotask(() => { if (!this.active.size) for (const fn of this.idleListeners) fn(); });
+  }
 
   /** Leaves an order; its id, or null if that did not work. */
   send({ prompt, schema, effort }) {
@@ -52,6 +72,7 @@ export class AiDesk {
       // Half an order must never be taken.
       writeFileSync(draft, JSON.stringify({ v: 1, id, prompt, schema, effort, at: new Date(this.now()).toISOString() }), { mode: 0o600, flag: 'wx' });
       renameSync(draft, path);
+      this.active.add(id);
       return id;
     } catch (e) { this.complain(e); try { unlinkSync(draft); } catch { /* It never was there. */ } return null; }
   }
@@ -67,19 +88,25 @@ export class AiDesk {
       const answer = JSON.parse(readFileSync(path, 'utf8'));
       if (answer?.v !== 1 || answer.id !== id) return failed;
       return answer.ok === true ? { ok: true, result: answer.result } : { ok: false, reason: ['timeout', 'limit'].includes(answer.reason) ? answer.reason : 'failed' };
-    } catch { return failed; } finally { try { rmSync(path, { recursive: true, force: true }); } catch (e) { this.complain(e); } }
+    } catch { return failed; } finally {
+      this.active.delete(id);
+      try { rmSync(path, { recursive: true, force: true }); } catch (e) { this.complain(e); }
+      this.notifyIdle();
+    }
   }
   /** Nobody waits for this one any more. */
   cancel(id) {
+    this.active.delete(id);
     // Still lying there it is gone at once, else the worker has to hear of it.
-    try { unlinkSync(this.path('in', id)); return; } catch (e) { if (e.code !== 'ENOENT') this.complain(e); }
+    try { unlinkSync(this.path('in', id)); this.notifyIdle(); return; } catch (e) { if (e.code !== 'ENOENT') this.complain(e); }
     try { this.mark(id); rmSync(this.path('out', id), { force: true }); } catch (e) { this.complain(e); }
+    this.notifyIdle();
   }
   mark(id) { writeFileSync(this.path('cancel', id), '', { mode: 0o600 }); }
 
   /** Throws away what nobody waits for; `waiting` are the ids somebody does. */
-  sweep(waiting) {
-    const wanted = new Set(waiting);
+  sweep(waiting = []) {
+    const wanted = new Set([...waiting, ...this.active, ...[...this.watchers].flatMap(fn => fn())]);
     for (const kind of folders) {
       let names;
       try { names = readdirSync(join(this.folder, kind)); } catch { continue; }

@@ -6,6 +6,7 @@ import { ScriptDraft, cueKinds, emptySource, isTyped, nameKey, publicEntry, read
 import { linesWithoutRole, playedScenes, publishedDocument, publishedRoles, sourceFromRows } from './script-document.mjs';
 import { assignStories, beginSecret, beginWithCard, claimDrafts, createStoryTables, forgetStory, isLeft, isPrivate, keepCopy, mayWriteCard, openCopy, ownsStory, publicAccess, seesScript, storyAccess, storyOwner, takeOverAccess, visibleCard, visibleOps } from './story-access.mjs';
 import { createSceneTables, forgetRemarkAuthor, forgetScene, forgetStands, remarkCount, tidyScenes } from './scene-shares.mjs';
+import { createAiTables, forgetAiSceneRuns, tidyAiRuns } from './story-ai-store.mjs';
 
 // The scripts written in the app (docs/script-editor.md): the working copy, its changes, the editions made from it and the published document of the last one.
 //
@@ -29,7 +30,7 @@ const presenceMs = 30 * 1000;
 const backupsKept = 20;
 export const editionNoteMaxLength = 500;
 
-export const createScriptTables = store => { createTables(store.db); createStoryTables(store.db); createSceneTables(store.db); assignStories(store); takeOverAccess(store); for (const a of store.accounts()) claimDrafts(store, a); tidyScenes(store); };
+export const createScriptTables = store => { createTables(store.db); createStoryTables(store.db); createSceneTables(store.db); createAiTables(store.db); assignStories(store); takeOverAccess(store); for (const a of store.accounts()) claimDrafts(store, a); tidyScenes(store); tidyAiRuns(store); };
 const createTables = db => db.exec(`
   CREATE TABLE IF NOT EXISTS script_sources(production_id TEXT PRIMARY KEY, seq INTEGER NOT NULL, reset_seq INTEGER NOT NULL, head TEXT NOT NULL, request_key TEXT UNIQUE, created_by INTEGER, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS script_scenes(production_id TEXT NOT NULL, scene_id TEXT NOT NULL, blocks TEXT NOT NULL, PRIMARY KEY(production_id, scene_id));
@@ -56,7 +57,7 @@ function save(s, productionId, { seq, resetSeq, formerCasting, stored, source },
   for (const block of blocks) lines.get(block.sceneId).push(block);
   const put = s.db.prepare('INSERT INTO script_scenes VALUES(?,?,?) ON CONFLICT(production_id,scene_id) DO UPDATE SET blocks=excluded.blocks');
   for (const [id, own] of lines) { const text = JSON.stringify(own); if (stored.get(id) !== text) put.run(productionId, id, text); }
-  for (const id of stored.keys()) if (!lines.has(id)) { s.db.prepare('DELETE FROM script_scenes WHERE production_id=? AND scene_id=?').run(productionId, id); forgetScene(s, productionId, id); }
+  for (const id of stored.keys()) if (!lines.has(id)) { s.db.prepare('DELETE FROM script_scenes WHERE production_id=? AND scene_id=?').run(productionId, id); forgetScene(s, productionId, id); forgetAiSceneRuns(s, productionId, id); }
   s.db.prepare('UPDATE script_sources SET seq=?, reset_seq=?, head=?, updated_at=? WHERE production_id=?').run(seq, resetSeq, JSON.stringify({ ...head, ...(Object.keys(formerCasting).length ? { formerCasting } : {}) }), at, productionId);
 }
 function start(s, productionId, { requestKey = null, personId, at }) {
@@ -647,6 +648,19 @@ export function mayStructure(theater, uid, productionId) {
   const a = theater.permitted(uid, 'script');
   scriptProduction(theater, a, productionId);
   if (!ownsStory(theater.store, a, productionId)) fail(403, 'Gliedern kann eine Szene nur, wem die Story des Stücks gehört.');
+}
+/** Only the owner of a story may invoke KI-Hilfe or read its saved runs (story-ai.mjs). */
+export function mayUseStoryAi(theater, uid, productionId) {
+  const a = theater.permitted(uid, 'script');
+  scriptProduction(theater, a, productionId);
+  if (!ownsStory(theater.store, a, productionId)) fail(403, 'Die KI-Hilfe kann nur nutzen, wem die Story des Stücks gehört.');
+  return a;
+}
+/** Owner-checked read of the current working copy for KI-Hilfe. */
+export function aiSourceSnapshot(theater, uid, productionId) {
+  const a = mayUseStoryAi(theater, uid, productionId);
+  const { seq, source } = load(theater.store, productionId);
+  return { a, seq, source };
 }
 /** The names of all roles, first those who speak in the scene. It may be one the server has not heard of yet. */
 export function sceneRoles(theater, uid, productionId, sceneId) {

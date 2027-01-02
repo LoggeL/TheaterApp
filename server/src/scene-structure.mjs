@@ -49,14 +49,17 @@ function linesOf(result) {
 
 export class SceneStructure {
   /** Without a `desk` (ai-desk.mjs) there is nobody to ask. */
-  constructor({ desk = null, now = Date.now } = {}) { this.desk = desk; this.now = now; this.runs = new Map(); this.days = new Map(); this.pausedUntil = this.swept = 0; }
+  constructor({ desk = null, now = Date.now } = {}) {
+    this.desk = desk; this.now = now; this.runs = new Map(); this.days = new Map(); this.pausedUntil = this.swept = 0;
+    this.unwatch = desk?.watch?.(() => [...this.runs.values()].filter(run => !run.end && run.order).map(run => run.order));
+  }
   /** Once, when the server starts: runs from before are forgotten, and so is what they left. */
   start() { this.desk?.open(); this.watch(); }
   /** Follows the runs without anybody looking, for as long as something of them may be left. */
   watch() { this.busyAt = this.now(); this.timer ??= setInterval(() => this.tick(), 1000).unref(); }
 
   /** Whether a scene could be put into lines right now. */
-  get available() { return !this.closed && !!this.desk?.alive && this.now() >= this.pausedUntil; }
+  get available() { return !this.closed && !!this.desk?.alive && this.now() >= Math.max(this.pausedUntil, this.desk.pausedUntil ?? 0); }
 
   /** Begins a run for the free text as it stands on the device: `{ job, state }`. */
   begin(theater, uid, productionId, { sceneId, text }) {
@@ -120,7 +123,7 @@ export class SceneStructure {
   }
   read(run, { ok, reason, result }) {
     if (!ok) {
-      if (reason === 'limit') this.pausedUntil = this.now() + structureLimits.pauseMs;
+      if (reason === 'limit') { this.pausedUntil = this.now() + structureLimits.pauseMs; this.desk?.pause?.(structureLimits.pauseMs); }
       return this.finish(run, reason === 'timeout' ? 'timeout' : 'failed');
     }
     const said = linesOf(result), lines = said && fitLines(run.text, run.words, said, run.roles);
@@ -148,6 +151,7 @@ export class SceneStructure {
   close() {
     this.closed = true;
     clearInterval(this.timer); this.timer = null;
+    this.unwatch?.();
     for (const run of this.runs.values()) if (!run.end) this.desk.cancel(run.order);
     this.runs.clear();
   }
