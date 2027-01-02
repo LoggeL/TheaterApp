@@ -353,7 +353,7 @@ test('strands: assigns run-local ids, normalizes empty strings and beat steps, v
     { id: 'b2', title: 'Ungültiger Schritt', text: '', sceneId: null, step: '' },
   ]);
   assert.deepEqual(parsed.events, [
-    { id: 'e1', title: 'Schlüssel verschwindet', when: 'Vor dem Stück', text: 'Jana Beispiel verliert ihn.', sceneId: null },
+    { id: 'e1', title: 'Schlüssel verschwindet', when: '', text: 'Jana Beispiel verliert ihn.', sceneId: null },
     { id: 'e2', title: 'Treffen am Zaun', when: 'Morgens', text: 'Im Garten.', sceneId: 's1' },
   ]);
   assert.equal(resultCount('strands', parsed), 3);
@@ -518,4 +518,21 @@ test('resolvePlace preserves per-line surface name forms across scenes and drops
     { sceneId: 's3', blockId: null, quote: 'Hast du Jana gesehen?' },
   ]);
   assert.ok(src.scenes[2].draft.includes(parsed.findings[0].places[1].quote));
+});
+
+test('B3: matchQuote rejects altered-word and scattered bag-of-words quotes, and slices exact original text for ellipsis quotes', () => {
+  const masked = maskSegments([
+    'Ich bin der Bäcker vom Dorf.',
+    'Mia läuft schnell durch den Wald. Dort ist ein altes Haus und niemand wird krank.',
+  ], [], ['Mia']);
+
+  // Single altered word with >=60% word overlap MUST be rejected (never accepted as verified evidence).
+  assert.equal(masked.matchQuote(0, 'Ich bin der Mörder vom Dorf.'), null);
+  // Scattered words across a long draft MUST be rejected.
+  assert.equal(masked.matchQuote(1, 'Mia ist krank'), null);
+  // Ellipsis with fewer than 2 words in any part MUST be rejected.
+  assert.equal(masked.matchQuote(0, 'Ich … Dorf'), null);
+  // Valid ellipsis (>=2 words per part, in order) returns exact original author substring of first part.
+  const ok = masked.matchQuote(0, 'Ich bin … vom Dorf');
+  assert.deepEqual(ok, { kind: 'overlap', quote: 'Ich bin' });
 });

@@ -459,3 +459,62 @@ test('carrying over an auto-numbered (number: "") scene from a full edition keep
   assert.equal(edSame.edition, 2);
   assert.equal(storyShares(theater, 'sam', id).scenes.find(x => x.id === 's1').at, null);
 });
+
+test('B1: promoted full publish via publishScenes never leaks parked-only secret roles', t => {
+  const { id, sam, store, shown, publishSome } = play(t);
+  // Park s3 and s4 so r4 (Verräter, actor secret) speaks ONLY in parked s4.
+  sam.save([
+    { op: 'role.update', id: 'r4', rev: 1, set: { actor: 'Geheimer Gast' } },
+    { op: 'scene.update', id: 's3', rev: 1, set: { parked: true } },
+    { op: 'scene.update', id: 's4', rev: 1, set: { parked: true } },
+  ]);
+  const ed1 = sam.publish('Voll ohne Ablage');
+  assert.equal(ed1.edition, 1);
+  assert.ok(!shown().roles.some(r => r.id === 'r4'));
+  assert.ok(!store.get('productions', id).roles.some(r => r.id === 'r4'));
+
+  // Edit s2 and publish only s2 -> s1 carried over, all played scenes match working copy -> promotes to full!
+  sam.save({ op: 'block.update', id: 'b4', rev: 1, set: { text: 'Im Turm weht der Wind.' } });
+  const ed2 = publishSome(['s2'], 'Nur s2 geändert');
+  assert.equal(ed2.edition, 2);
+  assert.equal(ed2.partial, undefined);
+  assert.ok(!shown().roles.some(r => r.id === 'r4'), 'parked-only secret role must stay absent from published document');
+  assert.ok(!store.get('productions', id).roles.some(r => r.id === 'r4'), 'parked-only secret role must stay absent from production roles');
+  assert.ok(!JSON.stringify([shown(), store.get('productions', id)]).includes('Geheimer Gast'));
+});
+
+test('B2: moving or splitting a block into a selected scene never duplicates cue/block IDs across carried-over scenes or restore', t => {
+  const { theater, id, sam, shown, publishSome } = play(t);
+  // Full Ed 1 with s1..s4.
+  sam.publish('Voll 1');
+
+  // Move b2 from s1 into s2, split b3 from s1 into a new scene s5, and leave an unpublished edit in s1.
+  sam.save([
+    { op: 'block.update', id: 'b1', rev: 1, set: { text: 'Unveröffentlichter Text in s1.' } },
+    { op: 'block.move', ids: ['b2'], sceneId: 's2', after: 'b5' },
+    { op: 'scene.insert', id: 's5', after: 's1', number: '1.5', title: 'Nachklang' },
+    { op: 'block.move', ids: ['b3'], sceneId: 's5', after: null },
+  ]);
+
+  // Publish ONLY s2 and s5 (leaving s1 carried over from Ed 1): b2 & b3 must NOT be duplicated!
+  const ed2 = publishSome(['s2', 's5'], 'Verschobene Zeilen');
+  assert.equal(ed2.edition, 2);
+  assert.equal(ed2.partial, true);
+  const doc = shown();
+  const cueIds = doc.cues.map(c => c.id);
+  assert.equal(new Set(cueIds).size, cueIds.length, 'published cues must have unique IDs');
+  assert.equal(doc.cues.find(c => c.id === 'b1').text, 'Die Lampe flackert.');
+  assert.equal(doc.cues.filter(c => c.id === 'b2').length, 1);
+  assert.equal(doc.cues.find(c => c.id === 'b2').sceneId, 's2');
+  assert.equal(doc.cues.filter(c => c.id === 'b3').length, 1);
+  assert.equal(doc.cues.find(c => c.id === 'b3').sceneId, 's5');
+
+  const ed2Src = scriptVersion(theater, 'sam', id, { edition: 2 }).source;
+  const ed2BlockIds = ed2Src.blocks.map(b => b.id);
+  assert.equal(new Set(ed2BlockIds).size, ed2BlockIds.length, 'edition source blocks must have unique IDs');
+
+  // Restoring partial edition 2 also keeps block IDs unique in working copy.
+  restoreScript(theater, 'sam', id, { edition: 2, seq: sam.read().source.seq });
+  const restoredIds = sam.read().source.blocks.map(b => b.id);
+  assert.equal(new Set(restoredIds).size, restoredIds.length, 'restored working copy blocks must have unique IDs');
+});

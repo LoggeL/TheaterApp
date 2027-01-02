@@ -497,7 +497,7 @@ void main() {
     test('writes synopsis to concept text field and never overwrites non-empty scene summary', () {
       final editor = MemoryEditor(lakeSource(), isDraft: true);
       addTearDown(editor.dispose);
-      editor.updateScene('s1', summary: 'Eigener Text von Sebastian.');
+      editor.updateScene('s1', summary: 'Eigener Text von Hanna.');
 
       expect(
         applyConceptLogline(editor, 'Ein ruhiger Morgen am See.'),
@@ -520,7 +520,7 @@ void main() {
       );
       expect(
         editor.source.scenes.firstWhere((s) => s.id == 's1').summary,
-        'Eigener Text von Sebastian.',
+        'Eigener Text von Hanna.',
       );
 
       // Empty scenes fill in one batch together step; parked scenes skipped.
@@ -552,6 +552,88 @@ void main() {
         applySceneSummary(editor, 's2', 'X' * (storyAiSceneSummaryLimit + 1)),
         StoryAiApplyStatus.tooLong,
       );
+    });
+  });
+
+  group('B5: Proofread idempotency when replacement contains quote', () {
+    test('re-applying "weiß" -> "weiß," and "das" -> "dass" without deltas returns alreadySame and never corrupts text', () {
+      final editor = MemoryEditor(lakeSource(), isDraft: true);
+      addTearDown(editor.dispose);
+      editor.updateBlock('b3', text: 'Ich weiß das es stimmt.');
+
+      const f1 = ProofreadFinding(
+        id: 'p-comma',
+        sceneId: 's1',
+        blockId: 'b3',
+        category: ProofreadCategory.grammar,
+        quote: 'weiß',
+        start: 4,
+        end: 8,
+        replacement: 'weiß,',
+        explanation: 'Komma vor Nebensatz.',
+      );
+      const f2 = ProofreadFinding(
+        id: 'p-dass',
+        sceneId: 's1',
+        blockId: 'b3',
+        category: ProofreadCategory.spelling,
+        quote: 'das',
+        start: 9,
+        end: 12,
+        replacement: 'dass',
+        explanation: 'Konjunktion mit Doppel-s.',
+      );
+      const result = ProofreadResult(
+        sceneId: 's1',
+        inDraft: false,
+        findings: [f1, f2],
+      );
+
+      // First apply via batch (updates both cleanly).
+      final first = applyProofreadFindings(editor, result, [f1, f2]);
+      expect(first.statuses['p-comma'], StoryAiApplyStatus.applied);
+      expect(first.statuses['p-dass'], StoryAiApplyStatus.applied);
+      expect(editor.block('b3').value!.text, 'Ich weiß, dass es stimmt.');
+
+      // Re-applying individually with EMPTY deltas (e.g. after reopening editor):
+      // both MUST return alreadySame and leave text untouched!
+      final again1 = applyProofreadFinding(editor, result, f1);
+      expect(again1.status, StoryAiApplyStatus.alreadySame);
+      expect(editor.block('b3').value!.text, 'Ich weiß, dass es stimmt.');
+
+      // Separate single-fix run for "das" -> "dass" at live start=10, applied twice without deltas.
+      const f2AtLive = ProofreadFinding(
+        id: 'p-dass-live',
+        sceneId: 's1',
+        blockId: 'b3',
+        category: ProofreadCategory.spelling,
+        quote: 'das',
+        start: 10,
+        end: 13,
+        replacement: 'dass',
+        explanation: 'Konjunktion mit Doppel-s.',
+      );
+      const liveResult = ProofreadResult(
+        sceneId: 's1',
+        inDraft: false,
+        findings: [f1, f2AtLive],
+      );
+      final again2 = applyProofreadFinding(editor, liveResult, f2AtLive);
+      expect(again2.status, StoryAiApplyStatus.alreadySame);
+      expect(editor.block('b3').value!.text, 'Ich weiß, dass es stimmt.');
+
+      // Batch re-apply with empty deltas must also apply 0 and keep text intact.
+      final batchAgain = applyProofreadFindings(editor, liveResult, [
+        f1,
+        f2AtLive,
+      ]);
+      expect(batchAgain.statuses['p-comma'], StoryAiApplyStatus.alreadySame);
+      expect(
+        batchAgain.statuses['p-dass-live'],
+        StoryAiApplyStatus.alreadySame,
+      );
+      expect(batchAgain.deltas, isEmpty);
+      expect(editor.block('b3').value!.text, 'Ich weiß, dass es stimmt.');
     });
   });
 }

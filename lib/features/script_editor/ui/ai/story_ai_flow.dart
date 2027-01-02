@@ -68,7 +68,7 @@ class StoryAiFlow {
         ai: ai,
         initialSceneId: bench.reading.value,
         actions: actions,
-        onUndo: bench.desk.undo,
+        onUndo: () => bench.editor.undo(),
         initialRun: initialRun,
         onDialogContext: (ctx) => _dialogContext = ctx,
       );

@@ -732,9 +732,6 @@ class ScriptSync {
   /// The script was published as [edition].
   void nowPublished(Published edition) {
     published = edition;
-    if (!edition.partial && _relevantSeq > edition.seq) {
-      _relevantSeq = edition.seq;
-    }
     _storeSource();
     onStatus();
   }

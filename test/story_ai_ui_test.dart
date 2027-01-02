@@ -708,6 +708,10 @@ void main() {
         ),
       );
       expect(StoryBook.of(editor.source).figure('role:PAUL')!['age'], isEmpty);
+      // B6: Undo inside the KI-Hilfe dialog must keep the dialog open and stay
+      // on the current view instead of jumping away via StoryChange travel.
+      expect(find.byType(Dialog), findsOneWidget);
+      expect(key('ai-figure-apply-PAUL-age'), findsOneWidget);
       await close(tester);
     }, variant: desktop);
 
@@ -770,6 +774,32 @@ void main() {
       await tap(tester, key('top-bar-ai'));
       await tap(tester, key('ai-view-strands'));
       expect(find.text('Ähnlicher Strang vorhanden'), findsOneWidget);
+
+      await tap(tester, key('ai-strand-apply-all-st-new'));
+      expect(
+        StoryBook.of(editor.source).strands.any(
+          (s) => s.title == 'Die alte Fahrkarte',
+        ),
+        isTrue,
+      );
+
+      // B6: Undo strand adoption keeps the KI-Hilfe dialog open without
+      // navigating away to the Stränge view.
+      await tap(
+        tester,
+        find.descendant(
+          of: key('ai-inline-feedback'),
+          matching: find.text('Rückgängig'),
+        ),
+      );
+      expect(
+        StoryBook.of(editor.source).strands.any(
+          (s) => s.title == 'Die alte Fahrkarte',
+        ),
+        isFalse,
+      );
+      expect(find.byType(Dialog), findsOneWidget);
+      expect(key('ai-strand-apply-all-st-new'), findsOneWidget);
 
       await tap(tester, key('ai-strand-apply-all-st-new'));
       expect(

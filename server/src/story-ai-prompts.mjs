@@ -471,44 +471,26 @@ export function maskSegments(segments, memberNames, roleNames) {
       }
     }
 
-    // 3. Abbreviated quote with `…` / `...` or substantial word overlap -> unmask preferring this segment's forms.
-    const unmaskForSegment = text => {
-      if (!hasMasks) return text;
-      const localForms = new Map();
-      for (const sp of seg.spans) {
-        const set = localForms.get(sp.mask) ?? new Set();
-        set.add(sp.orig);
-        localForms.set(sp.mask, set);
-      }
-      return text.replace(placeholderRegex, (full, num, gen) => {
-        const forms = localForms.get(full);
-        if (forms?.size === 1) return [...forms][0];
-        const base = `${stem}${num}`;
-        return gen ? canonicalGenitive.get(base) : canonicalBase.get(base);
-      });
-    };
-
+    // 3. Abbreviated quote with `…` / `...` (>=2 words per part, in order) -> exact original slice of the first part.
     const chunks = trimmed.split(/…|\.\.\./).map(part => wordsOf(part)).filter(list => list.length > 0);
-    if (chunks.length >= 2) {
-      let at = 0, ok = true;
+    if (chunks.length >= 2 && chunks.every(c => c.length >= 2)) {
+      let at = 0, firstSpan = null, ok = true;
       for (const chunk of chunks) {
         let found = -1;
         for (let i = at; i + chunk.length <= sWords.length; i++) {
-          if (chunk.every((w, k) => sWords[i + k].key === w.key)) { found = i; break; }
+          if (!chunk.every((w, k) => sWords[i + k].key === w.key)) continue;
+          const from = sWords[i].from, to = sWords[i + chunk.length - 1].to;
+          if (!splitsSpan(from, to)) {
+            found = i;
+            if (!firstSpan) firstSpan = { from, to };
+            break;
+          }
         }
         if (found === -1) { ok = false; break; }
         at = found + chunk.length;
       }
-      if (ok) {
-        const quote = compactQuote(unmaskForSegment(trimmed));
-        if (quote) return { kind: 'overlap', quote };
-      }
-    }
-    if (qWords.length >= 2) {
-      const sKeys = new Set(sWords.map(w => w.key));
-      const matchedKeys = qWords.filter(w => sKeys.has(w.key)).length;
-      if (matchedKeys >= Math.ceil(qWords.length * 0.6)) {
-        const quote = compactQuote(unmaskForSegment(trimmed));
+      if (ok && firstSpan) {
+        const quote = compactQuote(seg.orig.slice(sentToOrig(firstSpan.from), sentToOrig(firstSpan.to)));
         if (quote) return { kind: 'overlap', quote };
       }
     }
@@ -1035,7 +1017,7 @@ function buildStrands(source, memberNames) {
     '- Wenn der Text zu einem optionalen Feld (frage, einsatz, konflikt, ausgang, beschreibung, wann) nichts hergibt, gib einen leeren String "" zurück.',
     '- Ordne jeden Schritt („schritte“) und jedes gezeigte Ereignis über „szene“ der passenden Szenenkennung („S1“, …) zu; für Vorgeschichte oder nicht gezeigte Ereignisse setze „szene“ auf null.',
     '- „schritt“ ist nur einer der Werte: "", "setup" (Anfang), "turn" (Wendung), "climax" (Höhepunkt), "end" (Ausgang).',
-    '- Ordne „ereignisse“ chronologisch in der Welt des Stücks (Vorgeschichte zuerst, dann gezeigte Ereignisse). Fülle „wann“ nur, wenn im Text eine Zeitangabe steht, sonst "".',
+    '- Ordne „ereignisse“ chronologisch in der Welt des Stücks (Vorgeschichte zuerst, dann gezeigte Ereignisse). Fülle „wann“ nur mit einer Zeitangabe wörtlich aus dem Text, sonst "".',
     '- Halte es übersichtlich: nur wesentliche Handlungsstränge und pro Szene höchstens 1 bis 2 wichtige Ereignisse sowie echte Vorgeschichts-Ereignisse (keine bloßen Alltagsgewohnheiten).',
     `Bekannte Rollen: ${prep.roleNames.join(', ') || 'keine'}.`,
     ...(prep.masked.hasMasks ? ['Namen wie „Person1“ sind Platzhalter für echte Personen. Verwende sie unverändert.'] : []),
@@ -1084,11 +1066,13 @@ function buildStrands(source, memberNames) {
       if (events.length >= aiMaxItems) break;
       if (!item || typeof item !== 'object') continue;
       const title = unmaskField(item.titel, { line: true, max: 300 });
-      const when = unmaskField(item.wann, { line: true, max: 300 });
+      const rawWhen = typeof item.wann === 'string' ? item.wann : '';
+      const when = unmaskField(rawWhen, { line: true, max: 300 });
       const text = unmaskField(item.beschreibung, { max: 20000 });
       if (!title || when === null || text === null) continue;
+      const inText = when.length > 0 && prep.masked.segments.some((_, i) => prep.masked.matchQuote(i, rawWhen)?.kind === 'exact');
       const sceneId = typeof item.szene === 'string' ? prep.sceneByRef.get(item.szene)?.sceneId ?? null : null;
-      events.push({ id: `e${events.length + 1}`, title, when, text, sceneId });
+      events.push({ id: `e${events.length + 1}`, title, when: inText ? when : '', text, sceneId });
     }
     return { strands, events };
   };

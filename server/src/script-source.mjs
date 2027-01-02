@@ -718,7 +718,7 @@ export function scriptChanges(theater, uid, productionId, { since, editing }) {
 /** Everything the ensemble sees of a document, ignoring edition metadata and `changedIn`. */
 const documentKey = doc => JSON.stringify([doc.cues.map(({ changedIn, ...c }) => c), doc.roles, doc.scenes]);
 const sceneSnapshot = (scene, blocks, number) => JSON.stringify([
-  scene.id, number ?? scene.number ?? '', scene.title.trim(), scene.legacy ?? null,
+  scene.id, number ?? scene.number ?? '', scene.title.trim(), Boolean(scene.draft?.trim()), scene.legacy ?? null,
   blocks.map(b => [b.id, b.kind, b.roles, b.text.trim(), b.microphone.trim(), b.legacy ?? null]),
 ]);
 const checkPublishInput = ({ seq, note }) => {
@@ -829,6 +829,8 @@ export function publishScenes(theater, uid, productionId, { seq, note, sceneIds 
     const fullNumbers = sceneNumbers(source);
     const workingBlocks = new Map(source.scenes.map(x => [x.id, []]));
     for (const b of source.blocks) workingBlocks.get(b.sceneId).push(b);
+    // Blocks moved or split into a selected scene must not remain duplicated in a carried-over scene.
+    const taken = new Set(source.blocks.filter(b => selected.has(b.sceneId)).map(b => b.id));
 
     const scenes = [], blocks = [], numbers = new Map();
     let allUpToDate = true;
@@ -841,7 +843,7 @@ export function publishScenes(theater, uid, productionId, { seq, note, sceneIds 
       } else if (lastScenes.has(sc.id)) {
         const prev = lastScenes.get(sc.id);
         const carriedScene = prev.legacy?.roles ? { ...prev, legacy: { ...prev.legacy, roles: remapRoles(prev.legacy.roles) } } : prev;
-        const carriedBlocks = (lastBlocks.get(sc.id) ?? []).map(b => ({
+        const carriedBlocks = (lastBlocks.get(sc.id) ?? []).filter(b => !taken.has(b.id)).map(b => ({
           ...b,
           roles: remapRoles(b.roles),
           ...(b.legacy?.roles ? { legacy: { ...b.legacy, roles: remapRoles(b.legacy.roles) } } : {}),
@@ -882,11 +884,13 @@ export function publishScenes(theater, uid, productionId, { seq, note, sceneIds 
       merged = [...flatMerged.entries()].filter(([from, into]) => editionRoleIds.has(into) && (lastRoles.has(from) || Object.hasOwn(p.casting ?? {}, from)));
     }
 
-    const editionSource = { roles, scenes, notes: [], cards: [], merged, ...(source.byNumber ? { byNumber: true } : {}), blocks };
+    const editionSource = isPartial
+      ? { roles, scenes, notes: [], cards: [], merged, ...(source.byNumber ? { byNumber: true } : {}), blocks }
+      : source;
     const edition = (last?.edition ?? 0) + 1, at = new Date(+theater.clock()).toISOString();
     const { auto = [], origin } = lastMeta;
     const cast = recast(s, p, editionSource, script.formerCasting, source.merged);
-    const result = publishedDocument(productionId, editionSource, { edition, previous: beforeDoc, auto, casting: cast.fields.casting ?? p.casting, numbers, at });
+    const result = publishedDocument(productionId, editionSource, { edition, previous: beforeDoc, auto, casting: cast.fields.casting ?? p.casting, ...(isPartial ? { numbers } : {}), at });
     if (last && beforeDoc && !jointMics && documentKey(result.document) === documentKey(beforeDoc)) {
       if (lastIsPartial && !isPartial) {
         s.db.prepare('UPDATE script_editions SET seq=?, published=? WHERE production_id=? AND edition=?').run(seq, JSON.stringify(fullEditionMeta(auto, origin)), productionId, last.edition);

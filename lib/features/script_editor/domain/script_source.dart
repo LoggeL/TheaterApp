@@ -458,6 +458,12 @@ extension ScriptSourcePublishing on ScriptSource {
     for (final b in now.blocks) {
       (nowBlocks[b.sceneId] ??= []).add(b);
     }
+    // Blocks moved or split into a selected scene must not remain duplicated
+    // in a carried-over scene.
+    final taken = {
+      for (final b in now.blocks)
+        if (selected.contains(b.sceneId)) b.id,
+    };
     final nextScenes = <SourceScene>[];
     final nextBlocks = <SourceBlock>[];
     var allFromNow = true;
@@ -467,7 +473,9 @@ extension ScriptSourcePublishing on ScriptSource {
         nextBlocks.addAll(nowBlocks[s.id] ?? const []);
       } else if (prevScenes[s.id] case final carried?) {
         nextScenes.add(carried);
-        nextBlocks.addAll(prevBlocks[s.id] ?? const []);
+        nextBlocks.addAll(
+          (prevBlocks[s.id] ?? const []).where((b) => !taken.contains(b.id)),
+        );
         allFromNow = false;
       } else {
         allFromNow = false;

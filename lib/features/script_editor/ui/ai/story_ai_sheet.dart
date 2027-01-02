@@ -138,6 +138,7 @@ class _StoryAiDialogBodyState extends State<_StoryAiDialogBody> {
       _seenCompletedSeq = _ai.completedSeq;
       if (_ai.lastCompleted case final done?) {
         _viewing = done;
+        _feedback = null;
         if (done.sceneId != null) {
           _proofreadSceneId = _resolveProofreadScene(done.sceneId);
         }

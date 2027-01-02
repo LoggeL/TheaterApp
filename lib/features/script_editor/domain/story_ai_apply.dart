@@ -245,6 +245,29 @@ ProofreadCheck checkProofreadFinding(
     }
   }
 
+  // If replacement contains quote (e.g. "weiß" -> "weiß," or "das" -> "dass"),
+  // check whether the live text already has the replacement at this spot so
+  // re-applying after reopening the editor or manual fixing never corrupts it.
+  if (replacement.isNotEmpty && replacement != finding.quote) {
+    for (
+      var k = replacement.indexOf(finding.quote);
+      k != -1;
+      k = replacement.indexOf(finding.quote, k + 1)
+    ) {
+      final candidate = resolvedStart - k;
+      if (candidate >= 0 &&
+          candidate + replacement.length <= liveText.length &&
+          liveText.startsWith(replacement, candidate)) {
+        return (
+          status: StoryAiApplyStatus.alreadySame,
+          start: candidate,
+          end: candidate + replacement.length,
+          liveText: liveText,
+        );
+      }
+    }
+  }
+
   if (liveText.substring(resolvedStart, resolvedEnd) == replacement) {
     return (
       status: StoryAiApplyStatus.alreadySame,

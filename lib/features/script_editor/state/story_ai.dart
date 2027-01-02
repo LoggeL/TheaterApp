@@ -90,12 +90,13 @@ class StoryAi extends ChangeNotifier {
 
   bool _disposed = false;
   int _generation = 0;
+  int _startToken = 0;
+  int _overviewSeq = 0;
 
   bool? _available;
   bool _loadedOverview = false;
   bool _loadingOverview = false;
   bool _starting = false;
-  bool _cancelPending = false;
   StoryAiAction? _startingAction;
   String? _startingSceneId;
   StoryAiActiveJob? _active;
@@ -185,13 +186,14 @@ class StoryAi extends ChangeNotifier {
 
   void _resetAll() {
     _generation++;
+    _startToken++;
+    _overviewSeq++;
     _pollTimer?.cancel();
     _pollTimer = null;
     _available = null;
     _loadedOverview = false;
     _loadingOverview = false;
     _starting = false;
-    _cancelPending = false;
     _startingAction = null;
     _startingSceneId = null;
     _active = null;
@@ -215,7 +217,7 @@ class StoryAi extends ChangeNotifier {
   /// Loads `GET /script/ai` (availability, active job, last-run summaries).
   Future<void> refreshOverview() async {
     if (!allowed || _disposed) return;
-    final gen = _generation;
+    final gen = _generation, ov = ++_overviewSeq, startAt = _startToken;
     _loadingOverview = true;
     _overviewProblem = null;
     notifyListeners();
@@ -223,38 +225,46 @@ class StoryAi extends ChangeNotifier {
       final overview = await _controller.fetchStoryAiOverview(
         editor.productionId,
       );
-      if (_disposed || gen != _generation || !allowed) return;
+      if (_disposed || gen != _generation || ov != _overviewSeq || !allowed) {
+        return;
+      }
       _loadingOverview = false;
       _loadedOverview = true;
       _available = overview.available;
       _adoptSummaries(overview.runs);
-      if (overview.active case final job?) {
-        final sameJob = _active?.job == job.job;
-        _active = job;
-        _starting = false;
-        _startingAction = null;
-        _startingSceneId = null;
-        running.value = true;
-        if (!sameJob || _pollTimer == null) {
-          _missed = 0;
-          _schedulePoll(gen);
+      if (startAt == _startToken) {
+        if (overview.active case final job?) {
+          final sameJob = _active?.job == job.job;
+          _active = job;
+          _starting = false;
+          _startingAction = null;
+          _startingSceneId = null;
+          running.value = true;
+          if (!sameJob || _pollTimer == null) {
+            _missed = 0;
+            _schedulePoll(gen);
+          }
+        } else if (!_starting) {
+          _pollTimer?.cancel();
+          _pollTimer = null;
+          _active = null;
+          running.value = false;
         }
-      } else if (!_starting) {
-        _pollTimer?.cancel();
-        _pollTimer = null;
-        _active = null;
-        running.value = false;
       }
       notifyListeners();
     } on ApiException catch (e) {
-      if (_disposed || gen != _generation || !allowed) return;
+      if (_disposed || gen != _generation || ov != _overviewSeq || !allowed) {
+        return;
+      }
       _loadingOverview = false;
       _overviewProblem = e.retryable
           ? 'Für die KI-Hilfe fehlt gerade die Verbindung.'
           : 'Die KI-Übersicht konnte gerade nicht geladen werden.';
       notifyListeners();
     } catch (_) {
-      if (_disposed || gen != _generation || !allowed) return;
+      if (_disposed || gen != _generation || ov != _overviewSeq || !allowed) {
+        return;
+      }
       _loadingOverview = false;
       _overviewProblem = 'Die KI-Übersicht konnte gerade nicht geladen werden.';
       notifyListeners();
@@ -400,8 +410,8 @@ class StoryAi extends ChangeNotifier {
       return false;
     }
 
+    final token = ++_startToken;
     _starting = true;
-    _cancelPending = false;
     _startingAction = action;
     _startingSceneId = targetScene;
     _error = null;
@@ -412,9 +422,7 @@ class StoryAi extends ChangeNotifier {
 
     Future<bool> flushReady() async {
       await editor.flush();
-      if (_disposed || gen != _generation || !allowed) return false;
-      if (_cancelPending) {
-        _finishCancelledStart();
+      if (_disposed || gen != _generation || token != _startToken || !allowed) {
         return false;
       }
       switch (editor.saveState) {
@@ -444,9 +452,10 @@ class StoryAi extends ChangeNotifier {
         );
         break;
       } on ApiException catch (e) {
-        if (_disposed || gen != _generation || !allowed) return false;
-        if (_cancelPending) {
-          _finishCancelledStart();
+        if (_disposed ||
+            gen != _generation ||
+            token != _startToken ||
+            !allowed) {
           return false;
         }
         if (e.code == 'version_conflict' && attempt == 0) {
@@ -458,9 +467,10 @@ class StoryAi extends ChangeNotifier {
         _failStart(action, targetScene, failure);
         return false;
       } catch (_) {
-        if (_disposed || gen != _generation || !allowed) return false;
-        if (_cancelPending) {
-          _finishCancelledStart();
+        if (_disposed ||
+            gen != _generation ||
+            token != _startToken ||
+            !allowed) {
           return false;
         }
         _failStart(action, targetScene, StoryAiFailure.failed);
@@ -469,9 +479,7 @@ class StoryAi extends ChangeNotifier {
     }
 
     if (started == null) return false;
-    if (_disposed || gen != _generation || !allowed) return false;
-    if (_cancelPending) {
-      _finishCancelledStart();
+    if (_disposed || gen != _generation || token != _startToken || !allowed) {
       unawaited(
         _controller
             .cancelStoryAiJob(editor.productionId, started.job)
@@ -491,22 +499,12 @@ class StoryAi extends ChangeNotifier {
     return true;
   }
 
-  void _finishCancelledStart() {
-    _starting = false;
-    _cancelPending = false;
-    _startingAction = null;
-    _startingSceneId = null;
-    running.value = false;
-    notifyListeners();
-  }
-
   void _failStart(
     StoryAiAction action,
     String? sceneId,
     StoryAiFailure failure,
   ) {
     _starting = false;
-    _cancelPending = false;
     _startingAction = null;
     _startingSceneId = null;
     _error = StoryAiError(action: action, sceneId: sceneId, failure: failure);
@@ -615,7 +613,7 @@ class StoryAi extends ChangeNotifier {
   /// last runs).
   Future<void> cancelActive() async {
     if (_starting) {
-      _cancelPending = true;
+      _startToken++;
       _starting = false;
       _startingAction = null;
       _startingSceneId = null;
@@ -625,6 +623,7 @@ class StoryAi extends ChangeNotifier {
     }
     final job = _active;
     if (job == null) return;
+    _startToken++;
     _pollTimer?.cancel();
     _pollTimer = null;
     _active = null;

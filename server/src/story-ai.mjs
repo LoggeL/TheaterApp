@@ -200,7 +200,21 @@ export class StoryAi {
       : fail(404, 'Dieser KI-Lauf ist nicht mehr da.', 'not_found');
   }
 
+  stillAllowed(run) {
+    if (this.closed || !run.store) return false;
+    const s = run.store;
+    const sourceRow = s.db.prepare('SELECT head FROM script_sources WHERE production_id=?').get(run.productionId);
+    const storyRow = s.db.prepare('SELECT owner_uid FROM script_stories WHERE production_id=?').get(run.productionId);
+    const account = s.account(run.uid);
+    const memberActive = account?.personId != null && s.get('members', account.personId)?.active === true;
+    if (!sourceRow || storyRow?.owner_uid !== run.uid || !account || account.status !== 'approved' || !memberActive || !can(account, 'author')) return false;
+    if (run.action === 'proofread' && !(JSON.parse(sourceRow.head).scenes ?? []).some(x => x.id === run.sceneId)) return false;
+    return true;
+  }
+
   dispatch(run) {
+    // Re-check ownership/account/draft/scene right before sending a queued run to OpenAI.
+    if (!this.stillAllowed(run)) return false;
     const order = this.desk.send({ prompt: run.prompt, schema: run.schema, effort: run.effort });
     if (!order) return false;
     run.order = order;
@@ -259,14 +273,8 @@ export class StoryAi {
     let saved = false;
     try {
       run.store.transaction(() => {
-        const s = run.store;
-        const sourceRow = s.db.prepare('SELECT head FROM script_sources WHERE production_id=?').get(run.productionId);
-        const storyRow = s.db.prepare('SELECT owner_uid FROM script_stories WHERE production_id=?').get(run.productionId);
-        const account = s.account(run.uid);
-        const memberActive = account?.personId != null && s.get('members', account.personId)?.active === true;
-        if (!sourceRow || storyRow?.owner_uid !== run.uid || !account || account.status !== 'approved' || !memberActive || !can(account, 'author')) return;
-        if (run.action === 'proofread' && !(JSON.parse(sourceRow.head).scenes ?? []).some(x => x.id === run.sceneId)) return;
-        saveAiRun(s, {
+        if (!this.stillAllowed(run)) return;
+        saveAiRun(run.store, {
           productionId: run.productionId,
           ownerUid: run.uid,
           action: run.action,
