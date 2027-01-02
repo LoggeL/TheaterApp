@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { Store } from './store.mjs';
 import { AppError, Theater } from './theater.mjs';
+import { ensureAdminRole } from './role-permissions.mjs';
 import { MediaService } from './media.mjs';
 import { Immich } from './immich.mjs';
 
@@ -32,7 +33,8 @@ export function createReviewServices({ uid, email, databasePath, mediaDirectory,
     }
     for (const script of fixture.scripts) store.put('scripts', script.productionId, script);
     const personId = theater.nextPersonId();
-    store.put('members', personId, { id: personId, name: 'Alex Testleitung', initials: 'AT', active: true, roleIds: ['role-2'], version: 1 });
+    const adminRoleId = ensureAdminRole(store);
+    store.put('members', personId, { id: personId, name: 'Alex Testleitung', initials: 'AT', active: true, roleIds: [adminRoleId, 'role-2'], version: 1 });
     store.saveAccount({ uid, email, name: 'Alex Testleitung', personId, status: 'approved', role: 'admin', identityReady: true, emailVerified: true, provider: 'password', version: 1 });
     for (const p of store.all('productions')) store.put('productions', p.id, { ...p, casting: Object.fromEntries(p.roles.map(r => [r.id, personId])), directorMemberIds: [personId] });
     store.put('settings', 'sampleData', { enabled: true });

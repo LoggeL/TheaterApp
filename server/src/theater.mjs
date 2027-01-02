@@ -24,6 +24,12 @@ import { forgetGala, galaView } from './runner-gala.mjs';
 import { checkGhost, forgetWeekly, recordWeeklyRun, startWeeklyRound, weeklyAnswer, weeklyResults, weeklySeen, weeklyView } from './runner-weekly.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { archiveForm, attachForm, checkFormSubmissionOpen, forgetFormGenerations, forgetFormSubmissions, formStatus, saveForm, submitForm, withdrawForm } from './forms.mjs';
+import {
+  countApprovedActiveAdmins, deleteRolePermissions, effectiveRightsFromRoleIds, ensureAdminRole,
+  ensureDedicatedRightRole, migrateRolePermissions, normalizeRolePermissions, personRolesPublic,
+  personRolesWithPermissions, reconcileRolePermissions, rolePermissionKeys, rolePermissionsMigrationId,
+  rolePermissionsOf, samePermissionSet, setRolePermissions, translateLegacyRightsToRoleIds,
+} from './role-permissions.mjs';
 
 // Machine-readable reasons next to the German message; clients branch on `code`, never on the text.
 const defaultCodes = { 400: 'invalid', 401: 'unauthenticated', 403: 'forbidden', 404: 'not_found', 409: 'conflict', 413: 'too_large' };
@@ -79,7 +85,7 @@ export const plannedReminderMinLeadMs = 2 * 60 * 60 * 1000;
 // An optional reason when an event is called off (`event.cancel`); shown in the app and in the push.
 export const cancelReasonMaxLength = 300;
 // Additive API features this server supports; clients only offer what is listed here.
-export const apiFeatures = Object.freeze(['addressedToMe', 'absenceOutcome', 'eventDetailsV2', 'pollPush', 'pollRemind', 'pollDelete', 'pollMultiSelect', 'nudges', 'errorCodes', 'slotNotices', 'lateDeclines', 'seriesEdit', 'feedback', 'feedbackTickets', 'productionScopeEvents', 'stageRunner', 'ensembleProfiles', 'pushSettings', 'accountRole', 'calendarFeed', 'autoAccept', 'accountPermissions', 'storyShares', 'sceneShares', 'seriesManage', 'runnerUnlocks', 'perfTelemetry', 'runnerDupes', 'runnerEnsemble', 'runnerDailyBonus', 'runnerMissions', 'runnerEventCrates', 'runnerRoleFigures', 'runnerUniqueFigures', 'runnerCratePoints', 'runnerCrateTargets', 'runnerPackGoals', 'runnerContentReleases', 'forms', 'runnerGiftFigure', 'runnerCollection', 'runnerMonthlyLeaderboard', 'runnerAdminCatalog', 'accountPasswordResetLink', 'runnerMonthlyGala', 'runnerGageCrates', 'eventCancel', 'runnerWeekly', 'runnerWeeklyRewards', 'runnerWeeklyResults', 'runnerReleaseSchedule', 'serverNotices', 'runnerCalendar', 'scriptEditor', 'cueEditing', 'scriptDraft', 'partialPublish', 'storyAi']);
+export const apiFeatures = Object.freeze(['addressedToMe', 'absenceOutcome', 'eventDetailsV2', 'pollPush', 'pollRemind', 'pollDelete', 'pollMultiSelect', 'nudges', 'errorCodes', 'slotNotices', 'lateDeclines', 'seriesEdit', 'feedback', 'feedbackTickets', 'productionScopeEvents', 'stageRunner', 'ensembleProfiles', 'pushSettings', 'accountRole', 'calendarFeed', 'autoAccept', 'accountPermissions', 'rolePermissions', 'storyShares', 'sceneShares', 'seriesManage', 'runnerUnlocks', 'perfTelemetry', 'runnerDupes', 'runnerEnsemble', 'runnerDailyBonus', 'runnerMissions', 'runnerEventCrates', 'runnerRoleFigures', 'runnerUniqueFigures', 'runnerCratePoints', 'runnerCrateTargets', 'runnerPackGoals', 'runnerContentReleases', 'forms', 'runnerGiftFigure', 'runnerCollection', 'runnerMonthlyLeaderboard', 'runnerAdminCatalog', 'accountPasswordResetLink', 'runnerMonthlyGala', 'runnerGageCrates', 'eventCancel', 'runnerWeekly', 'runnerWeeklyRewards', 'runnerWeeklyResults', 'runnerReleaseSchedule', 'serverNotices', 'runnerCalendar', 'scriptEditor', 'cueEditing', 'scriptDraft', 'partialPublish', 'storyAi']);
 // Rights an admin can give single member accounts on top of their role; admins have all of them.
 // `events` ("Termine verwalten") covers planning and running all events, series and Terminfinder,
 // `cues` ("Technik") the cues of published scripts and nothing else in them, `script` ("Drehbuch
@@ -87,19 +93,28 @@ export const apiFeatures = Object.freeze(['addressedToMe', 'absenceOutcome', 'ev
 // do not have by themselves: it opens a story of one's own, never that of somebody else
 // (story-access.mjs).
 export const accountPermissions = Object.freeze(['events', 'cues', 'script', 'author']);
+export const rolePermissions = Object.freeze(['admin', ...accountPermissions]);
 const ofAdmins = accountPermissions.filter(p => p !== 'author');
 /** The rights that come with another one. */
 const includedIn = Object.freeze({ cues: ['script', 'author'], script: ['author'] });
 const permissionTexts = Object.freeze({
+  admin: { label: 'Admin' },
   events: { label: 'Termine verwalten', gained: ['Termine verwalten freigeschaltet', 'Du kannst jetzt Termine anlegen, ändern und Rückmeldungen einsehen.'], lost: ['Termine-Recht entzogen', 'Du kannst keine Termine mehr verwalten.'] },
   cues: { label: 'Technik', gained: ['Technik freigeschaltet', 'Du kannst jetzt Cues für Licht, Ton, Technik, Requisiten und Mikrofone ins veröffentlichte Drehbuch eintragen und dort ändern.'], lost: ['Technik-Recht entzogen', 'Du kannst keine Cues mehr eintragen oder ändern.'] },
   script: { label: 'Drehbuch bearbeiten', gained: ['Drehbuch bearbeiten freigeschaltet', 'Du kannst jetzt Drehbücher schreiben und Zeilen und Cues ändern.'], lost: ['Drehbuch-Recht entzogen', 'Du kannst keine Drehbücher mehr bearbeiten.'] },
   author: { label: 'Autor', gained: ['Du bist jetzt Autor', 'Du kannst Stücke schreiben und eigene Storys anlegen. Nur du siehst sie, bis du etwas freigibst.'], lost: ['Autor-Rolle entzogen', 'Du kommst nicht mehr an deine Storys. Sie bleiben gespeichert und für andere verschlossen.'] },
 });
-const permissionLabels = permissions => new Intl.ListFormat('de').format(permissions.map(p => `„${permissionTexts[p].label}“`));
-/** The push after a change of rights: the text of the single right, or one list for several. One that comes with another right anyway is no news. */
-const permissionNotice = (before, after) => {
-  const has = (permissions, p) => can({ permissions }, p), gained = after.filter(p => !has(before, p)), lost = before.filter(p => !has(after, p) && permissionTexts[p]);
+const permissionLabels = permissions => new Intl.ListFormat('de').format(permissions.map(p => `„${permissionTexts[p]?.label ?? p}“`));
+/** Non-redundant account permissions in display order for demotion notices. */
+const minimalDisplayPermissions = permissions => {
+  const present = list(permissions);
+  return accountPermissions.filter(p => present.includes(p) && !(includedIn[p] ?? []).some(parent => present.includes(parent)));
+};
+/** The push after a change of rights (over effective privileges): the text of the single right, or one list for several. */
+const permissionNotice = (beforeAccount, afterAccount) => {
+  const before = list(beforeAccount?.permissions), after = list(afterAccount?.permissions);
+  const gained = after.filter(p => !can(beforeAccount, p) && permissionTexts[p]?.gained);
+  const lost = before.filter(p => !can(afterAccount, p) && permissionTexts[p]?.lost);
   if (gained.length + lost.length === 0) return null;
   const [title, body] = gained.length + lost.length === 1
     ? gained.length ? permissionTexts[gained[0]].gained : permissionTexts[lost[0]].lost
@@ -315,6 +330,10 @@ export class Theater {
       store.put('settings', 'personRolesInitialized', { at: now() });
     });
     if (!store.get('settings', 'groupsMigrated')) store.transaction(() => migrateGroupsToRoles(store));
+    // Unified role-based permissions: runs after `migrateGroupsToRoles` on both fresh and upgraded DBs;
+    // on subsequent starts reconciles any drift from a <= 0.26 rollback where accounts were edited directly.
+    if (!store.get('migrations', rolePermissionsMigrationId)) store.transaction(() => migrateRolePermissions(store));
+    else store.transaction(() => reconcileRolePermissions(store));
     // Combined roles like "ROMEO UND JULIA" become cues with several speakers.
     if (!store.get('migrations', sharedSpeakersMigrationId)) store.transaction(() => migrateSharedSpeakers(store));
     // Existing feedback becomes tickets with its text as the first message; `done` ones are closed.
@@ -357,8 +376,9 @@ export class Theater {
       a = a ? { ...a, ...fields, ...(catchUp ? checked : {}) } : { uid: identity.uid, personId: null, status: 'pending', role: 'member', createdAt: now(), version: 1, ...fields, ...checked };
       if (!this.store.get('settings', 'bootstrap') && this.bootstrapEmail && a.email.toLowerCase() === this.bootstrapEmail && a.emailVerified && this.store.accounts().every(x => x.role !== 'admin')) {
         const personId = this.nextPersonId();
-        this.store.put('members', personId, { id: personId, name: a.name, initials: initials(a.name), active: true });
-        a = { ...a, personId, status: 'approved', role: 'admin', approvedAt: now(), approvedBy: 'bootstrap' };
+        const adminRoleId = ensureAdminRole(this.store);
+        this.store.put('members', personId, { id: personId, name: a.name, initials: initials(a.name), roleIds: [adminRoleId], active: true, version: 1 });
+        a = { ...a, personId, status: 'approved', role: 'admin', permissions: [], approvedAt: now(), approvedBy: 'bootstrap' };
         this.store.put('settings', 'bootstrap', { uid: a.uid, at: now() });
         this.store.audit('bootstrap', 'account.approve', a.uid);
       }
@@ -427,7 +447,7 @@ export class Theater {
     const writes = can(a, 'script'), deletable = p => writes && p.scriptSource === 'app' && !p.scriptEdition && mayDeleteScript(this.store, a, p.id);
     const productions = this.store.all('productions'), written = writersView(this.store, a, productions);
     const receipts = this.store.all('receipts').filter(r => r.personId === a.personId), formSubmissions = this.store.all('formSubmissions');
-    return { apiVersion: 1, user: this.profile(a), events: visibleEvents, attendanceByEvent: Object.fromEntries(own.map(r => [r.eventId, r.status])), declineReasons: Object.fromEntries(own.map(r => [r.eventId, r.reason])), expectedArrivals: Object.fromEntries(own.map(r => [r.eventId, r.expectedArrivalAt])), absences: this.store.all('absences').filter(x => x.personId === a.personId), polls: this.polls(a, admin ? nudges : null), slotPools: this.slotPools(a, nudges), personRoles: this.store.all('personRoles'), members: members.filter(m => !inactive.has(m.id)), productions: productions.filter(p => this.seesProduction(a, p)).sort(compareProductionsNewestFirst).map(p => ({ ...ensembleProduction(productionView(this.store, a, p), inactive, admin), ...written.get(p.id), ...(deletable(p) ? { canDelete: true } : {}) })), checkinsByEvent, autoCheckinsByEvent, memberAttendanceByEvent, implicitAttendanceByEvent, arrivalsByEvent, checkinVersions: events ? Object.fromEntries(this.store.all('checkins').map(c => [`${c.eventId}:${c.personId}`, c.version])) : {}, reminders: { ...defaultReminders, ...this.store.get('reminders', a.personId) }, messages: this.store.all('messages').filter(m => this.canReadMessage(a, m)).map(m => ({ ...m, ...(inactive.has(m.authorId) ? { authorName: 'Ehemaliges Mitglied', authorId: null } : {}), read: receipts.some(r => r.messageId === m.id) || m.authorId === a.personId, addressedToMe: this.messageAddresses(member, m), ...formStatus(a, m, formSubmissions, this.clock()), ...(admin ? { ...this.messageReach(m), ...this.reminded(nudges, 'message', m.id) } : {}) })).sort((x, y) => y.createdAt.localeCompare(x.createdAt)), pendingAccounts: admin ? this.store.accounts().filter(x => x.status === 'pending') : [], capabilities: { pushConfigured: this.pushEnabled, emailConfigured: this.emailEnabled, firebaseAuth: true, checkins: true, admin: true, sampleData: this.store.get('settings', 'sampleData')?.enabled === true, features: [...apiFeatures] }, serverTime: now() };
+    return { apiVersion: 1, user: this.profile(a), events: visibleEvents, attendanceByEvent: Object.fromEntries(own.map(r => [r.eventId, r.status])), declineReasons: Object.fromEntries(own.map(r => [r.eventId, r.reason])), expectedArrivals: Object.fromEntries(own.map(r => [r.eventId, r.expectedArrivalAt])), absences: this.store.all('absences').filter(x => x.personId === a.personId), polls: this.polls(a, admin ? nudges : null), slotPools: this.slotPools(a, nudges), personRoles: admin ? personRolesWithPermissions(this.store) : personRolesPublic(this.store), members: members.filter(m => !inactive.has(m.id)), productions: productions.filter(p => this.seesProduction(a, p)).sort(compareProductionsNewestFirst).map(p => ({ ...ensembleProduction(productionView(this.store, a, p), inactive, admin), ...written.get(p.id), ...(deletable(p) ? { canDelete: true } : {}) })), checkinsByEvent, autoCheckinsByEvent, memberAttendanceByEvent, implicitAttendanceByEvent, arrivalsByEvent, checkinVersions: events ? Object.fromEntries(this.store.all('checkins').map(c => [`${c.eventId}:${c.personId}`, c.version])) : {}, reminders: { ...defaultReminders, ...this.store.get('reminders', a.personId) }, messages: this.store.all('messages').filter(m => this.canReadMessage(a, m)).map(m => ({ ...m, ...(inactive.has(m.authorId) ? { authorName: 'Ehemaliges Mitglied', authorId: null } : {}), read: receipts.some(r => r.messageId === m.id) || m.authorId === a.personId, addressedToMe: this.messageAddresses(member, m), ...formStatus(a, m, formSubmissions, this.clock()), ...(admin ? { ...this.messageReach(m), ...this.reminded(nudges, 'message', m.id) } : {}) })).sort((x, y) => y.createdAt.localeCompare(x.createdAt)), pendingAccounts: admin ? this.store.accounts().filter(x => x.status === 'pending') : [], capabilities: { pushConfigured: this.pushEnabled, emailConfigured: this.emailEnabled, firebaseAuth: true, checkins: true, admin: true, sampleData: this.store.get('settings', 'sampleData')?.enabled === true, features: [...apiFeatures] }, serverTime: now() };
   }
   /** A play nobody published yet is a draft of those who write it. */
   seesProduction(a, p) { return p.scriptDraft !== true || seesScript(this.store, a, p); }
@@ -729,7 +749,7 @@ export class Theater {
       const a = this.account(uid, true), target = this.store.account(targetUid);
       if (!target || target.version !== version) fail(409, 'Das Konto hat sich geändert. Bitte neu laden.', 'version_conflict');
       if (target.uid === a.uid) fail(409, 'Das eigene Konto hier nicht löschen.');
-      if (target.role === 'admin' && target.status === 'approved' && this.store.accounts().filter(x => x.status === 'approved' && x.role === 'admin').length <= 1) fail(409, 'Der letzte Admin muss erhalten bleiben.');
+      if (target.role === 'admin' && target.status === 'approved' && this.store.accounts().filter(x => x.status === 'approved' && x.role === 'admin' && this.store.get('members', x.personId)?.active !== false).length <= 1) fail(409, 'Der letzte Admin muss erhalten bleiben.', 'last_admin');
     };
     check();
     // Remove the login first: a failure leaves a complete, still deletable account.
@@ -888,11 +908,42 @@ export class Theater {
         // stays as is so the origin of the name remains visible and a reopened request asks again.
         if (!member?.active) fail(400, 'Bitte eine aktive Person auswählen.');
         if (s.accounts().some(x => x.personId === member.id && x.uid !== target.uid)) fail(409, 'Diese Person ist bereits mit einem Konto verknüpft.');
-        if (!['member', 'admin'].includes(b.role)) fail(400, 'Ungültige Berechtigung.');
-        // Rights on top of the member role; admins have all of them anyway. Older apps send none.
-        const permissions = b.permissions === undefined ? [] : permissionSet(b.permissions).filter(p => b.role === 'member' || p === 'author');
-        s.saveAccount({ ...target, personId: member.id, status: 'approved', role: b.role, permissions, approvedBy: a.uid, approvedAt: now(), version: target.version + 1 });
-        claimDrafts(s, s.account(target.uid));
+        if (b.memberVersion !== undefined && b.memberVersion !== null) {
+          if (!Number.isInteger(b.memberVersion)) fail(400, 'Ungültige Personenversion.');
+          if ((member.version ?? 1) !== b.memberVersion) fail(409, 'Die Person wurde zwischenzeitlich geändert. Bitte neu laden.', 'version_conflict');
+        }
+        let nextRoleIds;
+        if (b.roleIds !== undefined) {
+          if (!Array.isArray(b.roleIds)) fail(400, 'Bitte gültige Rollen auswählen.');
+          nextRoleIds = [...new Set(b.roleIds)];
+          if (nextRoleIds.length > 30 || nextRoleIds.some(r => typeof r !== 'string' || !s.get('personRoles', r))) fail(400, 'Bitte gültige Rollen auswählen.');
+        } else {
+          if (!['member', 'admin'].includes(b.role)) fail(400, 'Ungültige Berechtigung.');
+          const currentRights = effectiveRightsFromRoleIds(s, member.roleIds);
+          if (b.role === 'member' && currentRights.role === 'admin') {
+            fail(409, 'Diese Person hat bereits eine Admin-Rolle. Bitte aktualisiere die App, um die Rollen bei der Freigabe zu prüfen.', 'role_managed');
+          }
+          const wantedPerms = b.permissions === undefined ? [] : permissionSet(b.permissions).filter(p => b.role === 'member' || p === 'author');
+          nextRoleIds = [...list(member.roleIds)];
+          if (b.role === 'admin' && currentRights.role !== 'admin') {
+            const adminId = ensureAdminRole(s);
+            if (!nextRoleIds.includes(adminId)) nextRoleIds.push(adminId);
+          }
+          for (const p of wantedPerms) {
+            if (!effectiveRightsFromRoleIds(s, nextRoleIds).permissions.includes(p)) {
+              const rid = ensureDedicatedRightRole(s, p);
+              if (!nextRoleIds.includes(rid)) nextRoleIds.push(rid);
+            }
+          }
+        }
+        const beforeRoleIds = list(member.roleIds);
+        if (nextRoleIds.length !== beforeRoleIds.length || nextRoleIds.some((r, i) => r !== beforeRoleIds[i])) {
+          s.put('members', member.id, { ...member, roleIds: nextRoleIds, version: (member.version ?? 1) + 1 });
+        }
+        const { role, permissions } = effectiveRightsFromRoleIds(s, nextRoleIds);
+        s.saveAccount({ ...target, personId: member.id, status: 'approved', role, permissions, approvedBy: a.uid, approvedAt: now(), version: target.version + 1 });
+        if (permissions.includes('author')) authorChanged(s, target.uid);
+        else claimDrafts(s, s.account(target.uid));
         // Reaches devices registered while the account was still waiting.
         this.enqueuePush({ title: 'Zugang freigegeben', body: 'Dein Theaterzugang ist jetzt freigeschaltet.', data: {}, recipientPersonIds: [member.id] }); return {};
       }
@@ -902,14 +953,24 @@ export class Theater {
         if (target.uid === a.uid) fail(409, 'Den eigenen Zugang hier nicht sperren.');
         if (!['rejected', 'suspended', 'approved'].includes(b.status)) fail(400, 'Ungültiger Kontostatus.');
         if (b.status === 'approved' && (!target.personId || !target.identityReady)) fail(409, 'Das Konto benötigt erst eine bestätigte Identität und Personenzuordnung.');
-        if (target.role === 'admin' && target.status === 'approved' && s.accounts().filter(x => x.status === 'approved' && x.role === 'admin').length <= 1) fail(409, 'Der letzte Admin muss erhalten bleiben.');
-        // A suspended account keeps its rights for a later return (they are shown as resting); a rejected one loses them.
-        s.saveAccount({ ...target, status: b.status, ...(b.status === 'rejected' ? { permissions: [] } : {}), statusChangedAt: now(), version: target.version + 1 });
-        claimDrafts(s, s.account(target.uid)); return {};
+        if (target.role === 'admin' && target.status === 'approved' && b.status !== 'approved' && s.accounts().filter(x => x.status === 'approved' && x.role === 'admin' && s.get('members', x.personId)?.active !== false).length <= 1) fail(409, 'Der letzte Admin muss erhalten bleiben.', 'last_admin');
+        // Suspended accounts keep their rights (resting); rejected accounts drop them until re-approved,
+        // and re-approving a linked account re-derives rights from the person's current roles.
+        const member = target.personId == null ? null : s.get('members', target.personId);
+        const derived = b.status === 'approved' && member ? effectiveRightsFromRoleIds(s, member.roleIds) : null;
+        const nextRole = b.status === 'rejected' ? 'member' : (derived ? derived.role : target.role);
+        const nextPerms = b.status === 'rejected' ? [] : (derived ? derived.permissions : list(target.permissions));
+        const hadAuthor = can(target, 'author');
+        const nowAuthor = can({ role: nextRole, permissions: nextPerms }, 'author');
+        s.saveAccount({ ...target, status: b.status, role: nextRole, permissions: nextPerms, statusChangedAt: now(), version: target.version + 1 });
+        if (b.status === 'approved' || nowAuthor !== hadAuthor) {
+          if (nowAuthor !== hadAuthor) authorChanged(s, target.uid);
+          else claimDrafts(s, s.account(target.uid));
+        }
+        return {};
       }
       case 'account.role': {
-        // Admin rights of a linked account after its approval; the role is read on every request,
-        // so the change applies with the next request and the affected app's next snapshot.
+        // Legacy endpoint kept in sync with unified role-based permissions for <= 0.26 clients.
         admin(); const target = s.account(b.uid);
         if (!target || target.version !== b.version) fail(409, 'Das Konto hat sich geändert.', 'version_conflict');
         if (!['member', 'admin'].includes(b.role)) fail(400, 'Ungültige Berechtigung.');
@@ -919,19 +980,25 @@ export class Theater {
         // it; a demoted admin keeps only the rights sent along (older apps send none).
         const sent = b.permissions === undefined ? [] : permissionSet(b.permissions), author = staysAuthor(target.permissions, sent, b.known);
         const permissions = [...(b.role === 'admin' ? [] : sent.filter(p => p !== 'author')), ...(author ? ['author'] : [])].sort();
-        if (target.role === 'admin' && s.accounts().filter(x => x.status === 'approved' && x.role === 'admin').length <= 1) fail(409, 'Der letzte Admin muss erhalten bleiben.');
+        if (target.role === 'admin' && s.accounts().filter(x => x.status === 'approved' && x.role === 'admin' && s.get('members', x.personId)?.active !== false).length <= 1) fail(409, 'Der letzte Admin muss erhalten bleiben.', 'last_admin');
         // Like suspending or deleting: only another admin takes away one's own rights.
-        if (target.uid === a.uid) fail(409, 'Die eigenen Admin-Rechte kann nur ein anderer Admin entziehen.');
-        s.saveAccount({ ...target, role: b.role, permissions, roleChangedBy: a.uid, roleChangedAt: now(), version: target.version + 1 });
-        if (author !== list(target.permissions).includes('author')) authorChanged(s, target.uid);
-        this.enqueuePush(b.role === 'admin'
-          ? { title: 'Admin-Rechte erhalten', body: 'Du kannst jetzt die Verwaltung der Theater-App nutzen.', data: {}, recipientPersonIds: [target.personId] }
-          : { title: 'Admin-Rechte entzogen', body: `Dein Zugang gilt jetzt als Mitglied${permissions.length ? ` mit ${permissions.length === 1 ? 'dem Recht' : 'den Rechten'} ${permissionLabels(permissions)}` : ''}.`, data: {}, recipientPersonIds: [target.personId] });
+        if (target.uid === a.uid) fail(409, 'Die eigenen Admin-Rechte kann nur ein anderer Admin entziehen.', 'own_admin_protected');
+        const member = s.get('members', target.personId);
+        if (!member) fail(409, 'Person nicht gefunden.');
+        const beforeRoleIds = list(member.roleIds);
+        const nextRoleIds = translateLegacyRightsToRoleIds(s, member, b.role, permissions, fail);
+        const updatedMember = nextRoleIds.length !== beforeRoleIds.length || nextRoleIds.some((r, i) => r !== beforeRoleIds[i])
+          ? s.put('members', member.id, { ...member, roleIds: nextRoleIds, version: (member.version ?? 1) + 1 })
+          : member;
+        const derived = effectiveRightsFromRoleIds(s, updatedMember.roleIds);
+        const updated = { ...target, role: derived.role, permissions: derived.permissions, roleChangedBy: a.uid, roleChangedAt: now(), version: target.version + 1 };
+        s.saveAccount(updated);
+        if (can(updated, 'author') !== can(target, 'author')) authorChanged(s, target.uid);
+        if (updatedMember.active !== false) this.notifyRightsChange(target, updated, target.personId, a.uid);
         return {};
       }
       case 'account.permissions': {
-        // Rights of a linked member account. Suspended accounts keep theirs (they return with the
-        // account), so they can be changed there too. Applies with the next request, like the role.
+        // Legacy endpoint kept in sync with unified role-based permissions for <= 0.26 clients.
         admin(); const target = s.account(b.uid);
         if (!target || target.version !== b.version) fail(409, 'Das Konto hat sich geändert.', 'version_conflict');
         // An app only decides about the rights it shows. Those up to 0.18.1 do not say which: `events`.
@@ -940,11 +1007,19 @@ export class Theater {
         const permissions = permissionSet([...sent, ...before.filter(p => accountPermissions.includes(p) && !known.includes(p))]);
         if (!['approved', 'suspended'].includes(target.status) || !target.personId) fail(409, 'Rechte gibt es nur für freigegebene, verknüpfte Konten.');
         if (target.role === 'admin' && permissions.some(p => ofAdmins.includes(p))) fail(409, 'Admins haben bereits alle Rechte.', 'admin_has_all');
-        if (JSON.stringify([...before].sort()) === JSON.stringify(permissions)) return {};
-        s.saveAccount({ ...target, permissions, permissionsChangedBy: a.uid, permissionsChangedAt: now(), version: target.version + 1 });
-        if (permissions.includes('author') !== before.includes('author')) authorChanged(s, target.uid);
-        const notice = permissionNotice(before, permissions);
-        if (target.status === 'approved' && notice) this.enqueuePush({ ...notice, data: {}, recipientPersonIds: [target.personId] });
+        if (samePermissionSet(before, permissions)) return {};
+        const member = s.get('members', target.personId);
+        if (!member) fail(409, 'Person nicht gefunden.');
+        const beforeRoleIds = list(member.roleIds);
+        const nextRoleIds = translateLegacyRightsToRoleIds(s, member, target.role, permissions, fail);
+        const updatedMember = nextRoleIds.length !== beforeRoleIds.length || nextRoleIds.some((r, i) => r !== beforeRoleIds[i])
+          ? s.put('members', member.id, { ...member, roleIds: nextRoleIds, version: (member.version ?? 1) + 1 })
+          : member;
+        const derived = effectiveRightsFromRoleIds(s, updatedMember.roleIds);
+        const updated = { ...target, role: derived.role, permissions: derived.permissions, permissionsChangedBy: a.uid, permissionsChangedAt: now(), version: target.version + 1 };
+        s.saveAccount(updated);
+        if (can(updated, 'author') !== can(target, 'author')) authorChanged(s, target.uid);
+        if (target.status === 'approved' && updatedMember.active !== false) this.notifyRightsChange(target, updated, target.personId, a.uid);
         return {};
       }
       case 'account.reconsider': {
@@ -973,14 +1048,32 @@ export class Theater {
       case 'member.save': {
         admin(); const memberId = b.id == null ? this.nextPersonId() : Number(b.id), old = s.get('members', memberId);
         if (b.id != null && !old) fail(404, 'Person nicht gefunden.');
-        if (old && old.version !== b.version && (old.version ?? 1) !== b.version) fail(409, 'Die Person wurde zwischenzeitlich geändert.', 'version_conflict');
+        if (old && (old.version ?? 1) !== b.version) fail(409, 'Die Person wurde zwischenzeitlich geändert.', 'version_conflict');
         const name = required(b.name, 'Name');
         if (memberId === a.personId && b.active === false) fail(409, 'Den eigenen Zugang hier nicht deaktivieren.');
-        const roleIds = b.roleIds === undefined ? list(old?.roleIds) : [...new Set(list(b.roleIds))];
+        if (b.roleIds !== undefined && !Array.isArray(b.roleIds)) fail(400, 'Bitte gültige Rollen auswählen.');
+        const roleIds = b.roleIds === undefined ? list(old?.roleIds) : [...new Set(b.roleIds)];
         if (roleIds.length > 30 || roleIds.some(r => typeof r !== 'string' || !s.get('personRoles', r))) fail(400, 'Bitte gültige Rollen auswählen.');
-        s.put('members', memberId, { ...old, id: memberId, name, roleIds, initials: initials(name), active: b.active !== false, version: (old?.version ?? 0) + 1 });
+        const nextActive = b.active !== false;
+        const nextRights = effectiveRightsFromRoleIds(s, roleIds);
+        // Only another admin may revoke one's own admin role; toggling `Autor` or other roles on self is allowed.
+        if (memberId === a.personId && nextRights.role !== 'admin') {
+          fail(409, 'Die eigenen Admin-Rechte kann nur ein anderer Admin entziehen.', 'own_admin_protected');
+        }
+        const linked = s.accounts().find(x => x.personId === memberId && ['approved', 'suspended'].includes(x.status)) ?? null;
+        if (linked && linked.status === 'approved' && linked.role === 'admin' && (nextRights.role !== 'admin' || !nextActive)) {
+          if (countApprovedActiveAdmins(s, { memberOverride: { id: memberId, roleIds, active: nextActive } }) < 1) {
+            fail(409, 'Der letzte Admin muss erhalten bleiben.', 'last_admin');
+          }
+        }
+        const updatedMember = { ...old, id: memberId, name, roleIds, initials: initials(name), active: nextActive, version: old ? (old.version ?? 1) + 1 : 1 };
+        s.put('members', memberId, updatedMember);
+        if (linked) {
+          const synced = this.syncAccountFromMember(linked, updatedMember, { actorUid: a.uid, notify: true, auditIndirect: true });
+          if (!synced && old?.active === false && nextActive && can(s.account(linked.uid), 'author')) authorChanged(s, linked.uid);
+        }
         // script() puts the name into the roles; the production's version tells stored scripts to fetch again.
-        if (old && (old.name !== name || (old.active !== false) !== (b.active !== false))) for (const p of s.all('productions')) if (Object.values(p.casting ?? {}).some(x => Number(x) === memberId)) s.put('productions', p.id, { ...p, version: (p.version ?? 1) + 1 });
+        if (old && (old.name !== name || (old.active !== false) !== nextActive)) for (const p of s.all('productions')) if (Object.values(p.casting ?? {}).some(x => Number(x) === memberId)) s.put('productions', p.id, { ...p, version: (p.version ?? 1) + 1 });
         return { id: memberId };
       }
       case 'member.delete': {
@@ -996,17 +1089,50 @@ export class Theater {
       case 'personRole.save': {
         admin(); const roleId = b.id || id(), old = s.get('personRoles', roleId);
         if (b.id && !old) fail(404, 'Rolle nicht gefunden.');
-        if (old && old.version !== b.version) fail(409, 'Die Rolle wurde inzwischen geändert.', 'version_conflict');
+        if (old && (old.version ?? 1) !== b.version) fail(409, 'Die Rolle wurde inzwischen geändert.', 'version_conflict');
         const name = required(b.name, 'Rollenname', 60);
         if (s.all('personRoles').some(r => r.id !== roleId && r.name.toLocaleLowerCase('de') === name.toLocaleLowerCase('de'))) fail(409, 'Diese Rolle gibt es bereits.');
-        s.put('personRoles', roleId, { id: roleId, name, version: (old?.version ?? 0) + 1 }); return { id: roleId };
+        const beforePerms = old ? rolePermissionsOf(s, roleId) : [];
+        let nextPerms;
+        if (b.permissions === undefined) {
+          // Older apps only edit the name; keep any attached permissions untouched.
+          nextPerms = beforePerms;
+        } else {
+          const sent = normalizeRolePermissions(b.permissions, fail);
+          if (b.known !== undefined && !Array.isArray(b.known)) fail(400, 'Ungültige Angabe der bekannten Rechte.');
+          const keptUnknown = Array.isArray(b.known) ? beforePerms.filter(p => rolePermissionKeys.includes(p) && !b.known.includes(p)) : [];
+          nextPerms = normalizeRolePermissions([...sent, ...keptUnknown], fail);
+        }
+        const permsChanged = !samePermissionSet(beforePerms, nextPerms);
+        const holders = old ? s.all('members').filter(m => list(m.roleIds).includes(roleId)) : [];
+        if (old && beforePerms.includes('admin') && !nextPerms.includes('admin')) {
+          const selfMember = s.get('members', a.personId);
+          if (selfMember && list(selfMember.roleIds).includes(roleId)) {
+            const selfAfter = effectiveRightsFromRoleIds(s, selfMember.roleIds, { roleId, permissions: nextPerms });
+            if (selfAfter.role !== 'admin') fail(409, 'Die eigenen Admin-Rechte kann nur ein anderer Admin entziehen.', 'own_admin_protected');
+          }
+          if (countApprovedActiveAdmins(s, { roleOverride: { roleId, permissions: nextPerms } }) < 1) {
+            fail(409, 'Der letzte Admin muss erhalten bleiben.', 'last_admin');
+          }
+        }
+        s.put('personRoles', roleId, { id: roleId, name, version: old ? (old.version ?? 1) + 1 : 1 });
+        setRolePermissions(s, roleId, nextPerms);
+        if (old && permsChanged) {
+          for (const m of holders) {
+            const linked = s.accounts().find(x => x.personId === m.id && ['approved', 'suspended'].includes(x.status));
+            if (linked) this.syncAccountFromMember(linked, m, { actorUid: a.uid, notify: true, auditIndirect: true });
+          }
+        }
+        return { id: roleId };
       }
       case 'personRole.delete': {
         admin(); const r = s.get('personRoles', b.id);
         if (!r) fail(404, 'Rolle nicht gefunden.');
-        if (r.version !== b.version) fail(409, 'Die Rolle wurde inzwischen geändert.', 'version_conflict');
+        if ((r.version ?? 1) !== b.version) fail(409, 'Die Rolle wurde inzwischen geändert.', 'version_conflict');
         if (s.all('members').some(m => list(m.roleIds).includes(r.id))) fail(409, 'Diese Rolle ist noch Personen zugeordnet. Bitte die Zuordnungen zuerst entfernen.');
-        s.delete('personRoles', r.id); return {};
+        s.delete('personRoles', r.id);
+        deleteRolePermissions(s, r.id);
+        return {};
       }
       case 'poll.save': {
         admin(); const pollId = b.id || id(), old = s.get('polls', pollId);
@@ -1785,6 +1911,53 @@ export class Theater {
     for (const m of s.all('media').filter(m => m.ownerPersonId === personId)) s.put('media', m.id, { ...m, ownerPersonId: null });
     s.delete('members', personId);
     s.put('settings', 'lastPersonId', { id: Math.max(personId, s.get('settings', 'lastPersonId')?.id ?? 0) });
+  }
+  /** Recomputes and persists a linked account's materialized `role`/`permissions` from `member.roleIds`. */
+  syncAccountFromMember(linked, member, { actorUid, notify = true, auditIndirect = false } = {}) {
+    const s = this.store;
+    const next = effectiveRightsFromRoleIds(s, member.roleIds);
+    const beforePerms = list(linked.permissions);
+    if (linked.role === next.role && samePermissionSet(beforePerms, next.permissions)) return false;
+    const roleChanged = linked.role !== next.role;
+    const permsChanged = !samePermissionSet(beforePerms, next.permissions);
+    const at = now();
+    const updated = {
+      ...linked,
+      role: next.role,
+      permissions: next.permissions,
+      ...(roleChanged ? { roleChangedBy: actorUid, roleChangedAt: at } : {}),
+      ...(permsChanged ? { permissionsChangedBy: actorUid, permissionsChangedAt: at } : {}),
+      version: (linked.version ?? 1) + 1,
+    };
+    s.saveAccount(updated);
+    if (can(updated, 'author') !== can(linked, 'author')) authorChanged(s, linked.uid);
+    if (auditIndirect) s.audit(actorUid, roleChanged ? 'account.role' : 'account.permissions', linked.uid);
+    if (notify && updated.status === 'approved' && member.active !== false) {
+      this.notifyRightsChange(linked, updated, member.id, actorUid);
+    }
+    return true;
+  }
+  /** Sends a push notification for a change of rights, never to the admin performing their own change. */
+  notifyRightsChange(beforeAccount, afterAccount, personId, actorUid) {
+    if (afterAccount.uid === actorUid) return;
+    if (beforeAccount.role !== afterAccount.role) {
+      if (afterAccount.role === 'admin') {
+        const hadAuthor = can(beforeAccount, 'author'), nowAuthor = can(afterAccount, 'author');
+        const body = !hadAuthor && nowAuthor
+          ? 'Du kannst jetzt die Verwaltung der Theater-App nutzen und bist Autor.'
+          : hadAuthor && !nowAuthor
+            ? 'Du kannst jetzt die Verwaltung der Theater-App nutzen. Die Autor-Rolle wurde entzogen.'
+            : 'Du kannst jetzt die Verwaltung der Theater-App nutzen.';
+        this.enqueuePush({ title: 'Admin-Rechte erhalten', body, data: {}, recipientPersonIds: [personId] });
+      } else {
+        const shown = minimalDisplayPermissions(afterAccount.permissions);
+        const suffix = shown.length ? ` mit ${shown.length === 1 ? 'dem Recht' : 'den Rechten'} ${permissionLabels(shown)}` : '';
+        this.enqueuePush({ title: 'Admin-Rechte entzogen', body: `Dein Zugang gilt jetzt als Mitglied${suffix}.`, data: {}, recipientPersonIds: [personId] });
+      }
+      return;
+    }
+    const notice = permissionNotice(beforeAccount, afterAccount);
+    if (notice) this.enqueuePush({ ...notice, data: {}, recipientPersonIds: [personId] });
   }
   enqueuePush(message) {
     // Event jobs are mirrored to email unless they opt out (`email: false`).
