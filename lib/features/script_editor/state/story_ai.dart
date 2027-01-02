@@ -542,6 +542,7 @@ class StoryAi extends ChangeNotifier {
           }
           _schedulePoll(gen);
         case StoryAiJobDone(:final run):
+          _startToken++;
           _pollTimer?.cancel();
           _pollTimer = null;
           _active = null;
@@ -553,6 +554,7 @@ class StoryAi extends ChangeNotifier {
           notifyListeners();
           onRunCompleted?.call(run);
         case StoryAiJobFailed(:final reason):
+          _startToken++;
           _pollTimer?.cancel();
           _pollTimer = null;
           _active = null;

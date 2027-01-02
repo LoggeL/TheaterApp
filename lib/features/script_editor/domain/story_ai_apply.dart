@@ -231,6 +231,15 @@ ProofreadCheck checkProofreadFinding(
 
   // Fallback: unique word-bounded occurrence when not ambiguous.
   if (resolvedStart == null || resolvedEnd == null) {
+    if (replacement.isNotEmpty &&
+        findBoundedMatches(liveText, replacement).isNotEmpty) {
+      return (
+        status: StoryAiApplyStatus.outdated,
+        start: null,
+        end: null,
+        liveText: liveText,
+      );
+    }
     final matches = findBoundedMatches(liveText, finding.quote);
     if (matches.length == 1) {
       resolvedStart = matches.single.start;

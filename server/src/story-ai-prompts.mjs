@@ -459,7 +459,7 @@ export function maskSegments(segments, memberNames, roleNames) {
     }
 
     // 2. Contiguous word-key match (handles punctuation/case/newline normalization) -> exact surface slice.
-    const qWords = wordsOf(trimmed), sWords = wordsOf(seg.sent);
+    const qWords = wordsOf(trimmed), sWords = (seg.words ??= wordsOf(seg.sent));
     if (qWords.length) {
       for (let i = 0; i + qWords.length <= sWords.length; i++) {
         if (!qWords.every((w, k) => sWords[i + k].key === w.key)) continue;

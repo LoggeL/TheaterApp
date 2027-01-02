@@ -635,5 +635,91 @@ void main() {
       expect(batchAgain.deltas, isEmpty);
       expect(editor.block('b3').value!.text, 'Ich weiß, dass es stimmt.');
     });
+
+    test('fallback after reopening never corrupts another valid occurrence when replacement is already present', () {
+      final editor = MemoryEditor(lakeSource(), isDraft: true);
+      addTearDown(editor.dispose);
+
+      // Example 1: "Ich weiß das das stimmt." -> applied weiß->weiß, + das->dass (start 9)
+      // -> "Ich weiß, dass das stimmt." -> reopen (empty deltas) must NOT touch "das" at index 15!
+      editor.updateBlock('b3', text: 'Ich weiß das das stimmt.');
+      const fComma = ProofreadFinding(
+        id: 'ex1-comma',
+        sceneId: 's1',
+        blockId: 'b3',
+        category: ProofreadCategory.grammar,
+        quote: 'weiß',
+        start: 4,
+        end: 8,
+        replacement: 'weiß,',
+        explanation: 'Komma vor Nebensatz.',
+      );
+      const fDass = ProofreadFinding(
+        id: 'ex1-dass',
+        sceneId: 's1',
+        blockId: 'b3',
+        category: ProofreadCategory.spelling,
+        quote: 'das',
+        start: 9,
+        end: 12,
+        replacement: 'dass',
+        explanation: 'Konjunktion mit Doppel-s.',
+      );
+      const res1 = ProofreadResult(
+        sceneId: 's1',
+        inDraft: false,
+        findings: [fComma, fDass],
+      );
+      final applied1 = applyProofreadFindings(editor, res1, [fComma, fDass]);
+      expect(applied1.statuses['ex1-comma'], StoryAiApplyStatus.applied);
+      expect(applied1.statuses['ex1-dass'], StoryAiApplyStatus.applied);
+      expect(editor.block('b3').value!.text, 'Ich weiß, dass das stimmt.');
+
+      // Re-apply single and batch with empty deltas -> outdated, text unchanged!
+      final single1 = applyProofreadFinding(editor, res1, fDass);
+      expect(single1.status, StoryAiApplyStatus.outdated);
+      expect(editor.block('b3').value!.text, 'Ich weiß, dass das stimmt.');
+      final batch1 = applyProofreadFindings(editor, res1, [fComma, fDass]);
+      expect(batch1.statuses['ex1-comma'], StoryAiApplyStatus.alreadySame);
+      expect(batch1.statuses['ex1-dass'], StoryAiApplyStatus.outdated);
+      expect(batch1.deltas, isEmpty);
+      expect(editor.block('b3').value!.text, 'Ich weiß, dass das stimmt.');
+
+      // Example 2: "Ihr seid hier seid gestern" -> applied seid->seit (start 14)
+      // -> "Ihr seid hier seit gestern" -> reopen (empty deltas) must NOT touch valid "seid" at index 4!
+      editor.updateBlock('b4', text: 'Ihr seid hier seid gestern.');
+      const fSeit = ProofreadFinding(
+        id: 'ex2-seit',
+        sceneId: 's1',
+        blockId: 'b4',
+        category: ProofreadCategory.spelling,
+        quote: 'seid',
+        start: 14,
+        end: 18,
+        replacement: 'seit',
+        explanation: 'Zeitangabe mit t.',
+      );
+      const res2 = ProofreadResult(
+        sceneId: 's1',
+        inDraft: false,
+        findings: [fSeit],
+      );
+      expect(
+        applyProofreadFinding(editor, res2, fSeit).status,
+        StoryAiApplyStatus.applied,
+      );
+      expect(editor.block('b4').value!.text, 'Ihr seid hier seit gestern.');
+
+      // Re-apply single and batch with empty deltas -> outdated, text unchanged!
+      expect(
+        applyProofreadFinding(editor, res2, fSeit).status,
+        StoryAiApplyStatus.outdated,
+      );
+      expect(editor.block('b4').value!.text, 'Ihr seid hier seit gestern.');
+      final batch2 = applyProofreadFindings(editor, res2, [fSeit]);
+      expect(batch2.statuses['ex2-seit'], StoryAiApplyStatus.outdated);
+      expect(batch2.deltas, isEmpty);
+      expect(editor.block('b4').value!.text, 'Ihr seid hier seit gestern.');
+    });
   });
 }
